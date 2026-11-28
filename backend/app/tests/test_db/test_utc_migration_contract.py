@@ -87,8 +87,9 @@ async def test_timestamp_inventory_matches_migrated_schema(utc_connection: Async
     # here; the magazine migration adds only the JSONB boon, which is not a UTC producer.
     # ``worldevent.finished_at`` is the newest UTC column before the Combat Zone tables, which add
     # their own travel, strike and journal timestamps. The diplomacy migration adds two tables
-    # (vaultrelation, diplomaticfiling) with four UTC columns each.
-    assert len(expected) == 165
+    # (vaultrelation, diplomaticfiling) with four UTC columns each; the treaty migration adds four
+    # more to vaultrelation (settled_at, status_since, ceasefire_until, war_started_at).
+    assert len(expected) == 169
     assert len({table for table, _ in expected}) == 50
     rows = await utc_connection.execute(
         text(

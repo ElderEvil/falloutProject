@@ -13002,6 +13002,8 @@ export interface components {
             updated_at: string;
             /** Resource Warnings */
             resource_warnings?: components["schemas"]["ResourceLevelWarning"][];
+            /** Scenario Key */
+            scenario_key?: string | null;
         };
         /** VaultReadWithNumbers */
         VaultReadWithNumbers: {
@@ -13092,6 +13094,8 @@ export interface components {
             updated_at: string;
             /** Resource Warnings */
             resource_warnings?: components["schemas"]["ResourceLevelWarning"][];
+            /** Scenario Key */
+            scenario_key?: string | null;
             /** Room Count */
             room_count: number;
             /** Dweller Count */
@@ -13190,6 +13194,8 @@ export interface components {
             updated_at: string;
             /** Resource Warnings */
             resource_warnings?: components["schemas"]["ResourceLevelWarning"][];
+            /** Scenario Key */
+            scenario_key?: string | null;
             /**
              * User Id
              * Format: uuid

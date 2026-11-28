@@ -12,10 +12,34 @@ from app.agents.chat_prompts import (
     happiness_mood_line,
     identity_line,
     state_mind_line,
+    vault_condition_line,
 )
 from app.agents.chat_tools import load_family_members
 from app.core.enums import AgeGroupEnum, GenderEnum, RarityEnum
-from app.services.chat.agent_runner import build_dweller_prompt
+from app.crud.dweller import dweller as dweller_crud
+from app.schemas.dweller import DwellerReadFull
+from app.services.chat import agent_runner
+from app.services.chat.agent_runner import build_dweller_prompt, run_fallback_chat_agent
+from app.services.vault.reads import vault_with_numbers
+from app.services.vault.scenario_service import SHORT_RATIONS_SCENARIO
+
+RATIO_SCENARIO = "vault_68_test"
+EIGHT_WOMEN_SCENARIO = "vault_69_test"
+
+
+def _vault(number: int = 101, scenario_key: str | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        number=number,
+        happiness=70,
+        power=20,
+        power_max=30,
+        food=25,
+        food_max=30,
+        water=18,
+        water_max=30,
+        scenario_key=scenario_key,
+    )
+
 
 BASE = {
     "first_name": "Nora",
@@ -33,9 +57,7 @@ BASE = {
     "stimpack": 2,
     "radaway": 1,
     "happiness": 62,
-    "vault": SimpleNamespace(
-        number=101, happiness=70, power=20, power_max=30, food=25, food_max=30, water=18, water_max=30
-    ),
+    "vault": _vault(),
     "bio": "Two hundred years and a face that remembers all of them.",
     "visual_attributes": {"race": "ghoul", "state_of_being": "sane"},
     "strength": 4,
@@ -196,6 +218,71 @@ def test_prompts_refuse_general_assistant_tasks_and_stay_in_character() -> None:
         assert "not a general-purpose assistant" in prompt
         assert "never write code" in prompt
         assert "steer the conversation back to the vault" in prompt
+
+
+@pytest.mark.parametrize(
+    ("number", "key", "marker"),
+    [
+        (67, SHORT_RATIONS_SCENARIO, "Short Rations"),
+        (68, RATIO_SCENARIO, "The Ratio"),
+        (69, EIGHT_WOMEN_SCENARIO, "Eight Women"),
+    ],
+)
+def test_scenario_condition_reaches_both_prompt_paths(number: int, key: str, marker: str) -> None:
+    dweller = _dweller(vault=_vault(number=number, scenario_key=key))
+    for prompt in (build_chat_instructions(dweller), build_dweller_prompt(dweller)):
+        assert "Vault condition" in prompt
+        assert marker in prompt
+        assert "founding experiment" in prompt
+        assert "never infer the current" in prompt
+
+
+@pytest.mark.parametrize("scenario_key", [None, "unknown_scenario"])
+def test_scenario_condition_is_absent_for_standard_or_unknown(scenario_key: str | None) -> None:
+    dweller = _dweller(vault=_vault(number=67, scenario_key=scenario_key))
+    assert vault_condition_line(dweller) == ""
+    assert "Vault condition" not in build_chat_instructions(dweller)
+    assert "Vault condition" not in build_dweller_prompt(dweller)
+
+
+async def test_persisted_vault_scenario_reaches_the_chat_prompt(async_session, vault, dweller) -> None:
+    vault.scenario_key = SHORT_RATIONS_SCENARIO
+    async_session.add(vault)
+    await async_session.commit()
+    loaded = await dweller_crud.get(async_session, dweller.id)
+    read = DwellerReadFull.model_validate(loaded)
+    assert "Short Rations" in build_chat_instructions(read)
+
+
+async def test_vault_read_assembler_keeps_the_scenario_key(async_session, vault) -> None:
+    vault.scenario_key = SHORT_RATIONS_SCENARIO
+    async_session.add(vault)
+    await async_session.commit()
+    read = vault_with_numbers(vault, 0, 0, 0, 0)
+    assert read.scenario_key == SHORT_RATIONS_SCENARIO
+
+
+async def test_fallback_chat_system_message_carries_the_condition(monkeypatch, async_session, vault, dweller) -> None:
+    vault.scenario_key = SHORT_RATIONS_SCENARIO
+    async_session.add(vault)
+    await async_session.commit()
+    loaded = await dweller_crud.get(async_session, dweller.id)
+    read = DwellerReadFull.model_validate(loaded)
+    ai = SimpleNamespace(
+        chat_completion_with_usage=AsyncMock(
+            return_value=SimpleNamespace(
+                text="Rations are tight.", prompt_tokens=1, completion_tokens=2, total_tokens=3
+            )
+        )
+    )
+    monkeypatch.setattr(agent_runner, "get_ai_service", lambda: ai)
+
+    result = await run_fallback_chat_agent(async_session, read, "What is hard here?")
+
+    messages = ai.chat_completion_with_usage.await_args.args[0]
+    assert "Short Rations" in messages[0]["content"]
+    assert "founding experiment" in messages[0]["content"]
+    assert result.response_text == "Rations are tight."
 
 
 def _family_session(relatives: list, record: SimpleNamespace | None):

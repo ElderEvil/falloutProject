@@ -7,6 +7,7 @@ from app.core.enums import AgeGroupEnum
 from app.models.base import SPECIALModel
 from app.options.races import RaceOption, passes_as_human, race_descriptions, race_of, state_of_being_of
 from app.schemas.dweller import DwellerReadFull
+from app.services.vault.scenario_service import vault_scenario_service
 
 AGE_VOICE_GUIDANCE: dict[AgeGroupEnum, str] = {
     AgeGroupEnum.CHILD: (
@@ -115,6 +116,21 @@ def state_mind_line(dweller: object) -> str:
     return STATE_MIND_GUIDANCE.get((race.value, state), "")
 
 
+def vault_condition_line(dweller: object) -> str:
+    """The active experimental condition, framed as founding history (empty for standard vaults)."""
+    vault = getattr(dweller, "vault", None)
+    scenario = vault_scenario_service.get(getattr(vault, "scenario_key", None))
+    if scenario is None:
+        return ""
+    return (
+        f"Vault condition ({scenario.title}): {scenario.description} "
+        "This is the vault's founding experiment and established history, not a live census: "
+        "let it shape how you speak about daily life when it is relevant, but never infer the "
+        "current population, gender ratio, food, water or production from it. Use the live vault "
+        "figures above."
+    )
+
+
 def family_prompt_line(family: Sequence[Mapping[str, Any]]) -> str:
     """Authoritative family line; empty when no relatives are registered."""
     members = [f"{member['name']} ({member['relation']})" for member in family if member.get("name")]
@@ -128,6 +144,7 @@ def dweller_trait_lines(dweller: object, family: Sequence[Mapping[str, Any]] = (
     candidates = (
         identity_line(dweller),
         state_mind_line(dweller),
+        vault_condition_line(dweller),
         age_voice_line(getattr(dweller, "age_group", None)),
         happiness_mood_line(getattr(dweller, "happiness", 50)),
         family_prompt_line(family),

@@ -16,6 +16,7 @@ def vault_with_numbers(
 ) -> VaultReadWithNumbers:
     return VaultReadWithNumbers(
         **vault_obj.model_dump(),
+        scenario_key=vault_obj.scenario_key,
         room_count=room_count,
         dweller_count=dweller_count,
         stimpack=stimpack,

@@ -11,7 +11,7 @@ from app.utils.serialize_types import UTCDateTimeJSON
 
 
 class VaultCreate(VaultBase):
-    vault_mode: VaultModeEnum = VaultModeEnum.STANDARD  # ty: ignore[invalid-mutable-override]  # API narrows stored str
+    vault_mode: VaultModeEnum = VaultModeEnum.STANDARD  # ty: ignore[incompatible-mutable-override]  # API narrows stored str
 
 
 class VaultCreateWithUserID(VaultBase):
@@ -81,6 +81,7 @@ class VaultRead(VaultBase):
     created_at: UTCDateTimeJSON
     updated_at: UTCDateTimeJSON
     resource_warnings: list[ResourceLevelWarning] = Field(default_factory=list)
+    scenario_key: str | None = None
 
 
 class UnassignResponse(BaseModel):

@@ -255,9 +255,7 @@ onUnmounted(() => {
       <div
         class="container mx-auto flex min-w-0 flex-1 items-center gap-5 px-0 sm:gap-6 sm:px-4 lg:px-8"
       >
-        <div
-          class="flex min-w-0 flex-1 items-center justify-between gap-5 overflow-x-auto sm:gap-6"
-        >
+        <div class="flex min-w-0 flex-1 items-center gap-5 overflow-x-auto sm:gap-6">
           <div
             v-if="isVaultRoute && isAuthenticated"
             class="flex shrink-0 items-center gap-2 sm:gap-3"
@@ -288,7 +286,7 @@ onUnmounted(() => {
           </div>
           <div
             v-if="isVaultRoute && isAuthenticated"
-            class="shrink-0"
+            class="mx-auto shrink-0"
             role="region"
             aria-label="Vault resources"
           >

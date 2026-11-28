@@ -249,6 +249,20 @@ describe('NavBar', () => {
     expect(currency.element.textContent).toContain('500')
   })
 
+  it('centers the resource group in the row between population and the currency', async () => {
+    signIn()
+    vaultHeader.isVaultRoute!.value = true
+
+    const wrapper = await mountNavBar()
+
+    const resources = wrapper.find('[aria-label="Vault resources"]')
+    // The row must not justify-between the two remaining groups, or the resources slide
+    // to the right; the group itself centers in the free space instead.
+    expect(resources.element.parentElement?.classList.contains('justify-between')).toBe(false)
+    expect(resources.classes()).toContain('mx-auto')
+    wrapper.unmount()
+  })
+
   it('renders the Nuka bottles dash until loaded, then the formatted count', async () => {
     signIn()
     vaultHeader.isVaultRoute!.value = true

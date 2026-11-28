@@ -197,7 +197,8 @@ async def test_an_insolvent_defender_cannot_accept_a_staked_duel(
     duel = await pvp_duel_crud.get_duel(async_session, read.duel_id)
     assert duel is not None
     assert PvpDuelStatus(duel.status) == PvpDuelStatus.OPEN, "a refused settle leaves the duel standing"
-    assert vault.bottle_caps == 4_500 and defender_vault.bottle_caps == 100
+    assert vault.bottle_caps == 4_500
+    assert defender_vault.bottle_caps == 100
 
 
 async def test_an_expired_staked_duel_refunds_the_challenger_exactly_once(

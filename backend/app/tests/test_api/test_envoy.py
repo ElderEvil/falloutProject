@@ -652,7 +652,9 @@ async def test_ceasefire_lapses_to_contact_on_read(async_client, owner, vault, u
     assert VaultRelationStatus(row.status) == VaultRelationStatus.CONTACT
 
 
-async def test_a_stake_duel_is_refused_outside_war(async_client, owner, async_session, vault, dweller, user_with_vault) -> None:
+async def test_a_stake_duel_is_refused_outside_war(
+    async_client, owner, async_session, vault, dweller, user_with_vault
+) -> None:
     _other_user, other = user_with_vault
     await _relation(async_session, vault, other, VaultRelationStatus.CONTACT)
 
@@ -664,7 +666,9 @@ async def test_a_stake_duel_is_refused_outside_war(async_client, owner, async_se
     assert "only legal at war" in refused.json()["detail"].lower()
 
 
-async def test_a_stake_duel_at_war_escrows_the_stake(async_client, owner, async_session, vault, dweller, user_with_vault) -> None:
+async def test_a_stake_duel_at_war_escrows_the_stake(
+    async_client, owner, async_session, vault, dweller, user_with_vault
+) -> None:
     _other_user, other = user_with_vault
     await crud.vault.update(async_session, vault.id, {"bottle_caps": 5_000})
     await _relation(async_session, vault, other, VaultRelationStatus.WAR, war_started_at=utcnow())
@@ -680,7 +684,9 @@ async def test_a_stake_duel_at_war_escrows_the_stake(async_client, owner, async_
     assert await _caps(async_session, vault) == 5_000 - game_config.diplomacy.stake_min
 
 
-async def test_fatigue_flags_a_long_war_and_raises_its_price(async_client, owner, async_session, vault, user_with_vault) -> None:
+async def test_fatigue_flags_a_long_war_and_raises_its_price(
+    async_client, owner, async_session, vault, user_with_vault
+) -> None:
     _other_user, other = user_with_vault
     diplomacy = game_config.diplomacy
     started = utcnow() - timedelta(days=diplomacy.fatigue_start_days + 1)

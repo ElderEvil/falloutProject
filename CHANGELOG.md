@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.42.0 (2026-11-28)
+
+### Features
+
+* **quests:** resolve combat quests with danger bands ([#1605](https://github.com/ElderEvil/falloutProject/issues/1605)) 3595578
+
 ## 3.41.0 (2026-11-28)
 
 ### Features

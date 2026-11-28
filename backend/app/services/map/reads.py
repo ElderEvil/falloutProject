@@ -408,12 +408,8 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
             CombatZoneMarkerRead(
                 id=str(combat_zone_poi.id if combat_zone_poi else COMBAT_ZONE_LOCATION_ID),
                 name=combat_zone_poi.name if combat_zone_poi else COMBAT_ZONE_NAME,
-                coord_x=round(
-                    (combat_zone_poi.coord_x if combat_zone_poi else COMBAT_ZONE_COORDS[0]) * WORLD_SCALE, 1
-                ),
-                coord_y=round(
-                    (combat_zone_poi.coord_y if combat_zone_poi else COMBAT_ZONE_COORDS[1]) * WORLD_SCALE, 1
-                ),
+                coord_x=round((combat_zone_poi.coord_x if combat_zone_poi else COMBAT_ZONE_COORDS[0]) * WORLD_SCALE, 1),
+                coord_y=round((combat_zone_poi.coord_y if combat_zone_poi else COMBAT_ZONE_COORDS[1]) * WORLD_SCALE, 1),
                 enabled=game_config.combat_zone.enabled,
             )
             if combat_zone_found

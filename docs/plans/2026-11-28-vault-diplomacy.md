@@ -238,12 +238,69 @@ Each slice ends with a playtest hypothesis, per the feature-intake gate.
 - **Hypothesis:** strangers hail each other and answer within a day, at a rate that makes the filing lock
   feel like scarcity rather than friction.
 
-### Slice 2 — statuses with teeth, ~600 prod / 450 test
-- ACCORD, EMBARGO, WAR: trade gating, stake duels, war upkeep, breaking costs, standing deltas.
-- Standing treaty **upkeep** (25/day accord, 75/day compact) with arrears auto-void — the one tick change.
-- Ceasefire lifecycle and the War Fatigue clock; no forced ceasefire anywhere in the code path.
-- **Hypothesis:** at least one war per ten vault pairs, and wars end by ceasefire rather than abandonment,
-  with trade loss visible in caps/day.
+### Slice 2 — split, because "statuses with teeth" is two different jobs
+
+**Slice 2a — treaties that cost money (this PR).** ACCORD/COMPACT/CEASEFIRE become real:
+filings that move the pair up the ladder, lazy daily upkeep charged through the existing resource
+pass, arrears that void the treaty, and a war declaration that is an act rather than an offer.
+
+**Slice 2b — war that hurts (next PR).** Stake duels at WAR (escrow + settlement), the War Fatigue
+clock that makes a ceasefire free, the broker's arbitration offer, and the −10 % income penalty for
+refusing a ceasefire. Deferred because it touches `PvpDuel` settlement and the combat path, which is a
+different blast radius from the ladder.
+
+The split is deliberate: 2a can ship behind the same flag and be tuned by env alone, while 2b changes
+how an existing subsystem settles money.
+
+#### Slice 2a API contract — locked before implementation
+
+All routes stay under `/vaults/{vault_id}/envoy` and keep the vault-authorization + dark-flag behaviour.
+
+| Route | Body | Result |
+|---|---|---|
+| `POST /treaties` | `{target_vault_id, kind: ACCORD\|COMPACT\|CEASEFIRE}` | 201, the PENDING filing. One pending filing per pair per direction still applies. |
+| `POST /declare` | `{target_vault_id}` | 201, the relation at WAR. No consent, no filing: a declaration is an act. |
+| `POST /filings/{id}/respond` | `{accept: bool}` | Unchanged shape; now also applies the treaty transition on accept. |
+| `GET /signals` | — | Each signal gains `trade_locked`, `upkeep_per_day`, `status_since`, `war_days`, `ceasefire_until`. |
+| `GET /config` | — | Gains `trade_gate`, `accord_upkeep`, `compact_upkeep`, `war_upkeep_per_level`, `ceasefire_days`. |
+
+**Eligibility.** ACCORD may be filed from CONTACT or CEASEFIRE; COMPACT only from ACCORD; CEASEFIRE only
+from WAR. Declaring war is legal from CONTACT, ACCORD, COMPACT or CEASEFIRE — declaring on someone you
+have never met is not.
+
+**Transitions on accept.** ACCORD → `ACCORD`, COMPACT → `COMPACT`, CEASEFIRE → `CEASEFIRE` with
+`ceasefire_until = now + ceasefire_days`. Every accept stamps `status_since` and `settled_at = now`, so the
+new treaty starts its clock clean rather than billing the silence that preceded it.
+
+**Refusal.** −5 standing, `locked_until = now + refusal_lock_hours` on that pair, filing REFUSED. No
+forced peace, no auto-counter-offer: refusal is a real answer.
+
+**Upkeep — lazy, never a cron.** `settle_upkeep(db, vault_id, now)` runs inside
+`economy.update_vault_resources`, which the game already calls whenever a vault is read. For every relation
+of that vault: `days = (now - settled_at).days`; cost = `days × rate`, where rate is `accord_upkeep`,
+`compact_upkeep`, or `war_upkeep_per_level × vault.level` at WAR. Caps are withdrawn; `settled_at = now`.
+Partial days are not billed, so a treaty cannot be farmed by re-reading.
+
+**Arrears.** If the vault cannot pay a full day's upkeep: ACCORD and COMPACT void to CONTACT with −10
+standing (the treaty lapses for non-payment), and WAR floors the vault at 0 caps rather than deleting
+anything. No dweller is ever removed for war debt. The billing day still advances, so the debt is not
+carried forever.
+
+**Ceasefire lapse.** Read-time, not a job: a CEASEFIRE whose `ceasefire_until` has passed becomes CONTACT
+on the next read, and `GET /signals` never advertises a ceasefire that has already expired.
+
+**Trade gate.** `trading_post_service.buy_dweller` refuses a purchase from a vault whose pair status ranks
+below `diplomacy.trade_gate`; `get_market` marks such offers `trade_locked` using one batched relation
+query, not one per offer. `standoff` (today's default) locks nothing, so shipping 2a cannot close the market
+by accident.
+
+**Model additions** (one migration): `VaultRelation.settled_at`, `status_since`, `ceasefire_until`,
+`war_started_at` — all nullable UTC timestamps, so existing rows need no backfill and an un-migrated read
+still behaves like Slice 1.
+
+**Hypothesis.** A treaty that bills daily is signed only by pairs who actually trade, and a war declared
+without a casus belli (Slice 3) is visibly expensive within two days — measured as caps/day lost in the
+economy endpoint, not as player sentiment.
 
 ### Slice 3 — casus belli, ~350 prod / 250 test
 - Auto-generated grievances from real events (stake duel initiated against you, embargo placed, compact

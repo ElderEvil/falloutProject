@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.40.0 (2026-11-28)
+
+### Features
+
+* **map:** gate clearance with deterministic danger bands ([#1603](https://github.com/ElderEvil/falloutProject/issues/1603)) f83be17
+
 ## 3.39.0 (2026-11-28)
 
 ### Features

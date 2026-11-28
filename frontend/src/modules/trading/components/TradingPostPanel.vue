@@ -35,6 +35,11 @@ async function refreshMarket() {
   }
 }
 
+/** The backend locks offers from a pair below the trade gate; the row names the reason. */
+function lockedReason(offer: TradeOffer): string | null {
+  return offer.trade_locked ? 'NO ACCORD' : null
+}
+
 async function sell(offer: TradeOffer) {
   busyDwellerId.value = offer.dweller.id
   try {
@@ -141,12 +146,22 @@ watch(
               </div>
             </template>
             <template #actions>
+              <span
+                v-if="lockedReason(offer)"
+                class="text-xs font-bold tracking-[0.12em] text-danger"
+              >
+                {{ lockedReason(offer) }}
+              </span>
               <span class="text-sm font-bold text-terminal-green">{{ offer.price }} caps</span>
               <Button
                 variant="default"
                 size="xs"
                 class="border-2 border-theme-primary hover:shadow-glow-md"
-                :disabled="offer.price > bottleCaps || busyDwellerId === offer.dweller.id"
+                :disabled="
+                  offer.trade_locked ||
+                  offer.price > bottleCaps ||
+                  busyDwellerId === offer.dweller.id
+                "
                 @click="buy(offer)"
               >
                 <Icon

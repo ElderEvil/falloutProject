@@ -2,7 +2,7 @@
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
 import { Skeleton } from '@/core/components/ui/skeleton'
-import type { EnvoySignal } from '../models/envoy'
+import type { EnvoySignal, TreatyKind } from '../models/envoy'
 import SignalCard from './SignalCard.vue'
 
 withDefaults(
@@ -19,6 +19,8 @@ withDefaults(
 const emit = defineEmits<{
   hail: [signal: EnvoySignal]
   respond: [signal: EnvoySignal, accept: boolean]
+  propose: [signal: EnvoySignal, kind: TreatyKind]
+  declare: [signal: EnvoySignal]
 }>()
 </script>
 
@@ -53,6 +55,8 @@ const emit = defineEmits<{
             :busy="busy"
             @hail="emit('hail', signal)"
             @respond="(accept) => emit('respond', signal, accept)"
+            @propose="(kind) => emit('propose', signal, kind)"
+            @declare="emit('declare', signal)"
           />
         </li>
       </ul>

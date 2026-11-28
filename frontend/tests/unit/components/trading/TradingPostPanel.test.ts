@@ -48,6 +48,7 @@ const offer = (overrides: Partial<TradeOffer> = {}): TradeOffer => ({
   price: 100,
   has_bio: true,
   places_visited: 3,
+  trade_locked: false,
   ...overrides,
 })
 
@@ -144,6 +145,32 @@ describe('TradingPostPanel', () => {
     const wrapper = await mountPanel()
 
     expect(findButton(wrapper, 'Buy').attributes('disabled')).toBeDefined()
+  })
+
+  it('renders a locked offer as blocked and names the gate', async () => {
+    vi.mocked(tradingService.getMarket).mockResolvedValue(
+      market({
+        market_offers: [offer({ trade_locked: true })],
+        my_listings: [offer({ dweller: dweller({ id: 'dweller-2' }) })],
+        bottle_caps: 500,
+      })
+    )
+    const wrapper = await mountPanel()
+
+    expect(wrapper.text()).toContain('NO ACCORD')
+    expect(findButton(wrapper, 'Buy').attributes('disabled')).toBeDefined()
+    // Own listings never carry the gate: selling is not gated by the pair's status.
+    expect(findButton(wrapper, 'Sell').attributes('disabled')).toBeUndefined()
+  })
+
+  it('leaves an ungated offer tradeable and unnamed', async () => {
+    vi.mocked(tradingService.getMarket).mockResolvedValue(
+      market({ market_offers: [offer()], bottle_caps: 500 })
+    )
+    const wrapper = await mountPanel()
+
+    expect(wrapper.text()).not.toContain('NO ACCORD')
+    expect(findButton(wrapper, 'Buy').attributes('disabled')).toBeUndefined()
   })
 
   it('disables the in-flight action while a trade is pending and re-enables it after', async () => {

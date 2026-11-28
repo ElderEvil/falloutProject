@@ -12,7 +12,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.api.deps import get_current_active_user
-from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, PlaceKindEnum
+from app.core.enums import (
+    DiplomaticFilingKind,
+    DwellerLocationRelationEnum,
+    LocationTypeEnum,
+    PlaceKindEnum,
+    VaultRelationStatus,
+)
 from app.core.game_config import game_config
 from app.crud.vault_relation import ordered_pair
 from app.crud.vault_relation import vault_relation as relation_crud
@@ -23,6 +29,7 @@ from app.models.user import User
 from app.models.vault_relation import VaultRelation
 from app.models.world_location import DwellerLocation, VaultLocationState, WorldLocation
 from app.schemas.dweller import DwellerCreate
+from app.services.diplomacy_upkeep_service import settle_upkeep
 from app.tests.factory.dwellers import create_rush_dweller_payload
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
@@ -103,11 +110,15 @@ async def test_flag_off_returns_404_on_all_six_routes(async_client, owner, vault
     responses = [
         await async_client.get(f"/vaults/{vault.id}/envoy/signals"),
         await async_client.post(f"/vaults/{vault.id}/envoy/hail", json={"target_vault_id": absent}),
+        await async_client.post(
+            f"/vaults/{vault.id}/envoy/treaties", json={"target_vault_id": absent, "kind": "ACCORD"}
+        ),
+        await async_client.post(f"/vaults/{vault.id}/envoy/declare", json={"target_vault_id": absent}),
         await async_client.post(f"/vaults/{vault.id}/envoy/filings/{absent}/respond", json={"accept": True}),
         await async_client.get(f"/vaults/{vault.id}/envoy/log"),
         await async_client.get(f"/vaults/{vault.id}/envoy/config"),
     ]
-    assert [response.status_code for response in responses] == [404] * 5
+    assert [response.status_code for response in responses] == [404] * 7
 
 
 async def test_signals_gate_hailing_on_a_visited_place_in_range(
@@ -370,3 +381,272 @@ async def test_config_reports_the_effective_knobs(async_client, owner, vault, us
     assert body["filing_ttl_hours"] == game_config.diplomacy.filing_ttl_hours
     assert body["refusal_lock_hours"] == game_config.diplomacy.refusal_lock_hours
     assert body["stake_max"] == game_config.diplomacy.stake_max
+    assert body["accord_upkeep"] == game_config.diplomacy.accord_upkeep
+    assert body["compact_upkeep"] == game_config.diplomacy.compact_upkeep
+    assert body["war_upkeep_per_level"] == game_config.diplomacy.war_upkeep_per_level
+    assert body["ceasefire_days"] == game_config.diplomacy.ceasefire_days
+
+
+async def _relation(async_session: AsyncSession, vault, other, status: VaultRelationStatus, **fields) -> VaultRelation:
+    """Seed (or re-status) the pair row directly; treaty paths never accept a client-set status."""
+    low, high = ordered_pair(vault.id, other.id)
+    row = (
+        await async_session.execute(
+            select(VaultRelation).where(VaultRelation.vault_a_id == low, VaultRelation.vault_b_id == high)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        row = VaultRelation(vault_a_id=low, vault_b_id=high)
+        async_session.add(row)
+    row.status = status
+    for key, value in fields.items():
+        setattr(row, key, value)
+    await async_session.commit()
+    return row
+
+
+async def _treaty(client, vault, other, kind: str):
+    return await client.post(
+        f"/vaults/{vault.id}/envoy/treaties",
+        json={"target_vault_id": str(other.id), "kind": kind},
+    )
+
+
+async def _caps(async_session: AsyncSession, vault) -> int:
+    await async_session.refresh(vault)
+    return vault.bottle_caps
+
+
+async def test_accord_filing_eligibility_matrix(async_client, owner, vault, user_with_vault, async_session) -> None:
+    _other_user, other = user_with_vault
+
+    hail = await _treaty(async_client, vault, other, "HAIL")
+    assert hail.status_code == 400, hail.text
+
+    unmet = await _treaty(async_client, vault, other, "ACCORD")
+    assert unmet.status_code == 409, unmet.text
+
+    await _relation(async_session, vault, other, VaultRelationStatus.ACCORD)
+    from_accord = await _treaty(async_client, vault, other, "ACCORD")
+    assert from_accord.status_code == 409, from_accord.text
+
+    await _relation(async_session, vault, other, VaultRelationStatus.WAR)
+    from_war = await _treaty(async_client, vault, other, "ACCORD")
+    assert from_war.status_code == 409, from_war.text
+
+    await _relation(async_session, vault, other, VaultRelationStatus.CEASEFIRE, ceasefire_until=None)
+    filed = await _treaty(async_client, vault, other, "ACCORD")
+    assert filed.status_code == 201, filed.text
+    assert filed.json()["kind"] == "ACCORD"
+    assert filed.json()["status"] == "PENDING"
+    assert filed.json()["terms"] == {}
+
+    duplicate = await _treaty(async_client, vault, other, "ACCORD")
+    assert duplicate.status_code == 409, duplicate.text
+
+
+async def test_compact_requires_an_accord(async_client, owner, vault, user_with_vault, async_session) -> None:
+    _other_user, other = user_with_vault
+
+    await _relation(async_session, vault, other, VaultRelationStatus.CONTACT)
+    refused = await _treaty(async_client, vault, other, "COMPACT")
+    assert refused.status_code == 409, refused.text
+
+    await _relation(async_session, vault, other, VaultRelationStatus.ACCORD)
+    filed = await _treaty(async_client, vault, other, "COMPACT")
+    assert filed.status_code == 201, filed.text
+    assert filed.json()["kind"] == "COMPACT"
+
+
+async def test_ceasefire_requires_a_war(async_client, owner, vault, user_with_vault, async_session) -> None:
+    _other_user, other = user_with_vault
+
+    await _relation(async_session, vault, other, VaultRelationStatus.ACCORD)
+    refused = await _treaty(async_client, vault, other, "CEASEFIRE")
+    assert refused.status_code == 409, refused.text
+
+    await _relation(async_session, vault, other, VaultRelationStatus.WAR)
+    filed = await _treaty(async_client, vault, other, "CEASEFIRE")
+    assert filed.status_code == 201, filed.text
+    assert filed.json()["kind"] == "CEASEFIRE"
+
+
+async def test_accepting_a_treaty_moves_the_ladder_and_starts_its_clock(
+    async_client, owner, vault, user_with_vault, async_session
+) -> None:
+    other_user, other = user_with_vault
+    await _claim(async_session, vault, other)
+    await _relation(async_session, vault, other, VaultRelationStatus.CONTACT, standing=5)
+    started = utcnow()
+
+    filing_id = (await _treaty(async_client, vault, other, "ACCORD")).json()["filing_id"]
+    app.dependency_overrides[get_current_active_user] = lambda: other_user
+    accepted = await async_client.post(f"/vaults/{other.id}/envoy/filings/{filing_id}/respond", json={"accept": True})
+    assert accepted.status_code == 200, accepted.text
+
+    signal = _signal((await async_client.get(f"/vaults/{other.id}/envoy/signals")).json(), vault)
+    assert signal["status"] == "ACCORD"
+    assert signal["standing"] == 5
+    assert signal["upkeep_per_day"] == game_config.diplomacy.accord_upkeep
+    assert signal["trade_locked"] is False  # standoff gate closes nothing
+    assert _instant(signal["status_since"]) >= started - timedelta(seconds=5)
+    row = await relation_crud.get_pair(async_session, vault_id=vault.id, other_vault_id=other.id)
+    assert row.settled_at is not None
+    assert row.ceasefire_until is None
+
+    app.dependency_overrides[get_current_active_user] = lambda: owner
+    compact_id = (await _treaty(async_client, vault, other, "COMPACT")).json()["filing_id"]
+    app.dependency_overrides[get_current_active_user] = lambda: other_user
+    accepted = await async_client.post(f"/vaults/{other.id}/envoy/filings/{compact_id}/respond", json={"accept": True})
+    assert accepted.status_code == 200, accepted.text
+
+    signal = _signal((await async_client.get(f"/vaults/{other.id}/envoy/signals")).json(), vault)
+    assert signal["status"] == "COMPACT"
+    assert signal["upkeep_per_day"] == game_config.diplomacy.compact_upkeep
+
+
+async def test_an_accord_offered_before_a_war_cannot_end_it(
+    async_client, owner, vault, user_with_vault, async_session
+) -> None:
+    """An offer must not outrank the rung its pair reached after it was filed."""
+    other_user, other = user_with_vault
+    await _relation(async_session, vault, other, VaultRelationStatus.CONTACT)
+    filing_id = (await _treaty(async_client, vault, other, "ACCORD")).json()["filing_id"]
+
+    declared = await async_client.post(f"/vaults/{vault.id}/envoy/declare", json={"target_vault_id": str(other.id)})
+    assert declared.status_code == 201, declared.text
+
+    app.dependency_overrides[get_current_active_user] = lambda: other_user
+    stale = await async_client.post(f"/vaults/{other.id}/envoy/filings/{filing_id}/respond", json={"accept": True})
+    assert stale.status_code == 409, stale.text
+
+    row = await relation_crud.get_pair(async_session, vault_id=vault.id, other_vault_id=other.id)
+    assert row is not None
+    assert VaultRelationStatus(row.status) == VaultRelationStatus.WAR
+    app.dependency_overrides[get_current_active_user] = lambda: owner
+
+
+async def test_declaring_war_from_unmet_is_refused_and_from_an_accord_is_allowed(
+    async_client, owner, vault, user_with_vault, async_session
+) -> None:
+    _other_user, other = user_with_vault
+    await _claim(async_session, vault, other)
+
+    unmet = await async_client.post(f"/vaults/{vault.id}/envoy/declare", json={"target_vault_id": str(other.id)})
+    assert unmet.status_code == 409, unmet.text
+
+    await _relation(
+        async_session,
+        vault,
+        other,
+        VaultRelationStatus.ACCORD,
+        standing=0,
+        ceasefire_until=utcnow() + timedelta(days=1),
+    )
+    declared = await async_client.post(f"/vaults/{vault.id}/envoy/declare", json={"target_vault_id": str(other.id)})
+    assert declared.status_code == 201, declared.text
+    body = declared.json()
+    assert body["status"] == "WAR"
+    assert body["standing"] == -25
+    assert body["war_started_at"] is not None
+    assert body["ceasefire_until"] is None
+
+    signal = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert signal["status"] == "WAR"
+    assert signal["trade_locked"] is True
+    assert signal["war_days"] == 0
+    assert signal["upkeep_per_day"] == game_config.diplomacy.war_upkeep_per_level
+
+
+async def test_settle_upkeep_charges_whole_days_only(async_session, vault, user_with_vault) -> None:
+    _other_user, other = user_with_vault
+    await crud.vault.update(async_session, vault.id, {"bottle_caps": 1000})
+    await _relation(async_session, vault, other, VaultRelationStatus.ACCORD, settled_at=utcnow() - timedelta(hours=25))
+
+    await settle_upkeep(async_session, vault_id=vault.id, now=utcnow())
+    await async_session.commit()
+    charged = 1000 - game_config.diplomacy.accord_upkeep
+    assert await _caps(async_session, vault) == charged
+
+    partial = utcnow() - timedelta(hours=23)
+    await _relation(async_session, vault, other, VaultRelationStatus.ACCORD, settled_at=partial)
+    await settle_upkeep(async_session, vault_id=vault.id, now=utcnow())
+    await async_session.commit()
+    assert await _caps(async_session, vault) == charged
+    row = await relation_crud.get_pair(async_session, vault_id=vault.id, other_vault_id=other.id)
+    assert abs(row.settled_at - partial) < timedelta(seconds=2)
+
+
+async def test_arrears_void_an_accord_without_draining_caps(async_session, vault, user_with_vault) -> None:
+    _other_user, other = user_with_vault
+    await crud.vault.update(async_session, vault.id, {"bottle_caps": 10})
+    await _relation(
+        async_session,
+        vault,
+        other,
+        VaultRelationStatus.ACCORD,
+        standing=0,
+        settled_at=utcnow() - timedelta(days=1),
+    )
+
+    await settle_upkeep(async_session, vault_id=vault.id, now=utcnow())
+    await async_session.commit()
+
+    row = await relation_crud.get_pair(async_session, vault_id=vault.id, other_vault_id=other.id)
+    assert VaultRelationStatus(row.status) == VaultRelationStatus.CONTACT
+    assert row.standing == -10
+    assert row.settled_at is not None  # the billing day still advanced
+    assert await _caps(async_session, vault) == 10
+
+
+async def test_war_upkeep_floors_caps_and_keeps_every_dweller(async_session, vault, user_with_vault) -> None:
+    _other_user, other = user_with_vault
+    await crud.vault.update(async_session, vault.id, {"bottle_caps": 30})
+    await crud.dweller.create(
+        db_session=async_session, obj_in=DwellerCreate(**create_rush_dweller_payload(), vault_id=vault.id)
+    )
+    await _relation(
+        async_session,
+        vault,
+        other,
+        VaultRelationStatus.WAR,
+        war_started_at=utcnow() - timedelta(days=2),
+        settled_at=utcnow() - timedelta(days=1),
+    )
+    dwellers = await crud.dweller.count_alive_in_vault(async_session, vault.id)
+
+    await settle_upkeep(async_session, vault_id=vault.id, now=utcnow())
+    await async_session.commit()
+
+    assert game_config.diplomacy.war_upkeep_per_level * 1 > 30  # the day costs more than the vault holds
+    assert await _caps(async_session, vault) == 0
+    assert await crud.dweller.count_alive_in_vault(async_session, vault.id) == dwellers
+
+
+async def test_ceasefire_lapses_to_contact_on_read(async_client, owner, vault, user_with_vault, async_session) -> None:
+    _other_user, other = user_with_vault
+    await _claim(async_session, vault, other)
+    await _relation(
+        async_session,
+        vault,
+        other,
+        VaultRelationStatus.CEASEFIRE,
+        ceasefire_until=utcnow() + timedelta(days=1),
+    )
+    live = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert live["status"] == "CEASEFIRE"
+    assert live["ceasefire_until"] is not None
+
+    await _relation(
+        async_session,
+        vault,
+        other,
+        VaultRelationStatus.CEASEFIRE,
+        ceasefire_until=utcnow() - timedelta(minutes=1),
+    )
+    lapsed = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert lapsed["status"] == "CONTACT"
+    assert lapsed["ceasefire_until"] is None
+    row = await relation_crud.get_pair(async_session, vault_id=vault.id, other_vault_id=other.id)
+    await async_session.refresh(row)
+    assert VaultRelationStatus(row.status) == VaultRelationStatus.CONTACT

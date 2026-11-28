@@ -5466,6 +5466,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/envoy/treaties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * File Treaty
+         * @description Offer an accord, compact or ceasefire to a vault you are in contact with.
+         */
+        post: operations["file_treaty_api_v1_vaults__vault_id__envoy_treaties_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/envoy/declare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Declare War
+         * @description Declare war on a vault you have met; a declaration takes no answer.
+         */
+        post: operations["declare_war_api_v1_vaults__vault_id__envoy_declare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/envoy/filings/{filing_id}/respond": {
         parameters: {
             query?: never;
@@ -8439,6 +8479,17 @@ export interface components {
             stake_max: number;
         };
         /**
+         * EnvoyDeclareWar
+         * @description A declaration is an act, not an offer: nobody answers it.
+         */
+        EnvoyDeclareWar: {
+            /**
+             * Target Vault Id
+             * Format: uuid
+             */
+            target_vault_id: string;
+        };
+        /**
          * EnvoyFilingRead
          * @description One filing with its terms and answer.
          */
@@ -8499,6 +8550,26 @@ export interface components {
             target_vault_id: string;
         };
         /**
+         * EnvoyRelationRead
+         * @description The pair row a declaration returns: the new status and the clock it started.
+         */
+        EnvoyRelationRead: {
+            /**
+             * Vault Id
+             * Format: uuid
+             */
+            vault_id: string;
+            status: components["schemas"]["VaultRelationStatus"];
+            /** Standing */
+            standing: number;
+            /** Status Since */
+            status_since?: string | null;
+            /** War Started At */
+            war_started_at?: string | null;
+            /** Ceasefire Until */
+            ceasefire_until?: string | null;
+        };
+        /**
          * EnvoySignalRead
          * @description One live vault on the atlas with this vault's relation to it.
          */
@@ -8530,10 +8601,41 @@ export interface components {
              * @description A hail from that vault is waiting for an answer
              */
             incoming_hail: boolean;
+            /**
+             * Trade Locked
+             * @description A Trading Post purchase from that vault would be refused
+             */
+            trade_locked: boolean;
+            /**
+             * Upkeep Per Day
+             * @description Caps this vault pays each whole day for the current status
+             */
+            upkeep_per_day: number;
             /** Met At */
             met_at?: string | null;
             /** Locked Until */
             locked_until?: string | null;
+            /** Status Since */
+            status_since?: string | null;
+            /**
+             * War Days
+             * @description Whole days at WAR; null unless at war
+             */
+            war_days?: number | null;
+            /** Ceasefire Until */
+            ceasefire_until?: string | null;
+        };
+        /**
+         * EnvoyTreatyCreate
+         * @description Offer one rung of the ladder; the recipient's answer moves the pair.
+         */
+        EnvoyTreatyCreate: {
+            /**
+             * Target Vault Id
+             * Format: uuid
+             */
+            target_vault_id: string;
+            kind: components["schemas"]["DiplomaticFilingKind"];
         };
         /**
          * ExitDecisionResponse
@@ -12140,6 +12242,11 @@ export interface components {
              * @default 0
              */
             places_visited: number;
+            /**
+             * Trade Locked
+             * @default false
+             */
+            trade_locked: boolean;
         };
         /**
          * TradeResultResponse
@@ -21937,6 +22044,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvoyFilingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    file_treaty_api_v1_vaults__vault_id__envoy_treaties_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvoyTreatyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvoyFilingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    declare_war_api_v1_vaults__vault_id__envoy_declare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvoyDeclareWar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvoyRelationRead"];
                 };
             };
             /** @description Validation Error */

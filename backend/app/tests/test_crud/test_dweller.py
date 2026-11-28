@@ -65,6 +65,19 @@ async def test_move_dweller_to_room(async_session: AsyncSession):
         await dweller_service.move_to_room(async_session, dweller_id=dweller.id, room_id=room_3.id)
 
 
+async def test_move_a_fighting_contender_to_a_room_rejected(async_session: AsyncSession):
+    """A dweller in the ring is not on the vault floor: the posting would be lost on their return."""
+    vault = await _user_vault(async_session)
+    dweller = await _dweller(async_session, vault)
+    dweller.status = DwellerStatusEnum.FIGHTING
+    dweller.room_id = None
+    await async_session.commit()
+    room = await _room(async_session, vault, category=RoomTypeEnum.PRODUCTION)
+
+    with pytest.raises(ResourceConflictException, match="fighting in the Combat Zone"):
+        await dweller_service.move_to_room(async_session, dweller_id=dweller.id, room_id=room.id)
+
+
 async def test_move_teen_to_arena_rejected(async_session: AsyncSession):
     vault = await _user_vault(async_session)
     dweller = await _dweller(async_session, vault)

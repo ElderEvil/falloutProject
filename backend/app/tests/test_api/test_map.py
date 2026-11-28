@@ -1,10 +1,12 @@
 import pytest
 
-from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum
+from app.core.combat_zone import COMBAT_ZONE_NAME, COMBAT_ZONE_NORMALIZED
+from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, PlaceKindEnum
 from app.core.game_config import game_config
 from app.crud.vault_slot import vault_slot
 from app.crud.world_location import world_location as wl_crud
 from app.models.user import User
+from app.models.world_location import WorldLocation
 from app.services.collectible_service import collectible_service
 from app.services.dweller_service import dweller_service
 from app.services.map_service import map_service
@@ -92,6 +94,33 @@ async def test_world_roads_api_is_authenticated_and_reads_the_persisted_layer(
     assert response.json()["roads"] is None
     await async_session.refresh(snapshot)
     assert snapshot.roads is None  # reads do not backfill
+
+
+async def test_the_combat_zone_appears_only_after_the_vault_finds_it(
+    async_client, async_session, superuser_token_headers, vault
+) -> None:
+    """A landmark the vault has never found is not a pin it can click."""
+    poi = WorldLocation(
+        name=COMBAT_ZONE_NAME,
+        normalized_name=COMBAT_ZONE_NORMALIZED,
+        kind=PlaceKindEnum.PLACE,
+        coord_x=4.0,
+        coord_y=4.0,
+    )
+    async_session.add(poi)
+    await async_session.flush()
+
+    before = (await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)).json()
+    assert before["combat_zone"] is None
+
+    await wl_crud.get_or_create_state(
+        async_session, vault_id=vault.id, location_id=poi.id, location_type=LocationTypeEnum.DISCOVERY
+    )
+    await async_session.commit()
+
+    after = (await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)).json()
+    assert after["combat_zone"] is not None
+    assert after["combat_zone"]["id"] == str(poi.id)
 
 
 async def test_get_vault_map_hides_collectible_sets_while_the_feature_is_dark(

@@ -384,6 +384,11 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
 
     expedition_sites = await _expedition_site_markers(db_session, vault)
     combat_zone_poi = await combat_zone_crud.get_poi(db_session)
+    # A landmark exists only once this vault has found it: no discovery, no map pin and no entry.
+    combat_zone_found = (
+        combat_zone_poi is not None
+        and await wl_crud.get_state(db_session, vault_id=vault.id, location_id=combat_zone_poi.id) is not None
+    )
     # Dark feature: the catalog and its progress are not advertised while collectibles are off.
     collectible_sets = (
         await collectible_service.set_progress(db_session, vault_id=vault.id)
@@ -399,12 +404,20 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         place_groups=[PlaceGroupRead(**group) for group in load_place_groups()],
         expedition_sites=expedition_sites,
         collectible_sets=collectible_sets,
-        combat_zone=CombatZoneMarkerRead(
-            id=str(combat_zone_poi.id if combat_zone_poi else COMBAT_ZONE_LOCATION_ID),
-            name=combat_zone_poi.name if combat_zone_poi else COMBAT_ZONE_NAME,
-            coord_x=round((combat_zone_poi.coord_x if combat_zone_poi else COMBAT_ZONE_COORDS[0]) * WORLD_SCALE, 1),
-            coord_y=round((combat_zone_poi.coord_y if combat_zone_poi else COMBAT_ZONE_COORDS[1]) * WORLD_SCALE, 1),
-            enabled=game_config.combat_zone.enabled,
+        combat_zone=(
+            CombatZoneMarkerRead(
+                id=str(combat_zone_poi.id if combat_zone_poi else COMBAT_ZONE_LOCATION_ID),
+                name=combat_zone_poi.name if combat_zone_poi else COMBAT_ZONE_NAME,
+                coord_x=round(
+                    (combat_zone_poi.coord_x if combat_zone_poi else COMBAT_ZONE_COORDS[0]) * WORLD_SCALE, 1
+                ),
+                coord_y=round(
+                    (combat_zone_poi.coord_y if combat_zone_poi else COMBAT_ZONE_COORDS[1]) * WORLD_SCALE, 1
+                ),
+                enabled=game_config.combat_zone.enabled,
+            )
+            if combat_zone_found
+            else None
         ),
     )
 

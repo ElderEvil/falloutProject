@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.39.0 (2026-11-28)
+
+### Features
+
+* **diplomacy:** Envoy Terminal — first contact replaces the Trading Post (Slice 1) ef7cc9b
+
 ## 3.38.0 (2026-11-28)
 
 ### Features

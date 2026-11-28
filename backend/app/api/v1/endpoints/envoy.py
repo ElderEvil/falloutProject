@@ -18,7 +18,9 @@ from app.schemas.envoy import (
     EnvoyTreatyCreate,
 )
 from app.schemas.pvp_duel import PvpDuelRead
+from app.schemas.raid import RaidCreate, RaidRead
 from app.services.envoy_service import envoy_service
+from app.services.raid_service import raid_service
 
 
 def require_vault_diplomacy() -> None:
@@ -93,6 +95,31 @@ async def post_stake_duel(
     return await envoy_service.post_stake_duel(
         db_session, vault_id, target_vault_id=body.target_vault_id, dweller_ids=body.dweller_ids
     )
+
+
+@router.post("/raids", response_model=RaidRead, status_code=status.HTTP_201_CREATED)
+async def launch_raid(
+    vault_id: UUID,
+    body: RaidCreate,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> RaidRead:
+    """Send a party against a belligerent; the defence and the loot are frozen at launch."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await raid_service.create_raid(
+        db_session, vault_id, target_vault_id=body.target_vault_id, dweller_ids=body.dweller_ids
+    )
+
+
+@router.get("/raids", response_model=list[RaidRead])
+async def list_raids(
+    vault_id: UUID,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> list[RaidRead]:
+    """This vault's raids in both directions; due raids settle before the list is read."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await raid_service.list_raids(db_session, vault_id)
 
 
 @router.post("/filings/{filing_id}/respond", response_model=EnvoyFilingRead)

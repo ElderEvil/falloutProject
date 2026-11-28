@@ -40,6 +40,7 @@ from app.services.game_tick.tick_results import (
     TrainingStats,
     VaultTickResult,
 )
+from app.services.raid_service import raid_service
 from app.services.resource_manager_service import ResourceManager
 from app.utils.exceptions import ResourceNotFoundException, VaultOperationException
 from app.utils.time import as_naive_utc, utcnow
@@ -106,6 +107,16 @@ class GameLoopService:
                 stats["vaults_processed"] += 1
             else:
                 stats["errors"] += 1
+
+        # Raid settlement is vault-independent and must not wait for an Envoy visit or the
+        # diplomacy flag. It runs on its own session so a failed raid cannot poison a vault tick.
+        try:
+            async with session_maker() as raid_session:
+                resolved_raids = await raid_service.resolve_due(raid_session)
+                if resolved_raids:
+                    self.logger.info("Settled %s war raid(s)", resolved_raids)
+        except Exception:
+            self.logger.exception("Raid settlement failed; will retry next tick")
 
         if unexpected:
             for vault_id, exc in unexpected[1:]:
@@ -317,6 +328,15 @@ class GameLoopService:
                 game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][-MAX_RECENT_TICK_IDS:]
                 db_session.add(game_state)
                 await db_session.commit()
+
+        # Production workers call process_vault_tick, not process_game_tick: settle this
+        # vault's due raids here so a raid cannot wait for an Envoy visit or the flag.
+        try:
+            with tick_phase("raids"):
+                await raid_service.resolve_due_for_vault(db_session, vault_id)
+        except Exception:
+            await recover_session(db_session)
+            self.logger.exception("Raid settlement failed for vault %s", vault_id)
 
         return results
 

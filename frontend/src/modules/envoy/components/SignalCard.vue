@@ -19,13 +19,18 @@ import {
 } from '@/core/components/ui/tooltip'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { formatDateTime } from '@/core/utils/format'
-import { canDeclareWar, canStakeDuel, proposedTreaty } from '../models/envoy'
-import type { EnvoySignal, TreatyKind } from '../models/envoy'
+import { canDeclareWar, proposedTreaty } from '../models/envoy'
+import type { EnvoySignal, Raid, TreatyKind } from '../models/envoy'
 import StandingMeter from './StandingMeter.vue'
 
 const props = withDefaults(
-  defineProps<{ signal: EnvoySignal; awaiting?: boolean; busy?: boolean }>(),
-  { awaiting: false, busy: false }
+  defineProps<{
+    signal: EnvoySignal
+    activeRaid?: Raid | null
+    awaiting?: boolean
+    busy?: boolean
+  }>(),
+  { activeRaid: null, awaiting: false, busy: false }
 )
 
 const emit = defineEmits<{
@@ -33,7 +38,7 @@ const emit = defineEmits<{
   respond: [accept: boolean]
   propose: [kind: TreatyKind]
   declare: []
-  stake: []
+  raid: []
 }>()
 
 type Action = 'respond' | 'awaiting' | 'transmit' | 'treaty' | 'idle'
@@ -41,8 +46,9 @@ type Action = 'respond' | 'awaiting' | 'transmit' | 'treaty' | 'idle'
 /** The one rung this status offers, or null when the ladder is done or unmet. */
 const treatyKind = computed(() => proposedTreaty(props.signal.status))
 const declareAvailable = computed(() => canDeclareWar(props.signal.status))
-/** A wager only inside a war: the server prices it and refuses the pair otherwise. */
-const stakeAvailable = computed(() => canStakeDuel(props.signal.status))
+/** A raid is legal only inside a war, and only one can be in the field per attacker. */
+const raidInProgress = computed(() => props.activeRaid?.status === 'TRAVELLING')
+const raidAvailable = computed(() => props.signal.status === 'WAR' && !raidInProgress.value)
 
 /** One primary action per card: answering wins over our own unanswered filing. */
 const action = computed<Action>(() => {
@@ -217,15 +223,15 @@ const ceasefireLabel = computed(() => {
           </Button>
 
           <Button
-            v-if="stakeAvailable"
+            v-if="signal.status === 'WAR'"
             size="sm"
             variant="destructive"
             class="tracking-[0.12em]"
-            :disabled="busy"
-            @click="emit('stake')"
+            :disabled="busy || !raidAvailable"
+            @click="emit('raid')"
           >
-            <Icon icon="mdi:sword" :ariaHidden="true" />
-            STAKE DUEL
+            <Icon :icon="raidInProgress ? 'mdi:shield-alert' : 'mdi:sword'" :ariaHidden="true" />
+            {{ raidInProgress ? 'RAID IN PROGRESS' : `RAID VAULT ${signal.number}` }}
           </Button>
 
           <Button

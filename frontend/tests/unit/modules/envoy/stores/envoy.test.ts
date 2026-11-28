@@ -6,7 +6,7 @@ import type {
   EnvoyFiling,
   EnvoyRelation,
   EnvoySignal,
-  StakeDuel,
+  Raid,
 } from '@/modules/envoy/models/envoy'
 import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 
@@ -15,7 +15,8 @@ const api = vi.hoisted(() => ({
   hail: vi.fn(),
   fileTreaty: vi.fn(),
   declareWar: vi.fn(),
-  stakeDuel: vi.fn(),
+  launchRaid: vi.fn(),
+  raids: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
   config: vi.fn(),
@@ -55,6 +56,13 @@ const CONFIG: EnvoyConfig = {
   stake_pct: 10,
   stake_min: 50,
   stake_max: 500,
+  raid_duration_minutes: 30,
+  raid_party_max: 3,
+  raid_fallback_guard_max: 3,
+  raid_loot_pct: 10,
+  raid_loot_min: 25,
+  raid_loot_max: 500,
+  raid_item_name: 'Scrap Metal',
 }
 
 function signal(overrides: Partial<EnvoySignal>): EnvoySignal {
@@ -85,25 +93,23 @@ function relation(overrides: Partial<EnvoyRelation> = {}): EnvoyRelation {
   }
 }
 
-function stakeDuel(overrides: Partial<StakeDuel> = {}): StakeDuel {
+function raid(overrides: Partial<Raid> = {}): Raid {
   return {
-    duel_id: 'duel-stake',
-    status: 'OPEN',
+    raid_id: 'raid-1',
+    attacker_vault_id: 'vault-1',
+    defender_vault_id: 'vault-3',
+    target_vault_id: 'vault-3',
+    target_number: 3,
+    target_name: 'Vault 003',
+    incoming: false,
+    status: 'TRAVELLING',
+    resolves_at: '2026-01-05T00:00:00Z',
     outcome: null,
-    challenger_vault_id: 'vault-1',
-    defender_vault_id: null,
-    challenger_party: {
-      vault_name: 'Vault 1',
-      party_size: 2,
-      member_names: ['Ada', 'Bram'],
-      power_band: 'light',
-    },
-    defender_party: null,
-    journal: null,
-    stake_caps: 500,
+    loot_caps: 0,
+    loot_item: null,
+    casualties: [],
     created_at: '2026-01-04T00:00:00Z',
-    accepted_at: null,
-    expires_at: '2026-01-05T00:00:00Z',
+    resolved_at: null,
     ...overrides,
   }
 }
@@ -141,6 +147,7 @@ describe('envoy store', () => {
     api.signals.mockResolvedValue([contact, near, far, inbound])
     api.log.mockResolvedValue([])
     api.config.mockResolvedValue(CONFIG)
+    api.raids.mockResolvedValue([])
   })
 
   it('loads the band, applies the server knobs and orders the roster', async () => {
@@ -496,45 +503,42 @@ describe('envoy store', () => {
     expect(api.signals).toHaveBeenCalledTimes(1)
   })
 
-  it('posts a stake duel, keeps the server price and re-sweeps the purse', async () => {
+  it('launches a raid and re-sweeps the field', async () => {
     const store = useEnvoyStore()
     await store.start('vault-1')
-    api.stakeDuel.mockResolvedValue(stakeDuel())
-    // The escrow left the purse and the war clock moved: the next sweep is the authority.
+    api.launchRaid.mockResolvedValue(raid())
+    api.raids.mockResolvedValue([raid()])
     api.signals.mockResolvedValue([
       signal({ vault_id: 'vault-3', number: 3, status: 'WAR', upkeep_per_day: 60, war_days: 21 }),
     ])
 
-    const duel = await store.postStakeDuel('vault-3', ['d1', 'd2'])
+    const sent = await store.postRaid('vault-3', ['d1', 'd2'])
 
-    expect(api.stakeDuel).toHaveBeenCalledWith('vault-1', 'vault-3', ['d1', 'd2'])
-    // The terminal sends no amount: the stake on screen is the one the server returned.
-    expect(duel?.stake_caps).toBe(500)
-    expect(store.stakeDuel?.duel_id).toBe('duel-stake')
-    expect(store.stakeDuel?.stake_caps).toBe(500)
+    expect(api.launchRaid).toHaveBeenCalledWith('vault-1', 'vault-3', ['d1', 'd2'])
+    expect(sent?.raid_id).toBe('raid-1')
+    expect(store.raids[0]?.raid_id).toBe('raid-1')
     expect(api.signals).toHaveBeenCalledTimes(2)
     expect(store.signals[0]?.upkeep_per_day).toBe(60)
     expect(store.actionError).toBeNull()
     expect(store.acting).toBe(false)
   })
 
-  it('surfaces the server reason and leaves the book intact when a stake duel is refused', async () => {
+  it('surfaces the server reason and leaves the field intact when a raid is refused', async () => {
     const store = useEnvoyStore()
     await store.start('vault-1')
-    api.stakeDuel.mockRejectedValue(
+    api.launchRaid.mockRejectedValue(
       Object.assign(new Error('Conflict'), {
         name: 'ApiError',
-        detail: 'That pair is not at war.',
+        detail: 'Raids are only legal at war.',
         status: 409,
       })
     )
 
-    await expect(store.postStakeDuel('vault-3', ['d1', 'd2'])).resolves.toBeNull()
+    await expect(store.postRaid('vault-3', ['d1', 'd2'])).resolves.toBeNull()
 
-    expect(store.actionError).toBe('That pair is not at war.')
+    expect(store.actionError).toBe('Raids are only legal at war.')
     expect(store.actionErrorStatus).toBe(409)
-    expect(store.stakeDuel).toBeNull()
-    // A refused wager is not an act: no re-sweep, no lost roster.
+    expect(store.raids).toEqual([])
     expect(store.signals).toHaveLength(4)
     expect(api.signals).toHaveBeenCalledTimes(1)
     expect(store.acting).toBe(false)

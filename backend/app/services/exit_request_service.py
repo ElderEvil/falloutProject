@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 _AWAY_STATUSES = {
     DwellerStatusEnum.EXPLORING,
     DwellerStatusEnum.QUESTING,
+    DwellerStatusEnum.RAIDING,
 }
 
 

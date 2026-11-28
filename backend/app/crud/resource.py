@@ -62,7 +62,14 @@ class CRUDResource:
             Dweller.vault_id == vault_id,
             Dweller.is_deleted.is_(False),
             Dweller.is_dead.is_(False),
-            Dweller.status.not_in([DwellerStatusEnum.DEAD, DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING]),
+            Dweller.status.not_in(
+                [
+                    DwellerStatusEnum.DEAD,
+                    DwellerStatusEnum.EXPLORING,
+                    DwellerStatusEnum.QUESTING,
+                    DwellerStatusEnum.RAIDING,
+                ]
+            ),
         )
         with (
             tick_phase("resources.load.dwellers"),

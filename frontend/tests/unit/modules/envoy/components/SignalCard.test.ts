@@ -247,7 +247,7 @@ describe('SignalCard status readouts', () => {
   })
 })
 
-describe('SignalCard war fatigue and stakes', () => {
+describe('SignalCard war fatigue and raids', () => {
   it('names the escalated drain and reads a fatigued war as a spent cause', () => {
     const wrapper = mount(SignalCard, {
       props: {
@@ -272,32 +272,43 @@ describe('SignalCard war fatigue and stakes', () => {
     expect(wrapper.text()).not.toContain('THE WAR HAS OUTLIVED ITS PURPOSE')
   })
 
-  it('offers a stake duel at WAR and emits it', async () => {
+  it('offers a raid at WAR and emits it', async () => {
     const wrapper = mount(SignalCard, {
       props: { signal: signal({ status: 'WAR', war_days: 2, upkeep_per_day: 40 }) },
     })
 
-    await button(wrapper, 'STAKE DUEL').trigger('click')
+    await button(wrapper, 'RAID VAULT').trigger('click')
 
-    expect(wrapper.emitted('stake')).toHaveLength(1)
-    // The wager is armed on the same card as the truce: the server prices it, not us.
+    expect(wrapper.emitted('raid')).toHaveLength(1)
+    // The raid is armed on the same card as the truce.
     expect(hasButton(wrapper, 'PROPOSE CEASEFIRE')).toBe(true)
-    // No amount on the card: the stake only exists once the server returns the bout.
     expect(wrapper.text()).not.toContain('STAKES')
   })
 
-  it('never offers a stake duel outside a war', () => {
+  it('never offers a raid outside a war', () => {
     for (const status of ['UNMET', 'CONTACT', 'ACCORD', 'COMPACT', 'CEASEFIRE'] as const) {
       const wrapper = mount(SignalCard, { props: { signal: signal({ status }) } })
-      expect(hasButton(wrapper, 'STAKE DUEL'), `stake action at ${status}`).toBe(false)
+      expect(hasButton(wrapper, 'RAID VAULT'), `raid action at ${status}`).toBe(false)
     }
   })
 
-  it('disables the stake action while an action is in flight', () => {
+  it('disables the raid action while an action is in flight', () => {
     const wrapper = mount(SignalCard, {
       props: { signal: signal({ status: 'WAR', war_days: 2 }), busy: true },
     })
 
-    expect(button(wrapper, 'STAKE DUEL').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'RAID VAULT').attributes('disabled')).toBeDefined()
+  })
+
+  it('names a raid already in the field and disables a second one', () => {
+    const wrapper = mount(SignalCard, {
+      props: {
+        signal: signal({ status: 'WAR', war_days: 2 }),
+        activeRaid: { status: 'TRAVELLING' } as never,
+      },
+    })
+
+    expect(wrapper.text()).toContain('RAID IN PROGRESS')
+    expect(button(wrapper, 'RAID IN PROGRESS').attributes('disabled')).toBeDefined()
   })
 })

@@ -24,6 +24,7 @@ from .pet import pet
 from .pregnancy import pregnancy
 from .pvp_duel import pvp_duel
 from .quest import quest_crud
+from .raid import raid
 from .room import room
 from .team import team_crud
 from .user import user

@@ -134,7 +134,7 @@ describe('VaultRaidsView', () => {
 
     expect(api.list).toHaveBeenCalledWith('vault-a')
     expect(api.current).toHaveBeenCalledWith('vault-a')
-    expect(wrapper.text()).toContain('Vault Raids')
+    expect(wrapper.text()).toContain('Duel Board')
     expect(wrapper.text()).toContain('Vault 7')
     expect(wrapper.text()).toContain('Ada')
     expect(wrapper.text()).toContain('3 / 3 selected')

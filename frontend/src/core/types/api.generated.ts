@@ -5526,6 +5526,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/envoy/raids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Raids
+         * @description This vault's raids in both directions; due raids settle before the list is read.
+         */
+        get: operations["list_raids_api_v1_vaults__vault_id__envoy_raids_get"];
+        put?: never;
+        /**
+         * Launch Raid
+         * @description Send a party against a belligerent; the defence and the loot are frozen at launch.
+         */
+        post: operations["launch_raid_api_v1_vaults__vault_id__envoy_raids_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/envoy/filings/{filing_id}/respond": {
         parameters: {
             query?: never;
@@ -8295,7 +8319,7 @@ export interface components {
          * DwellerStatusEnum
          * @enum {string}
          */
-        DwellerStatusEnum: "idle" | "working" | "exploring" | "questing" | "training" | "resting" | "fighting" | "dead";
+        DwellerStatusEnum: "idle" | "working" | "exploring" | "questing" | "training" | "resting" | "fighting" | "raiding" | "dead";
         /** DwellerUpdateRequest */
         DwellerUpdateRequest: {
             /** First Name */
@@ -8497,6 +8521,20 @@ export interface components {
             stake_min: number;
             /** Stake Max */
             stake_max: number;
+            /** Raid Duration Minutes */
+            raid_duration_minutes: number;
+            /** Raid Party Max */
+            raid_party_max: number;
+            /** Raid Fallback Guard Max */
+            raid_fallback_guard_max: number;
+            /** Raid Loot Pct */
+            raid_loot_pct: number;
+            /** Raid Loot Min */
+            raid_loot_min: number;
+            /** Raid Loot Max */
+            raid_loot_max: number;
+            /** Raid Item Name */
+            raid_item_name: string;
         };
         /**
          * EnvoyDeclareWar
@@ -11518,6 +11556,84 @@ export interface components {
              */
             radio_happiness_bonus: number;
         };
+        /**
+         * RaidCreate
+         * @description Send a party against a belligerent; the server freezes the defence and the loot.
+         */
+        RaidCreate: {
+            /**
+             * Target Vault Id
+             * Format: uuid
+             */
+            target_vault_id: string;
+            /**
+             * Dweller Ids
+             * @description 1-3 adult raiders
+             */
+            dweller_ids: string[];
+        };
+        /**
+         * RaidRead
+         * @description One raid as one participant sees it; the other side's roster is never exposed.
+         */
+        RaidRead: {
+            /**
+             * Raid Id
+             * Format: uuid
+             */
+            raid_id: string;
+            /**
+             * Attacker Vault Id
+             * Format: uuid
+             */
+            attacker_vault_id: string;
+            /**
+             * Defender Vault Id
+             * Format: uuid
+             */
+            defender_vault_id: string;
+            /**
+             * Target Vault Id
+             * Format: uuid
+             */
+            target_vault_id: string;
+            /** Target Number */
+            target_number: number;
+            /** Target Name */
+            target_name: string;
+            /** Incoming */
+            incoming: boolean;
+            status: components["schemas"]["RaidStatus"];
+            /**
+             * Resolves At
+             * Format: date-time
+             */
+            resolves_at: string;
+            /** Outcome */
+            outcome?: string | null;
+            /**
+             * Loot Caps
+             * @default 0
+             */
+            loot_caps: number;
+            /** Loot Item */
+            loot_item?: string | null;
+            /**
+             * Casualties
+             * @default []
+             */
+            casualties: string[];
+            /** Created At */
+            created_at?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+        };
+        /**
+         * RaidStatus
+         * @description Lifecycle of a war raid; VARCHAR-backed, so no PG enum migration.
+         * @enum {string}
+         */
+        RaidStatus: "TRAVELLING" | "RESOLVED";
         /**
          * RarityEnum
          * @enum {string}
@@ -22198,6 +22314,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PvpDuelRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_raids_api_v1_vaults__vault_id__envoy_raids_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launch_raid_api_v1_vaults__vault_id__envoy_raids_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaidCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidRead"];
                 };
             };
             /** @description Validation Error */

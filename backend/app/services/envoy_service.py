@@ -372,6 +372,13 @@ class EnvoyService:
             stake_pct=diplomacy.stake_pct,
             stake_min=diplomacy.stake_min,
             stake_max=diplomacy.stake_max,
+            raid_duration_minutes=diplomacy.raid_duration_minutes,
+            raid_party_max=diplomacy.raid_party_max,
+            raid_fallback_guard_max=diplomacy.raid_fallback_guard_max,
+            raid_loot_pct=diplomacy.raid_loot_pct,
+            raid_loot_min=diplomacy.raid_loot_min,
+            raid_loot_max=diplomacy.raid_loot_max,
+            raid_item_name=diplomacy.raid_item_name,
         )
 
     async def _in_hail_range(self, db_session: AsyncSession, vault_id: UUID, other_vault_id: UUID) -> bool:

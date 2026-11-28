@@ -123,7 +123,7 @@ const navItems = computed((): NavItem[] => {
   if (featureFlags.pvpDuels && import.meta.env.DEV) {
     navItems.push({
       id: 'pvp',
-      label: 'Vault Raids',
+      label: 'Duel Board',
       icon: 'mdi:sword-cross',
       path: `/vault/${vaultId.value}/pvp`,
     })

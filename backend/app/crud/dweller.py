@@ -820,7 +820,13 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
                     self.model.availability == AvailabilityEnum.VAULT,
                     and_(
                         self.model.availability.is_(None),
-                        self.model.status.notin_((DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING)),
+                        self.model.status.notin_(
+                            (
+                                DwellerStatusEnum.EXPLORING,
+                                DwellerStatusEnum.QUESTING,
+                                DwellerStatusEnum.RAIDING,
+                            )
+                        ),
                     ),
                 )
             )

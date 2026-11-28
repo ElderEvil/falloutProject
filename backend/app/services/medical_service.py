@@ -142,7 +142,7 @@ async def distribute_recovery_supplies(db_session: AsyncSession, vault_id: UUID)
         for dweller in dwellers:
             if dweller.is_dead or dweller.is_deleted or dweller.radiation <= 0 or not can_use_radaway(dweller):
                 continue
-            if dweller.status in (DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING):
+            if dweller.status in (DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.RAIDING):
                 continue
             if radaway_stock < radaway_doses or stimpak_stock < stimpak_doses:
                 break

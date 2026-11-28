@@ -20,7 +20,7 @@ from app.options.identity_modifiers import identity_modifiers_for
 
 MS_PER_MINUTE = 60_000
 # Away dwellers eat and drink from their own packs, so the vault ladder skips them.
-AWAY_STATUSES = (DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING)
+AWAY_STATUSES = (DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.RAIDING)
 
 
 def eligible_ms(counter_ms: int, grace_minutes: int) -> int:

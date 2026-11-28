@@ -52,6 +52,7 @@ class DwellerStatusEnum(CaseInsensitiveEnum):
     TRAINING = "training"
     RESTING = "resting"
     FIGHTING = "fighting"
+    RAIDING = "raiding"
     DEAD = "dead"
 
 
@@ -152,6 +153,13 @@ class PvpDuelStatus(StrEnum):
     ACCEPTED = "ACCEPTED"
     CANCELLED = "CANCELLED"
     EXPIRED = "EXPIRED"
+
+
+class RaidStatus(StrEnum):
+    """Lifecycle of a war raid; VARCHAR-backed, so no PG enum migration."""
+
+    TRAVELLING = "TRAVELLING"
+    RESOLVED = "RESOLVED"
 
 
 class VaultRelationStatus(StrEnum):

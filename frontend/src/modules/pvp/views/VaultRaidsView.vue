@@ -16,21 +16,14 @@ import {
 import { useToast } from '@/core/composables/useToast'
 import { formatDateTime } from '@/core/utils/format'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
-import { useVaultStore } from '@/modules/vault/stores/vault'
 import DwellerPartyPicker from '../components/DwellerPartyPicker.vue'
 import { usePvpStore } from '../stores/pvp'
 
 const route = useRoute()
-const vaultStore = useVaultStore()
 const pvpStore = usePvpStore()
 const { filter: dwellerFilter } = useDwellerStore()
 const toast = useToast()
 const vaultId = computed(() => route.params.id as string)
-const vaultLabel = computed(() => {
-  const vault = vaultStore.vaults.find((candidate) => candidate.id === vaultId.value)
-  return vault ? `Vault ${vault.number}` : 'Your vault'
-})
-
 const selectedIds = ref<string[]>([])
 const roster = computed(() =>
   dwellerFilter.allDwellers.filter((dweller) => dweller.status !== 'dead')
@@ -79,9 +72,9 @@ watch([vaultId, () => route.query.duel], load, { immediate: true })
   <VaultPageShell rail terminal>
     <div class="flex flex-col gap-6">
       <PageHeader
-        title="Vault Raids"
+        title="Duel Board"
         icon="mdi:sword-cross"
-        subtitle="Exhibition duels between vaults — nobody is hurt and nothing is wagered."
+        subtitle="Friendly duels between vaults — nobody is hurt and nothing is stolen."
       >
         <template #actions>
           <Button
@@ -98,10 +91,10 @@ watch([vaultId, () => route.query.duel], load, { immediate: true })
 
       <Card>
         <CardHeader>
-          <CardTitle>Your exhibition party</CardTitle>
+          <CardTitle>Your duel party</CardTitle>
           <CardDescription>
-            Choose 1–3 dwellers from {{ vaultLabel }}. They fight from a frozen snapshot, so a duel
-            cannot injure them or change their assignment.
+            Pick up to 3 dwellers for the bout. A friendly duel does not hurt them or interrupt
+            their work.
           </CardDescription>
         </CardHeader>
         <CardContent class="flex flex-col gap-4">

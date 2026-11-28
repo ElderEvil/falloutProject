@@ -6,10 +6,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import HailDialog from '@/modules/envoy/components/HailDialog.vue'
 import SignalList from '@/modules/envoy/components/SignalList.vue'
-import StakeDuelDialog from '@/modules/envoy/components/StakeDuelDialog.vue'
+import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
 import TreatyDialog from '@/modules/envoy/components/TreatyDialog.vue'
 import EnvoyView from '@/modules/envoy/views/EnvoyView.vue'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal, StakeDuel } from '@/modules/envoy/models/envoy'
+import type { EnvoyConfig, EnvoyFiling, EnvoySignal, Raid } from '@/modules/envoy/models/envoy'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
 const api = vi.hoisted(() => ({
@@ -17,7 +17,8 @@ const api = vi.hoisted(() => ({
   hail: vi.fn(),
   fileTreaty: vi.fn(),
   declareWar: vi.fn(),
-  stakeDuel: vi.fn(),
+  launchRaid: vi.fn(),
+  raids: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
   config: vi.fn(),
@@ -62,6 +63,13 @@ const CONFIG: EnvoyConfig = {
   stake_pct: 10,
   stake_min: 50,
   stake_max: 500,
+  raid_duration_minutes: 30,
+  raid_party_max: 3,
+  raid_fallback_guard_max: 3,
+  raid_loot_pct: 10,
+  raid_loot_min: 25,
+  raid_loot_max: 500,
+  raid_item_name: 'Scrap Metal',
 }
 
 const reachable: EnvoySignal = {
@@ -95,30 +103,30 @@ function dweller(id: string, name: string): DwellerShort {
     last_name: '',
     level: 5,
     status: 'idle',
+    age_group: 'adult',
+    health: 100,
     combat_power: 20,
   } as DwellerShort
 }
 
-const stakeParty = [dweller('d1', 'Ada'), dweller('d2', 'Bram'), dweller('d3', 'Cora')]
+const raidParty = [dweller('d1', 'Ada'), dweller('d2', 'Bram'), dweller('d3', 'Cora')]
 
-const postedStake: StakeDuel = {
-  duel_id: 'duel-stake',
-  status: 'OPEN',
+const postedRaid: Raid = {
+  raid_id: 'raid-1',
+  attacker_vault_id: 'vault-1',
+  defender_vault_id: 'vault-2',
+  target_vault_id: 'vault-2',
+  target_number: 7,
+  target_name: 'Vault 007',
+  incoming: false,
+  status: 'TRAVELLING',
+  resolves_at: '2026-01-05T00:00:00Z',
   outcome: null,
-  challenger_vault_id: 'vault-1',
-  defender_vault_id: null,
-  challenger_party: {
-    vault_name: 'Vault 1',
-    party_size: 3,
-    member_names: ['Ada', 'Bram', 'Cora'],
-    power_band: 'light',
-  },
-  defender_party: null,
-  journal: null,
-  stake_caps: 500,
+  loot_caps: 0,
+  loot_item: null,
+  casualties: [],
   created_at: '2026-01-04T00:00:00Z',
-  accepted_at: null,
-  expires_at: '2026-01-05T00:00:00Z',
+  resolved_at: null,
 }
 
 const pendingHail: EnvoyFiling = {
@@ -181,17 +189,18 @@ describe('EnvoyView', () => {
     api.signals.mockResolvedValue([reachable])
     api.log.mockResolvedValue([pendingHail])
     api.config.mockResolvedValue(CONFIG)
-    getDwellers.mockResolvedValue(stakeParty)
+    api.raids.mockResolvedValue([])
+    getDwellers.mockResolvedValue(raidParty)
   })
 
-  it('renders the terminal header, its four tabs and the inbox count', async () => {
+  it('renders the terminal header, its five tabs and the inbox count', async () => {
     const { wrapper } = await mountView()
     await flushPromises()
 
     expect(wrapper.text()).toContain('ENVOY TERMINAL')
     expect(wrapper.text()).toContain('Inter-vault relations · emergency band 47.2')
     const tabs = wrapper.findAll('button').map((button) => button.text())
-    for (const label of ['SIGNALS', 'INBOX', 'LABOUR', 'LOG']) {
+    for (const label of ['SIGNALS', 'RAIDS', 'INBOX', 'LABOUR', 'LOG']) {
       expect(tabs.some((text) => text.startsWith(label))).toBe(true)
     }
     expect(wrapper.text()).toContain('VAULT 7')
@@ -361,52 +370,51 @@ describe('EnvoyView', () => {
     expect(dialog.props('open')).toBe(false)
   })
 
-  it('opens the stake dialog with the raid board roster and reports the server price', async () => {
+  it('opens the raid dialog with the living roster and sends the party', async () => {
     api.signals.mockResolvedValue([atWar])
-    api.stakeDuel.mockResolvedValue(postedStake)
+    api.launchRaid.mockResolvedValue(postedRaid)
     const { wrapper } = await mountView()
     await flushPromises()
 
-    wrapper.findComponent(SignalList).vm.$emit('stake', atWar)
+    wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
     await flushPromises()
 
-    const dialog = wrapper.findComponent(StakeDuelDialog)
+    const dialog = wrapper.findComponent(RaidDialog)
     expect(dialog.props('open')).toBe(true)
-    // The party comes from the same living roster the raid board draws on.
     expect(dialog.props('roster')).toHaveLength(3)
-    expect(api.stakeDuel).not.toHaveBeenCalled()
+    expect(dialog.props('durationMinutes')).toBe(30)
+    expect(api.launchRaid).not.toHaveBeenCalled()
 
     dialog.vm.$emit('confirm', ['d1', 'd3'])
     await flushPromises()
 
-    expect(api.stakeDuel).toHaveBeenCalledWith('vault-1', 'vault-2', ['d1', 'd3'])
-    expect(mockToast.success).toHaveBeenCalledWith('Stake duel posted on VAULT 7 — STAKES 500 CAPS')
+    expect(api.launchRaid).toHaveBeenCalledWith('vault-1', 'vault-2', ['d1', 'd3'])
+    expect(mockToast.success).toHaveBeenCalledWith('Raid sent to VAULT 7 — back in 30 minutes')
     expect(dialog.props('open')).toBe(false)
   })
 
-  it('keeps the stake dialog open with the store reason when the wager is refused', async () => {
+  it('keeps the raid dialog open with the store reason when the raid is refused', async () => {
     api.signals.mockResolvedValue([atWar])
-    api.stakeDuel.mockRejectedValue(
+    api.launchRaid.mockRejectedValue(
       Object.assign(new Error('Conflict'), {
         name: 'ApiError',
-        detail: 'That pair is not at war.',
+        detail: 'Raids are only legal at war.',
         status: 409,
       })
     )
     const { wrapper } = await mountView()
     await flushPromises()
 
-    wrapper.findComponent(SignalList).vm.$emit('stake', atWar)
+    wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
     await flushPromises()
-    const dialog = wrapper.findComponent(StakeDuelDialog)
+    const dialog = wrapper.findComponent(RaidDialog)
 
     dialog.vm.$emit('confirm', ['d1'])
     await flushPromises()
 
-    // A refused wager is not a lost cause: the dialog stays to show the reason.
     expect(dialog.props('open')).toBe(true)
-    expect(dialog.props('error')).toBe('That pair is not at war.')
-    expect(wrapper.text()).toContain('That pair is not at war.')
+    expect(dialog.props('error')).toBe('Raids are only legal at war.')
+    expect(wrapper.text()).toContain('Raids are only legal at war.')
     expect(mockToast.success).not.toHaveBeenCalled()
   })
 

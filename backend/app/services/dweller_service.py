@@ -495,6 +495,8 @@ class DwellerService:
 
         if dweller_obj.status == DwellerStatusEnum.EXPLORING:
             raise ResourceConflictException(detail="Dweller is exploring and cannot be assigned to a room")
+        if dweller_obj.status == DwellerStatusEnum.RAIDING:
+            raise ResourceConflictException(detail="Dweller is raiding and cannot be assigned to a room")
 
         if dweller_obj.room_id == room_id:
             raise ResourceConflictException(detail="Dweller is already in the room")

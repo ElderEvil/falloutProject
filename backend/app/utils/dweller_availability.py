@@ -45,7 +45,7 @@ def purposeful_action_error(dweller: Dweller, action: DwellerAction) -> str | No
 
 #: Statuses that make a dweller unavailable for a new assignment.
 UNAVAILABLE_STATUSES: frozenset[DwellerStatusEnum] = frozenset(
-    {DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.DEAD}
+    {DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.RAIDING, DwellerStatusEnum.DEAD}
 )
 
 
@@ -106,5 +106,9 @@ def available_dweller_conditions(*, require_healthy: bool = False) -> tuple:
 
 def require_vault_equipment_access(dweller: Dweller) -> None:
     """Storage equipment cannot be transferred to dwellers away from the vault."""
-    if dweller.status in (DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING):
+    if dweller.status in (
+        DwellerStatusEnum.EXPLORING,
+        DwellerStatusEnum.QUESTING,
+        DwellerStatusEnum.RAIDING,
+    ):
         raise ResourceConflictException(detail="Cannot change equipment while outside the vault.")

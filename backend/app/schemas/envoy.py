@@ -111,3 +111,10 @@ class EnvoyConfigRead(BaseModel):
     stake_pct: int
     stake_min: int
     stake_max: int
+    raid_duration_minutes: int
+    raid_party_max: int
+    raid_fallback_guard_max: int
+    raid_loot_pct: int
+    raid_loot_min: int
+    raid_loot_max: int
+    raid_item_name: str

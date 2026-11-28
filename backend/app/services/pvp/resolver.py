@@ -55,7 +55,8 @@ def _append_hits(
     whole party speaks over a duel. The pick is a pure index, never RNG, so replays are exact.
     """
     for index, (target, share) in enumerate(zip(targets, split_damage(damage, len(targets)), strict=True)):
-        actor = members[(round_seq - 1 + index) % len(members)]["name"]
+        source = members[(round_seq - 1 + index) % len(members)]
+        actor = source["name"]
         journal.append(
             (
                 (round_seq, _KIND_RANK["hit"], _SIDE_RANK[attacker], index),
@@ -65,7 +66,9 @@ def _append_hits(
                     "side": attacker,
                     "damage": share,
                     "actor": actor,
+                    "actor_id": source.get("dweller_id"),
                     "target": target["name"],
+                    "target_id": target.get("dweller_id"),
                     "message": f"{actor} hits {target['name']} for {share}.",
                 },
             )

@@ -13,13 +13,15 @@ import { Button } from '@/core/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 import { useToast } from '@/core/composables/useToast'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
+import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import TradingPostPanel from '@/modules/trading/components/TradingPostPanel.vue'
 import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
 import HailDialog from '../components/HailDialog.vue'
 import SignalList from '../components/SignalList.vue'
-import StakeDuelDialog from '../components/StakeDuelDialog.vue'
+import RaidDialog from '../components/RaidDialog.vue'
+import RaidList from '../components/RaidList.vue'
 import TreatyDialog from '../components/TreatyDialog.vue'
 import type { EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
 import { useEnvoyStore } from '../stores/envoy'
@@ -36,8 +38,8 @@ const hailTarget = ref<EnvoySignal | null>(null)
 const responseTarget = ref<{ filing: EnvoyFiling; accept: boolean } | null>(null)
 const treatyTarget = ref<{ signal: EnvoySignal; kind: TreatyKind } | null>(null)
 const warTarget = ref<EnvoySignal | null>(null)
-const stakeTarget = ref<EnvoySignal | null>(null)
-const stakePartyLoading = ref(false)
+const raidTarget = ref<EnvoySignal | null>(null)
+const raidPartyLoading = ref(false)
 
 const featureOff = computed(() => featureFlags.loaded && !featureFlags.vaultDiplomacy)
 
@@ -51,9 +53,9 @@ const treatyUpkeep = computed(() => {
     : (envoyStore.config?.compact_upkeep ?? 0)
 })
 
-/** The party picker draws from the same roster the raid board uses: the living. */
-const stakeRoster = computed(() =>
-  dwellerFilter.allDwellers.filter((dweller) => dweller.status !== 'dead')
+/** The party picker draws from the living roster. */
+const raidRoster = computed(() =>
+  dwellerFilter.allDwellers.filter((dweller) => canDepartToWasteland(dweller))
 )
 
 const warMessage = computed(
@@ -126,39 +128,39 @@ function openWar(signal: EnvoySignal): void {
 }
 
 /** Bumped by every open and by a vault switch: a roster read for a closed dialog lands nowhere. */
-let stakeRosterVersion = 0
+let raidRosterVersion = 0
 
 /** The picker needs the roster before it can seed a party, so open the read with the dialog. */
-async function openStake(signal: EnvoySignal): Promise<void> {
+async function openRaid(signal: EnvoySignal): Promise<void> {
   envoyStore.clearActionError()
-  stakeTarget.value = signal
-  const token = ++stakeRosterVersion
+  raidTarget.value = signal
+  const token = ++raidRosterVersion
   if (dwellerFilter.allDwellersLoadedVaultId === vaultId.value) {
-    stakePartyLoading.value = false
+    raidPartyLoading.value = false
     return
   }
-  stakePartyLoading.value = true
+  raidPartyLoading.value = true
   try {
     await dwellerFilter.fetchAllDwellers(vaultId.value)
   } finally {
     // A switch already emptied the dialog; its roster read must not re-arm it.
-    if (token === stakeRosterVersion) stakePartyLoading.value = false
+    if (token === raidRosterVersion) raidPartyLoading.value = false
   }
 }
 
-function closeStake(open: boolean): void {
-  if (!open) stakeTarget.value = null
+function closeRaid(open: boolean): void {
+  if (!open) raidTarget.value = null
 }
 
-async function confirmStake(dwellerIds: string[]): Promise<void> {
-  const target = stakeTarget.value
+async function confirmRaid(dwellerIds: string[]): Promise<void> {
+  const target = raidTarget.value
   if (!target) return
-  const duel = await envoyStore.postStakeDuel(target.vault_id, dwellerIds)
-  if (!duel) return
-  stakeTarget.value = null
-  // The amount is the server's escrow, never a number this terminal made up.
-  const stake = duel.stake_caps > 0 ? `STAKES ${duel.stake_caps} CAPS` : 'NO STAKE POSTED'
-  toast.success(`Stake duel posted on VAULT ${target.number} — ${stake}`)
+  const raid = await envoyStore.postRaid(target.vault_id, dwellerIds)
+  if (!raid) return
+  raidTarget.value = null
+  toast.success(
+    `Raid sent to VAULT ${target.number} — back in ${envoyStore.config?.raid_duration_minutes ?? 30} minutes`
+  )
 }
 
 async function confirmTreaty(): Promise<void> {
@@ -227,9 +229,9 @@ watch(vaultId, async () => {
   responseTarget.value = null
   treatyTarget.value = null
   warTarget.value = null
-  stakeTarget.value = null
-  stakeRosterVersion += 1
-  stakePartyLoading.value = false
+  raidTarget.value = null
+  raidRosterVersion += 1
+  raidPartyLoading.value = false
   await sweep()
 })
 </script>
@@ -298,6 +300,16 @@ watch(vaultId, async () => {
               <TabsTrigger value="signals" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
                 SIGNALS
               </TabsTrigger>
+              <TabsTrigger value="raids" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
+                RAIDS
+                <Badge
+                  v-if="envoyStore.raids.length"
+                  variant="outline"
+                  class="border-theme-primary/40 tabular-nums text-theme-primary"
+                >
+                  {{ envoyStore.raids.length }}
+                </Badge>
+              </TabsTrigger>
               <TabsTrigger value="inbox" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
                 INBOX
                 <Badge
@@ -320,6 +332,8 @@ watch(vaultId, async () => {
           <TabsContent value="signals" class="pt-4">
             <SignalList
               :signals="envoyStore.sortedSignals"
+              :raids="envoyStore.raids"
+              :vault-id="vaultId"
               :awaiting="envoyStore.awaitingTargets"
               :loading="envoyStore.loading"
               :refreshing="envoyStore.refreshing"
@@ -328,8 +342,12 @@ watch(vaultId, async () => {
               @respond="respondFromRoster"
               @propose="openTreaty"
               @declare="openWar"
-              @stake="openStake"
+              @raid="openRaid"
             />
+          </TabsContent>
+
+          <TabsContent value="raids" class="pt-4">
+            <RaidList :raids="envoyStore.raids" :loading="envoyStore.loading" />
           </TabsContent>
 
           <TabsContent value="inbox" class="pt-4">
@@ -392,15 +410,17 @@ watch(vaultId, async () => {
       @cancel="responseTarget = null"
     />
 
-    <StakeDuelDialog
-      :open="stakeTarget !== null"
-      :signal="stakeTarget"
-      :roster="stakeRoster"
-      :party-loading="stakePartyLoading"
+    <RaidDialog
+      :open="raidTarget !== null"
+      :signal="raidTarget"
+      :roster="raidRoster"
+      :party-loading="raidPartyLoading"
+      :duration-minutes="envoyStore.config?.raid_duration_minutes ?? 30"
+      :max-party="envoyStore.config?.raid_party_max ?? 3"
       :busy="envoyStore.acting"
       :error="envoyStore.actionError"
-      @update:open="closeStake"
-      @confirm="confirmStake"
+      @update:open="closeRaid"
+      @confirm="confirmRaid"
     />
 
     <!-- Kept last: the response dialog owns the shared confirmation slot in the roster flow. -->

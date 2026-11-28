@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.42.1 (2026-11-28)
+
+### Bug Fixes
+
+* **navbar:** center the vault resource group ([#1607](https://github.com/ElderEvil/falloutProject/issues/1607)) ba6c5d2, closes #1592
+
 ## 3.42.0 (2026-11-28)
 
 ### Features

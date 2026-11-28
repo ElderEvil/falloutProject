@@ -1,0 +1,119 @@
+from datetime import timedelta
+
+import pytest
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app import crud
+from app.core.enums import DwellerStatusEnum, RequirementType
+from app.models.dweller import Dweller
+from app.models.quest_requirement import QuestRequirement
+from app.models.room import Room
+from app.schemas.quest import QuestCreate
+from app.services.progression.quests.service import quest_service
+from app.services.team_service import team_service
+from app.tests.factory.dwellers import create_fake_adult_dweller
+from app.tests.factory.rooms import create_overseers_office
+from app.utils.time import utcnow
+
+SPECIAL = ("strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck")
+
+
+def _quest_in(**overrides) -> QuestCreate:
+    base = {
+        "title": "Danger Quest",
+        "short_description": "A dangerous mission",
+        "long_description": "A mission that can be repelled.",
+        "requirements": "One dweller",
+        "rewards": "50 caps",
+        "quest_category": "combat",
+        "duration_minutes": 60,
+    }
+    return QuestCreate(**(base | overrides))
+
+
+async def _started_combat_quest(async_session: AsyncSession, vault, *, special: int, level: int, **quest_overrides):
+    quest = await crud.quest_crud.create(async_session, obj_in=_quest_in(**quest_overrides))
+    async_session.add(
+        QuestRequirement(
+            quest_id=quest.id,
+            requirement_type=RequirementType.LEVEL,
+            requirement_data={"level": 1, "count": 1},
+            is_mandatory=True,
+        )
+    )
+    await crud.quest_crud.assign_to_vault(async_session, quest.id, vault.id, is_visible=True)
+    dweller = Dweller(
+        **(
+            create_fake_adult_dweller()
+            | dict.fromkeys(SPECIAL, special)
+            | {"level": level, "health": 100, "max_health": 100, "radiation": 0}
+        ),
+        vault_id=vault.id,
+    )
+    async_session.add_all([Room(**create_overseers_office(), vault_id=vault.id), dweller])
+    await async_session.commit()
+    await team_service.assign_quest_team(async_session, quest.id, vault.id, [dweller.id])
+    link = await quest_service.start_quest(async_session, quest.id, vault.id)
+    return quest, link, dweller
+
+
+async def _arrive(async_session: AsyncSession, quest, link, vault) -> None:
+    link.started_at = utcnow() - timedelta(minutes=61)
+    link.duration_minutes = 60
+    await async_session.commit()
+    await quest_service.start_quest_return(async_session, quest.id, vault.id)
+    await async_session.refresh(link)
+    link.return_completes_at = utcnow() - timedelta(seconds=1)
+    await async_session.commit()
+    await quest_service.mark_quest_ready_to_claim(async_session, quest.id, vault.id)
+    await async_session.refresh(link)
+
+
+async def test_clean_party_completes_a_combat_quest(async_session: AsyncSession, vault) -> None:
+    quest, link, dweller = await _started_combat_quest(async_session, vault, special=10, level=5)
+    assert link.encounter_snapshot is not None
+    assert link.encounter_snapshot["band"] == "clean"
+
+    await _arrive(async_session, quest, link, vault)
+    await async_session.refresh(dweller)
+
+    assert (link.is_reward_ready, dweller.status, dweller.health) == (True, DwellerStatusEnum.IDLE, 100)
+
+
+@pytest.mark.parametrize(("special", "level", "band", "damage"), [(5, 1, "costly", 25), (1, 1, "repelled", 40)])
+async def test_failed_combat_quest_is_retryable_and_nonlethal(
+    async_session: AsyncSession, vault, special: int, level: int, band: str, damage: int
+) -> None:
+    quest, link, dweller = await _started_combat_quest(async_session, vault, special=special, level=level)
+    assert link.encounter_snapshot is not None
+    assert link.encounter_snapshot["band"] == band
+
+    await _arrive(async_session, quest, link, vault)
+    await async_session.refresh(dweller)
+
+    assert link.is_reward_ready is False
+    assert link.started_at is None
+    assert link.encounter_snapshot is None
+    assert (dweller.status, dweller.health, dweller.is_dead) == (DwellerStatusEnum.IDLE, 100 - damage, False)
+
+
+async def test_legacy_non_combat_quest_skips_the_band(async_session: AsyncSession, vault) -> None:
+    quest, link, _dweller = await _started_combat_quest(
+        async_session, vault, special=1, level=1, quest_category="collection"
+    )
+    assert link.encounter_snapshot is None
+
+    await _arrive(async_session, quest, link, vault)
+
+    assert link.is_reward_ready is True
+
+
+async def test_tutorial_combat_quest_is_protected(async_session: AsyncSession, vault) -> None:
+    quest, link, _dweller = await _started_combat_quest(
+        async_session, vault, special=1, level=1, chain_id="vault_tec_training", chain_order=1
+    )
+    assert link.encounter_snapshot is None
+
+    await _arrive(async_session, quest, link, vault)
+
+    assert link.is_reward_ready is True

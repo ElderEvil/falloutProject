@@ -28,6 +28,8 @@ class VaultQuestCompletionLink(SQLModel, table=True):
     # the quest has not been claimed yet; granted_rewards records what was settled.
     completed_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
     granted_rewards: list[dict[str, Any]] | None = Field(default=None, sa_column=sa.Column(JSONB, nullable=True))
+    # Danger snapshot taken at start; NULL means a legacy or non-combat quest (no band resolution).
+    encounter_snapshot: dict[str, Any] | None = Field(default=None, sa_column=sa.Column(JSONB, nullable=True))
 
     def is_returning(self) -> bool:
         """Whether the party is on the way home and has not arrived yet."""

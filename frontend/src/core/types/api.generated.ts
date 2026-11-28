@@ -12752,6 +12752,10 @@ export interface components {
             granted_rewards?: {
                 [key: string]: unknown;
             }[] | null;
+            /** Encounter Snapshot */
+            encounter_snapshot?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** VaultRead */
         VaultRead: {

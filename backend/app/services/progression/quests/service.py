@@ -9,7 +9,14 @@ from sqlalchemy import func, inspect
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import DwellerStatusEnum, QuestType
+from app.core.enums import (
+    DwellerStatusEnum,
+    EncounterBand,
+    NotificationPriority,
+    NotificationType,
+    QuestType,
+    RequirementType,
+)
 from app.core.event_bus import GameEvent, event_bus
 from app.crud.game_state import game_state_crud
 from app.crud.quest import SCHEDULED_QUEST_TYPES
@@ -29,7 +36,9 @@ from app.services.progression.quests.requirements import (
 )
 from app.services.reward_service import reward_service
 from app.services.team_service import team_service
+from app.utils.combat import total_combat_power
 from app.utils.dweller_availability import DwellerAction, availability_error
+from app.utils.encounter import band_damage, quest_profile
 from app.utils.exceptions import (
     AccessDeniedException,
     ResourceConflictException,
@@ -48,6 +57,46 @@ logger = logging.getLogger(__name__)
 
 
 class QuestService:
+    async def _danger_snapshot(self, db_session: AsyncSession, quest: Quest, party: list) -> dict | None:
+        """Start-time band for a combat quest; None keeps legacy quests resolution-free."""
+        if quest.quest_category != "combat":
+            return None
+        if quest.chain_id == "vault_tec_training" and quest.chain_order == 1:
+            return None
+        state = inspect(quest)
+        if state is not None and "quest_requirements" in state.unloaded:
+            await db_session.refresh(quest, ["quest_requirements"])
+        profiles = []
+        for requirement in quest.quest_requirements:
+            if requirement.requirement_type != RequirementType.LEVEL:
+                continue
+            level = int(requirement.requirement_data.get("level", 1))
+            count = int(requirement.requirement_data.get("count", 1))
+            profiles.append(quest_profile(level, count))
+        if not profiles:
+            return None
+        profile = max(profiles, key=lambda candidate: candidate.required_power)
+        party_power = total_combat_power(party)
+        band = profile.band(party_power)
+        return {
+            "rules_version": 1,
+            "ref_level": profile.ref_level,
+            "min_party": profile.min_party,
+            "required_power": profile.required_power,
+            "complete_power": profile.complete_power,
+            "party_power": party_power,
+            "band": band.value,
+            "lethal": False,
+            "damage": {str(dweller.id): band_damage(dweller.max_health, band) for dweller in party},
+        }
+
+    async def _release_party(self, db_session: AsyncSession, members: list[TeamMember]) -> None:
+        for member in members:
+            dweller = await crud.dweller.get_or_none(db_session, member.dweller_id, include_deleted=True)
+            if dweller:
+                dweller.status = DwellerStatusEnum.IDLE
+                dweller.room_id = None
+
     async def check_and_complete_quests(self, db_session: AsyncSession, vault_id: UUID | None = None) -> int:
         """Start return legs for elapsed quests and finalize parties that arrived home.
 
@@ -94,8 +143,10 @@ class QuestService:
                 await db_session.rollback()
                 logger.exception(f"Failed to auto-complete quest {quest_id} for vault {candidate_vault_id}")
             else:
-                completed_count += 1
-                logger.info(f"Quest {quest_id} is ready to claim for vault {candidate_vault_id}")
+                link = await crud.quest_crud.get_link(db_session, quest_id=quest_id, vault_id=candidate_vault_id)
+                if link is not None and link.is_reward_ready:
+                    completed_count += 1
+                    logger.info(f"Quest {quest_id} is ready to claim for vault {candidate_vault_id}")
 
         return completed_count
 
@@ -210,6 +261,7 @@ class QuestService:
             dweller.status = DwellerStatusEnum.QUESTING
             dweller.room_id = None
 
+        link.encounter_snapshot = await self._danger_snapshot(db_session, quest, party_dwellers)
         link.started_at = utcnow()
         link.is_reward_ready = False
         link.duration_minutes = effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier)
@@ -357,13 +409,25 @@ class QuestService:
             raise ValidationException("Party is still travelling home")
 
         members = await crud.team_crud.get_quest_team(db_session, quest_id, vault_id)
-        for member in members:
-            dweller = await crud.dweller.get_or_none(db_session, member.dweller_id, include_deleted=True)
-            if dweller:
-                # Home again: unposted IDLE, matching the exploration return flow.
-                # The pre-quest posting was cleared at departure, so nothing to restore.
-                dweller.status = DwellerStatusEnum.IDLE
-                dweller.room_id = None
+        snapshot = link.encounter_snapshot
+        if snapshot is not None:
+            dwellers = await crud.team_crud.get_quest_team_dwellers(db_session, quest_id, vault_id)
+            for dweller in dwellers:
+                damage = int(snapshot["damage"].get(str(dweller.id), 0))
+                if damage:
+                    dweller.health = max(1, dweller.health - damage)
+            if EncounterBand(snapshot["band"]) is not EncounterBand.CLEAN:
+                await self._release_party(db_session, members)
+                link.started_at = None
+                link.duration_minutes = None
+                link.return_started_at = None
+                link.return_completes_at = None
+                link.encounter_snapshot = None
+                link.is_reward_ready = False
+                await db_session.commit()
+                await self._announce_quest_failure(db_session, quest, vault_id)
+                return quest
+        await self._release_party(db_session, members)
         link.is_reward_ready = True
         await db_session.commit()
 
@@ -384,6 +448,29 @@ class QuestService:
                 )
         except Exception:
             logger.exception(f"Failed to send quest arrival notification for '{quest.title}'")
+
+    async def _announce_quest_failure(self, db_session: AsyncSession, quest: Quest, vault_id: UUID) -> None:
+        try:
+            vault = await crud.vault.get_or_none(db_session, vault_id, include_deleted=True)
+            if vault and vault.user_id:
+                await notification_service.create_and_send(
+                    db_session,
+                    user_id=vault.user_id,
+                    vault_id=vault_id,
+                    notification_type=NotificationType.QUEST_COMPLETE,
+                    priority=NotificationPriority.HIGH,
+                    title="Quest Failed",
+                    message=f"'{quest.title}' was repelled. The party is home and the quest can be retried.",
+                    meta_data={
+                        "quest_id": str(quest.id),
+                        "vault_id": str(vault_id),
+                        "quest_title": quest.title,
+                        "phase": "failed",
+                        "ready_to_claim": False,
+                    },
+                )
+        except Exception:
+            logger.exception("Failed to announce quest failure")
 
     async def claim_quest_rewards(
         self, db_session: AsyncSession, quest_id: UUID, vault_id: UUID

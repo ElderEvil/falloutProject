@@ -167,6 +167,7 @@ async def test_assign_returns_the_completion_link_wire_shape(async_client, async
         "return_completes_at",
         "completed_at",
         "granted_rewards",
+        "encounter_snapshot",
     }
     assert body["vault_id"] == str(vault.id)
     assert body["is_visible"] is True

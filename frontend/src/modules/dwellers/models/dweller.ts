@@ -605,7 +605,7 @@ export function orderRoomDwellers<T extends { apprentice_stat?: string | null }>
  * Statuses that take a dweller off the vault floor: dead, or away on a run or quest.
  * Shared so the roster, the unassigned tray and the onboarding guide agree.
  */
-const UNAVAILABLE_STATUSES = new Set(['dead', 'questing', 'exploring'])
+const UNAVAILABLE_STATUSES = new Set(['dead', 'questing', 'exploring', 'fighting'])
 
 /** A dweller with no room assignment that is not dead or away from the vault (available to assign). */
 export function isAvailableUnassignedDweller(dweller: {

@@ -196,11 +196,30 @@ onBeforeUnmount(() => {
   combatZone.close()
 })
 
+async function refreshRoster(): Promise<void> {
+  // The contender's status changes the moment they are sent or come home: reload so the
+  // roster shows FIGHTING off the floor instead of a stale IDLE chip.
+  try {
+    await dwellerStore.fetchAllDwellers(props.vaultId, true)
+  } catch {
+    // Cosmetic refresh only; the next roster load retries.
+  }
+}
+
 async function send(): Promise<void> {
   if (!selectedDwellerId.value) return
   const ok = await combatZone.sendParty(selectedDwellerId.value)
-  if (ok) selectedDwellerId.value = null
+  if (!ok) return
+  selectedDwellerId.value = null
+  await refreshRoster()
 }
+
+watch(
+  () => party.value?.status,
+  (status, previous) => {
+    if (status === 'home' && previous !== 'home') void refreshRoster()
+  }
+)
 
 async function challenge(target: CombatZoneLobbyParty): Promise<void> {
   if (target.vault_number === myVaultNumber.value) return

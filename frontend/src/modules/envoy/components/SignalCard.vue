@@ -11,9 +11,16 @@ import {
   CardHeader,
   CardTitle,
 } from '@/core/components/ui/card'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/core/components/ui/tooltip'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { formatDateTime } from '@/core/utils/format'
-import type { EnvoySignal } from '../models/envoy'
+import { canDeclareWar, proposedTreaty } from '../models/envoy'
+import type { EnvoySignal, TreatyKind } from '../models/envoy'
 import StandingMeter from './StandingMeter.vue'
 
 const props = withDefaults(
@@ -21,16 +28,25 @@ const props = withDefaults(
   { awaiting: false, busy: false }
 )
 
-const emit = defineEmits<{ hail: []; respond: [accept: boolean] }>()
+const emit = defineEmits<{
+  hail: []
+  respond: [accept: boolean]
+  propose: [kind: TreatyKind]
+  declare: []
+}>()
 
-type Action = 'respond' | 'awaiting' | 'transmit' | 'idle'
+type Action = 'respond' | 'awaiting' | 'transmit' | 'treaty' | 'idle'
 
-/** One primary action per card: answering wins over our own unanswered hail. */
+/** The one rung this status offers, or null when the ladder is done or unmet. */
+const treatyKind = computed(() => proposedTreaty(props.signal.status))
+const declareAvailable = computed(() => canDeclareWar(props.signal.status))
+
+/** One primary action per card: answering wins over our own unanswered filing. */
 const action = computed<Action>(() => {
   if (props.signal.incoming_hail) return 'respond'
   if (props.awaiting) return 'awaiting'
   if (props.signal.can_hail) return 'transmit'
-  return 'idle'
+  return treatyKind.value ? 'treaty' : 'idle'
 })
 
 const distance = computed(() =>
@@ -45,9 +61,33 @@ const lockedUntil = computed(() => {
   return locked && new Date(locked) > new Date() ? locked : null
 })
 
-const idleLabel = computed(() => {
+/** An incoming hail is answered in its own row, so the line state would only crowd it. */
+const lineState = computed(() => {
+  if (props.signal.incoming_hail) return null
   if (lockedUntil.value) return 'LINE LOCKED'
   return props.signal.status === 'UNMET' ? 'NO LINE' : 'LINE OPEN'
+})
+
+const upkeepLabel = computed(() => {
+  const upkeep = props.signal.upkeep_per_day ?? 0
+  return upkeep > 0 ? `${upkeep} CAPS/DAY` : null
+})
+
+const warDaysLabel = computed(() =>
+  props.signal.war_days === null || props.signal.war_days === undefined
+    ? null
+    : `DAY ${props.signal.war_days}`
+)
+
+/** Whole hours left, so a truce reads as a countdown rather than a bare date. */
+const ceasefireLabel = computed(() => {
+  const until = props.signal.ceasefire_until ?? null
+  if (!until) return null
+  const hours = Math.ceil((new Date(until).getTime() - Date.now()) / 3_600_000)
+  if (hours <= 0) return null
+  const days = Math.floor(hours / 24)
+  const rest = hours % 24
+  return days > 0 ? `CEASEFIRE ${days}D${rest ? ` ${rest}H` : ''}` : `CEASEFIRE ${hours}H`
 })
 </script>
 
@@ -81,6 +121,41 @@ const idleLabel = computed(() => {
 
       <StandingMeter :standing="signal.standing" compact />
 
+      <div class="flex flex-wrap items-center gap-2">
+        <span v-if="lineState" class="text-xs font-bold tracking-[0.12em] text-theme-primary/50">
+          {{ lineState }}
+        </span>
+        <Badge
+          v-if="upkeepLabel"
+          variant="outline"
+          class="border-theme-primary/40 tabular-nums text-theme-primary"
+        >
+          {{ upkeepLabel }}
+        </Badge>
+        <Badge v-if="warDaysLabel" variant="destructive" class="tabular-nums">
+          {{ warDaysLabel }}
+        </Badge>
+        <Badge
+          v-if="ceasefireLabel"
+          variant="outline"
+          class="border-theme-primary/40 tabular-nums text-theme-primary"
+        >
+          {{ ceasefireLabel }}
+        </Badge>
+        <TooltipProvider v-if="signal.trade_locked" :delay-duration="200">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <span tabindex="0">
+                <Badge variant="destructive" class="tracking-[0.12em]">MARKET CLOSED</Badge>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              The pair has not reached the trade gate, so this vault cannot buy here.
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
+
       <Alert v-if="lockedUntil" variant="destructive">
         <Icon icon="mdi:lock-outline" />
         <AlertTitle>LINE LOCKED</AlertTitle>
@@ -90,18 +165,8 @@ const idleLabel = computed(() => {
         </AlertDescription>
       </Alert>
 
-      <div class="flex items-center justify-end gap-2">
-        <Button v-if="action === 'transmit'" size="sm" :disabled="busy" @click="emit('hail')">
-          <Icon icon="mdi:radio-tower" :ariaHidden="true" />
-          TRANSMIT
-        </Button>
-
-        <Button v-else-if="action === 'awaiting'" size="sm" variant="secondary" disabled>
-          <Icon icon="mdi:timer-sand" :ariaHidden="true" />
-          AWAITING REPLY
-        </Button>
-
-        <template v-else-if="action === 'respond'">
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <template v-if="action === 'respond'">
           <Button size="sm" variant="secondary" :disabled="busy" @click="emit('respond', false)">
             REFUSE
           </Button>
@@ -111,9 +176,44 @@ const idleLabel = computed(() => {
           </Button>
         </template>
 
-        <span v-else class="text-xs font-bold tracking-[0.12em] text-theme-primary/50">
-          {{ idleLabel }}
-        </span>
+        <template v-else>
+          <Button v-if="action === 'awaiting'" size="sm" variant="secondary" disabled>
+            <Icon icon="mdi:timer-sand" :ariaHidden="true" />
+            AWAITING REPLY
+          </Button>
+
+          <Button
+            v-else-if="action === 'transmit'"
+            size="sm"
+            :disabled="busy"
+            @click="emit('hail')"
+          >
+            <Icon icon="mdi:radio-tower" :ariaHidden="true" />
+            TRANSMIT
+          </Button>
+
+          <Button
+            v-else-if="action === 'treaty' && treatyKind"
+            size="sm"
+            :disabled="busy"
+            @click="emit('propose', treatyKind)"
+          >
+            <Icon icon="mdi:handshake-outline" :ariaHidden="true" />
+            PROPOSE {{ treatyKind }}
+          </Button>
+
+          <Button
+            v-if="declareAvailable"
+            size="sm"
+            variant="destructive"
+            class="tracking-[0.12em]"
+            :disabled="busy"
+            @click="emit('declare')"
+          >
+            <Icon icon="mdi:sword-cross" :ariaHidden="true" />
+            DECLARE WAR
+          </Button>
+        </template>
       </div>
     </CardContent>
   </Card>

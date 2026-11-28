@@ -1,12 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal } from '@/modules/envoy/models/envoy'
+import type {
+  EnvoyConfig,
+  EnvoyFiling,
+  EnvoyRelation,
+  EnvoySignal,
+} from '@/modules/envoy/models/envoy'
 import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 
 const api = vi.hoisted(() => ({
   signals: vi.fn(),
   hail: vi.fn(),
+  fileTreaty: vi.fn(),
+  declareWar: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
   config: vi.fn(),
@@ -58,6 +65,20 @@ function signal(overrides: Partial<EnvoySignal>): EnvoySignal {
     distance: 1,
     can_hail: false,
     incoming_hail: false,
+    trade_locked: false,
+    upkeep_per_day: 0,
+    ...overrides,
+  }
+}
+
+function relation(overrides: Partial<EnvoyRelation> = {}): EnvoyRelation {
+  return {
+    vault_id: 'vault-2',
+    status: 'WAR',
+    standing: -25,
+    status_since: '2026-01-02T00:00:00Z',
+    war_started_at: '2026-01-02T00:00:00Z',
+    ceasefire_until: null,
     ...overrides,
   }
 }
@@ -339,5 +360,114 @@ describe('envoy store', () => {
     // load + the slow sweep + the sweep queued by the answer's own refresh.
     expect(api.signals).toHaveBeenCalledTimes(3)
     expect(store.refreshing).toBe(false)
+  })
+
+  it('files a treaty and marks that vault as awaiting an answer', async () => {
+    const store = useEnvoyStore()
+    await store.start('vault-1')
+    api.fileTreaty.mockResolvedValue(
+      filing({ kind: 'ACCORD', incoming: false, from_vault_id: 'vault-1', to_vault_id: 'vault-2' })
+    )
+
+    await expect(store.fileTreaty('vault-2', 'ACCORD')).resolves.toBe(true)
+
+    expect(api.fileTreaty).toHaveBeenCalledWith('vault-1', 'vault-2', 'ACCORD')
+    expect(store.awaitingTargets.has('vault-2')).toBe(true)
+    expect(store.filings[0]?.kind).toBe('ACCORD')
+    expect(store.actionError).toBeNull()
+  })
+
+  it('surfaces the server reason and status when a treaty is refused', async () => {
+    const store = useEnvoyStore()
+    await store.start('vault-1')
+    api.fileTreaty.mockRejectedValue(
+      Object.assign(new Error('Conflict'), {
+        name: 'ApiError',
+        detail: 'A filing is already open with that vault.',
+        status: 409,
+      })
+    )
+
+    await expect(store.fileTreaty('vault-2', 'COMPACT')).resolves.toBe(false)
+
+    expect(store.actionError).toBe('A filing is already open with that vault.')
+    expect(store.actionErrorStatus).toBe(409)
+    expect(store.acting).toBe(false)
+  })
+
+  it('refuses to start an action while another one is in flight', async () => {
+    const store = useEnvoyStore()
+    await store.start('vault-1')
+    const pending = deferred<EnvoyFiling>()
+    api.hail.mockReturnValue(pending.promise)
+
+    const hailing = store.hail('vault-2')
+    expect(store.acting).toBe(true)
+    await expect(store.fileTreaty('vault-3', 'ACCORD')).resolves.toBe(false)
+    expect(api.fileTreaty).not.toHaveBeenCalled()
+
+    pending.resolve(filing({}))
+    await hailing
+  })
+
+  it('waits for the declaration to land before the roster shows WAR', async () => {
+    const store = useEnvoyStore()
+    await store.start('vault-1')
+    const pending = deferred<EnvoyRelation>()
+    api.declareWar.mockReturnValue(pending.promise)
+    api.signals.mockResolvedValue([
+      signal({ vault_id: 'vault-3', number: 3, status: 'WAR', standing: -25, war_days: 0 }),
+    ])
+
+    const declaring = store.declareWar('vault-3')
+    await flushPromises()
+
+    // A declaration is a fact only once the server answers: no optimistic status write.
+    expect(store.signals.find((entry) => entry.vault_id === 'vault-3')?.status).toBe('CONTACT')
+    expect(store.acting).toBe(true)
+
+    pending.resolve(relation({ vault_id: 'vault-3' }))
+    await expect(declaring).resolves.toBe(true)
+
+    expect(api.declareWar).toHaveBeenCalledWith('vault-1', 'vault-3')
+    expect(store.signals.find((entry) => entry.vault_id === 'vault-3')?.status).toBe('WAR')
+    expect(api.signals).toHaveBeenCalledTimes(2)
+    expect(store.acting).toBe(false)
+  })
+
+  it('drops a declaration that lands after the vault switched', async () => {
+    const store = useEnvoyStore()
+    await store.start('vault-1')
+    const late = deferred<EnvoyRelation>()
+    api.declareWar.mockReturnValue(late.promise)
+    const declaring = store.declareWar('vault-3')
+
+    await store.start('vault-2')
+    late.resolve(relation({ vault_id: 'vault-3' }))
+
+    await expect(declaring).resolves.toBe(false)
+    // One load per vault; the stale declaration must not sweep for the live vault.
+    expect(api.signals).toHaveBeenCalledTimes(2)
+    expect(store.stateVaultId).toBe('vault-2')
+    expect(store.acting).toBe(false)
+    expect(store.actionError).toBeNull()
+  })
+
+  it('surfaces the server reason when a declaration is refused', async () => {
+    const store = useEnvoyStore()
+    await store.start('vault-1')
+    api.declareWar.mockRejectedValue(
+      Object.assign(new Error('Bad Request'), {
+        name: 'ApiError',
+        detail: 'You have never met that vault.',
+        status: 400,
+      })
+    )
+
+    await expect(store.declareWar('vault-9')).resolves.toBe(false)
+
+    expect(store.actionError).toBe('You have never met that vault.')
+    expect(store.actionErrorStatus).toBe(400)
+    expect(api.signals).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,5 +1,11 @@
 import { apiGet, apiPost } from '@/core/utils/api'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal } from '../models/envoy'
+import type {
+  EnvoyConfig,
+  EnvoyFiling,
+  EnvoyRelation,
+  EnvoySignal,
+  TreatyKind,
+} from '../models/envoy'
 
 const base = (vaultId: string) => `/api/v1/vaults/${vaultId}/envoy`
 
@@ -9,6 +15,12 @@ export const envoyService = {
   /** File the only Slice 1 filing; the canned dispatch carries no message body. */
   hail: (vaultId: string, targetVaultId: string) =>
     apiPost<EnvoyFiling>(`${base(vaultId)}/hail`, { target_vault_id: targetVaultId }),
+  /** Offer one rung of the ladder; nothing moves until the recipient answers. */
+  fileTreaty: (vaultId: string, targetVaultId: string, kind: TreatyKind) =>
+    apiPost<EnvoyFiling>(`${base(vaultId)}/treaties`, { target_vault_id: targetVaultId, kind }),
+  /** A declaration is an act, not an offer: the relation comes back at WAR. */
+  declareWar: (vaultId: string, targetVaultId: string) =>
+    apiPost<EnvoyRelation>(`${base(vaultId)}/declare`, { target_vault_id: targetVaultId }),
   respond: (vaultId: string, filingId: string, accept: boolean) =>
     apiPost<EnvoyFiling>(`${base(vaultId)}/filings/${filingId}/respond`, { accept }),
   /** Both directions of this vault's filings, newest first. */

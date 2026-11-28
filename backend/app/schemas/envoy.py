@@ -22,8 +22,13 @@ class EnvoySignalRead(BaseModel):
     )
     can_hail: bool = Field(description="In radio range, not locked, and still unmet")
     incoming_hail: bool = Field(description="A hail from that vault is waiting for an answer")
+    trade_locked: bool = Field(description="A Trading Post purchase from that vault would be refused")
+    upkeep_per_day: int = Field(description="Caps this vault pays each whole day for the current status")
     met_at: OptionalUTCDateTimeJSON = None
     locked_until: OptionalUTCDateTimeJSON = None
+    status_since: OptionalUTCDateTimeJSON = None
+    war_days: int | None = Field(default=None, description="Whole days at WAR; null unless at war")
+    ceasefire_until: OptionalUTCDateTimeJSON = None
 
 
 class EnvoyFilingRead(BaseModel):
@@ -51,6 +56,30 @@ class EnvoyFilingRespond(BaseModel):
     """Answer a filing: accepted opens the standoff, refused locks the line."""
 
     accept: bool
+
+
+class EnvoyTreatyCreate(BaseModel):
+    """Offer one rung of the ladder; the recipient's answer moves the pair."""
+
+    target_vault_id: UUID
+    kind: DiplomaticFilingKind
+
+
+class EnvoyDeclareWar(BaseModel):
+    """A declaration is an act, not an offer: nobody answers it."""
+
+    target_vault_id: UUID
+
+
+class EnvoyRelationRead(BaseModel):
+    """The pair row a declaration returns: the new status and the clock it started."""
+
+    vault_id: UUID
+    status: VaultRelationStatus
+    standing: int
+    status_since: OptionalUTCDateTimeJSON = None
+    war_started_at: OptionalUTCDateTimeJSON = None
+    ceasefire_until: OptionalUTCDateTimeJSON = None
 
 
 class EnvoyConfigRead(BaseModel):

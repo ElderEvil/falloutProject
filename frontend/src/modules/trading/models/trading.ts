@@ -5,6 +5,8 @@ export interface TradeOffer {
   price: number
   has_bio: boolean
   places_visited: number
+  /** True when the pair's relation ranks below the server's trade gate. */
+  trade_locked: boolean
 }
 
 export interface TradeMarketResponse {

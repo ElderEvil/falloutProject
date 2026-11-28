@@ -2,11 +2,23 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { usePolling } from '@/core/composables/usePolling'
 import { handleStoreError } from '@/core/utils/errorHandler'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal } from '../models/envoy'
+import type { EnvoyConfig, EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
 import { envoyService } from '../services/envoyService'
 
 /** One band sweep every 30 s; the store is the only poll owner for the terminal. */
 const POLL_INTERVAL_MS = 30_000
+
+/** Kinds this terminal can file and wait on; 2b's demand/embargo never appear here. */
+const AWAITED_KINDS: ReadonlySet<string> = new Set(['HAIL', 'ACCORD', 'COMPACT', 'CEASEFIRE'])
+
+/** FastAPI failures arrive as `ApiError`; a mocked service may carry only a status. */
+function errorStatus(error: unknown): number | null {
+  if (typeof error === 'object' && error !== null) {
+    const status = (error as { status?: unknown }).status
+    if (typeof status === 'number') return status
+  }
+  return null
+}
 
 /** incoming hails first, then reachable vaults by distance, then the rest by distance. */
 function rank(signal: EnvoySignal): number {
@@ -32,6 +44,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
   const acting = ref(false)
   const errorMessage = ref<string | null>(null)
   const actionError = ref<string | null>(null)
+  /** HTTP status behind actionError; 409 is how the server reports a stale offer. */
+  const actionErrorStatus = ref<number | null>(null)
   /** Vault the state above belongs to; guards delayed reads after a switch. */
   const stateVaultId = ref<string | null>(null)
   let loadVersion = 0
@@ -55,7 +69,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
       new Set(
         filings.value
           .filter(
-            (filing) => !filing.incoming && filing.kind === 'HAIL' && filing.status === 'PENDING'
+            (filing) =>
+              !filing.incoming && filing.status === 'PENDING' && AWAITED_KINDS.has(filing.kind)
           )
           .map((filing) => filing.to_vault_id)
       )
@@ -94,11 +109,22 @@ export const useEnvoyStore = defineStore('envoy', () => {
     config.value = null
     errorMessage.value = null
     actionError.value = null
+    actionErrorStatus.value = null
     stateVaultId.value = null
   }
 
   function clearActionError(): void {
     actionError.value = null
+    actionErrorStatus.value = null
+  }
+
+  /** Record a failed action against this generation only; a stale one writes nothing. */
+  function failAction(error: unknown, context: string, version: number): false {
+    if (version === loadVersion) {
+      actionError.value = handleStoreError(error, context, false)
+      actionErrorStatus.value = errorStatus(error)
+    }
+    return false
   }
 
   async function load(vaultId: string): Promise<boolean> {
@@ -109,6 +135,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     loading.value = true
     errorMessage.value = null
     actionError.value = null
+    actionErrorStatus.value = null
     if (stateVaultId.value !== vaultId) clear()
     try {
       const [nextSignals, nextFilings, nextConfig] = await Promise.all([
@@ -170,7 +197,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     if (!vaultId || acting.value) return false
     const version = loadVersion
     acting.value = true
-    actionError.value = null
+    clearActionError()
     try {
       const filing = await envoyService.hail(vaultId, targetVaultId)
       if (version !== loadVersion) return false
@@ -181,9 +208,51 @@ export const useEnvoyStore = defineStore('envoy', () => {
       ]
       return true
     } catch (error) {
-      if (version === loadVersion)
-        actionError.value = handleStoreError(error, 'Failed to transmit the hail', false)
-      return false
+      return failAction(error, 'Failed to transmit the hail', version)
+    } finally {
+      if (version === loadVersion) acting.value = false
+    }
+  }
+
+  /** Offer a rung; like a hail nothing moves until the recipient answers. */
+  async function fileTreaty(targetVaultId: string, kind: TreatyKind): Promise<boolean> {
+    const vaultId = stateVaultId.value
+    if (!vaultId || acting.value) return false
+    const version = loadVersion
+    acting.value = true
+    clearActionError()
+    try {
+      const filing = await envoyService.fileTreaty(vaultId, targetVaultId, kind)
+      if (version !== loadVersion) return false
+      logRevision += 1
+      filings.value = [
+        filing,
+        ...filings.value.filter((existing) => existing.filing_id !== filing.filing_id),
+      ]
+      return true
+    } catch (error) {
+      return failAction(error, `Failed to file the ${kind.toLowerCase()}`, version)
+    } finally {
+      if (version === loadVersion) acting.value = false
+    }
+  }
+
+  /** No local write: a declaration is a fact only once the sweep says so. */
+  async function declareWar(targetVaultId: string): Promise<boolean> {
+    const vaultId = stateVaultId.value
+    if (!vaultId || acting.value) return false
+    const version = loadVersion
+    acting.value = true
+    clearActionError()
+    try {
+      await envoyService.declareWar(vaultId, targetVaultId)
+      if (version !== loadVersion) return false
+      logRevision += 1
+      await refresh()
+      // The re-sweep outlives the act: a switch during it makes the toast a lie.
+      return version === loadVersion
+    } catch (error) {
+      return failAction(error, 'Failed to declare war', version)
     } finally {
       if (version === loadVersion) acting.value = false
     }
@@ -194,7 +263,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     if (!vaultId || acting.value) return false
     const version = loadVersion
     acting.value = true
-    actionError.value = null
+    clearActionError()
     try {
       const answered = await envoyService.respond(vaultId, filingId, accept)
       if (version !== loadVersion) return false
@@ -207,9 +276,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
       // The re-sweep outlives the answer: a switch during it makes the toast a lie.
       return version === loadVersion
     } catch (error) {
-      if (version === loadVersion)
-        actionError.value = handleStoreError(error, 'Failed to answer the filing', false)
-      return false
+      return failAction(error, 'Failed to answer the filing', version)
     } finally {
       if (version === loadVersion) acting.value = false
     }
@@ -258,6 +325,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     acting,
     errorMessage,
     actionError,
+    actionErrorStatus,
     stateVaultId,
     sortedSignals,
     pendingIncoming,
@@ -272,6 +340,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
     load,
     refresh,
     hail,
+    fileTreaty,
+    declareWar,
     respond,
     start,
     stop,

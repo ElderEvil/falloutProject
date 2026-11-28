@@ -14,6 +14,7 @@ class TradeOffer(BaseModel):
     price: int
     has_bio: bool = False
     places_visited: int = 0
+    trade_locked: bool = False
 
 
 class TradeMarketResponse(BaseModel):

@@ -6,16 +6,20 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import HailDialog from '@/modules/envoy/components/HailDialog.vue'
 import SignalList from '@/modules/envoy/components/SignalList.vue'
+import TreatyDialog from '@/modules/envoy/components/TreatyDialog.vue'
 import EnvoyView from '@/modules/envoy/views/EnvoyView.vue'
 import type { EnvoyConfig, EnvoyFiling, EnvoySignal } from '@/modules/envoy/models/envoy'
 
 const api = vi.hoisted(() => ({
   signals: vi.fn(),
   hail: vi.fn(),
+  fileTreaty: vi.fn(),
+  declareWar: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
   config: vi.fn(),
 }))
+const mockToast = createToastMock()
 interface FlagsMock {
   loaded: boolean
   vaultDiplomacy: boolean
@@ -24,7 +28,7 @@ interface FlagsMock {
 const flagsState = vi.hoisted(() => ({ store: null as unknown as FlagsMock }))
 
 vi.mock('@iconify/vue', () => createIconifyMock())
-vi.mock('@/core/composables/useToast', () => ({ useToast: () => createToastMock() }))
+vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
 // Reactive: the terminal branches on `loaded`, so a plain object would freeze the render.
 vi.mock('@/core/stores/featureFlags', async () => {
   const { reactive } = await import('vue')
@@ -64,7 +68,11 @@ const reachable: EnvoySignal = {
   distance: 1.2,
   can_hail: true,
   incoming_hail: false,
+  trade_locked: false,
+  upkeep_per_day: 0,
 }
+
+const met: EnvoySignal = { ...reachable, status: 'CONTACT', can_hail: false }
 
 const pendingHail: EnvoyFiling = {
   filing_id: 'filing-1',
@@ -180,10 +188,10 @@ describe('EnvoyView', () => {
 
   it('keeps the response dialog open with the store reason when the answer fails', async () => {
     api.respond.mockRejectedValue(
-      Object.assign(new Error('Conflict'), {
+      Object.assign(new Error('Server Error'), {
         name: 'ApiError',
-        detail: 'That hail already expired.',
-        status: 409,
+        detail: 'The band dropped the answer.',
+        status: 500,
       })
     )
     const { wrapper } = await mountView()
@@ -199,7 +207,7 @@ describe('EnvoyView', () => {
     await flushPromises()
 
     expect(dialog.props('open')).toBe(true)
-    expect(wrapper.text()).toContain('That hail already expired.')
+    expect(wrapper.text()).toContain('The band dropped the answer.')
   })
 
   it('clears both pending dialogs when the vault changes', async () => {
@@ -218,6 +226,91 @@ describe('EnvoyView', () => {
     expect(wrapper.findComponent(HailDialog).props('signal')).toBeNull()
     expect(wrapper.findComponent(TerminalConfirmation).props('open')).toBe(false)
     expect(api.signals).toHaveBeenCalledWith('vault-2')
+  })
+
+  it('closes a stale offer, names the server reason and re-reads the tray', async () => {
+    api.respond.mockRejectedValue(
+      Object.assign(new Error('Conflict'), {
+        name: 'ApiError',
+        detail: 'That filing is no longer open.',
+        status: 409,
+      })
+    )
+    const { wrapper } = await mountView()
+    await flushPromises()
+    const sweepsBefore = api.signals.mock.calls.length
+
+    wrapper.findComponent(SignalList).vm.$emit('respond', reachable, true)
+    await flushPromises()
+    const dialog = wrapper.findComponent(TerminalConfirmation)
+    dialog.vm.$emit('confirm')
+    await flushPromises()
+
+    expect(mockToast.error).toHaveBeenCalledWith('That filing is no longer open.')
+    // The offer is dead: the dialog closes and the tray is read again instead of hanging open.
+    expect(dialog.props('open')).toBe(false)
+    expect(api.signals.mock.calls.length).toBe(sweepsBefore + 1)
+  })
+
+  it('confirms a war declaration by naming its price before the store files it', async () => {
+    api.signals.mockResolvedValue([met])
+    api.declareWar.mockResolvedValue({
+      vault_id: 'vault-2',
+      status: 'WAR',
+      standing: -25,
+      status_since: '2026-01-02T00:00:00Z',
+      war_started_at: '2026-01-02T00:00:00Z',
+      ceasefire_until: null,
+    })
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    wrapper.findComponent(SignalList).vm.$emit('declare', met)
+    await flushPromises()
+
+    const confirmations = wrapper.findAllComponents(TerminalConfirmation)
+    const warDialog = confirmations[confirmations.length - 1]
+    expect(warDialog.props('open')).toBe(true)
+    expect(warDialog.props('message')).toContain('standing by 25')
+    expect(warDialog.props('message')).toContain('10 caps per day')
+    expect(api.declareWar).not.toHaveBeenCalled()
+
+    warDialog.vm.$emit('confirm')
+    await flushPromises()
+
+    expect(api.declareWar).toHaveBeenCalledWith('vault-1', 'vault-2')
+    expect(mockToast.success).toHaveBeenCalledWith('War declared on VAULT 7')
+    expect(warDialog.props('open')).toBe(false)
+  })
+
+  it('opens the treaty dialog with the configured upkeep and files the rung', async () => {
+    api.signals.mockResolvedValue([met])
+    api.fileTreaty.mockResolvedValue({
+      ...pendingHail,
+      filing_id: 'filing-accord',
+      kind: 'ACCORD',
+      incoming: false,
+      from_vault_id: 'vault-1',
+      to_vault_id: 'vault-2',
+    })
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    wrapper.findComponent(SignalList).vm.$emit('propose', met, 'ACCORD')
+    await flushPromises()
+
+    const dialog = wrapper.findComponent(TreatyDialog)
+    expect(dialog.props('open')).toBe(true)
+    expect(dialog.props('kind')).toBe('ACCORD')
+    // The accord price comes from the server config, not a client constant.
+    expect(dialog.props('upkeepPerDay')).toBe(300)
+
+    dialog.vm.$emit('confirm')
+    await flushPromises()
+
+    expect(api.fileTreaty).toHaveBeenCalledWith('vault-1', 'vault-2', 'ACCORD')
+    expect(mockToast.success).toHaveBeenCalledWith('ACCORD filed with VAULT 7')
+    expect(dialog.props('open')).toBe(false)
   })
 
   it('does not start the terminal when the view unmounts while the flags load', async () => {

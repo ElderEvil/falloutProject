@@ -626,6 +626,7 @@ class TestUpdateVaultResources:
         with (
             patch("app.services.vault.economy.resource_manager", manager),
             _ap("app.services.vault.economy.vault_crud.update") as mock_vault_update,
+            _ap("app.services.vault.economy.settle_upkeep") as mock_settle,
         ):
             returned_vault = Vault(id=VAULT_ID, number=1, power=80, food=60, water=50)
             mock_vault_update.return_value = returned_vault
@@ -635,6 +636,7 @@ class TestUpdateVaultResources:
         )
         manager.emit_production_events.assert_awaited_once_with(VAULT_ID, events)
         mock_vault_update.assert_awaited_once()
+        mock_settle.assert_awaited_once()
         assert result == returned_vault
 
 

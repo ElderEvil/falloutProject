@@ -18,7 +18,8 @@ import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
 import HailDialog from '../components/HailDialog.vue'
 import SignalList from '../components/SignalList.vue'
-import type { EnvoyFiling, EnvoySignal } from '../models/envoy'
+import TreatyDialog from '../components/TreatyDialog.vue'
+import type { EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
 import { useEnvoyStore } from '../stores/envoy'
 
 const route = useRoute()
@@ -30,13 +31,45 @@ const vaultId = computed(() => route.params.id as string)
 const activeTab = ref<string | number>('signals')
 const hailTarget = ref<EnvoySignal | null>(null)
 const responseTarget = ref<{ filing: EnvoyFiling; accept: boolean } | null>(null)
+const treatyTarget = ref<{ signal: EnvoySignal; kind: TreatyKind } | null>(null)
+const warTarget = ref<EnvoySignal | null>(null)
 
 const featureOff = computed(() => featureFlags.loaded && !featureFlags.vaultDiplomacy)
-const responseMessage = computed(() =>
-  responseTarget.value?.accept
+
+/** The offered rung's price comes from config, except a truce, which quotes the war drain it stops. */
+const treatyUpkeep = computed(() => {
+  const pending = treatyTarget.value
+  if (!pending) return 0
+  if (pending.kind === 'CEASEFIRE') return pending.signal.upkeep_per_day
+  return pending.kind === 'ACCORD'
+    ? (envoyStore.config?.accord_upkeep ?? 0)
+    : (envoyStore.config?.compact_upkeep ?? 0)
+})
+
+const warMessage = computed(
+  () =>
+    `Declaring war drops standing by 25 at once and puts the pair at WAR. War upkeep runs ${envoyStore.config?.war_upkeep_per_level ?? 0} caps per day for every vault level, and no answer is required — a declaration is an act, not an offer.`
+)
+
+const responseTitle = computed(() => {
+  const pending = responseTarget.value
+  if (!pending) return ''
+  if (pending.filing.kind === 'HAIL') return pending.accept ? 'OPEN THE LINE' : 'REFUSE THE HAIL'
+  return pending.accept ? `SIGN THE ${pending.filing.kind}` : `REFUSE THE ${pending.filing.kind}`
+})
+
+const responseMessage = computed(() => {
+  const pending = responseTarget.value
+  if (!pending) return ''
+  if (pending.filing.kind !== 'HAIL') {
+    return pending.accept
+      ? `Accepting signs the ${pending.filing.kind.toLowerCase()}: the pair moves on the ladder and daily upkeep starts with this answer.`
+      : `Refusing costs 5 standing and locks the band for this pair until the refusal window lapses. The log keeps the refusal.`
+  }
+  return pending.accept
     ? 'Accepting opens the line and pays the first contact. Both vaults see the answer in their logs.'
     : 'Refusing locks the band for this pair until the refusal window lapses. The log keeps the refusal.'
-)
+})
 
 /** Bumped by every sweep and by unmount, so a sweep awaiting flags cannot start a dead view. */
 let sweepToken = 0
@@ -68,6 +101,38 @@ function respondFromRoster(signal: EnvoySignal, accept: boolean): void {
   if (filing) openResponse(filing, accept)
 }
 
+function closeTreaty(open: boolean): void {
+  if (!open) treatyTarget.value = null
+}
+
+function openTreaty(signal: EnvoySignal, kind: TreatyKind): void {
+  envoyStore.clearActionError()
+  treatyTarget.value = { signal, kind }
+}
+
+function openWar(signal: EnvoySignal): void {
+  envoyStore.clearActionError()
+  warTarget.value = signal
+}
+
+async function confirmTreaty(): Promise<void> {
+  const pending = treatyTarget.value
+  if (!pending) return
+  const filed = await envoyStore.fileTreaty(pending.signal.vault_id, pending.kind)
+  if (!filed) return
+  treatyTarget.value = null
+  toast.success(`${pending.kind} filed with VAULT ${pending.signal.number}`)
+}
+
+async function confirmWar(): Promise<void> {
+  const target = warTarget.value
+  if (!target) return
+  const declared = await envoyStore.declareWar(target.vault_id)
+  if (!declared) return
+  warTarget.value = null
+  toast.success(`War declared on VAULT ${target.number}`)
+}
+
 async function confirmHail(): Promise<void> {
   const target = hailTarget.value
   if (!target) return
@@ -77,14 +142,27 @@ async function confirmHail(): Promise<void> {
   hailTarget.value = null
 }
 
+function answerToast(kind: string, accept: boolean): string {
+  if (kind === 'HAIL') return accept ? 'Line opened' : 'Hail refused — the band is locked'
+  return accept ? `${kind} signed` : `${kind} refused — the band is locked`
+}
+
 async function confirmResponse(): Promise<void> {
   const pending = responseTarget.value
   if (!pending) return
   const answered = await envoyStore.respond(pending.filing.filing_id, pending.accept)
-  // A refusal keeps the dialog open so the store's reason stays on screen.
-  if (!answered) return
+  if (!answered) {
+    // 409 means the offer is stale: close the dead dialog, name it, and re-read the tray.
+    if (envoyStore.actionErrorStatus === 409) {
+      toast.error(envoyStore.actionError ?? 'That filing is no longer open.')
+      responseTarget.value = null
+      await envoyStore.refresh()
+    }
+    // Any other failure keeps the dialog open so the store's reason stays on screen.
+    return
+  }
   responseTarget.value = null
-  toast.success(pending.accept ? 'Line opened' : 'Hail refused — the band is locked')
+  toast.success(answerToast(pending.filing.kind, pending.accept))
 }
 
 onMounted(() => {
@@ -101,6 +179,8 @@ watch(vaultId, async () => {
   // The previous vault's dialogs must not answer for the new one.
   hailTarget.value = null
   responseTarget.value = null
+  treatyTarget.value = null
+  warTarget.value = null
   await sweep()
 })
 </script>
@@ -197,6 +277,8 @@ watch(vaultId, async () => {
               :busy="envoyStore.acting"
               @hail="openHail"
               @respond="respondFromRoster"
+              @propose="openTreaty"
+              @declare="openWar"
             />
           </TabsContent>
 
@@ -238,14 +320,37 @@ watch(vaultId, async () => {
       @confirm="confirmHail"
     />
 
+    <TreatyDialog
+      :open="treatyTarget !== null"
+      :signal="treatyTarget?.signal ?? null"
+      :kind="treatyTarget?.kind ?? 'ACCORD'"
+      :upkeep-per-day="treatyUpkeep"
+      :ceasefire-days="envoyStore.config?.ceasefire_days ?? 7"
+      :busy="envoyStore.acting"
+      :error="envoyStore.actionError"
+      @update:open="closeTreaty"
+      @confirm="confirmTreaty"
+    />
+
     <TerminalConfirmation
       :open="responseTarget !== null"
-      :title="responseTarget?.accept ? 'OPEN THE LINE' : 'REFUSE THE HAIL'"
+      :title="responseTitle"
       :message="responseMessage"
       :confirm-label="responseTarget?.accept ? 'ACCEPT' : 'REFUSE'"
       :error="envoyStore.actionError"
       @confirm="confirmResponse"
       @cancel="responseTarget = null"
+    />
+
+    <!-- Kept last: the response dialog owns the shared confirmation slot in the roster flow. -->
+    <TerminalConfirmation
+      :open="warTarget !== null"
+      title="DECLARE WAR"
+      :message="warMessage"
+      confirm-label="DECLARE"
+      :error="envoyStore.actionError"
+      @confirm="confirmWar"
+      @cancel="warTarget = null"
     />
   </VaultPageShell>
 </template>

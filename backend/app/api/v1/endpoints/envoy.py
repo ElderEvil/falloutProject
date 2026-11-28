@@ -8,10 +8,13 @@ from app.api.deps import CurrentActiveUser, DBSession, get_user_vault_or_403
 from app.core.game_config import game_config
 from app.schemas.envoy import (
     EnvoyConfigRead,
+    EnvoyDeclareWar,
     EnvoyFilingRead,
     EnvoyFilingRespond,
     EnvoyHailCreate,
+    EnvoyRelationRead,
     EnvoySignalRead,
+    EnvoyTreatyCreate,
 )
 from app.services.envoy_service import envoy_service
 
@@ -50,6 +53,30 @@ async def hail_vault(
     """File a hail at one vault in radio range."""
     await get_user_vault_or_403(vault_id, user, db_session)
     return await envoy_service.hail(db_session, vault_id, target_vault_id=body.target_vault_id)
+
+
+@router.post("/treaties", response_model=EnvoyFilingRead, status_code=status.HTTP_201_CREATED)
+async def file_treaty(
+    vault_id: UUID,
+    body: EnvoyTreatyCreate,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> EnvoyFilingRead:
+    """Offer an accord, compact or ceasefire to a vault you are in contact with."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await envoy_service.file_treaty(db_session, vault_id, target_vault_id=body.target_vault_id, kind=body.kind)
+
+
+@router.post("/declare", response_model=EnvoyRelationRead, status_code=status.HTTP_201_CREATED)
+async def declare_war(
+    vault_id: UUID,
+    body: EnvoyDeclareWar,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> EnvoyRelationRead:
+    """Declare war on a vault you have met; a declaration takes no answer."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await envoy_service.declare_war(db_session, vault_id, target_vault_id=body.target_vault_id)
 
 
 @router.post("/filings/{filing_id}/respond", response_model=EnvoyFilingRead)

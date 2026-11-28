@@ -10,11 +10,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.enums import DiplomaticFilingKind, DiplomaticFilingStatus, VaultRelationStatus
 from app.core.game_config import game_config
 from app.crud import diplomatic_filing as filing_crud
+from app.crud import dweller as dweller_crud
 from app.crud import vault_relation as relation_crud
 from app.crud import world_location as world_location_crud
 from app.crud.vault_slot import vault_slot as slot_crud
 from app.models.diplomatic_filing import DiplomaticFiling
-from app.schemas.envoy import EnvoyConfigRead, EnvoyFilingRead, EnvoySignalRead
+from app.models.vault_relation import VaultRelation
+from app.schemas.envoy import EnvoyConfigRead, EnvoyFilingRead, EnvoyRelationRead, EnvoySignalRead
+from app.utils.diplomacy import trade_locked, upkeep_per_day
 from app.utils.exceptions import NotFoundException, ResourceConflictException, ValidationException
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
@@ -24,6 +27,24 @@ logger = logging.getLogger(__name__)
 #: Standing an answered first contact is worth; the ladder caps at +100.
 HAIL_STANDING = 5
 MAX_STANDING = 100
+#: Declaring on a vault you have met costs this much standing.
+WAR_DECLARATION_STANDING = -25
+
+#: The rungs a treaty filing may move from; COMPACT is reachable only through ACCORD.
+TREATY_ELIGIBILITY: dict[DiplomaticFilingKind, frozenset[VaultRelationStatus]] = {
+    DiplomaticFilingKind.ACCORD: frozenset({VaultRelationStatus.CONTACT, VaultRelationStatus.CEASEFIRE}),
+    DiplomaticFilingKind.COMPACT: frozenset({VaultRelationStatus.ACCORD}),
+    DiplomaticFilingKind.CEASEFIRE: frozenset({VaultRelationStatus.WAR}),
+}
+#: War may be declared on anyone already met, from any rung above contact.
+WAR_DECLARATION_STATUSES = frozenset(
+    {
+        VaultRelationStatus.CONTACT,
+        VaultRelationStatus.CEASEFIRE,
+        VaultRelationStatus.ACCORD,
+        VaultRelationStatus.COMPACT,
+    }
+)
 
 
 def _read(filing: DiplomaticFiling, *, vault_id: UUID) -> EnvoyFilingRead:
@@ -38,6 +59,17 @@ def _read(filing: DiplomaticFiling, *, vault_id: UUID) -> EnvoyFilingRead:
         created_at=filing.created_at,
         expires_at=filing.expires_at,
         responded_at=filing.responded_at,
+    )
+
+
+def _relation_read(relation: VaultRelation, *, vault_id: UUID) -> EnvoyRelationRead:
+    return EnvoyRelationRead(
+        vault_id=vault_id,
+        status=VaultRelationStatus(relation.status),
+        standing=relation.standing,
+        status_since=relation.status_since,
+        war_started_at=relation.war_started_at,
+        ceasefire_until=relation.ceasefire_until,
     )
 
 
@@ -60,6 +92,8 @@ class EnvoyService:
         }
         visited = await world_location_crud.list_visited_coords(db_session, vault_id=vault_id)
         radius = game_config.diplomacy.hail_radius
+        gate = game_config.diplomacy.trade_gate
+        level = await dweller_crud.get_max_level(db_session, vault_id) or 1
         signals: list[EnvoySignalRead] = []
         for slot_index, other_id, number, _owner_id, username in roster:
             if other_id == vault_id:
@@ -70,6 +104,7 @@ class EnvoyService:
             near = any(hypot(coord_x - target[0], coord_y - target[1]) <= radius for coord_x, coord_y in visited)
             locked_until = relation.locked_until if relation is not None else None
             locked = locked_until is not None and locked_until > now
+            war_started_at = relation.war_started_at if relation is not None else None
             signals.append(
                 EnvoySignalRead(
                     vault_id=other_id,
@@ -85,8 +120,17 @@ class EnvoyService:
                         and other_id not in outgoing
                     ),
                     incoming_hail=other_id in incoming,
+                    trade_locked=trade_locked(status, gate),
+                    upkeep_per_day=upkeep_per_day(status, level=level),
                     met_at=relation.met_at if relation is not None else None,
                     locked_until=locked_until,
+                    status_since=relation.status_since if relation is not None else None,
+                    war_days=(
+                        (now - war_started_at).days
+                        if status == VaultRelationStatus.WAR and war_started_at is not None
+                        else None
+                    ),
+                    ceasefire_until=relation.ceasefire_until if relation is not None else None,
                 )
             )
         await db_session.commit()
@@ -126,10 +170,71 @@ class EnvoyService:
         await db_session.commit()
         return _read(filing, vault_id=vault_id)
 
+    async def file_treaty(
+        self, db_session: AsyncSession, vault_id: UUID, *, target_vault_id: UUID, kind: DiplomaticFilingKind
+    ) -> EnvoyFilingRead:
+        """Offer one rung of the ladder; the recipient's answer moves the pair."""
+        now = utcnow()
+        await self._expire_overdue(db_session, vault_id, now)
+        allowed_from = TREATY_ELIGIBILITY.get(kind)
+        if allowed_from is None:
+            raise ValidationException("Only accord, compact and ceasefire can be filed as treaties.")
+        if target_vault_id == vault_id:
+            raise ValidationException("A vault cannot treat with itself.")
+        # A treaty is only offered to a pair that already exists, so the row (not a slot) is the proof.
+        relation = await relation_crud.get_pair(
+            db_session, vault_id=vault_id, other_vault_id=target_vault_id, for_update=True
+        )
+        if relation is None:
+            raise ResourceConflictException("You have not met that vault.")
+        if VaultRelationStatus(relation.status) not in allowed_from:
+            raise ResourceConflictException(f"{kind.value} cannot be filed from {relation.status}.")
+        if relation.locked_until is not None and relation.locked_until > now:
+            raise ResourceConflictException("That vault refused your last filing; the line is locked.")
+        pending = await filing_crud.get_pending(
+            db_session, from_vault_id=vault_id, to_vault_id=target_vault_id, kind=kind
+        )
+        if pending is not None:
+            raise ResourceConflictException("That filing is already waiting for an answer.")
+        filing = await filing_crud.create(
+            db_session,
+            from_vault_id=vault_id,
+            to_vault_id=target_vault_id,
+            kind=kind,
+            terms={},
+            expires_at=now + timedelta(hours=game_config.diplomacy.filing_ttl_hours),
+        )
+        await db_session.commit()
+        return _read(filing, vault_id=vault_id)
+
+    async def declare_war(
+        self, db_session: AsyncSession, vault_id: UUID, *, target_vault_id: UUID
+    ) -> EnvoyRelationRead:
+        """Declare war: an act, not a filing — legal from any rung above UNMET."""
+        now = utcnow()
+        await self._expire_overdue(db_session, vault_id, now)
+        if target_vault_id == vault_id:
+            raise ValidationException("A vault cannot declare war on itself.")
+        relation = await relation_crud.get_pair(
+            db_session, vault_id=vault_id, other_vault_id=target_vault_id, for_update=True
+        )
+        if relation is None or VaultRelationStatus(relation.status) not in WAR_DECLARATION_STATUSES:
+            raise ResourceConflictException("You have not met that vault.")
+        relation.status = VaultRelationStatus.WAR
+        relation.standing = max(-100, relation.standing + WAR_DECLARATION_STANDING)
+        relation.war_started_at = now
+        relation.status_since = now
+        relation.settled_at = now  # the war's first billing day starts at the declaration
+        relation.ceasefire_until = None
+        db_session.add(relation)
+        await db_session.commit()
+        logger.info("Vault %s declared war on %s", vault_id, target_vault_id)
+        return _relation_read(relation, vault_id=target_vault_id)
+
     async def respond(
         self, db_session: AsyncSession, vault_id: UUID, filing_id: UUID, *, accept: bool
     ) -> EnvoyFilingRead:
-        """Answer a filing: accepting opens contact (+5 standing), refusing locks the pair."""
+        """Answer a filing: accepting opens contact or moves the ladder, refusing locks the pair."""
         now = utcnow()
         filing = await filing_crud.get(db_session, filing_id, for_update=True)
         if filing is None or filing.to_vault_id != vault_id:
@@ -143,14 +248,16 @@ class EnvoyService:
         relation = await relation_crud.get_or_create(
             db_session, vault_id=vault_id, other_vault_id=filing.from_vault_id, for_update=True
         )
+        kind = DiplomaticFilingKind(filing.kind)
         if accept:
+            allowed_from = TREATY_ELIGIBILITY.get(kind)
+            if allowed_from is not None and VaultRelationStatus(relation.status) not in allowed_from:
+                # The rung moved while this offer sat in the inbox — an accord cannot end a war.
+                await filing_crud.resolve(db_session, filing, status=DiplomaticFilingStatus.EXPIRED, responded_at=now)
+                await db_session.commit()
+                raise ResourceConflictException("That offer no longer applies to this pair.")
             await filing_crud.resolve(db_session, filing, status=DiplomaticFilingStatus.ACCEPTED, responded_at=now)
-            # Only the first answered contact pays: a crossed pair of hails pays once.
-            if VaultRelationStatus(relation.status) == VaultRelationStatus.UNMET:
-                relation.status = VaultRelationStatus.CONTACT
-                relation.standing = min(MAX_STANDING, relation.standing + HAIL_STANDING)
-                relation.met_at = now
-                relation.locked_until = None
+            self._apply_accept(relation, kind, now)
         else:
             await filing_crud.resolve(db_session, filing, status=DiplomaticFilingStatus.REFUSED, responded_at=now)
             relation.locked_until = now + timedelta(hours=game_config.diplomacy.refusal_lock_hours)
@@ -164,6 +271,29 @@ class EnvoyService:
             filing.from_vault_id,
         )
         return _read(filing, vault_id=vault_id)
+
+    def _apply_accept(self, relation: VaultRelation, kind: DiplomaticFilingKind, now: datetime) -> None:
+        """Move the pair one rung; a treaty starts its billing clock at the answer, never before."""
+        current = VaultRelationStatus(relation.status)
+        if kind == DiplomaticFilingKind.HAIL:
+            # Only the first answered contact pays: a crossed pair of hails pays once.
+            if current == VaultRelationStatus.UNMET:
+                relation.status = VaultRelationStatus.CONTACT
+                relation.standing = min(MAX_STANDING, relation.standing + HAIL_STANDING)
+                relation.met_at = now
+                relation.locked_until = None
+            return
+        if kind not in TREATY_ELIGIBILITY:
+            return  # a filing kind with no rung moves nothing
+        relation.status = VaultRelationStatus(kind.value)
+        relation.status_since = now
+        relation.settled_at = now
+        relation.locked_until = None
+        relation.ceasefire_until = (
+            now + timedelta(days=game_config.diplomacy.ceasefire_days)
+            if kind == DiplomaticFilingKind.CEASEFIRE
+            else None
+        )
 
     async def log(self, db_session: AsyncSession, vault_id: UUID) -> list[EnvoyFilingRead]:
         """Both directions of this vault's filing log, newest first."""
@@ -217,10 +347,13 @@ class EnvoyService:
         return any(hypot(coord_x - target[0], coord_y - target[1]) <= radius for coord_x, coord_y in visited)
 
     async def _expire_overdue(self, db_session: AsyncSession, vault_id: UUID, now: datetime) -> None:
-        """Lapse overdue filings before anything reads them; the entry point's commit lands it."""
+        """Lapse overdue filings and ceasefires before anything reads them; the entry point's commit lands it."""
         expired = await filing_crud.expire_overdue(db_session, vault_id=vault_id, now=now)
         if expired:
             logger.info("Expired %d diplomacy filings for vault %s", len(expired), vault_id)
+        lapsed = await relation_crud.lapse_expired_ceasefires(db_session, vault_id=vault_id, now=now)
+        if lapsed:
+            logger.info("Lapsed %d ceasefires for vault %s", len(lapsed), vault_id)
 
 
 envoy_service = EnvoyService()

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -64,14 +65,58 @@ class CRUDVaultRelation:
             return winner
         return relation
 
-    async def list_for_vault(self, db_session: AsyncSession, *, vault_id: UUID) -> Sequence[VaultRelation]:
+    async def list_for_vault(
+        self, db_session: AsyncSession, *, vault_id: UUID, for_update: bool = False
+    ) -> Sequence[VaultRelation]:
         """Every relation this vault is part of, newest first."""
         query = (
             select(VaultRelation)
             .where(or_(VaultRelation.vault_a_id == vault_id, VaultRelation.vault_b_id == vault_id))
             .order_by(VaultRelation.created_at.desc())
         )
+        if for_update:
+            query = query.with_for_update()
         return (await db_session.execute(query)).scalars().all()
+
+    async def list_with(
+        self, db_session: AsyncSession, *, vault_id: UUID, other_vault_ids: Sequence[UUID]
+    ) -> Sequence[VaultRelation]:
+        """This vault's relations to a batch of vaults in one query, so a market page costs one read."""
+        if not other_vault_ids:
+            return []
+        query = select(VaultRelation).where(
+            or_(
+                and_(
+                    VaultRelation.vault_a_id == vault_id,
+                    VaultRelation.vault_b_id.in_(other_vault_ids),
+                ),
+                and_(
+                    VaultRelation.vault_b_id == vault_id,
+                    VaultRelation.vault_a_id.in_(other_vault_ids),
+                ),
+            )
+        )
+        return (await db_session.execute(query)).scalars().all()
+
+    async def lapse_expired_ceasefires(
+        self, db_session: AsyncSession, *, vault_id: UUID, now: datetime
+    ) -> Sequence[UUID]:
+        """Lapse overdue ceasefires to CONTACT; the WHERE re-checks CEASEFIRE so a fresh filing survives."""
+        statement = (
+            update(VaultRelation)
+            .where(
+                or_(VaultRelation.vault_a_id == vault_id, VaultRelation.vault_b_id == vault_id),
+                VaultRelation.status == VaultRelationStatus.CEASEFIRE.value,
+                VaultRelation.ceasefire_until <= now,
+            )
+            .values(
+                status=VaultRelationStatus.CONTACT.value,
+                ceasefire_until=None,
+                status_since=now,
+            )
+            .returning(VaultRelation.id)
+        )
+        return list((await db_session.execute(statement)).scalars().all())
 
 
 vault_relation = CRUDVaultRelation()

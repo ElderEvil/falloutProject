@@ -17,6 +17,7 @@ from app.crud.storage import storage as storage_crud
 from app.models import Room, Storage, Vault
 from app.options.races import can_use_radaway
 from app.schemas.vault import MedicalTransferResponse, VaultUpdate
+from app.services.diplomacy_upkeep_service import settle_upkeep
 from app.services.resource_manager_service import ResourceManager
 from app.utils.exceptions import (
     AccessDeniedException,
@@ -25,6 +26,7 @@ from app.utils.exceptions import (
     ResourceNotFoundException,
     ensure_found,
 )
+from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -32,11 +34,13 @@ resource_manager = ResourceManager()
 
 
 async def update_vault_resources(db_session: AsyncSession, vault_id: UUID) -> Vault:
-    """Update vault resources based on resource manager processing."""
+    """Update vault resources and settle diplomacy upkeep in one transaction."""
     updated_resources, events = await resource_manager.process_vault_resources(
         db_session=db_session, vault_id=vault_id, seconds_passed=60
     )
-    vault_obj = await vault_crud.update(db_session=db_session, id=vault_id, obj_in=updated_resources)
+    vault_obj = await vault_crud.update(db_session=db_session, id=vault_id, obj_in=updated_resources, commit=False)
+    await settle_upkeep(db_session, vault_id=vault_id, now=utcnow())
+    await db_session.commit()
     await resource_manager.emit_production_events(vault_id, events)
     return vault_obj
 

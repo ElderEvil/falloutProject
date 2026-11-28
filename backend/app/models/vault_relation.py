@@ -33,3 +33,7 @@ class VaultRelation(BaseUUIDModel, TimeStampMixin, table=True):
     standing: int = Field(default=0, ge=-100, le=100)
     met_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     locked_until: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    settled_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    status_since: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    ceasefire_until: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    war_started_at: datetime | None = Field(default=None, sa_type=UTCDateTime)

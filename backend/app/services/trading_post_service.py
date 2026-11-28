@@ -11,16 +11,20 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import RarityEnum
+from app.core.enums import RarityEnum, VaultRelationStatus
+from app.core.game_config import game_config
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.vault import vault as vault_crud
+from app.crud.vault_relation import vault_relation as relation_crud
 from app.crud.world_location import world_location as wl_crud
 from app.models.dweller import Dweller
 from app.models.vault import Vault
+from app.models.vault_relation import VaultRelation
 from app.schemas.dweller import DwellerReadLess
 from app.schemas.trading import TradeMarketResponse, TradeOffer, TradeResultResponse
 from app.services.dweller_recycling_service import dweller_recycling_service
 from app.services.vault_service import vault_service
+from app.utils.diplomacy import trade_locked
 from app.utils.exceptions import ResourceNotFoundException, VaultOperationException, ensure_found
 
 logger = logging.getLogger(__name__)
@@ -39,13 +43,27 @@ def trade_value(dweller: Dweller) -> int:
     return _RARITY_BASE_VALUE.get(dweller.rarity, _RARITY_BASE_VALUE[RarityEnum.COMMON]) + dweller.level * 10
 
 
-def _to_offer(dweller: Dweller, places_visited: int) -> TradeOffer:
+def _to_offer(dweller: Dweller, places_visited: int, *, locked: bool = False) -> TradeOffer:
     return TradeOffer(
         dweller=DwellerReadLess.model_validate(dweller),
         price=trade_value(dweller),
         has_bio=bool(dweller.bio),
         places_visited=places_visited,
+        trade_locked=locked,
     )
+
+
+def _pair_locked(relation: VaultRelation | None, gate: str) -> bool:
+    """An unknown pair is UNMET, which only ``standoff`` admits."""
+    status = VaultRelationStatus(relation.status) if relation is not None else VaultRelationStatus.UNMET
+    return trade_locked(status, gate)
+
+
+def _seller_locked(dweller: Dweller, relations: dict[UUID, VaultRelation], gate: str) -> bool:
+    """A seller's pair status gates the purchase; an unowned listing never is."""
+    if dweller.vault_id is None:
+        return False
+    return _pair_locked(relations.get(dweller.vault_id), gate)
 
 
 async def _visited_counts(db_session: AsyncSession, dweller_ids: list[UUID]) -> dict[UUID, int]:
@@ -69,9 +87,17 @@ class TradingPostService:
         )
         listing_dwellers = list(await dweller_crud.get_tradable(db_session, vault_id=vault.id))
         visited = await _visited_counts(db_session, [d.id for d in market_dwellers] + [d.id for d in listing_dwellers])
+        seller_ids = list({d.vault_id for d in market_dwellers if d.vault_id is not None})
+        relations = {
+            (relation.vault_b_id if relation.vault_a_id == vault.id else relation.vault_a_id): relation
+            for relation in await relation_crud.list_with(db_session, vault_id=vault.id, other_vault_ids=seller_ids)
+        }
+        gate = game_config.diplomacy.trade_gate
 
         return TradeMarketResponse(
-            market_offers=[_to_offer(d, visited.get(d.id, 0)) for d in market_dwellers],
+            market_offers=[
+                _to_offer(d, visited.get(d.id, 0), locked=_seller_locked(d, relations, gate)) for d in market_dwellers
+            ],
             my_listings=[_to_offer(d, visited.get(d.id, 0)) for d in listing_dwellers],
             bottle_caps=vault.bottle_caps,
         )
@@ -113,6 +139,9 @@ class TradingPostService:
         if dweller.vault_id is None:
             raise ResourceNotFoundException(Vault, identifier=dweller_id)
         seller_vault = await vault_crud.get(db_session, dweller.vault_id)
+        relation = await relation_crud.get_pair(db_session, vault_id=vault.id, other_vault_id=seller_vault.id)
+        if _pair_locked(relation, game_config.diplomacy.trade_gate):
+            raise VaultOperationException(detail="That vault's standing does not open this market to you.")
 
         await vault_service.withdraw_caps(db_session=db_session, vault_obj=vault, amount=price)
         if not dweller.is_traded:

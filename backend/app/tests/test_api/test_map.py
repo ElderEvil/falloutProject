@@ -1,5 +1,6 @@
 import pytest
 
+from app import crud
 from app.core.combat_zone import COMBAT_ZONE_NAME, COMBAT_ZONE_NORMALIZED
 from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, PlaceKindEnum
 from app.core.game_config import game_config
@@ -7,6 +8,8 @@ from app.crud.vault_slot import vault_slot
 from app.crud.world_location import world_location as wl_crud
 from app.models.user import User
 from app.models.world_location import WorldLocation
+from app.schemas.user import UserCreate
+from app.schemas.vault import VaultCreate
 from app.services.collectible_service import collectible_service
 from app.services.dweller_service import dweller_service
 from app.services.map_service import map_service
@@ -96,10 +99,15 @@ async def test_world_roads_api_is_authenticated_and_reads_the_persisted_layer(
     assert snapshot.roads is None  # reads do not backfill
 
 
-async def test_the_combat_zone_appears_only_after_the_vault_finds_it(
-    async_client, async_session, superuser_token_headers, vault
+async def _combat_zone(async_client, vault, headers):
+    payload = (await async_client.get(f"/map/vault/{vault.id}", headers=headers)).json()
+    return payload["combat_zone"]
+
+
+async def test_the_combat_zone_appears_only_after_a_dweller_unlocks_it(
+    async_client, async_session, superuser_token_headers, vault, dweller
 ) -> None:
-    """A landmark the vault has never found is not a pin it can click."""
+    """A fog entry is an anonymous hint; only an unlocked dweller reveals the pin."""
     poi = WorldLocation(
         name=COMBAT_ZONE_NAME,
         normalized_name=COMBAT_ZONE_NORMALIZED,
@@ -109,18 +117,39 @@ async def test_the_combat_zone_appears_only_after_the_vault_finds_it(
     )
     async_session.add(poi)
     await async_session.flush()
+    assert await _combat_zone(async_client, vault, superuser_token_headers) is None
 
-    before = (await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)).json()
-    assert before["combat_zone"] is None
-
+    # A fog entry alone is a hint, not identity: the pin stays hidden.
     await wl_crud.get_or_create_state(
         async_session, vault_id=vault.id, location_id=poi.id, location_type=LocationTypeEnum.DISCOVERY
     )
     await async_session.commit()
+    assert await _combat_zone(async_client, vault, superuser_token_headers) is None
 
-    after = (await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)).json()
-    assert after["combat_zone"] is not None
-    assert after["combat_zone"]["id"] == str(poi.id)
+    # Another vault's discovery must not leak this vault's pin.
+    other_user = await crud.user.create(
+        db_session=async_session,
+        obj_in=UserCreate(username="combat_zone_other", email="combat_zone_other@example.com", password="testpass123"),
+    )
+    other_vault = await crud.vault.create_with_user_id(
+        db_session=async_session, obj_in=VaultCreate(number=901, name="Other Vault"), user_id=other_user.id
+    )
+    other_vault.population_max = 10
+    async_session.add(other_vault)
+    await async_session.commit()
+    other_dweller = await dweller_service.create_random_dweller(async_session, other_vault.id)
+    await wl_crud.link_dweller(
+        async_session, other_dweller.id, poi.id, DwellerLocationRelationEnum.VISITED, is_unlocked=True
+    )
+    await async_session.commit()
+    assert await _combat_zone(async_client, vault, superuser_token_headers) is None
+
+    # This vault's dweller unlocks it: the pin appears with its identity.
+    await wl_crud.link_dweller(async_session, dweller.id, poi.id, DwellerLocationRelationEnum.VISITED, is_unlocked=True)
+    await async_session.commit()
+    after = await _combat_zone(async_client, vault, superuser_token_headers)
+    assert after is not None
+    assert after["id"] == str(poi.id)
 
 
 async def test_get_vault_map_hides_collectible_sets_while_the_feature_is_dark(

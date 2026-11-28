@@ -12,7 +12,6 @@ export const useFeatureFlagsStore = defineStore('featureFlags', () => {
   const factionMechanics = ref(false)
   const worldEvents = ref(false)
   const pvpDuels = ref(false)
-  const combatZone = ref(false)
   const vaultDiplomacy = ref(false)
   const loaded = ref(false)
 
@@ -28,7 +27,6 @@ export const useFeatureFlagsStore = defineStore('featureFlags', () => {
         factionMechanics.value = flags.faction_mechanics
         worldEvents.value = flags.world_events
         pvpDuels.value = flags.pvp_duels
-        combatZone.value = flags.combat_zone
         vaultDiplomacy.value = flags.vault_diplomacy
         loaded.value = true
       } catch (error) {
@@ -45,7 +43,6 @@ export const useFeatureFlagsStore = defineStore('featureFlags', () => {
     factionMechanics,
     worldEvents,
     pvpDuels,
-    combatZone,
     vaultDiplomacy,
     loaded,
     fetchFlags,

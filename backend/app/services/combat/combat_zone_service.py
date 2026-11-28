@@ -24,6 +24,7 @@ from app.core.game_config import game_config
 from app.crud import vault as vault_crud
 from app.crud.combat_zone import combat_zone_crud
 from app.crud.incident import incident_crud
+from app.crud.world_location import world_location as wl_crud
 from app.models.combat_zone import CombatZoneEvent, CombatZoneMatch, CombatZoneParty
 from app.schemas.arena import ArenaFighter
 from app.schemas.combat_zone import (
@@ -277,6 +278,11 @@ class CombatZoneService:
 
     async def send_party(self, db_session: AsyncSession, vault_id: UUID, dweller_id: UUID) -> CombatZonePartyRead:
         self._ensure_enabled()
+        poi = await combat_zone_crud.get_poi(db_session)
+        if poi is not None and not await wl_crud.is_location_unlocked(
+            db_session, vault_id=vault_id, location_id=poi.id
+        ):
+            raise ValidationException("Find the Combat Zone before sending a party.")
         now = _now()
 
         party = await combat_zone_crud.get_party_by_vault_for_update(db_session, vault_id)

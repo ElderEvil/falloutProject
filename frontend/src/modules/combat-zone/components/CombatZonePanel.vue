@@ -197,13 +197,7 @@ onBeforeUnmount(() => {
 })
 
 async function refreshRoster(): Promise<void> {
-  // The contender's status changes the moment they are sent or come home: reload so the
-  // roster shows FIGHTING off the floor instead of a stale IDLE chip.
-  try {
-    await dwellerStore.fetchAllDwellers(props.vaultId, true)
-  } catch {
-    // Cosmetic refresh only; the next roster load retries.
-  }
+  await dwellerStore.fetchAllDwellers(props.vaultId, false, true)
 }
 
 async function send(): Promise<void> {

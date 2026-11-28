@@ -117,6 +117,23 @@ describe('Combat Zone panel', () => {
     filter.fetchAllDwellers = vi.fn().mockResolvedValue(undefined)
   })
 
+  it('forces a fresh roster read when the party comes home', async () => {
+    const wrapper = mountPanel()
+    await flushPromises()
+    const filter = useDwellerStore().filter
+    const store = useCombatZoneStore()
+    store.party = { status: 'traveling' } as never
+    await nextTick()
+    vi.mocked(filter.fetchAllDwellers).mockClear()
+
+    store.party = { status: 'home' } as never
+    await nextTick()
+
+    // Third argument is forceRefresh: a cached pre-mutation read would keep the stale chip.
+    expect(filter.fetchAllDwellers).toHaveBeenCalledWith('vault-a', false, true)
+    wrapper.unmount()
+  })
+
   it('remounts playback when a replay switches to a different bout', async () => {
     let mounts = 0
     const MatchStub = defineComponent({

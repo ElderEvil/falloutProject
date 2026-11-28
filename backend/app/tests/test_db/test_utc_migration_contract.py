@@ -90,8 +90,10 @@ async def test_timestamp_inventory_matches_migrated_schema(utc_connection: Async
     # (vaultrelation, diplomaticfiling) with four UTC columns each; the treaty migration adds four
     # more to vaultrelation (settled_at, status_since, ceasefire_until, war_started_at). The stake
     # migration adds pvpduel.stake_settled_at; stake_caps is an integer and never a UTC producer.
-    assert len(expected) == 170
-    assert len({table for table, _ in expected}) == 50
+    # The raid migration adds the raid table's created_at, resolves_at and resolved_at: three UTC
+    # columns and one more producing table.
+    assert len(expected) == 173
+    assert len({table for table, _ in expected}) == 51
     rows = await utc_connection.execute(
         text(
             "SELECT table_name, column_name, data_type FROM information_schema.columns "

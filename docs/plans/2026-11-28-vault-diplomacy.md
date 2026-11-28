@@ -302,7 +302,52 @@ still behaves like Slice 1.
 without a casus belli (Slice 3) is visibly expensive within two days — measured as caps/day lost in the
 economy endpoint, not as player sentiment.
 
+### Slice 2b — war that hurts (shipped as 2b, arbitration deferred to 2c)
+
+**Stake duels.** A belligerent may wager caps on a bout against the enemy:
+`POST /vaults/{vault_id}/envoy/stake-duel` with `{target_vault_id, dweller_ids}` → the
+`PvpDuel` read. Legal **only at WAR** (409 otherwise) — a wager between friends is not
+diplomacy. The stake is **server-priced**, never client-supplied:
+`clamp(purse × stake_pct / 100, stake_min, stake_max)`, itself capped by the purse, so the
+terminal can never post a number the vault cannot cover.
+
+`pvpduel` gains two columns (migration `b1f2d4c7a903`):
+
+- `stake_caps` — caps each side posts; `0` is an exhibition bout, which is what every existing
+  row already means, so no backfill.
+- `stake_settled_at` — when the pot left escrow. One marker covers both directions (paid to the
+  winner on accept, returned to the challenger on expiry); a NULL on a stake row means the caps
+  are still held, which is what makes lazy settlement safe to run on every read.
+
+Settlement: the challenger's stake is withdrawn inside the posting transaction; on accept the
+defender must cover the stake or the accept is refused; the winner takes `2 × stake` (a caps
+ceiling can truncate a payout, never exceed it). Expiry refunds the challenger exactly once.
+
+**Two defects the tests caught in the first draft**, worth remembering because both are
+transaction-ordering bugs rather than logic bugs:
+
+1. The pot was settled *after* the duel row was mutated and `add`ed, so an insolvent defender
+   still left the duel `ACCEPTED`. Settlement now runs before the row is touched.
+2. Refunds ran before expiry, so a due stake sat escrowed until a *second* read. Expiry and
+   refund are now one CRUD operation (`expire_overdue_stakes`) — the refund cannot precede the
+   row it releases.
+
+**War Fatigue.** Two halves, both read-time and env-tunable:
+
+- *The price climbs.* `upkeep_per_day(WAR)` becomes
+  `war_upkeep_per_level × level × (1 + war_days // fatigue_ramp_days)`: a war that outlasts one
+  ramp step costs double the base rate, two steps treble it. A stalemate is not free.
+- *The exit gets respectable.* `fatigue_reached` on `GET /envoy/signals` is true once
+  `war_days ≥ fatigue_start_days`. There is still **no forced truce** — the ceasefire remains a
+  filing the other side may refuse. Fatigue makes peace cheap in honour, not automatic.
+
+**Deferred to 2c, deliberately:** the broker's arbitration offer (`arbitration_day`), the
+`footing_penalty_pct` income penalty for refusing a ceasefire, and casus-belli-driven mercy —
+all three need a hook into production or a neutral actor the game does not have yet, which is a
+different blast radius from the ladder and the duel ledger.
+
 ### Slice 3 — casus belli, ~350 prod / 250 test
+
 - Auto-generated grievances from real events (stake duel initiated against you, embargo placed, compact
   partner attacked, filing refused), 7-day decay, DEMAND with reparations, unjust-war global standing hit.
 - One **structural** grievance worth including because it is free: adjacent vault slots generate a slow

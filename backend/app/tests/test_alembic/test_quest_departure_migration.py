@@ -99,15 +99,27 @@ def test_recovers_orphaned_questing_dwellers_and_preserves_active_parties(harnes
                     await db.flush()
                     db.add(TeamMember(team_id=team.id, dweller_id=UUID(dweller_id), slot_number=1, status="assigned"))
                     if state != "unlinked":
-                        db.add(
-                            VaultQuestCompletionLink(
-                                vault_id=vault_id,
-                                quest_id=quest.id,
-                                started_at=None if state == "unstarted" else utcnow() - timedelta(hours=1),
-                                return_completes_at=utcnow() + timedelta(minutes=10) if state == "returning" else None,
-                                is_reward_ready=state == "ready",
-                                is_completed=state == "completed",
-                            )
+                        # Raw SQL: the link model has since gained columns this revision lacks.
+                        await db.execute(
+                            text(
+                                "INSERT INTO vaultquestcompletionlink ("
+                                "vault_id, quest_id, is_completed, is_reward_ready, is_visible, "
+                                "started_at, duration_minutes, return_completes_at"
+                                ") VALUES (:vault_id, :quest_id, :is_completed, :is_reward_ready, false, "
+                                ":started_at, NULL, :return_completes_at)"
+                            ),
+                            {
+                                "vault_id": str(vault_id),
+                                "quest_id": str(quest.id),
+                                "is_completed": state == "completed",
+                                "is_reward_ready": state == "ready",
+                                "started_at": (
+                                    None if state == "unstarted" else as_naive_utc(utcnow() - timedelta(hours=1))
+                                ),
+                                "return_completes_at": (
+                                    as_naive_utc(utcnow() + timedelta(minutes=10)) if state == "returning" else None
+                                ),
+                            },
                         )
                 await db.commit()
             return ids

@@ -49,3 +49,15 @@ def band_damage(max_health: int, band: EncounterBand) -> int:
     """Damage one member takes for a band, as a rounded share of its own max HP."""
     pct = game_config.exploration.dispatch.band_damage_pct[band.value]
     return max(1, round(max_health * pct)) if pct > 0 else 0
+
+
+def quest_profile(ref_level: int, min_party: int) -> EncounterProfile:
+    """Profile for a quest that states its own party size and level."""
+    budget = min_party * reference_power(ref_level)
+    return EncounterProfile(
+        danger=0,
+        min_party=min_party,
+        ref_level=ref_level,
+        required_power=budget,
+        complete_power=budget * game_config.exploration.dispatch.complete_mult,
+    )

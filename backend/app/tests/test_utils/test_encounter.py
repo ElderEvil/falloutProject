@@ -51,3 +51,12 @@ def test_each_profile_reaches_repelled_costly_and_clean(difficulty):
     assert profile.band(profile.required_power - 0.01) is EncounterBand.REPELLED
     assert profile.band(profile.required_power) is EncounterBand.COSTLY
     assert profile.band(profile.complete_power) is EncounterBand.CLEAN
+
+
+def test_quest_profile_uses_count_and_level():
+    from app.utils.encounter import quest_profile
+
+    profile = quest_profile(3, 2)
+    assert profile.min_party == 2
+    assert profile.required_power == pytest.approx(20.0)
+    assert profile.complete_power == pytest.approx(26.0)

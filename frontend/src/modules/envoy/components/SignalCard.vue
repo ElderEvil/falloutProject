@@ -19,7 +19,7 @@ import {
 } from '@/core/components/ui/tooltip'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { formatDateTime } from '@/core/utils/format'
-import { canDeclareWar, proposedTreaty } from '../models/envoy'
+import { canDeclareWar, canStakeDuel, proposedTreaty } from '../models/envoy'
 import type { EnvoySignal, TreatyKind } from '../models/envoy'
 import StandingMeter from './StandingMeter.vue'
 
@@ -33,6 +33,7 @@ const emit = defineEmits<{
   respond: [accept: boolean]
   propose: [kind: TreatyKind]
   declare: []
+  stake: []
 }>()
 
 type Action = 'respond' | 'awaiting' | 'transmit' | 'treaty' | 'idle'
@@ -40,6 +41,8 @@ type Action = 'respond' | 'awaiting' | 'transmit' | 'treaty' | 'idle'
 /** The one rung this status offers, or null when the ladder is done or unmet. */
 const treatyKind = computed(() => proposedTreaty(props.signal.status))
 const declareAvailable = computed(() => canDeclareWar(props.signal.status))
+/** A wager only inside a war: the server prices it and refuses the pair otherwise. */
+const stakeAvailable = computed(() => canStakeDuel(props.signal.status))
 
 /** One primary action per card: answering wins over our own unanswered filing. */
 const action = computed<Action>(() => {
@@ -68,9 +71,11 @@ const lineState = computed(() => {
   return props.signal.status === 'UNMET' ? 'NO LINE' : 'LINE OPEN'
 })
 
+/** At WAR the server has already ramped the drain; name it so it reads as a war bill. */
 const upkeepLabel = computed(() => {
   const upkeep = props.signal.upkeep_per_day ?? 0
-  return upkeep > 0 ? `${upkeep} CAPS/DAY` : null
+  if (upkeep <= 0) return null
+  return props.signal.status === 'WAR' ? `WAR DRAIN ${upkeep} CAPS/DAY` : `${upkeep} CAPS/DAY`
 })
 
 const warDaysLabel = computed(() =>
@@ -156,6 +161,15 @@ const ceasefireLabel = computed(() => {
         </TooltipProvider>
       </div>
 
+      <Alert v-if="signal.fatigue_reached">
+        <Icon icon="mdi:clock-alert-outline" />
+        <AlertTitle>THE WAR HAS OUTLIVED ITS PURPOSE</AlertTitle>
+        <AlertDescription>
+          {{ signal.war_days ?? 0 }} days in, and the drain climbs with every ramp day. Nobody on
+          this band is winning. A ceasefire is the only filing here that stops the bill.
+        </AlertDescription>
+      </Alert>
+
       <Alert v-if="lockedUntil" variant="destructive">
         <Icon icon="mdi:lock-outline" />
         <AlertTitle>LINE LOCKED</AlertTitle>
@@ -200,6 +214,18 @@ const ceasefireLabel = computed(() => {
           >
             <Icon icon="mdi:handshake-outline" :ariaHidden="true" />
             PROPOSE {{ treatyKind }}
+          </Button>
+
+          <Button
+            v-if="stakeAvailable"
+            size="sm"
+            variant="destructive"
+            class="tracking-[0.12em]"
+            :disabled="busy"
+            @click="emit('stake')"
+          >
+            <Icon icon="mdi:sword" :ariaHidden="true" />
+            STAKE DUEL
           </Button>
 
           <Button

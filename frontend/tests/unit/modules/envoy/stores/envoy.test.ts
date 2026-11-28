@@ -6,6 +6,7 @@ import type {
   EnvoyFiling,
   EnvoyRelation,
   EnvoySignal,
+  StakeDuel,
 } from '@/modules/envoy/models/envoy'
 import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 
@@ -14,6 +15,7 @@ const api = vi.hoisted(() => ({
   hail: vi.fn(),
   fileTreaty: vi.fn(),
   declareWar: vi.fn(),
+  stakeDuel: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
   config: vi.fn(),
@@ -79,6 +81,29 @@ function relation(overrides: Partial<EnvoyRelation> = {}): EnvoyRelation {
     status_since: '2026-01-02T00:00:00Z',
     war_started_at: '2026-01-02T00:00:00Z',
     ceasefire_until: null,
+    ...overrides,
+  }
+}
+
+function stakeDuel(overrides: Partial<StakeDuel> = {}): StakeDuel {
+  return {
+    duel_id: 'duel-stake',
+    status: 'OPEN',
+    outcome: null,
+    challenger_vault_id: 'vault-1',
+    defender_vault_id: null,
+    challenger_party: {
+      vault_name: 'Vault 1',
+      party_size: 2,
+      member_names: ['Ada', 'Bram'],
+      power_band: 'light',
+    },
+    defender_party: null,
+    journal: null,
+    stake_caps: 500,
+    created_at: '2026-01-04T00:00:00Z',
+    accepted_at: null,
+    expires_at: '2026-01-05T00:00:00Z',
     ...overrides,
   }
 }
@@ -469,5 +494,49 @@ describe('envoy store', () => {
     expect(store.actionError).toBe('You have never met that vault.')
     expect(store.actionErrorStatus).toBe(400)
     expect(api.signals).toHaveBeenCalledTimes(1)
+  })
+
+  it('posts a stake duel, keeps the server price and re-sweeps the purse', async () => {
+    const store = useEnvoyStore()
+    await store.start('vault-1')
+    api.stakeDuel.mockResolvedValue(stakeDuel())
+    // The escrow left the purse and the war clock moved: the next sweep is the authority.
+    api.signals.mockResolvedValue([
+      signal({ vault_id: 'vault-3', number: 3, status: 'WAR', upkeep_per_day: 60, war_days: 21 }),
+    ])
+
+    const duel = await store.postStakeDuel('vault-3', ['d1', 'd2'])
+
+    expect(api.stakeDuel).toHaveBeenCalledWith('vault-1', 'vault-3', ['d1', 'd2'])
+    // The terminal sends no amount: the stake on screen is the one the server returned.
+    expect(duel?.stake_caps).toBe(500)
+    expect(store.stakeDuel?.duel_id).toBe('duel-stake')
+    expect(store.stakeDuel?.stake_caps).toBe(500)
+    expect(api.signals).toHaveBeenCalledTimes(2)
+    expect(store.signals[0]?.upkeep_per_day).toBe(60)
+    expect(store.actionError).toBeNull()
+    expect(store.acting).toBe(false)
+  })
+
+  it('surfaces the server reason and leaves the book intact when a stake duel is refused', async () => {
+    const store = useEnvoyStore()
+    await store.start('vault-1')
+    api.stakeDuel.mockRejectedValue(
+      Object.assign(new Error('Conflict'), {
+        name: 'ApiError',
+        detail: 'That pair is not at war.',
+        status: 409,
+      })
+    )
+
+    await expect(store.postStakeDuel('vault-3', ['d1', 'd2'])).resolves.toBeNull()
+
+    expect(store.actionError).toBe('That pair is not at war.')
+    expect(store.actionErrorStatus).toBe(409)
+    expect(store.stakeDuel).toBeNull()
+    // A refused wager is not an act: no re-sweep, no lost roster.
+    expect(store.signals).toHaveLength(4)
+    expect(api.signals).toHaveBeenCalledTimes(1)
+    expect(store.acting).toBe(false)
   })
 })

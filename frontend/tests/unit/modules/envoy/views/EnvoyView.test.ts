@@ -6,19 +6,23 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import HailDialog from '@/modules/envoy/components/HailDialog.vue'
 import SignalList from '@/modules/envoy/components/SignalList.vue'
+import StakeDuelDialog from '@/modules/envoy/components/StakeDuelDialog.vue'
 import TreatyDialog from '@/modules/envoy/components/TreatyDialog.vue'
 import EnvoyView from '@/modules/envoy/views/EnvoyView.vue'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal } from '@/modules/envoy/models/envoy'
+import type { EnvoyConfig, EnvoyFiling, EnvoySignal, StakeDuel } from '@/modules/envoy/models/envoy'
+import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
 const api = vi.hoisted(() => ({
   signals: vi.fn(),
   hail: vi.fn(),
   fileTreaty: vi.fn(),
   declareWar: vi.fn(),
+  stakeDuel: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
   config: vi.fn(),
 }))
+const getDwellers = vi.hoisted(() => vi.fn())
 const mockToast = createToastMock()
 interface FlagsMock {
   loaded: boolean
@@ -37,6 +41,7 @@ vi.mock('@/core/stores/featureFlags', async () => {
   return { useFeatureFlagsStore: () => store }
 })
 vi.mock('@/modules/envoy/services/envoyService', () => ({ envoyService: api }))
+vi.mock('@/modules/dwellers/services/dwellerService', () => ({ getDwellersByVault: getDwellers }))
 
 const CONFIG: EnvoyConfig = {
   enabled: true,
@@ -73,6 +78,48 @@ const reachable: EnvoySignal = {
 }
 
 const met: EnvoySignal = { ...reachable, status: 'CONTACT', can_hail: false }
+
+const atWar: EnvoySignal = {
+  ...reachable,
+  status: 'WAR',
+  standing: -25,
+  can_hail: false,
+  war_days: 6,
+  upkeep_per_day: 40,
+}
+
+function dweller(id: string, name: string): DwellerShort {
+  return {
+    id,
+    first_name: name,
+    last_name: '',
+    level: 5,
+    status: 'idle',
+    combat_power: 20,
+  } as DwellerShort
+}
+
+const stakeParty = [dweller('d1', 'Ada'), dweller('d2', 'Bram'), dweller('d3', 'Cora')]
+
+const postedStake: StakeDuel = {
+  duel_id: 'duel-stake',
+  status: 'OPEN',
+  outcome: null,
+  challenger_vault_id: 'vault-1',
+  defender_vault_id: null,
+  challenger_party: {
+    vault_name: 'Vault 1',
+    party_size: 3,
+    member_names: ['Ada', 'Bram', 'Cora'],
+    power_band: 'light',
+  },
+  defender_party: null,
+  journal: null,
+  stake_caps: 500,
+  created_at: '2026-01-04T00:00:00Z',
+  accepted_at: null,
+  expires_at: '2026-01-05T00:00:00Z',
+}
 
 const pendingHail: EnvoyFiling = {
   filing_id: 'filing-1',
@@ -134,6 +181,7 @@ describe('EnvoyView', () => {
     api.signals.mockResolvedValue([reachable])
     api.log.mockResolvedValue([pendingHail])
     api.config.mockResolvedValue(CONFIG)
+    getDwellers.mockResolvedValue(stakeParty)
   })
 
   it('renders the terminal header, its four tabs and the inbox count', async () => {
@@ -311,6 +359,55 @@ describe('EnvoyView', () => {
     expect(api.fileTreaty).toHaveBeenCalledWith('vault-1', 'vault-2', 'ACCORD')
     expect(mockToast.success).toHaveBeenCalledWith('ACCORD filed with VAULT 7')
     expect(dialog.props('open')).toBe(false)
+  })
+
+  it('opens the stake dialog with the raid board roster and reports the server price', async () => {
+    api.signals.mockResolvedValue([atWar])
+    api.stakeDuel.mockResolvedValue(postedStake)
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    wrapper.findComponent(SignalList).vm.$emit('stake', atWar)
+    await flushPromises()
+
+    const dialog = wrapper.findComponent(StakeDuelDialog)
+    expect(dialog.props('open')).toBe(true)
+    // The party comes from the same living roster the raid board draws on.
+    expect(dialog.props('roster')).toHaveLength(3)
+    expect(api.stakeDuel).not.toHaveBeenCalled()
+
+    dialog.vm.$emit('confirm', ['d1', 'd3'])
+    await flushPromises()
+
+    expect(api.stakeDuel).toHaveBeenCalledWith('vault-1', 'vault-2', ['d1', 'd3'])
+    expect(mockToast.success).toHaveBeenCalledWith('Stake duel posted on VAULT 7 — STAKES 500 CAPS')
+    expect(dialog.props('open')).toBe(false)
+  })
+
+  it('keeps the stake dialog open with the store reason when the wager is refused', async () => {
+    api.signals.mockResolvedValue([atWar])
+    api.stakeDuel.mockRejectedValue(
+      Object.assign(new Error('Conflict'), {
+        name: 'ApiError',
+        detail: 'That pair is not at war.',
+        status: 409,
+      })
+    )
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    wrapper.findComponent(SignalList).vm.$emit('stake', atWar)
+    await flushPromises()
+    const dialog = wrapper.findComponent(StakeDuelDialog)
+
+    dialog.vm.$emit('confirm', ['d1'])
+    await flushPromises()
+
+    // A refused wager is not a lost cause: the dialog stays to show the reason.
+    expect(dialog.props('open')).toBe(true)
+    expect(dialog.props('error')).toBe('That pair is not at war.')
+    expect(wrapper.text()).toContain('That pair is not at war.')
+    expect(mockToast.success).not.toHaveBeenCalled()
   })
 
   it('does not start the terminal when the view unmounts while the flags load', async () => {

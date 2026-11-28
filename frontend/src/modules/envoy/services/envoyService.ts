@@ -4,6 +4,7 @@ import type {
   EnvoyFiling,
   EnvoyRelation,
   EnvoySignal,
+  StakeDuel,
   TreatyKind,
 } from '../models/envoy'
 
@@ -21,6 +22,15 @@ export const envoyService = {
   /** A declaration is an act, not an offer: the relation comes back at WAR. */
   declareWar: (vaultId: string, targetVaultId: string) =>
     apiPost<EnvoyRelation>(`${base(vaultId)}/declare`, { target_vault_id: targetVaultId }),
+  /**
+   * A wager inside an existing war. The server prices the stake from the purse
+   * and escrows it, so the terminal sends a target and a party, never an amount.
+   */
+  stakeDuel: (vaultId: string, targetVaultId: string, dwellerIds: string[]) =>
+    apiPost<StakeDuel>(`${base(vaultId)}/stake-duel`, {
+      target_vault_id: targetVaultId,
+      dweller_ids: dwellerIds,
+    }),
   respond: (vaultId: string, filingId: string, accept: boolean) =>
     apiPost<EnvoyFiling>(`${base(vaultId)}/filings/${filingId}/respond`, { accept }),
   /** Both directions of this vault's filings, newest first. */

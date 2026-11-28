@@ -74,6 +74,7 @@ const boardEntry = {
   party_size: 1,
   member_names: ['Ada'],
   power_band: 'light',
+  stake_caps: 0,
   expires_at: '2026-01-02T00:00:00Z',
 }
 
@@ -161,6 +162,21 @@ describe('VaultRaidsView', () => {
     expect(wrapper.text()).toContain('Vault 8 wins')
     expect(wrapper.text()).toContain('Result and round-by-round replay from the server.')
     expect(wrapper.text()).toContain('No challenges are waiting')
+  })
+
+  it('shows the stake on a board entry that wagers caps', async () => {
+    api.list.mockResolvedValue([{ ...boardEntry, stake_caps: 500 }])
+    const wrapper = await mountLoaded()
+
+    // The amount is the challenger's escrow as the board reports it, not a client guess.
+    expect(wrapper.text()).toContain('STAKES 500 CAPS')
+  })
+
+  it('leaves an exhibition entry looking exactly as it did without a stake', async () => {
+    const wrapper = await mountLoaded()
+
+    expect(wrapper.text()).toContain('Vault 7')
+    expect(wrapper.text()).not.toContain('STAKES')
   })
 
   it('restores the server-owned open challenge on any device', async () => {

@@ -113,9 +113,11 @@ def test_recovers_orphaned_questing_dwellers_and_preserves_active_parties(harnes
                                 "quest_id": str(quest.id),
                                 "is_completed": state == "completed",
                                 "is_reward_ready": state == "ready",
-                                "started_at": None if state == "unstarted" else utcnow() - timedelta(hours=1),
+                                "started_at": (
+                                    None if state == "unstarted" else as_naive_utc(utcnow() - timedelta(hours=1))
+                                ),
                                 "return_completes_at": (
-                                    utcnow() + timedelta(minutes=10) if state == "returning" else None
+                                    as_naive_utc(utcnow() + timedelta(minutes=10)) if state == "returning" else None
                                 ),
                             },
                         )

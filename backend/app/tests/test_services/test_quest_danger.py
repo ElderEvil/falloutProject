@@ -143,14 +143,20 @@ async def test_failed_arrival_rolls_back_damage_on_late_commit_failure(
     quest, link, dweller = await _started_combat_quest(async_session, vault, special=1, level=1)
     await _ready(async_session, quest, link, vault)
     real_commit = AsyncSession.commit
+    real_flush = AsyncSession.flush
 
-    async def fail_commit(self) -> None:
+    async def fail_after_flush(self) -> None:
+        await real_flush(self)
         raise RuntimeError("late failure")
 
-    monkeypatch.setattr(AsyncSession, "commit", fail_commit)
+    monkeypatch.setattr(AsyncSession, "commit", fail_after_flush)
     with pytest.raises(RuntimeError):
         await quest_service.mark_quest_ready_to_claim(async_session, quest.id, vault.id)
     monkeypatch.setattr(AsyncSession, "commit", real_commit)
+
+    # The injected failure happened after the staged damage was flushed.
+    await async_session.refresh(dweller)
+    assert dweller.health == 60
 
     await async_session.rollback()
     await async_session.refresh(dweller)

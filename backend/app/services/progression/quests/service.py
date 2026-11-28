@@ -133,16 +133,15 @@ class QuestService:
         for quest_id, candidate_vault_id in arrived_candidates:
             try:
                 await self.mark_quest_ready_to_claim(db_session, quest_id, candidate_vault_id)
+                link = await crud.quest_crud.get_link(db_session, quest_id=quest_id, vault_id=candidate_vault_id)
+                if link is not None and link.is_reward_ready:
+                    completed_count += 1
+                    logger.info(f"Quest {quest_id} is ready to claim for vault {candidate_vault_id}")
             except Exception:
                 # Keep one quest failure isolated; the raw-session completion path is tested end to end.
                 # The rollback releases any row locks the failed attempt held.
                 await db_session.rollback()
                 logger.exception(f"Failed to auto-complete quest {quest_id} for vault {candidate_vault_id}")
-            else:
-                link = await crud.quest_crud.get_link(db_session, quest_id=quest_id, vault_id=candidate_vault_id)
-                if link is not None and link.is_reward_ready:
-                    completed_count += 1
-                    logger.info(f"Quest {quest_id} is ready to claim for vault {candidate_vault_id}")
 
         return completed_count
 

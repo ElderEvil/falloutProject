@@ -196,11 +196,24 @@ onBeforeUnmount(() => {
   combatZone.close()
 })
 
+async function refreshRoster(): Promise<void> {
+  await dwellerStore.fetchAllDwellers(props.vaultId, false, true)
+}
+
 async function send(): Promise<void> {
   if (!selectedDwellerId.value) return
   const ok = await combatZone.sendParty(selectedDwellerId.value)
-  if (ok) selectedDwellerId.value = null
+  if (!ok) return
+  selectedDwellerId.value = null
+  await refreshRoster()
 }
+
+watch(
+  () => party.value?.status,
+  (status, previous) => {
+    if (status === 'home' && previous !== 'home') void refreshRoster()
+  }
+)
 
 async function challenge(target: CombatZoneLobbyParty): Promise<void> {
   if (target.vault_number === myVaultNumber.value) return

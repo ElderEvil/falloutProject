@@ -12,6 +12,9 @@ export type CombatZoneEventRead = components['schemas']['CombatZoneEventRead']
 export type CombatZoneHistoryEntry = components['schemas']['CombatZoneHistoryEntry']
 export type CombatZoneCursor = components['schemas']['CombatZoneCursor']
 
+/** Interchange 77 at night: the ring's backdrop, permanent so the finished bout keeps its frame. */
+export const COMBAT_ZONE_SCENE = '/assets/combat/combat-zone-ring-v1.webp'
+
 export const STANCE_OPTIONS: ReadonlyArray<{
   value: CombatZoneStance
   label: string

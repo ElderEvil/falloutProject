@@ -9,6 +9,7 @@ import {
   getHappinessColor,
   getHappinessLevel,
   isApprentice,
+  isAvailableUnassignedDweller,
   isMature,
   isSeverelyIrradiated,
   orderRoomDwellers,
@@ -23,6 +24,19 @@ import {
 describe('ADULT_AGE_GROUPS', () => {
   it('mirrors the backend set, elders included', () => {
     expect([...ADULT_AGE_GROUPS].sort()).toEqual(['adult', 'elder'])
+  })
+})
+
+describe('isAvailableUnassignedDweller', () => {
+  it.each([
+    [{ room_id: null, status: 'idle' }, true],
+    [{ room_id: 'room-1', status: 'idle' }, false],
+    [{ room_id: null, status: 'fighting' }, false],
+    [{ room_id: null, status: 'exploring' }, false],
+    [{ room_id: null, status: 'questing' }, false],
+    [{ room_id: null, status: 'dead' }, false],
+  ] as const)('treats %o as available: %o', (dweller, available) => {
+    expect(isAvailableUnassignedDweller(dweller)).toBe(available)
   })
 })
 

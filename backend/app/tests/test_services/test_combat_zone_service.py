@@ -8,29 +8,35 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
+from app.core.combat_zone import COMBAT_ZONE_NAME, COMBAT_ZONE_NORMALIZED
 from app.core.enums import (
     AgeGroupEnum,
     CombatZoneMatchStatus,
     CombatZonePartyStatus,
     CombatZoneStance,
+    DwellerLocationRelationEnum,
     DwellerStatusEnum,
     GenderEnum,
     IncidentStatus,
     IncidentType,
     LifecycleEnum,
+    LocationTypeEnum,
     NotificationType,
+    PlaceKindEnum,
     RarityEnum,
     RoomTypeEnum,
     SPECIALEnum,
 )
 from app.core.game_config import game_config
 from app.crud.combat_zone import combat_zone_crud
+from app.crud.world_location import world_location as wl_crud
 from app.models.combat_zone import CombatZoneEvent, CombatZoneMatch
 from app.models.dweller import Dweller
 from app.models.incident import Incident
 from app.models.notification import Notification
 from app.models.room import Room
 from app.models.vault import Vault
+from app.models.world_location import WorldLocation
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.schemas.user import UserCreate
@@ -711,3 +717,41 @@ async def test_winner_credit_reports_the_capped_amount(async_session: AsyncSessi
     )
     assert len(rows) == 1
     assert "9 caps" in rows[0].message
+
+
+async def _make_combat_zone_poi(session: AsyncSession) -> WorldLocation:
+    poi = WorldLocation(
+        name=COMBAT_ZONE_NAME,
+        normalized_name=COMBAT_ZONE_NORMALIZED,
+        kind=PlaceKindEnum.PLACE,
+        coord_x=4.0,
+        coord_y=4.0,
+    )
+    session.add(poi)
+    await session.commit()
+    await session.refresh(poi)
+    return poi
+
+
+async def test_send_party_requires_the_zone_to_be_discovered(async_session: AsyncSession):
+    vault = await _make_vault(async_session, 981)
+    dweller = await _make_dweller(async_session, vault)
+    await _make_combat_zone_poi(async_session)
+
+    with pytest.raises(ValidationException, match="Find the Combat Zone"):
+        await combat_zone_service.send_party(async_session, vault.id, dweller.id)
+
+
+async def test_send_party_is_allowed_once_a_dweller_unlocks_the_zone(async_session: AsyncSession):
+    vault = await _make_vault(async_session, 982)
+    dweller = await _make_dweller(async_session, vault)
+    poi = await _make_combat_zone_poi(async_session)
+    await wl_crud.get_or_create_state(
+        async_session, vault_id=vault.id, location_id=poi.id, location_type=LocationTypeEnum.DISCOVERY
+    )
+    await wl_crud.link_dweller(async_session, dweller.id, poi.id, DwellerLocationRelationEnum.VISITED, is_unlocked=True)
+    await async_session.commit()
+
+    party = await combat_zone_service.send_party(async_session, vault.id, dweller.id)
+
+    assert party.status == CombatZonePartyStatus.TRAVELING

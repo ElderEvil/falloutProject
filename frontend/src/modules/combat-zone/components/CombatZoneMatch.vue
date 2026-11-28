@@ -11,7 +11,7 @@ import type {
   CombatZoneMatchRead,
   CombatZoneStance,
 } from '../models/combatZone'
-import { STANCE_OPTIONS } from '../models/combatZone'
+import { COMBAT_ZONE_SCENE, STANCE_OPTIONS } from '../models/combatZone'
 
 const props = defineProps<{
   match: CombatZoneMatchRead
@@ -193,6 +193,8 @@ function eventTime(iso: string | null | undefined): string {
       :combat-phase="phase"
       :attacking-fighter-id="active?.action.actor_id ?? null"
       heading="Interchange 77 regulation bout"
+      :scene-image-url="COMBAT_ZONE_SCENE"
+      :wide-scene-image-url="COMBAT_ZONE_SCENE"
     />
 
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">

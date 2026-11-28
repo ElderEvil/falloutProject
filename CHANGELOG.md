@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.45.0 (2026-11-28)
+
+### Features
+
+* **map:** preview clearance outlook before dispatch a015f33
+* **map:** preview clearance outlook before dispatch ([#1609](https://github.com/ElderEvil/falloutProject/issues/1609)) 5b209c4
+
 ## 3.44.0 (2026-11-28)
 
 ### Features

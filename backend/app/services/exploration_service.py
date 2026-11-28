@@ -401,9 +401,11 @@ class ExplorationService:
 
         dwellers: list[Dweller] = []
         for dweller_id in dweller_ids:
-            dweller = await dweller_crud.get_with_equipment(db_session, dweller_id)
-            if dweller is None:
-                raise ValidationException("Dweller not found")
+            dweller = ensure_found(
+                await dweller_crud.get_with_equipment(db_session, dweller_id),
+                Dweller,
+                identifier=dweller_id,
+            )
             if dweller.vault_id != vault_id:
                 raise ValidationException("Dweller does not belong to this vault")
             reason = availability_error(dweller, action=DwellerAction.EXPLORE, require_healthy=True)

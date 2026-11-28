@@ -584,7 +584,7 @@ async def test_dispatch_escalation_tier_and_caps(
     random.seed(42)
     await resolve_dispatch_arrival(async_session, exploration2.id)
     await async_session.refresh(exploration2)
-    assert exploration2.total_caps_found > caps1
+    assert exploration2.total_caps_found / 3 > caps1
 
 
 # tick integration

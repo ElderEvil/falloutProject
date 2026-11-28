@@ -1008,6 +1008,13 @@ class DispatchConfig(BaseSettings):
             raise ValueError("band damage is a fraction of max HP, at most 1")
         return value
 
+    @field_validator("danger_profiles")
+    @classmethod
+    def _validate_danger_profiles(cls, value: dict[int, DangerProfileConfig]) -> dict[int, DangerProfileConfig]:
+        if set(value) != {1, 2, 3, 4, 5}:
+            raise ValueError("danger_profiles must define exactly 1..5")
+        return value
+
 
 class CaravanConfig(BaseSettings):
     """Trade caravan tuning: the safe, XP-free material faucet at settlements (issue 1493).

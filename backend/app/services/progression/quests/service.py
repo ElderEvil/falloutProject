@@ -57,18 +57,15 @@ logger = logging.getLogger(__name__)
 
 
 class QuestService:
-    async def _danger_snapshot(self, db_session: AsyncSession, quest: Quest, party: list) -> dict | None:
+    def _danger_snapshot(self, quest: Quest, party: list) -> dict | None:
         """Start-time band for a combat quest; None keeps legacy quests resolution-free."""
         if quest.quest_category != "combat":
             return None
         if quest.chain_id == "vault_tec_training" and quest.chain_order == 1:
             return None
-        state = inspect(quest)
-        if state is not None and "quest_requirements" in state.unloaded:
-            await db_session.refresh(quest, ["quest_requirements"])
         profiles = []
         for requirement in quest.quest_requirements:
-            if requirement.requirement_type != RequirementType.LEVEL:
+            if requirement.requirement_type != RequirementType.LEVEL or not requirement.is_mandatory:
                 continue
             level = int(requirement.requirement_data.get("level", 1))
             count = int(requirement.requirement_data.get("count", 1))
@@ -90,12 +87,11 @@ class QuestService:
             "damage": {str(dweller.id): band_damage(dweller.max_health, band) for dweller in party},
         }
 
-    async def _release_party(self, db_session: AsyncSession, members: list[TeamMember]) -> None:
-        for member in members:
-            dweller = await crud.dweller.get_or_none(db_session, member.dweller_id, include_deleted=True)
-            if dweller:
-                dweller.status = DwellerStatusEnum.IDLE
-                dweller.room_id = None
+    @staticmethod
+    def _release_dwellers(dwellers: list) -> None:
+        for dweller in dwellers:
+            dweller.status = DwellerStatusEnum.IDLE
+            dweller.room_id = None
 
     async def check_and_complete_quests(self, db_session: AsyncSession, vault_id: UUID | None = None) -> int:
         """Start return legs for elapsed quests and finalize parties that arrived home.
@@ -261,7 +257,7 @@ class QuestService:
             dweller.status = DwellerStatusEnum.QUESTING
             dweller.room_id = None
 
-        link.encounter_snapshot = await self._danger_snapshot(db_session, quest, party_dwellers)
+        link.encounter_snapshot = self._danger_snapshot(quest, party_dwellers)
         link.started_at = utcnow()
         link.is_reward_ready = False
         link.duration_minutes = effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier)
@@ -409,15 +405,16 @@ class QuestService:
             raise ValidationException("Party is still travelling home")
 
         members = await crud.team_crud.get_quest_team(db_session, quest_id, vault_id)
+        member_ids = [member.dweller_id for member in members]
+        dwellers = await crud.dweller.get_many_for_update(db_session, member_ids) if member_ids else []
         snapshot = link.encounter_snapshot
         if snapshot is not None:
-            dwellers = await crud.team_crud.get_quest_team_dwellers(db_session, quest_id, vault_id)
             for dweller in dwellers:
                 damage = int(snapshot["damage"].get(str(dweller.id), 0))
                 if damage:
                     dweller.health = max(1, dweller.health - damage)
             if EncounterBand(snapshot["band"]) is not EncounterBand.CLEAN:
-                await self._release_party(db_session, members)
+                self._release_dwellers(dwellers)
                 link.started_at = None
                 link.duration_minutes = None
                 link.return_started_at = None
@@ -427,7 +424,7 @@ class QuestService:
                 await db_session.commit()
                 await self._announce_quest_failure(db_session, quest, vault_id)
                 return quest
-        await self._release_party(db_session, members)
+        self._release_dwellers(dwellers)
         link.is_reward_ready = True
         await db_session.commit()
 

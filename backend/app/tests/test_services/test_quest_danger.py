@@ -13,6 +13,7 @@ from app.services.progression.quests.service import quest_service
 from app.services.team_service import team_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.rooms import create_overseers_office
+from app.utils.exceptions import ValidationException
 from app.utils.time import utcnow
 
 SPECIAL = ("strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck")
@@ -57,7 +58,7 @@ async def _started_combat_quest(async_session: AsyncSession, vault, *, special: 
     return quest, link, dweller
 
 
-async def _arrive(async_session: AsyncSession, quest, link, vault) -> None:
+async def _ready(async_session: AsyncSession, quest, link, vault) -> None:
     link.started_at = utcnow() - timedelta(minutes=61)
     link.duration_minutes = 60
     await async_session.commit()
@@ -65,6 +66,10 @@ async def _arrive(async_session: AsyncSession, quest, link, vault) -> None:
     await async_session.refresh(link)
     link.return_completes_at = utcnow() - timedelta(seconds=1)
     await async_session.commit()
+
+
+async def _arrive(async_session: AsyncSession, quest, link, vault) -> None:
+    await _ready(async_session, quest, link, vault)
     await quest_service.mark_quest_ready_to_claim(async_session, quest.id, vault.id)
     await async_session.refresh(link)
 
@@ -117,3 +122,38 @@ async def test_tutorial_combat_quest_is_protected(async_session: AsyncSession, v
     await _arrive(async_session, quest, link, vault)
 
     assert link.is_reward_ready is True
+
+
+async def test_failed_arrival_cannot_apply_damage_twice(async_session: AsyncSession, vault) -> None:
+    quest, link, dweller = await _started_combat_quest(async_session, vault, special=1, level=1)
+    await _arrive(async_session, quest, link, vault)
+    await async_session.refresh(dweller)
+    assert dweller.health == 60
+
+    with pytest.raises(ValidationException, match="must be started"):
+        await quest_service.mark_quest_ready_to_claim(async_session, quest.id, vault.id)
+
+    await async_session.refresh(dweller)
+    assert dweller.health == 60
+
+
+async def test_failed_arrival_rolls_back_damage_on_late_commit_failure(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quest, link, dweller = await _started_combat_quest(async_session, vault, special=1, level=1)
+    await _ready(async_session, quest, link, vault)
+    real_commit = AsyncSession.commit
+
+    async def fail_commit(self) -> None:
+        raise RuntimeError("late failure")
+
+    monkeypatch.setattr(AsyncSession, "commit", fail_commit)
+    with pytest.raises(RuntimeError):
+        await quest_service.mark_quest_ready_to_claim(async_session, quest.id, vault.id)
+    monkeypatch.setattr(AsyncSession, "commit", real_commit)
+
+    await async_session.rollback()
+    await async_session.refresh(dweller)
+    await async_session.refresh(link)
+    assert dweller.health == 100
+    assert link.is_reward_ready is False

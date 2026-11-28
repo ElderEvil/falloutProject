@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatPower, getClearanceOutlook, sumCombatPower } from '../utils/clearanceOutlook'
 import { riskLabel } from '../utils/dangerStyle'
 import { computed, nextTick, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -258,6 +259,98 @@ const actionable = computed(
       caravanReady.value)
 )
 
+// Pre-dispatch clearance outlook (design §7). The hard count gate is derived
+// from the selected ids independently of power, so missing power data can
+// never let an undersized party through the confirm guard.
+const clearanceAction = computed(() => isClearable.value && !isSalvage.value && !isTrade.value)
+const partyCount = computed(() => selectedDwellerIds.value.length)
+const partyPower = computed<number | null>(() => {
+  if (selectedDwellers.value.length !== selectedDwellerIds.value.length) return null
+  const powers: number[] = []
+  for (const dweller of selectedDwellers.value) {
+    const power = dweller.combat_power
+    if (typeof power !== 'number' || !Number.isFinite(power)) return null
+    powers.push(power)
+  }
+  return sumCombatPower(powers)
+})
+const minParty = computed(() => {
+  const value = clearState.value?.min_party
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? value : null
+})
+const requiredPower = computed(() => {
+  const value = clearState.value?.required_power
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+})
+const completePower = computed(() => {
+  const value = clearState.value?.complete_power
+  const required = requiredPower.value
+  return typeof value === 'number' &&
+    required !== null &&
+    Number.isFinite(value) &&
+    value >= required
+    ? value
+    : null
+})
+const partyTooSmall = computed(
+  () => clearanceAction.value && minParty.value !== null && partyCount.value < minParty.value
+)
+const outlook = computed(() => {
+  if (
+    !clearanceAction.value ||
+    partyPower.value === null ||
+    minParty.value === null ||
+    requiredPower.value === null ||
+    completePower.value === null
+  ) {
+    return null
+  }
+  return getClearanceOutlook({
+    partyCount: partyCount.value,
+    partyPower: partyPower.value,
+    minParty: minParty.value,
+    requiredPower: requiredPower.value,
+    completePower: completePower.value,
+  })
+})
+const showOutlook = computed(
+  () =>
+    clearanceAction.value &&
+    clearState.value !== null &&
+    (outlook.value !== null || partyTooSmall.value)
+)
+const outlookBand = computed(() => outlook.value?.band ?? (partyTooSmall.value ? 'blocked' : null))
+const outlookShortfall = computed(
+  () => outlook.value?.shortfall ?? Math.max(0, (minParty.value ?? 0) - partyCount.value)
+)
+const outlookMessage = computed(() => {
+  switch (outlookBand.value) {
+    case 'clean':
+      return 'No casualties expected.'
+    case 'costly':
+      return 'Injuries expected; the site clears if the party survives.'
+    case 'repelled':
+      return 'Turned back; the party takes injuries and the site stays uncleared.'
+    case 'blocked':
+      return `Need ${outlookShortfall.value} more dweller${outlookShortfall.value === 1 ? '' : 's'} to dispatch.`
+    default:
+      return ''
+  }
+})
+const outlookBadgeClass = computed(() => {
+  switch (outlookBand.value) {
+    case 'clean':
+      return 'border-theme-primary bg-theme-primary/10 text-theme-primary'
+    case 'costly':
+      return 'border-warning/60 bg-warning/10 text-warning'
+    case 'repelled':
+    case 'blocked':
+      return 'border-destructive/60 bg-destructive/10 text-destructive'
+    default:
+      return ''
+  }
+})
+
 watch(
   () => props.modelValue,
   (open) => {
@@ -274,7 +367,7 @@ function closeModal() {
 }
 
 function confirmDispatch() {
-  if (!canSubmit.value) return
+  if (!canSubmit.value || partyTooSmall.value) return
   emit('dispatch', {
     dwellerIds: [...selectedDwellerIds.value],
     supplies: suppliesPayload(),
@@ -619,6 +712,51 @@ function dwellerDisplayName(first: string, last: string | null) {
             :max-party-size="partyCap"
             @remove="toggleDweller"
           />
+          <section v-if="showOutlook" class="rounded border border-theme-primary/20 bg-surface p-3">
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
+                CLEARANCE OUTLOOK
+              </p>
+              <Badge :class="outlookBadgeClass">{{ outlookBand?.toUpperCase() }}</Badge>
+            </div>
+            <div class="mt-3 grid grid-cols-2 gap-3">
+              <TerminalMetric
+                icon="mdi:sword-cross"
+                label="POWER"
+                :value="partyPower === null ? '—' : formatPower(partyPower)"
+                compact
+              />
+              <TerminalMetric
+                icon="mdi:shield-alert"
+                label="REQUIRED"
+                :value="requiredPower === null ? '—' : formatPower(requiredPower)"
+                compact
+              />
+              <TerminalMetric
+                icon="mdi:shield-check"
+                label="CLEAN AT"
+                :value="completePower === null ? '—' : formatPower(completePower)"
+                compact
+              />
+              <TerminalMetric
+                icon="mdi:account-group"
+                label="MIN PARTY"
+                :value="minParty ?? '—'"
+                compact
+              />
+            </div>
+            <p
+              class="mt-2 text-xs leading-5 text-theme-primary/75"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              {{ outlookBand?.toUpperCase() }} — {{ outlookMessage }}
+            </p>
+            <p class="mt-1 text-[10px] uppercase tracking-wider text-theme-primary/40">
+              Approximate values; the band is authoritative
+            </p>
+          </section>
           <AvailableDwellers
             :dwellers="dwellers"
             :selected-ids="selectedDwellerIds"
@@ -665,7 +803,7 @@ function dwellerDisplayName(first: string, last: string | null) {
       <Button
         size="sm"
         class="border-theme-primary/40 bg-theme-primary/10 text-theme-primary hover:bg-theme-primary/20"
-        :disabled="!canSubmit || suppliesLoading"
+        :disabled="!canSubmit || suppliesLoading || partyTooSmall"
         @click="confirmDispatch"
       >
         <Icon

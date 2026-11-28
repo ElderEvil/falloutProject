@@ -195,6 +195,10 @@ describe('MarkerDetailModal', () => {
       tier: 2,
       time_remaining_seconds: 0,
       loot_table: 'raider_camp_loot',
+      danger: 1,
+      min_party: 1,
+      required_power: 1,
+      complete_power: 2,
     }
 
     function mountWithClearState(
@@ -426,6 +430,10 @@ describe('MarkerDetailModal', () => {
       tier: 2,
       time_remaining_seconds: 0,
       loot_table: 'raider_camp_loot',
+      danger: 1,
+      min_party: 1,
+      required_power: 1,
+      complete_power: 2,
     }
 
     const candidates: DwellerShort[] = [
@@ -508,6 +516,254 @@ describe('MarkerDetailModal', () => {
       await findButton(wrapper, 'Cancel')!.trigger('click')
       expect(wrapper.emitted('dispatch')).toBeFalsy()
       expect(wrapper.emitted('update:modelValue')![0][0]).toBe(false)
+    })
+  })
+
+  describe('Clearance outlook (design §7)', () => {
+    const dangerState = {
+      clearable: true,
+      cleared: false,
+      clear_count: 0,
+      tier: 2,
+      time_remaining_seconds: 0,
+      loot_table: 'raider_camp_loot',
+      danger: 3,
+      min_party: 2,
+      required_power: 10,
+      complete_power: 13,
+    }
+
+    const party = [
+      { id: 'ada', first_name: 'Ada', last_name: null, level: 1, status: 'idle', combat_power: 4 },
+      { id: 'max', first_name: 'Max', last_name: null, level: 1, status: 'idle', combat_power: 5 },
+      {
+        id: 'ruth',
+        first_name: 'Ruth',
+        last_name: null,
+        level: 1,
+        status: 'idle',
+        combat_power: 6,
+      },
+      { id: 'zed', first_name: 'Zed', last_name: null, level: 1, status: 'idle', combat_power: 8 },
+      {
+        id: 'nine',
+        first_name: 'Nine',
+        last_name: null,
+        level: 1,
+        status: 'idle',
+        combat_power: 8.99,
+      },
+      {
+        id: 'float',
+        first_name: 'Float',
+        last_name: null,
+        level: 1,
+        status: 'idle',
+        combat_power: 3.8,
+      },
+    ] as DwellerShort[]
+
+    function mountOutlook(
+      overrides: { clearState?: Record<string, unknown>; dwellers?: DwellerShort[] } = {}
+    ) {
+      return mountModal({
+        location: loc({ clear_state: overrides.clearState ?? dangerState }),
+        dwellers: overrides.dwellers ?? party,
+        maxPartySize: 3,
+        maxStimpaks: 8,
+        maxRadaways: 4,
+      })
+    }
+
+    async function pick(wrapper: ReturnType<typeof mountModal>, ...names: string[]) {
+      for (const name of names) {
+        const item = wrapper
+          .findAll('.dweller-item')
+          .find((candidate) => candidate.text().includes(name))
+        await item!.trigger('click')
+      }
+    }
+
+    const dispatchButton = (wrapper: ReturnType<typeof mountModal>) =>
+      findButton(wrapper, 'Dispatch')!
+
+    it('shows the thresholds and BLOCKED with an empty party', () => {
+      const wrapper = mountOutlook()
+      const text = wrapper.text()
+      expect(text).toContain('CLEARANCE OUTLOOK')
+      expect(text).toContain('BLOCKED')
+      expect(text).toContain('Need 2 more dwellers to dispatch.')
+      expect(text).toContain('~10')
+      expect(text).toContain('~13')
+      expect(text).toContain('Approximate values; the band is authoritative')
+      expect(dispatchButton(wrapper).attributes('disabled')).toBeDefined()
+    })
+
+    it('blocks an undersized party and refuses to dispatch it', async () => {
+      const wrapper = mountOutlook()
+      await pick(wrapper, 'Ada')
+
+      expect(wrapper.text()).toContain('BLOCKED')
+      expect(wrapper.text()).toContain('Need 1 more dweller to dispatch.')
+      expect(dispatchButton(wrapper).attributes('disabled')).toBeDefined()
+
+      ;(wrapper.vm as unknown as { confirmDispatch: () => void }).confirmDispatch()
+      expect(wrapper.emitted('dispatch')).toBeFalsy()
+    })
+
+    it('shows REPELLED and still dispatches a party at or above the minimum', async () => {
+      const wrapper = mountOutlook()
+      await pick(wrapper, 'Ada', 'Max')
+
+      expect(wrapper.text()).toContain('REPELLED')
+      expect(wrapper.text()).toContain('Turned back')
+      expect(dispatchButton(wrapper).attributes('disabled')).toBeUndefined()
+
+      await dispatchButton(wrapper).trigger('click')
+      expect(wrapper.emitted('dispatch')).toHaveLength(1)
+    })
+
+    it('shows COSTLY and CLEAN at their respective thresholds', async () => {
+      const costly = mountOutlook()
+      await pick(costly, 'Max', 'Ruth')
+      expect(costly.text()).toContain('COSTLY')
+      expect(costly.text()).toContain('if the party survives')
+
+      const clean = mountOutlook()
+      await pick(clean, 'Max', 'Zed')
+      expect(clean.text()).toContain('CLEAN')
+      expect(clean.text()).toContain('No casualties expected.')
+    })
+
+    it('shows an approximate power just below the clean threshold', async () => {
+      const wrapper = mountOutlook()
+      await pick(wrapper, 'Ada', 'Nine')
+
+      expect(wrapper.text()).toContain('COSTLY')
+      expect(wrapper.text()).toContain('~12.99')
+      expect(wrapper.text()).toContain('~13')
+    })
+
+    it('keeps a float-noise party below the clean threshold costly', async () => {
+      const wrapper = mountOutlook({
+        clearState: { ...dangerState, required_power: 6, complete_power: 6 * 1.3 },
+      })
+      await pick(wrapper, 'Ada', 'Float')
+
+      expect(wrapper.text()).toContain('COSTLY')
+      expect(wrapper.text()).toContain('~7.8')
+    })
+
+    it('still blocks an undersized party when power data is missing', async () => {
+      const wrapper = mountOutlook({
+        dwellers: [
+          { id: 'ghost', first_name: 'Ghost', last_name: null, level: 1, status: 'idle' },
+        ] as DwellerShort[],
+      })
+      await pick(wrapper, 'Ghost')
+
+      expect(wrapper.text()).toContain('BLOCKED')
+      expect(wrapper.text()).toContain('Need 1 more dweller to dispatch.')
+      expect(wrapper.text()).toContain('—')
+      expect(dispatchButton(wrapper).attributes('disabled')).toBeDefined()
+
+      ;(wrapper.vm as unknown as { confirmDispatch: () => void }).confirmDispatch()
+      expect(wrapper.emitted('dispatch')).toBeFalsy()
+    })
+
+    it('hides the outlook for an invalid profile but leaves the server gate', async () => {
+      const wrapper = mountOutlook({
+        clearState: { ...dangerState, complete_power: 9 },
+      })
+      await pick(wrapper, 'Max', 'Zed')
+
+      expect(wrapper.text()).not.toContain('CLEARANCE OUTLOOK')
+      expect(dispatchButton(wrapper).attributes('disabled')).toBeUndefined()
+    })
+
+    it('matches the resolver compensated sum at a band boundary', async () => {
+      const wrapper = mountOutlook({
+        clearState: { ...dangerState, min_party: 3, required_power: 10, complete_power: 13 },
+        dwellers: [
+          {
+            id: 'two',
+            first_name: 'Two',
+            last_name: null,
+            level: 1,
+            status: 'idle',
+            combat_power: 2.8,
+          },
+          {
+            id: 'five',
+            first_name: 'Five',
+            last_name: null,
+            level: 1,
+            status: 'idle',
+            combat_power: 5.6,
+          },
+          {
+            id: 'four',
+            first_name: 'Four',
+            last_name: null,
+            level: 1,
+            status: 'idle',
+            combat_power: 4.6,
+          },
+        ] as DwellerShort[],
+      })
+      await pick(wrapper, 'Two', 'Five', 'Four')
+
+      expect(wrapper.text()).toContain('CLEAN')
+      expect(wrapper.text()).not.toContain('COSTLY')
+    })
+
+    it('shows an em dash for invalid thresholds while still blocking a short party', async () => {
+      const wrapper = mountOutlook({
+        clearState: { ...dangerState, required_power: 0, complete_power: 9 },
+      })
+      await pick(wrapper, 'Ada')
+
+      const text = wrapper.text()
+      expect(text).toContain('BLOCKED')
+      expect(text).toContain('Need 1 more dweller to dispatch.')
+      expect(text).toContain('—')
+      expect(dispatchButton(wrapper).attributes('disabled')).toBeDefined()
+    })
+
+    it('announces the band change politely', () => {
+      const wrapper = mountOutlook()
+      const status = wrapper.find('[role="status"]')
+      expect(status.exists()).toBe(true)
+      expect(status.attributes('aria-live')).toBe('polite')
+      expect(status.attributes('aria-atomic')).toBe('true')
+      expect(status.text()).toContain('BLOCKED')
+    })
+
+    it('does not show the outlook for salvage or trade actions', () => {
+      const salvage = mountModal({
+        location: loc({ action: 'salvage', clear_state: dangerState }),
+        dwellers: party,
+        maxPartySize: 3,
+      })
+      expect(salvage.text()).not.toContain('CLEARANCE OUTLOOK')
+
+      const trade = mountModal({
+        location: loc({
+          action: 'trade',
+          caravan: {
+            material: 'scrap',
+            band: [2, 3],
+            caps_cost: 150,
+            party_cap: 2,
+            cooldown_remaining_seconds: 0,
+            cooldown_total_seconds: 86400,
+            refusal_reason: null,
+          },
+        }),
+        dwellers: party,
+        maxPartySize: 3,
+      })
+      expect(trade.text()).not.toContain('CLEARANCE OUTLOOK')
     })
   })
 

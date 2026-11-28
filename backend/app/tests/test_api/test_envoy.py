@@ -650,3 +650,44 @@ async def test_ceasefire_lapses_to_contact_on_read(async_client, owner, vault, u
     row = await relation_crud.get_pair(async_session, vault_id=vault.id, other_vault_id=other.id)
     await async_session.refresh(row)
     assert VaultRelationStatus(row.status) == VaultRelationStatus.CONTACT
+
+
+async def test_a_stake_duel_is_refused_outside_war(async_client, owner, async_session, vault, dweller, user_with_vault) -> None:
+    _other_user, other = user_with_vault
+    await _relation(async_session, vault, other, VaultRelationStatus.CONTACT)
+
+    refused = await async_client.post(
+        f"/vaults/{vault.id}/envoy/stake-duel",
+        json={"target_vault_id": str(other.id), "dweller_ids": [str(dweller.id)]},
+    )
+    assert refused.status_code == 409, refused.text
+    assert "only legal at war" in refused.json()["detail"].lower()
+
+
+async def test_a_stake_duel_at_war_escrows_the_stake(async_client, owner, async_session, vault, dweller, user_with_vault) -> None:
+    _other_user, other = user_with_vault
+    await crud.vault.update(async_session, vault.id, {"bottle_caps": 5_000})
+    await _relation(async_session, vault, other, VaultRelationStatus.WAR, war_started_at=utcnow())
+
+    posted = await async_client.post(
+        f"/vaults/{vault.id}/envoy/stake-duel",
+        json={"target_vault_id": str(other.id), "dweller_ids": [str(dweller.id)]},
+    )
+    assert posted.status_code == 201, posted.text
+    body = posted.json()
+    # 1 % of 5 000 is 50, raised to the floor: the server prices the wager, never the client.
+    assert body["stake_caps"] == game_config.diplomacy.stake_min
+    assert await _caps(async_session, vault) == 5_000 - game_config.diplomacy.stake_min
+
+
+async def test_fatigue_flags_a_long_war_and_raises_its_price(async_client, owner, async_session, vault, user_with_vault) -> None:
+    _other_user, other = user_with_vault
+    diplomacy = game_config.diplomacy
+    started = utcnow() - timedelta(days=diplomacy.fatigue_start_days + 1)
+    await _relation(async_session, vault, other, VaultRelationStatus.WAR, war_started_at=started)
+
+    signal = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert signal["fatigue_reached"] is True
+    assert signal["war_days"] == diplomacy.fatigue_start_days + 1
+    # A war that outlasts the ramp step costs more than the base rate.
+    assert signal["upkeep_per_day"] > diplomacy.war_upkeep_per_level

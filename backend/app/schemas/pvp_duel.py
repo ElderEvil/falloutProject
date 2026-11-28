@@ -39,6 +39,8 @@ class PvpDuelBoardEntry(BaseModel):
     party_size: int
     member_names: list[str]
     power_band: str
+    #: Caps each side posts; 0 for an exhibition bout.
+    stake_caps: int = 0
     expires_at: UTCDateTimeJSON
 
 
@@ -53,6 +55,8 @@ class PvpDuelRead(BaseModel):
     challenger_party: PvpPartyRead
     defender_party: PvpPartyRead | None = None
     journal: list[dict[str, Any]] | None = None
+    #: Caps each side posts; 0 for an exhibition bout, and settled to the winner on accept.
+    stake_caps: int = 0
     created_at: OptionalUTCDateTimeJSON = None
     accepted_at: OptionalUTCDateTimeJSON = None
     expires_at: UTCDateTimeJSON

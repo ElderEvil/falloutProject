@@ -56,7 +56,8 @@ async def settle_upkeep(db_session: AsyncSession, *, vault_id: UUID, now: dateti
         days = (now - relation.settled_at).days
         if days < 1:
             continue
-        cost = days * upkeep_per_day(status, level=level)
+        war_days = (now - relation.war_started_at).days if relation.war_started_at is not None else 0
+        cost = days * upkeep_per_day(status, level=level, war_days=war_days)
         if status == VaultRelationStatus.WAR:
             # A war debt never deletes a dweller and never pushes caps below zero.
             paid = min(cost, vault.bottle_caps)

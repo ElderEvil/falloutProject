@@ -1,5 +1,6 @@
 """Queries for pvp duels and party rosters; rules live in pvp_duel_service."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -91,6 +92,28 @@ class CRUDPvpDuel(CRUDBase[PvpDuel, None, None]):
             )
             .values(status=PvpDuelStatus.EXPIRED)
         )
+
+    async def expire_overdue_stakes(self, db_session: AsyncSession, now: datetime) -> Sequence[PvpDuel]:
+        """Expire overdue staked duels, then return those still holding escrow: the refund queue.
+
+        Expiry lives here rather than in the service so the refund cannot run before the row it
+        is meant to release is actually EXPIRED.
+        """
+        await db_session.execute(
+            update(self.model)
+            .where(
+                self.model.status == PvpDuelStatus.OPEN,
+                self.model.stake_caps > 0,
+                self.model.expires_at <= now,
+            )
+            .values(status=PvpDuelStatus.EXPIRED)
+        )
+        query = select(self.model).where(
+            self.model.status == PvpDuelStatus.EXPIRED,
+            self.model.stake_caps > 0,
+            col(self.model.stake_settled_at).is_(None),
+        )
+        return list((await db_session.execute(query)).scalars().all())
 
     async def get_vault(self, db_session: AsyncSession, vault_id: UUID) -> Vault | None:
         result = await db_session.execute(select(Vault).where(Vault.id == vault_id))

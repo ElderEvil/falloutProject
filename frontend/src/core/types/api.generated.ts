@@ -5506,6 +5506,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/envoy/stake-duel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Stake Duel
+         * @description Wager caps on a bout against a belligerent; the server prices the stake and escrows it.
+         */
+        post: operations["post_stake_duel_api_v1_vaults__vault_id__envoy_stake_duel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/envoy/filings/{filing_id}/respond": {
         parameters: {
             query?: never;
@@ -8622,8 +8642,27 @@ export interface components {
              * @description Whole days at WAR; null unless at war
              */
             war_days?: number | null;
+            /**
+             * Fatigue Reached
+             * @description True once the war outlasts the fatigue clock
+             * @default false
+             */
+            fatigue_reached: boolean;
             /** Ceasefire Until */
             ceasefire_until?: string | null;
+        };
+        /**
+         * EnvoyStakeDuelCreate
+         * @description Wager caps against a belligerent: the server prices the stake, you pick the party.
+         */
+        EnvoyStakeDuelCreate: {
+            /**
+             * Target Vault Id
+             * Format: uuid
+             */
+            target_vault_id: string;
+            /** Dweller Ids */
+            dweller_ids: string[];
         };
         /**
          * EnvoyTreatyCreate
@@ -11075,6 +11114,11 @@ export interface components {
             /** Power Band */
             power_band: string;
             /**
+             * Stake Caps
+             * @default 0
+             */
+            stake_caps: number;
+            /**
              * Expires At
              * Format: date-time
              */
@@ -11119,6 +11163,11 @@ export interface components {
             journal?: {
                 [key: string]: unknown;
             }[] | null;
+            /**
+             * Stake Caps
+             * @default 0
+             */
+            stake_caps: number;
             /** Created At */
             created_at?: string | null;
             /** Accepted At */
@@ -22114,6 +22163,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvoyRelationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_stake_duel_api_v1_vaults__vault_id__envoy_stake_duel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvoyStakeDuelCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PvpDuelRead"];
                 };
             };
             /** @description Validation Error */

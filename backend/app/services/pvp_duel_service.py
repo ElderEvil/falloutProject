@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import NotificationType, PvpDuelStatus
+from app.core.event_bus import GameEvent, event_bus
 from app.crud import pvp_duel as pvp_duel_crud
 from app.models.pvp_duel import PvpDuel
 from app.models.vault import Vault
@@ -84,6 +85,9 @@ class PvpDuelService:
 
         # Two posts racing would both see an empty slot; the vault row is the natural lock.
         await pvp_duel_crud.lock_vault(db_session, vault_id)
+        # The balance read before the lock can be stale: withdraw writes an absolute value, so the
+        # stake check and the withdrawal must both see the row as it stands under the lock.
+        await db_session.refresh(vault)
         await self._release_expired_slots(db_session, vault_id, now)
         challenger_snapshot = await self._snapshot(db_session, vault, dweller_ids)
         if stake_caps < 0:
@@ -179,8 +183,14 @@ class PvpDuelService:
         if duel.defender_vault_id is not None and duel.defender_vault_id != vault_id:
             raise AccessDeniedException("This duel is aimed at another vault.")
 
+        # Lock both purses (stable order, so two accepts cannot deadlock) and re-read them: the
+        # affordability check and the absolute writes built from it must see locked balances.
+        for lock_id in sorted((duel.challenger_vault_id, vault_id), key=str):
+            await pvp_duel_crud.lock_vault(db_session, lock_id)
         challenger = await self._vault(db_session, duel.challenger_vault_id)
         defender = await self._vault(db_session, vault_id)
+        await db_session.refresh(challenger)
+        await db_session.refresh(defender)
         # The accepting side adopts the challenger's frozen tuning: a deploy between post
         # and accept must not strand a duel that can never settle.
         defender_snapshot = await self._snapshot(
@@ -189,8 +199,7 @@ class PvpDuelService:
         resolution = resolve_duel(duel.challenger_snapshot, defender_snapshot)
         won = resolution.outcome == "challenger"
         # The escrow check runs before the duel is touched, so an insolvent accept leaves it OPEN.
-        if duel.stake_caps:
-            await self._settle_stake(db_session, duel, challenger, defender, won=won, now=now)
+        payout = await self._settle_stake(db_session, duel, challenger, defender, won=won, now=now)
 
         duel.defender_vault_id = vault_id
         duel.defender_snapshot = defender_snapshot
@@ -224,6 +233,11 @@ class PvpDuelService:
             await db_session.rollback()
             raise
         await NotificationService.deliver_deferred_notifications(db_session)
+        if payout is not None and payout[1]:
+            # A collection event for a rolled-back settle would be a lie: emit it after the commit.
+            await event_bus.emit(
+                GameEvent.RESOURCE_COLLECTED, payout[0], {"resource_type": "caps", "amount": payout[1]}
+            )
         logger.info("Pvp duel %s settled: %s", duel.id, duel.outcome)
         return _read(duel)
 
@@ -236,21 +250,53 @@ class PvpDuelService:
         *,
         won: bool,
         now: datetime,
-    ) -> None:
-        """Both sides post, the winner takes the pot — inside the settling transaction."""
+    ) -> tuple[UUID, int] | None:
+        """Both sides post, the winner takes the pot — inside the settling transaction.
+
+        Returns the winner and the caps credited, so the collection event is emitted after commit
+        rather than for a transaction that might still roll back.
+        """
         if defender.bottle_caps < duel.stake_caps:
             raise ValidationException(f"This duel stakes {duel.stake_caps} caps a side; your vault cannot cover it.")
         await withdraw_caps(db_session=db_session, vault_obj=defender, amount=duel.stake_caps, commit=False)
         winner = challenger if won else defender
         # The pot is twice one side's stake. A caps ceiling can truncate a payout; it can never exceed it.
-        await deposit_caps(db_session=db_session, vault_obj=winner, amount=duel.stake_caps * 2, commit=False)
+        credited = await deposit_caps(
+            db_session=db_session,
+            vault_obj=winner,
+            amount=duel.stake_caps * 2,
+            commit=False,
+            emit_event=False,
+        )
         duel.stake_settled_at = now
+        return winner.id, credited
 
     async def _refund_expired_stakes(self, db_session: AsyncSession, now: datetime) -> None:
-        """Return stakes from expired duels. The NULL marker makes this safe to run on every read."""
+        """Return stakes from expired duels. The NULL marker makes this safe to run on every read.
+
+        A refund is the challenger's own principal: it is not earnings and not a collection, so it
+        moves no statistic and fires no objective. If the caps ceiling truncates it, the marker
+        stays NULL — an unpaid remainder must stay visible rather than be closed as settled.
+        """
         for duel in await pvp_duel_crud.expire_overdue_stakes(db_session, now):
             challenger = await self._vault(db_session, duel.challenger_vault_id)
-            await deposit_caps(db_session=db_session, vault_obj=challenger, amount=duel.stake_caps, commit=False)
+            await db_session.refresh(challenger)
+            credited = await deposit_caps(
+                db_session=db_session,
+                vault_obj=challenger,
+                amount=duel.stake_caps,
+                commit=False,
+                emit_event=False,
+                track_earnings=False,
+            )
+            if credited < duel.stake_caps:
+                logger.warning(
+                    "Stake refund for duel %s truncated: credited %d of %d caps; leaving it unsettled",
+                    duel.id,
+                    credited,
+                    duel.stake_caps,
+                )
+                continue
             duel.stake_settled_at = now
             db_session.add(duel)
         await db_session.flush()

@@ -108,10 +108,15 @@ class CRUDPvpDuel(CRUDBase[PvpDuel, None, None]):
             )
             .values(status=PvpDuelStatus.EXPIRED)
         )
-        query = select(self.model).where(
-            self.model.status == PvpDuelStatus.EXPIRED,
-            self.model.stake_caps > 0,
-            col(self.model.stake_settled_at).is_(None),
+        # Skip-locked: two overlapping passes must never both credit the same challenger.
+        query = (
+            select(self.model)
+            .where(
+                self.model.status == PvpDuelStatus.EXPIRED,
+                self.model.stake_caps > 0,
+                col(self.model.stake_settled_at).is_(None),
+            )
+            .with_for_update(skip_locked=True)
         )
         return list((await db_session.execute(query)).scalars().all())
 

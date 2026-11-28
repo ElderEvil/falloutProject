@@ -44,12 +44,24 @@ watch(
 )
 
 // The roster usually arrives after the dialog opens; only fill a party nobody touched.
+// A touched party is still reconciled: a dweller who leaves the roster (death, transfer) must not
+// stay selected as a hidden ID — it would count against the cap and be submitted.
 watch(
   () => props.roster,
-  () => {
-    if (props.open && !touched) seed()
+  (roster) => {
+    if (!props.open) return
+    const known = new Set(roster.map((dweller) => dweller.id))
+    const kept = selectedIds.value.filter((id) => known.has(id))
+    if (kept.length !== selectedIds.value.length) selectedIds.value = kept
+    if (!touched) seed()
   }
 )
+
+/** What will actually be submitted: never an id the roster no longer holds. */
+const party = computed(() => {
+  const known = new Set(props.roster.map((dweller) => dweller.id))
+  return selectedIds.value.filter((id) => known.has(id))
+})
 
 function select(ids: string[]): void {
   touched = true
@@ -114,9 +126,9 @@ function close(): void {
         cancel-label="CANCEL"
         confirm-label="STAKE DUEL"
         confirm-icon="mdi:sword"
-        :confirm-disabled="busy || partyLoading || !selectedIds.length"
+        :confirm-disabled="busy || partyLoading || !party.length"
         @cancel="close"
-        @confirm="emit('confirm', [...selectedIds])"
+        @confirm="emit('confirm', [...party])"
       />
     </template>
   </TerminalModal>

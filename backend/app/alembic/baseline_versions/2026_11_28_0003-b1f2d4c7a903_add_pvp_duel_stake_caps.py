@@ -37,5 +37,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Escrow exists only in these columns: dropping them while a stake is still held would delete
+    # caps from a vault's balance with no record that it is owed them.
+    held = op.get_bind().execute(
+        sa.text("SELECT count(*) FROM pvpduel WHERE stake_caps > 0 AND stake_settled_at IS NULL")
+    )
+    outstanding = held.scalar_one()
+    if outstanding:
+        raise RuntimeError(
+            f"{outstanding} staked duel(s) still hold escrow; settle or expire them before downgrading"
+        )
     op.drop_column("pvpduel", "stake_settled_at")
     op.drop_column("pvpduel", "stake_caps")

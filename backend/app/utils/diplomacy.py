@@ -42,6 +42,17 @@ def upkeep_per_day(status: VaultRelationStatus, *, level: int, war_days: int = 0
     return 0
 
 
+def war_upkeep_for_days(base_per_day: int, *, war_days_start: int, days: int) -> int:
+    """Bill an interval day by day at the ramp rate that applied on each day.
+
+    Charging the whole interval at today's rate would retroactively raise earlier days and make
+    a vault's balance depend on how often it happened to be settled.
+    """
+    ramp = game_config.diplomacy.fatigue_ramp_days
+    start = max(0, war_days_start)
+    return sum(base_per_day * (1 + (start + offset) // ramp) for offset in range(days))
+
+
 def war_fatigued(war_days: int | None) -> bool:
     """True once a war has run long enough that a ceasefire is no longer a climbdown."""
     return war_days is not None and war_days >= game_config.diplomacy.fatigue_start_days

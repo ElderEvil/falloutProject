@@ -31,6 +31,7 @@ from app.models.world_location import DwellerLocation, VaultLocationState, World
 from app.schemas.dweller import DwellerCreate
 from app.services.diplomacy_upkeep_service import settle_upkeep
 from app.tests.factory.dwellers import create_rush_dweller_payload
+from app.utils.diplomacy import war_upkeep_for_days
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
 from main import app
@@ -697,3 +698,22 @@ async def test_fatigue_flags_a_long_war_and_raises_its_price(
     assert signal["war_days"] == diplomacy.fatigue_start_days + 1
     # A war that outlasts the ramp step costs more than the base rate.
     assert signal["upkeep_per_day"] > diplomacy.war_upkeep_per_level
+
+
+async def test_war_upkeep_bills_each_day_at_the_rate_of_that_day(async_session, vault, user_with_vault) -> None:
+    """A war bill must not depend on how often the vault happened to be read."""
+    diplomacy = game_config.diplomacy
+    base = diplomacy.war_upkeep_per_level
+    ramp = diplomacy.fatigue_ramp_days
+    start = diplomacy.fatigue_start_days - 2  # spans one ramp boundary
+    days = 3
+
+    # One settle across the boundary, and the same interval settled twice: both must cost the same.
+    single = war_upkeep_for_days(base, war_days_start=start, days=days)
+    split = war_upkeep_for_days(base, war_days_start=start, days=1) + war_upkeep_for_days(
+        base, war_days_start=start + 1, days=days - 1
+    )
+    assert single == split
+    # And it is not simply the last day's rate applied to the whole interval.
+    assert single < days * base * (1 + (start + days - 1) // ramp)
+    assert start + days - 1 >= ramp, "the interval must actually cross a ramp step to prove anything"

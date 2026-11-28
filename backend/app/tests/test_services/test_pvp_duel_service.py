@@ -218,3 +218,25 @@ async def test_an_expired_staked_duel_refunds_the_challenger_exactly_once(
     await pvp_duel_service.list_board(async_session, vault.id)
     await async_session.refresh(vault)
     assert vault.bottle_caps == 5_000, "an expired stake is refunded once, not on every read"
+
+
+async def test_a_refund_that_hits_the_caps_ceiling_stays_unsettled(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """An unpaid remainder must stay visible: closing the marker would swallow the shortfall."""
+    vault.bottle_caps = 999_990
+    await async_session.commit()
+
+    read = await pvp_duel_service.post(async_session, vault.id, dweller_ids=[dweller.id], stake_caps=500)
+    await _expire(async_session, read.duel_id)
+
+    # Other income fills the purse to the ceiling while the stake is out: the refund now cannot land.
+    await pvp_duel_crud.get_vault(async_session, vault.id)
+    await async_session.execute(Vault.__table__.update().where(Vault.id == vault.id).values(bottle_caps=999_999))
+    await async_session.commit()
+
+    await pvp_duel_service.list_board(async_session, vault.id)
+
+    duel = await pvp_duel_crud.get_duel(async_session, read.duel_id)
+    assert duel is not None
+    assert duel.stake_settled_at is None, "an unpayable remainder keeps the escrow open"

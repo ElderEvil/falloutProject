@@ -253,7 +253,11 @@ class EnvoyService:
         await self._expire_overdue(db_session, vault_id, now)
         if target_vault_id == vault_id:
             raise ValidationException("A vault cannot duel itself.")
-        relation = await relation_crud.get_pair(db_session, vault_id=vault_id, other_vault_id=target_vault_id)
+        # Locked: a ceasefire accepted through a concurrent respond must not race this check, or the
+        # duel would escrow caps for a pair that is no longer at war.
+        relation = await relation_crud.get_pair(
+            db_session, vault_id=vault_id, other_vault_id=target_vault_id, for_update=True
+        )
         if relation is None or VaultRelationStatus(relation.status) != VaultRelationStatus.WAR:
             raise ResourceConflictException("Stake duels are only legal at war.")
 

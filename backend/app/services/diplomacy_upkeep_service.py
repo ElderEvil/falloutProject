@@ -14,10 +14,11 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import VaultRelationStatus
+from app.core.game_config import game_config
 from app.crud import dweller as dweller_crud
 from app.crud import vault as vault_crud
 from app.crud import vault_relation as relation_crud
-from app.utils.diplomacy import pays_upkeep, upkeep_per_day
+from app.utils.diplomacy import pays_upkeep, upkeep_per_day, war_upkeep_for_days
 
 if TYPE_CHECKING:
     from app.models.vault_relation import VaultRelation
@@ -57,7 +58,14 @@ async def settle_upkeep(db_session: AsyncSession, *, vault_id: UUID, now: dateti
         if days < 1:
             continue
         war_days = (now - relation.war_started_at).days if relation.war_started_at is not None else 0
-        cost = days * upkeep_per_day(status, level=level, war_days=war_days)
+        if status == VaultRelationStatus.WAR:
+            cost = war_upkeep_for_days(
+                game_config.diplomacy.war_upkeep_per_level * max(1, level),
+                war_days_start=war_days - days,
+                days=days,
+            )
+        else:
+            cost = days * upkeep_per_day(status, level=level)
         if status == VaultRelationStatus.WAR:
             # A war debt never deletes a dweller and never pushes caps below zero.
             paid = min(cost, vault.bottle_caps)

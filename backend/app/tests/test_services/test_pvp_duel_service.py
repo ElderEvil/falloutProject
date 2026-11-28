@@ -148,3 +148,95 @@ async def test_expiry_never_overwrites_a_settled_duel(
     assert duel is not None
     assert PvpDuelStatus(duel.status) == PvpDuelStatus.ACCEPTED
     assert duel.outcome is not None
+
+
+async def test_a_staked_duel_escrows_both_sides_and_pays_the_winner(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple, dweller_in_vault: Dweller
+) -> None:
+    _, defender_vault = user_with_vault
+    vault.bottle_caps = 5_000
+    defender_vault.bottle_caps = 5_000
+    await async_session.commit()
+
+    read = await pvp_duel_service.post(
+        async_session, vault.id, defender_vault_id=defender_vault.id, dweller_ids=[dweller.id], stake_caps=500
+    )
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == 4_500, "the challenger posts its stake when the duel is created"
+
+    settled = await pvp_duel_service.accept(
+        async_session, defender_vault.id, read.duel_id, dweller_ids=[dweller_in_vault.id]
+    )
+    await async_session.refresh(vault)
+    await async_session.refresh(defender_vault)
+    duel = await pvp_duel_crud.get_duel(async_session, read.duel_id)
+    assert duel is not None
+    assert duel.stake_settled_at is not None, "a settled pot is never paid twice"
+    winner = vault if settled.outcome == "challenger" else defender_vault
+    loser = defender_vault if winner is vault else vault
+    assert winner.bottle_caps == 5_500, "the winner takes both escrows"
+    assert loser.bottle_caps == 4_500, "the loser's stake is gone"
+
+
+async def test_an_insolvent_defender_cannot_accept_a_staked_duel(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple, dweller_in_vault: Dweller
+) -> None:
+    _, defender_vault = user_with_vault
+    vault.bottle_caps = 5_000
+    defender_vault.bottle_caps = 100
+    await async_session.commit()
+
+    read = await pvp_duel_service.post(
+        async_session, vault.id, defender_vault_id=defender_vault.id, dweller_ids=[dweller.id], stake_caps=500
+    )
+    with pytest.raises(ValidationException):
+        await pvp_duel_service.accept(async_session, defender_vault.id, read.duel_id, dweller_ids=[dweller_in_vault.id])
+
+    await async_session.refresh(vault)
+    await async_session.refresh(defender_vault)
+    duel = await pvp_duel_crud.get_duel(async_session, read.duel_id)
+    assert duel is not None
+    assert PvpDuelStatus(duel.status) == PvpDuelStatus.OPEN, "a refused settle leaves the duel standing"
+    assert vault.bottle_caps == 4_500
+    assert defender_vault.bottle_caps == 100
+
+
+async def test_an_expired_staked_duel_refunds_the_challenger_exactly_once(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    vault.bottle_caps = 5_000
+    await async_session.commit()
+
+    read = await pvp_duel_service.post(async_session, vault.id, dweller_ids=[dweller.id], stake_caps=500)
+    await _expire(async_session, read.duel_id)
+
+    # Two reads in a row: the first refunds, the second must find nothing left to pay.
+    await pvp_duel_service.list_board(async_session, vault.id)
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == 5_000
+
+    await pvp_duel_service.list_board(async_session, vault.id)
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == 5_000, "an expired stake is refunded once, not on every read"
+
+
+async def test_a_refund_that_hits_the_caps_ceiling_stays_unsettled(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """An unpaid remainder must stay visible: closing the marker would swallow the shortfall."""
+    vault.bottle_caps = 999_990
+    await async_session.commit()
+
+    read = await pvp_duel_service.post(async_session, vault.id, dweller_ids=[dweller.id], stake_caps=500)
+    await _expire(async_session, read.duel_id)
+
+    # Other income fills the purse to the ceiling while the stake is out: the refund now cannot land.
+    await pvp_duel_crud.get_vault(async_session, vault.id)
+    await async_session.execute(Vault.__table__.update().where(Vault.id == vault.id).values(bottle_caps=999_999))
+    await async_session.commit()
+
+    await pvp_duel_service.list_board(async_session, vault.id)
+
+    duel = await pvp_duel_crud.get_duel(async_session, read.duel_id)
+    assert duel is not None
+    assert duel.stake_settled_at is None, "an unpayable remainder keeps the escrow open"

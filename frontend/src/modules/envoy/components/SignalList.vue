@@ -21,6 +21,7 @@ const emit = defineEmits<{
   respond: [signal: EnvoySignal, accept: boolean]
   propose: [signal: EnvoySignal, kind: TreatyKind]
   declare: [signal: EnvoySignal]
+  stake: [signal: EnvoySignal]
 }>()
 </script>
 
@@ -57,6 +58,7 @@ const emit = defineEmits<{
             @respond="(accept) => emit('respond', signal, accept)"
             @propose="(kind) => emit('propose', signal, kind)"
             @declare="emit('declare', signal)"
+            @stake="emit('stake', signal)"
           />
         </li>
       </ul>

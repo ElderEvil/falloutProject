@@ -63,6 +63,7 @@ async def test_post_board_accept_and_replay(
         "party_size",
         "member_names",
         "power_band",
+        "stake_caps",
         "expires_at",
     }
     assert entry["party_size"] == 1

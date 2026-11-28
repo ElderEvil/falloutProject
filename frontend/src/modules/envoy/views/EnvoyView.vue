@@ -13,11 +13,13 @@ import { Button } from '@/core/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 import { useToast } from '@/core/composables/useToast'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
+import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import TradingPostPanel from '@/modules/trading/components/TradingPostPanel.vue'
 import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
 import HailDialog from '../components/HailDialog.vue'
 import SignalList from '../components/SignalList.vue'
+import StakeDuelDialog from '../components/StakeDuelDialog.vue'
 import TreatyDialog from '../components/TreatyDialog.vue'
 import type { EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
 import { useEnvoyStore } from '../stores/envoy'
@@ -25,6 +27,7 @@ import { useEnvoyStore } from '../stores/envoy'
 const route = useRoute()
 const featureFlags = useFeatureFlagsStore()
 const envoyStore = useEnvoyStore()
+const { filter: dwellerFilter } = useDwellerStore()
 const toast = useToast()
 
 const vaultId = computed(() => route.params.id as string)
@@ -33,6 +36,8 @@ const hailTarget = ref<EnvoySignal | null>(null)
 const responseTarget = ref<{ filing: EnvoyFiling; accept: boolean } | null>(null)
 const treatyTarget = ref<{ signal: EnvoySignal; kind: TreatyKind } | null>(null)
 const warTarget = ref<EnvoySignal | null>(null)
+const stakeTarget = ref<EnvoySignal | null>(null)
+const stakePartyLoading = ref(false)
 
 const featureOff = computed(() => featureFlags.loaded && !featureFlags.vaultDiplomacy)
 
@@ -45,6 +50,11 @@ const treatyUpkeep = computed(() => {
     ? (envoyStore.config?.accord_upkeep ?? 0)
     : (envoyStore.config?.compact_upkeep ?? 0)
 })
+
+/** The party picker draws from the same roster the raid board uses: the living. */
+const stakeRoster = computed(() =>
+  dwellerFilter.allDwellers.filter((dweller) => dweller.status !== 'dead')
+)
 
 const warMessage = computed(
   () =>
@@ -115,6 +125,42 @@ function openWar(signal: EnvoySignal): void {
   warTarget.value = signal
 }
 
+/** Bumped by every open and by a vault switch: a roster read for a closed dialog lands nowhere. */
+let stakeRosterVersion = 0
+
+/** The picker needs the roster before it can seed a party, so open the read with the dialog. */
+async function openStake(signal: EnvoySignal): Promise<void> {
+  envoyStore.clearActionError()
+  stakeTarget.value = signal
+  const token = ++stakeRosterVersion
+  if (dwellerFilter.allDwellersLoadedVaultId === vaultId.value) {
+    stakePartyLoading.value = false
+    return
+  }
+  stakePartyLoading.value = true
+  try {
+    await dwellerFilter.fetchAllDwellers(vaultId.value)
+  } finally {
+    // A switch already emptied the dialog; its roster read must not re-arm it.
+    if (token === stakeRosterVersion) stakePartyLoading.value = false
+  }
+}
+
+function closeStake(open: boolean): void {
+  if (!open) stakeTarget.value = null
+}
+
+async function confirmStake(dwellerIds: string[]): Promise<void> {
+  const target = stakeTarget.value
+  if (!target) return
+  const duel = await envoyStore.postStakeDuel(target.vault_id, dwellerIds)
+  if (!duel) return
+  stakeTarget.value = null
+  // The amount is the server's escrow, never a number this terminal made up.
+  const stake = duel.stake_caps > 0 ? `STAKES ${duel.stake_caps} CAPS` : 'NO STAKE POSTED'
+  toast.success(`Stake duel posted on VAULT ${target.number} — ${stake}`)
+}
+
 async function confirmTreaty(): Promise<void> {
   const pending = treatyTarget.value
   if (!pending) return
@@ -181,6 +227,9 @@ watch(vaultId, async () => {
   responseTarget.value = null
   treatyTarget.value = null
   warTarget.value = null
+  stakeTarget.value = null
+  stakeRosterVersion += 1
+  stakePartyLoading.value = false
   await sweep()
 })
 </script>
@@ -279,6 +328,7 @@ watch(vaultId, async () => {
               @respond="respondFromRoster"
               @propose="openTreaty"
               @declare="openWar"
+              @stake="openStake"
             />
           </TabsContent>
 
@@ -340,6 +390,17 @@ watch(vaultId, async () => {
       :error="envoyStore.actionError"
       @confirm="confirmResponse"
       @cancel="responseTarget = null"
+    />
+
+    <StakeDuelDialog
+      :open="stakeTarget !== null"
+      :signal="stakeTarget"
+      :roster="stakeRoster"
+      :party-loading="stakePartyLoading"
+      :busy="envoyStore.acting"
+      :error="envoyStore.actionError"
+      @update:open="closeStake"
+      @confirm="confirmStake"
     />
 
     <!-- Kept last: the response dialog owns the shared confirmation slot in the roster flow. -->

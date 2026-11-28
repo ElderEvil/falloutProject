@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { usePolling } from '@/core/composables/usePolling'
 import { handleStoreError } from '@/core/utils/errorHandler'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
+import type { EnvoyConfig, EnvoyFiling, EnvoySignal, StakeDuel, TreatyKind } from '../models/envoy'
 import { envoyService } from '../services/envoyService'
 
 /** One band sweep every 30 s; the store is the only poll owner for the terminal. */
@@ -39,6 +39,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
   const signals = ref<EnvoySignal[]>([])
   const filings = ref<EnvoyFiling[]>([])
   const config = ref<EnvoyConfig | null>(null)
+  /** The last stake duel the server posted; the stake on it is the server's price. */
+  const stakeDuel = ref<StakeDuel | null>(null)
   const loading = ref(false)
   const refreshing = ref(false)
   const acting = ref(false)
@@ -107,6 +109,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     signals.value = []
     filings.value = []
     config.value = null
+    stakeDuel.value = null
     errorMessage.value = null
     actionError.value = null
     actionErrorStatus.value = null
@@ -258,6 +261,37 @@ export const useEnvoyStore = defineStore('envoy', () => {
     }
   }
 
+  /**
+   * Post a wager inside an existing war. The server prices the stake from the
+   * purse and escrows it, so nothing but the target and the party leaves here —
+   * and nothing is written until the bout comes back.
+   */
+  async function postStakeDuel(
+    targetVaultId: string,
+    dwellerIds: string[]
+  ): Promise<StakeDuel | null> {
+    const vaultId = stateVaultId.value
+    if (!vaultId || acting.value) return null
+    const version = loadVersion
+    acting.value = true
+    clearActionError()
+    try {
+      const duel = await envoyService.stakeDuel(vaultId, targetVaultId, dwellerIds)
+      if (version !== loadVersion) return null
+      logRevision += 1
+      stakeDuel.value = duel
+      // The purse just lost an escrow and the war clock kept running: re-sweep for both.
+      await refresh()
+      // The re-sweep outlives the act: a switch during it makes the toast a lie.
+      return version === loadVersion ? duel : null
+    } catch (error) {
+      failAction(error, 'Failed to stake the duel', version)
+      return null
+    } finally {
+      if (version === loadVersion) acting.value = false
+    }
+  }
+
   async function respond(filingId: string, accept: boolean): Promise<boolean> {
     const vaultId = stateVaultId.value
     if (!vaultId || acting.value) return false
@@ -320,6 +354,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     signals,
     filings,
     config,
+    stakeDuel,
     loading,
     refreshing,
     acting,
@@ -342,6 +377,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     hail,
     fileTreaty,
     declareWar,
+    postStakeDuel,
     respond,
     start,
     stop,

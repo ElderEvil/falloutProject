@@ -28,6 +28,7 @@ class EnvoySignalRead(BaseModel):
     locked_until: OptionalUTCDateTimeJSON = None
     status_since: OptionalUTCDateTimeJSON = None
     war_days: int | None = Field(default=None, description="Whole days at WAR; null unless at war")
+    fatigue_reached: bool = Field(default=False, description="True once the war outlasts the fatigue clock")
     ceasefire_until: OptionalUTCDateTimeJSON = None
 
 
@@ -69,6 +70,13 @@ class EnvoyDeclareWar(BaseModel):
     """A declaration is an act, not an offer: nobody answers it."""
 
     target_vault_id: UUID
+
+
+class EnvoyStakeDuelCreate(BaseModel):
+    """Wager caps against a belligerent: the server prices the stake, you pick the party."""
+
+    target_vault_id: UUID
+    dweller_ids: list[UUID]
 
 
 class EnvoyRelationRead(BaseModel):

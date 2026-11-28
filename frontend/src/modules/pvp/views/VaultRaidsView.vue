@@ -15,9 +15,9 @@ import {
 } from '@/core/components/ui/card'
 import { useToast } from '@/core/composables/useToast'
 import { formatDateTime } from '@/core/utils/format'
-import { getDwellerDisplayName, type DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import DwellerPartyPicker from '../components/DwellerPartyPicker.vue'
 import { usePvpStore } from '../stores/pvp'
 
 const route = useRoute()
@@ -44,18 +44,6 @@ const winnerName = computed(() => {
     ? duel.challenger_party.vault_name
     : duel.defender_party?.vault_name
 })
-
-function dwellerName(dweller: DwellerShort): string {
-  return getDwellerDisplayName(dweller) || 'Unnamed dweller'
-}
-
-function toggleDweller(id: string): void {
-  if (selectedIds.value.includes(id)) {
-    selectedIds.value = selectedIds.value.filter((selected) => selected !== id)
-  } else if (selectedIds.value.length < 3) {
-    selectedIds.value = [...selectedIds.value, id]
-  }
-}
 
 async function load(): Promise<void> {
   const id = vaultId.value
@@ -117,29 +105,12 @@ watch([vaultId, () => route.query.duel], load, { immediate: true })
           </CardDescription>
         </CardHeader>
         <CardContent class="flex flex-col gap-4">
-          <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <Button
-              v-for="dweller in roster"
-              :key="dweller.id"
-              :variant="selectedIds.includes(dweller.id) ? 'default' : 'outline'"
-              class="h-auto justify-start px-3 py-2 text-left"
-              :aria-pressed="selectedIds.includes(dweller.id)"
-              :disabled="
-                pvpStore.acting || (!selectedIds.includes(dweller.id) && selectedCount >= 3)
-              "
-              @click="toggleDweller(dweller.id)"
-            >
-              <span class="flex min-w-0 flex-col">
-                <span class="truncate">{{ dwellerName(dweller) }}</span>
-                <span class="text-xs font-normal opacity-70">
-                  Level {{ dweller.level }} · Power {{ dweller.combat_power ?? 0 }}
-                </span>
-              </span>
-            </Button>
-          </div>
-          <p v-if="!pvpStore.loading && !roster.length" class="text-sm text-muted-foreground">
-            No living dwellers are available.
-          </p>
+          <DwellerPartyPicker
+            v-model:selected-ids="selectedIds"
+            :roster="roster"
+            :loading="pvpStore.loading"
+            :disabled="pvpStore.acting"
+          />
           <div class="flex flex-wrap items-center gap-3">
             <Button
               :disabled="!selectedCount || pvpStore.hasOpenChallenge || pvpStore.acting"
@@ -148,7 +119,6 @@ watch([vaultId, () => route.query.duel], load, { immediate: true })
               <Icon icon="mdi:sword" :ariaHidden="true" />
               {{ pvpStore.acting ? 'Working…' : 'Post challenge' }}
             </Button>
-            <span class="text-xs text-muted-foreground">{{ selectedCount }} / 3 selected</span>
             <span v-if="pvpStore.hasOpenChallenge" class="text-xs text-muted-foreground">
               Your current challenge must settle or expire before another can be posted.
             </span>
@@ -197,6 +167,12 @@ watch([vaultId, () => route.query.duel], load, { immediate: true })
                 <p class="text-xs text-muted-foreground">
                   <span class="capitalize">{{ entry.power_band }}</span> band ·
                   {{ entry.party_size }} dwellers · expires {{ formatDateTime(entry.expires_at) }}
+                </p>
+                <p
+                  v-if="entry.stake_caps > 0"
+                  class="text-xs font-bold tracking-[0.12em] text-foreground"
+                >
+                  STAKES {{ entry.stake_caps }} CAPS
                 </p>
               </div>
               <Button

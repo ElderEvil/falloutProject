@@ -17,10 +17,13 @@ from app.crud import vault_relation as relation_crud
 from app.models.dweller import Dweller
 from app.models.junk import Junk
 from app.models.notification import Notification
+from app.models.raid import Raid
 from app.models.room import Room
 from app.models.storage import Storage
 from app.models.vault import Vault
+from app.services.notification_service import NotificationService
 from app.services.raid_service import raid_service
+from app.services.vault_service import vault_service
 from app.utils.exceptions import ResourceConflictException
 from app.utils.time import utcnow
 
@@ -132,8 +135,12 @@ async def test_raids_require_war(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
 ) -> None:
     _, defender = user_with_vault
+    before = dweller.status
     with pytest.raises(ResourceConflictException):
         await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
+    await async_session.refresh(dweller)
+    assert dweller.status == before
+    assert (await async_session.execute(select(Raid))).scalars().all() == []
 
 
 async def test_the_first_occupied_room_defends_when_the_door_is_empty(
@@ -307,3 +314,54 @@ async def test_a_win_grants_one_junk_when_storage_has_space(
     assert resolved.loot_item == "Scrap Metal"
     result = await async_session.execute(select(Junk).where(Junk.storage_id == storage.id))
     assert len(result.scalars().all()) == 1
+
+
+async def test_hard_delete_is_refused_while_a_raid_is_in_the_field(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
+) -> None:
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+    await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
+
+    with pytest.raises(ResourceConflictException):
+        await vault_service.delete_vault(async_session, defender.id, soft=False)
+
+
+async def test_late_notification_failure_rolls_back_loot_and_raider_status(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+    vault.bottle_caps = 5_000
+    defender.bottle_caps = 5_000
+    async_session.add(vault)
+    async_session.add(defender)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await _resolve_now(async_session, launched.raid_id)
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("late result notification failed")
+
+    monkeypatch.setattr(NotificationService, "create_and_send", boom)
+    await raid_service.list_raids(async_session, vault.id)
+
+    await async_session.refresh(vault)
+    await async_session.refresh(defender)
+    await async_session.refresh(dweller)
+    raid = await raid_crud.get(async_session, launched.raid_id)
+    assert raid is not None
+    assert vault.bottle_caps == 5_000
+    assert defender.bottle_caps == 5_000
+    assert dweller.status == DwellerStatusEnum.RAIDING
+    assert RaidStatus(raid.status) == RaidStatus.TRAVELLING
+    assert raid.resolved_at is None
+    notifications = await async_session.execute(select(Notification))
+    assert notifications.scalars().all() == []

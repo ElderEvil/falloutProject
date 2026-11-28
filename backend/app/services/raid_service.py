@@ -132,8 +132,8 @@ class RaidService:
     async def resolve_due_for_vault(self, db_session: AsyncSession, vault_id: UUID) -> int:
         """Settle due raids touching this vault; the production game tick calls this."""
         resolved = 0
-        for due in await raid_crud.list_due_for_vault(db_session, vault_id, utcnow()):
-            raid_id = due.id
+        due_ids = [raid.id for raid in await raid_crud.list_due_for_vault(db_session, vault_id, utcnow())]
+        for raid_id in due_ids:
             try:
                 if await self._resolve_transaction(db_session, raid_id):
                     resolved += 1
@@ -146,8 +146,8 @@ class RaidService:
     async def resolve_due(self, db_session: AsyncSession) -> int:
         """Global settlement used by the batch tick and tests."""
         resolved = 0
-        for due in await raid_crud.list_due(db_session, utcnow()):
-            raid_id = due.id
+        due_ids = [raid.id for raid in await raid_crud.list_due(db_session, utcnow())]
+        for raid_id in due_ids:
             try:
                 if await self._resolve_transaction(db_session, raid_id):
                     resolved += 1

@@ -1075,7 +1075,15 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         self, db_session: AsyncSession, dweller_id: UUID, include_deleted: bool = False
     ) -> Dweller | None:
         """Load fresh dweller state locked FOR UPDATE."""
-        query = select(self.model).where(self.model.id == dweller_id)
+        query = (
+            select(self.model)
+            .where(self.model.id == dweller_id)
+            .options(
+                selectinload(self.model.weapon),
+                selectinload(self.model.outfit),
+                selectinload(self.model.pet),
+            )
+        )
         if not include_deleted:
             query = query.where(~col(self.model.is_deleted))
         result = await db_session.execute(query.with_for_update().execution_options(populate_existing=True))

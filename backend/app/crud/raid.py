@@ -62,6 +62,17 @@ class CRUDRaid(CRUDBase[Raid, None, None]):
         )
         return result.scalar_one_or_none() is not None
 
+    async def has_active_for_vault(self, db_session: AsyncSession, vault_id: UUID) -> bool:
+        result = await db_session.execute(
+            select(self.model.id)
+            .where(
+                self.model.status == RaidStatus.TRAVELLING,
+                (self.model.attacker_vault_id == vault_id) | (self.model.defender_vault_id == vault_id),
+            )
+            .limit(1)
+        )
+        return result.scalar_one_or_none() is not None
+
     async def get_door_room(self, db_session: AsyncSession, vault_id: UUID) -> Room | None:
         result = await db_session.execute(
             select(Room).where(Room.vault_id == vault_id, func.lower(Room.name) == "vault door")

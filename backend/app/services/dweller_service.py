@@ -491,7 +491,8 @@ class DwellerService:
     async def move_to_room(
         self, db_session: AsyncSession, dweller_id: UUID, room_id: UUID, *, commit: bool = True
     ) -> DwellerReadWithRoomID:
-        dweller_obj = await crud.dweller.get(db_session, dweller_id)
+        dweller_obj = await crud.dweller.get_for_update(db_session, dweller_id)
+        dweller_obj = ensure_found(dweller_obj, Dweller, identifier=dweller_id)
 
         if dweller_obj.status == DwellerStatusEnum.EXPLORING:
             raise ResourceConflictException(detail="Dweller is exploring and cannot be assigned to a room")

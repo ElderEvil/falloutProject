@@ -8,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.game_config import game_config
 from app.core.game_data import get_static_game_data
+from app.crud import raid as raid_crud
 from app.crud.broadcast import get_audio_keys_for_vault
 from app.crud.storage import storage as storage_crud
 from app.crud.vault import vault as vault_crud
@@ -24,6 +25,7 @@ from app.services.resource_manager_service import compute_medical_capacity
 from app.services.rewards.starter_residents import starter_reward_overrides
 from app.services.vault import economy, reads, seeding
 from app.services.vault.scenario_service import vault_scenario_service
+from app.utils.exceptions import ResourceConflictException
 
 
 class VaultService:
@@ -188,6 +190,10 @@ class VaultService:
 
     async def delete_vault(self, db_session: AsyncSession, vault_id: UUID, *, soft: bool = True) -> Vault:
         """Delete a vault; hard deletion also removes its stored broadcast audio."""
+        if not soft and await raid_crud.has_active_for_vault(db_session, vault_id):
+            raise ResourceConflictException(
+                "This vault is party to a travelling raid; wait for it to settle before hard-deleting."
+            )
         audio_keys = [] if soft else await get_audio_keys_for_vault(db_session, vault_id)
         vault = await vault_crud.delete(db_session, vault_id, soft=soft)
         if audio_keys:

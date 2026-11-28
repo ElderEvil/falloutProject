@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.44.0 (2026-11-28)
+
+### Features
+
+* **diplomacy:** Slice 2b — staked duels at war and the fatigue clock ([#1608](https://github.com/ElderEvil/falloutProject/issues/1608)) 4764993
+
 ## 3.43.0 (2026-11-28)
 
 ### Features

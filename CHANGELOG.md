@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.41.0 (2026-11-28)
+
+### Features
+
+* **diplomacy:** Slice 2a — treaties with upkeep and war by declaration ([#1604](https://github.com/ElderEvil/falloutProject/issues/1604)) c233b94
+
 ## 3.40.0 (2026-11-28)
 
 ### Features

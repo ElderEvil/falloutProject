@@ -18,6 +18,7 @@ from app.schemas.user_profile import ProfileUpdate
 from app.services.user_service import user_service
 from app.tests.factory.users import create_fake_user
 from app.tests.test_services._transaction_helpers import counting_commit, fail_sql
+from app.utils.exceptions import ResourceConflictException
 
 
 def _inserts_profile(statement: str) -> bool:
@@ -89,6 +90,33 @@ async def test_failure_after_the_first_durable_write_leaves_no_user(
     )
     assert (await async_session.execute(select(UserProfile))).scalars().all() == []
     send_email.assert_not_awaited()
+
+
+async def test_registration_rejects_a_taken_email_with_a_named_reason(
+    async_session: AsyncSession, _shared_fake_redis: Redis
+) -> None:
+    """The player must learn which field collided, so the form can point at it."""
+    data = create_fake_user()
+    await crud.user.create(async_session, obj_in=UserCreate(**data))
+
+    with pytest.raises(ResourceConflictException) as exc_info:
+        await _register(async_session, _shared_fake_redis, {**data, "username": "another-overseer"})
+
+    assert exc_info.value.status_code == 409
+    assert "email address is already registered" in exc_info.value.detail
+
+
+async def test_registration_rejects_a_taken_username_with_a_named_reason(
+    async_session: AsyncSession, _shared_fake_redis: Redis
+) -> None:
+    data = create_fake_user()
+    await crud.user.create(async_session, obj_in=UserCreate(**data))
+
+    with pytest.raises(ResourceConflictException) as exc_info:
+        await _register(async_session, _shared_fake_redis, {**data, "email": "fresh@example.com"})
+
+    assert exc_info.value.status_code == 409
+    assert "username is already taken" in exc_info.value.detail
 
 
 async def test_profile_creation_stays_race_safe(async_session: AsyncSession) -> None:

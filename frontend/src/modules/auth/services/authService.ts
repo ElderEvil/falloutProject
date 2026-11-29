@@ -35,11 +35,10 @@ export const authService = {
     }
   },
   async register(form: RegisterFormData): Promise<AxiosResponse<UserWithTokens>> {
-    try {
-      return await apiRequest<UserWithTokens>('post', '/api/v1/users/open', form)
-    } catch {
-      throw new AuthError('Registration failed')
-    }
+    // Registration conflicts (taken email or username) are field-specific; keep
+    // the server detail so the form can say which field collided instead of a
+    // generic "registration failed".
+    return apiRequest<UserWithTokens>('post', '/api/v1/users/open', form)
   },
   refreshToken(): Promise<AxiosResponse<Token>> {
     return refreshSession()

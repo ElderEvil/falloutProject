@@ -26,7 +26,6 @@ from app.utils.exceptions import (
     AccessDeniedException,
     AccountChangeCooldownException,
     EmailDeliveryException,
-    ResourceAlreadyExistsException,
     ResourceConflictException,
     ResourceNotFoundException,
     ValidationException,
@@ -176,7 +175,10 @@ class UserService:
 
         existing = await crud.user.get_by_email(db_session, email=email)
         if existing:
-            raise ResourceAlreadyExistsException(model=User, name=email)
+            raise ResourceConflictException(detail="This email address is already registered.")
+        existing_username = await crud.user.get_by_username(db_session, username=username)
+        if existing_username:
+            raise ResourceConflictException(detail="This username is already taken.")
 
         user_in = UserCreate(username=username, password=password, email=email)
         try:

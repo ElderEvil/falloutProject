@@ -244,6 +244,16 @@ describe('Auth Store', () => {
       expect(await store.register('newuser', 'new@test.com', 'password')).toBe(false)
       expect(store.token).toBeNull()
     })
+
+    it('keeps the server conflict reason for the form to show', async () => {
+      const store = useAuthStore()
+      vi.mocked(axios.post).mockRejectedValueOnce({
+        response: { status: 409, data: { detail: 'This email address is already registered.' } },
+      })
+
+      expect(await store.register('newuser', 'new@test.com', 'password')).toBe(false)
+      expect(store.registerError).toBe('This email address is already registered.')
+    })
   })
 
   describe('Account Update Action', () => {

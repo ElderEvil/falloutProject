@@ -7,7 +7,7 @@ import { AuthError } from '@/modules/auth/types/auth'
 
 vi.mock('@/core/utils/api', () => createApiClientMock())
 
-/** The service contract: every failure surfaces as an AuthError carrying the stage message. */
+/** Login/logout failures surface as AuthError; registration keeps the server conflict detail. */
 async function expectAuthFailure(run: () => Promise<unknown>, message: string): Promise<void> {
   await expect(run()).rejects.toBeInstanceOf(AuthError)
   await expect(run()).rejects.toThrow(message)
@@ -102,18 +102,17 @@ describe('authService', () => {
       })
     })
 
-    it('should throw AuthError on registration failure', async () => {
-      vi.mocked(apiRequest).mockRejectedValue(new Error('Email already exists'))
+    it('should preserve the server conflict reason on registration failure', async () => {
+      const conflict = { status: 409, detail: 'This email address is already registered.' }
+      vi.mocked(apiRequest).mockRejectedValue(conflict)
 
-      await expectAuthFailure(
-        () =>
-          authService.register({
-            username: 'newuser',
-            email: 'existing@test.com',
-            password: 'password123',
-          }),
-        'Registration failed'
-      )
+      await expect(
+        authService.register({
+          username: 'newuser',
+          email: 'existing@test.com',
+          password: 'password123',
+        })
+      ).rejects.toBe(conflict)
     })
 
     it('should send registration data in correct format', async () => {
@@ -224,10 +223,9 @@ describe('authService', () => {
   })
 
   describe('Error Handling', () => {
-    it('should wrap all errors in AuthError', async () => {
+    it('should wrap login and logout errors in AuthError', async () => {
       const methods = [
         () => authService.login({ username: 'test', password: 'test' }),
-        () => authService.register({ username: 'test', email: 'test', password: 'test' }),
         () => authService.logout(),
       ]
 

@@ -222,18 +222,49 @@ describe('VaultView', () => {
       expect(wrapper.findComponent(BuildModeButton).text()).toContain('Build')
     })
 
-    it('moves the build control into the toolbar while building', async () => {
+    it('docks the build control below the grid and folds the incident surfaces', async () => {
+      useRoomStore().rooms = [{ id: 'room-1', vault_id: 'vault-1' }] as never
+      useIncidentStore().aftermaths.set('room-1', {
+        incidentId: 'incident-1',
+        roomId: 'room-1',
+        type: 'fire',
+        roomName: 'Generator',
+        outcome: 'victory',
+        capsEarned: 10,
+        experienceEarned: 5,
+        loot: null,
+        unclaimed: [],
+        enemiesDefeated: 0,
+        damageDealt: 0,
+        rounds: 1,
+      } as never)
+
       const { wrapper } = await mountLoadedVault()
 
       expect(wrapper.find('.build-toolbar').exists()).toBe(false)
       expect(wrapper.find('.build-control').exists()).toBe(true)
+      expect(wrapper.text()).toContain('Review incident report')
 
       await wrapper.findComponent(BuildModeButton).find('button').trigger('click')
       await flushPromises()
 
-      expect(wrapper.find('.build-toolbar').exists()).toBe(true)
+      const dock = wrapper.find('.build-toolbar')
+      expect(dock.exists()).toBe(true)
       expect(wrapper.find('.build-control').exists()).toBe(false)
       expect(wrapper.find('.build-mode-grid').exists()).toBe(true)
+
+      // The dock sits after the grid in document order: it never floats over a cell.
+      const html = wrapper.html()
+      expect(html.indexOf('build-toolbar')).toBeGreaterThan(html.indexOf('data-testid="room-grid"'))
+
+      // The report surface folds into the dock instead of stacking above the grid.
+      expect(wrapper.text()).not.toContain('Review incident report')
+      const fold = dock.find('.dock-fold')
+      expect(fold.text()).toContain('1 report')
+      expect(dock.text()).toContain('Cancel Building')
+
+      await fold.trigger('click')
+      expect(wrapper.findComponent({ name: 'RoomGrid' }).props('openRoomId')).toBe('room-1')
     })
 
     it('keeps the B and Escape keyboard shortcuts working', async () => {

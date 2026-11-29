@@ -87,6 +87,32 @@ describe('RoomMenuItem', () => {
     wrapper.unmount()
   })
 
+  it('blocks selection and names the caps shortfall when the room is unaffordable', async () => {
+    useVaultStore().loadedVaults['vault-1'] = { bottle_caps: 825, dweller_count: 10 } as never
+    const office = { ...room, name: "Overseer's Office", category: 'capacity', base_cost: 1000 }
+    const wrapper = mount(RoomMenuItem, { props: { room: office } })
+    const item = wrapper.get('li')
+
+    expect(wrapper.text()).toContain('Need 175 more caps')
+    await item.trigger('click')
+    await item.trigger('keydown', { key: 'Enter' })
+
+    expect(wrapper.emitted('select')).toBeUndefined()
+    expect(item.attributes('aria-disabled')).toBe('true')
+  })
+
+  it('selects an affordable room from click and keyboard', async () => {
+    useVaultStore().loadedVaults['vault-1'] = { bottle_caps: 1000, dweller_count: 10 } as never
+    const wrapper = mount(RoomMenuItem, { props: { room: { ...room, base_cost: 1000 } } })
+    const item = wrapper.get('li')
+
+    expect(wrapper.text()).not.toContain('more caps')
+    await item.trigger('click')
+    await item.trigger('keydown', { key: 'Enter' })
+
+    expect(wrapper.emitted('select')).toHaveLength(2)
+  })
+
   it('keeps population progress visible once a room is unlocked', () => {
     const vaultStore = useVaultStore()
     vaultStore.loadedVaults['vault-1'] = { bottle_caps: 1000, dweller_count: 10 } as never
@@ -140,6 +166,7 @@ describe('RoomMenu search', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     useRoomStore().availableRooms = [room, { ...room, name: 'Living room', category: 'capacity' }]
+    useVaultStore().loadedVaults['vault-1'] = { bottle_caps: 1000, dweller_count: 10 } as never
   })
 
   it('filters by name and category, ignores case and whitespace, and recovers from no results', async () => {

@@ -67,6 +67,9 @@ const canAfford = computed(() => {
   const caps = currentVault.value?.bottle_caps ?? 0
   return caps >= roomCost.value.min
 })
+const capsShortfall = computed(() =>
+  Math.max(0, roomCost.value.min - (currentVault.value?.bottle_caps ?? 0))
+)
 
 const currentPopulation = computed(() => currentVault.value?.dweller_count ?? 0)
 
@@ -75,6 +78,7 @@ const isLocked = computed(() => {
   if (!popRequired) return false
   return currentPopulation.value < popRequired
 })
+const selectable = computed(() => !isLocked.value && canAfford.value)
 
 const populationProgress = computed(() => {
   const popRequired = props.room.population_required
@@ -91,11 +95,12 @@ const onboardingAnchor = computed(() =>
 <template>
   <!-- @vue-ignore -->
   <li
-    @click="!isLocked && emit('select', room)"
+    @click="selectable && emit('select', room)"
     role="button"
     tabindex="0"
-    @keydown.enter.prevent="!isLocked && emit('select', room)"
-    @keydown.space.prevent="!isLocked && emit('select', room)"
+    :aria-disabled="!selectable"
+    @keydown.enter.prevent="selectable && emit('select', room)"
+    @keydown.space.prevent="selectable && emit('select', room)"
     :data-onboarding="onboardingAnchor"
     class="room-menu-item"
     :class="{
@@ -153,6 +158,11 @@ const onboardingAnchor = computed(() =>
           aria-label="Population requirement progress"
           size="xs"
         />
+
+        <p v-if="!isLocked && !canAfford" class="room-shortfall" role="status">
+          <Icon icon="mdi:alert-circle-outline" class="w-4 h-4" />
+          <span>Need {{ capsShortfall }} more caps</span>
+        </p>
       </div>
     </div>
   </li>
@@ -186,12 +196,23 @@ const onboardingAnchor = computed(() =>
 .room-menu-item.expensive {
   border-color: var(--color-warning);
   background: var(--color-surface);
+  cursor: not-allowed;
 }
 
 .room-menu-item.expensive:hover {
   border-color: var(--color-warning);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(255, 153, 0, 0.2);
+}
+
+.room-shortfall {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--color-warning);
+  font-size: 0.8rem;
+  font-weight: bold;
+  letter-spacing: 0.02em;
 }
 
 .room-menu-item.locked {

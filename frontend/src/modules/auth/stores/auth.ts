@@ -2,7 +2,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { useStorageStore } from '@/modules/storage/stores/storage'
 import { defineStore } from 'pinia'
 import { useLocalStorage } from '@vueuse/core'
-import { handleStoreError } from '@/core/utils/errorHandler'
+import { getErrorMessage, handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 import {
   AUTH_TOKENS_REFRESHED_EVENT,
@@ -58,6 +58,10 @@ export const useAuthStore = defineStore('auth', () => {
     })
   }
 
+  // Human-readable reason from the last failed registration, surfaced inline by
+  // the registration form. Cleared at the start of each attempt.
+  const registerError = ref('')
+
   // Session identity changes on login, logout and session expiry. Consumers keep
   // this separate from transport tokens so delayed work can be discarded.
   const sessionGeneration = ref(0)
@@ -99,6 +103,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function register(username: string, email: string, password: string): Promise<boolean> {
+    registerError.value = ''
     try {
       const response = await authService.register({ username, email, password })
 
@@ -108,6 +113,7 @@ export const useAuthStore = defineStore('auth', () => {
       refreshToken.value = response.data.refresh_token
 
       if (!token.value || !refreshToken.value) {
+        registerError.value = 'Registration failed. Please try again.'
         return false
       }
 
@@ -122,6 +128,7 @@ export const useAuthStore = defineStore('auth', () => {
 
       return true
     } catch (error) {
+      registerError.value = getErrorMessage(error)
       handleStoreError(error, 'Registration failed')
       return false
     }
@@ -258,6 +265,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     // State
     sessionGeneration,
+    registerError,
     token,
     refreshToken,
     user,

@@ -238,6 +238,17 @@ describe('RegisterForm', () => {
       expect(wrapper.text()).toContain('REGISTRATION FAILED')
     })
 
+    it('shows the server conflict reason instead of hiding it behind a generic failure', async () => {
+      const wrapper = render()
+      vi.spyOn(authStore, 'register').mockResolvedValue(false)
+      authStore.registerError = 'This email address is already registered.'
+
+      await submitValidRegistration(wrapper)
+
+      expect(wrapper.text()).toMatch(/this email address is already registered/i)
+      expect(wrapper.text()).not.toContain('Registration failed. Please try again.')
+    })
+
     it('should not redirect on failed registration', async () => {
       const wrapper = render()
       vi.spyOn(authStore, 'register').mockResolvedValue(false)

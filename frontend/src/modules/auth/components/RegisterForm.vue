@@ -41,7 +41,7 @@ const handleSubmit = async () => {
     if (success) {
       registrationSucceeded.value = true
     } else {
-      error.value = 'Registration failed. Please try again.'
+      error.value = authStore.registerError || 'Registration failed. Please try again.'
     }
   } finally {
     isLoading.value = false

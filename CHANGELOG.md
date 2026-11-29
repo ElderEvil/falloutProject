@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.48.1 (2026-11-29)
+
+### Bug Fixes
+
+* **auth:** name the conflicting field when registration fails 75cd754
+* name registration conflicts and block unaffordable room selection ([#1615](https://github.com/ElderEvil/falloutProject/issues/1615)) fb92c61
+* **rooms:** block unaffordable room selection and name the shortfall cb2e950
+
 ## 3.48.0 (2026-11-29)
 
 ### Features

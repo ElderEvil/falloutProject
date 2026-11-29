@@ -47,6 +47,12 @@ def test_whitespace_from_removed_beats_is_collapsed() -> None:
     assert speech_text("  *beat*  Leading   and\ttrailing \n text  *beat*  ") == "Leading and trailing text"
 
 
+def test_whitespace_only_is_not_speech() -> None:
+    assert speech_text("   ") == ""
+    assert speech_text("\t\n") == ""
+    assert speech_text(" \n *beat* \n ") == ""
+
+
 def test_cleaning_is_idempotent() -> None:
     message = "*A shy huff.* Favorite, huh? *She smiles.*"
     once = speech_text(message)

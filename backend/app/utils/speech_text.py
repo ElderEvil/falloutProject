@@ -15,6 +15,6 @@ def speech_text(message: str) -> str:
     """Return a message's spoken remainder: stage directions removed, whitespace collapsed."""
     stripped = _STAGE_DIRECTION.sub(" ", message)
     if stripped == message:
-        # No beats: the spoken text is the message exactly as authored.
-        return message
+        # No beats: the spoken text is the message exactly as authored — but whitespace is not speech.
+        return "" if not message.strip() else message
     return _WHITESPACE.sub(" ", stripped).strip()

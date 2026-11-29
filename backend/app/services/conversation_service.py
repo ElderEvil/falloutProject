@@ -28,12 +28,13 @@ from app.services.chat.continuation import (
 )
 from app.services.chat.guardrail import screen_input
 from app.services.chat.notifications import send_chat_notification, unlock_places_after_conversation
+from app.services.openrouter_tts_service import get_openrouter_tts_service
 from app.services.prompt_service import get_instructions, get_provider_model_snapshot
 from app.services.quota_service import quota_service
 from app.services.storage import get_storage_client
-from app.utils.exceptions import ValidationException
+from app.utils.exceptions import TTSProviderException, ValidationException
 from app.utils.speech_text import speech_text
-from app.utils.voice_cast import conditions_for, resolve_voice
+from app.utils.voice_cast import ResolvedVoice, conditions_for, resolve_voice
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +59,7 @@ class ConversationService:
         return "alloy"
 
     @staticmethod
-    def _cast_voice_for(dweller) -> str:
+    def _cast_for(dweller) -> ResolvedVoice:
         """One archetype voice per dweller, stable across lines instead of a per-call random pick."""
         return resolve_voice(
             race_of(dweller) or RaceOption.HUMAN,
@@ -70,7 +71,29 @@ class ConversationService:
                 radiation=dweller.radiation,
                 status=dweller.status,
             ),
-        ).voice
+        )
+
+    async def _synthesize_cast(self, text: str, resolved: ResolvedVoice) -> bytes | None:
+        """Synthesize through the cast provider; None when unavailable so the legacy chain still runs.
+
+        Cast voice names (Puck, Kore, …) belong to the cast provider only — they must never be handed to a
+        provider that validates its voice list.
+        """
+        tts = get_openrouter_tts_service()
+        if not tts.is_enabled:
+            return None
+        try:
+            return await tts.generate_speech(
+                text=text,
+                voice=resolved.voice,
+                instructions=resolved.instructions,
+                speed=resolved.speed,
+                model=resolved.model,
+                response_format="wav",
+            )
+        except TTSProviderException:
+            logger.warning("Cast TTS failed for a voice reply, falling back to the legacy voice", exc_info=True)
+            return None
 
     async def _transcribe_audio(
         self, audio_bytes: bytes, user_id: UUID, dweller_id: UUID, audio_filename: str
@@ -110,24 +133,30 @@ class ConversationService:
         *,
         dweller=None,
     ) -> tuple[bytes, str | None]:
-        voice = self._cast_voice_for(dweller) if settings.VOICE_CAST_ENABLED and dweller is not None else None
-        if voice is None:
-            voice = self._select_voice_for_gender(gender)
         spoken_text = speech_text(text)
         if not spoken_text:
             logger.warning("Dweller voice reply has no speakable text after removing stage directions")
             raise ValidationException(detail="Voice reply contains only stage directions; nothing to speak.")
-        logger.info("Generating TTS audio")
-        audio_bytes = await self.ai_service.generate_audio(text=spoken_text, voice=voice, model="tts-1")
+        resolved = self._cast_for(dweller) if settings.VOICE_CAST_ENABLED and dweller is not None else None
+        audio_bytes: bytes | None = None
+        content_type, extension = "audio/mpeg", "mp3"
+        if resolved is not None:
+            audio_bytes = await self._synthesize_cast(spoken_text, resolved)
+            if audio_bytes is not None:
+                content_type, extension = "audio/wav", "wav"
+        if audio_bytes is None:
+            voice = self._select_voice_for_gender(gender)
+            logger.info("Generating TTS audio")
+            audio_bytes = await self.ai_service.generate_audio(text=spoken_text, voice=voice, model="tts-1")
         audio_url = None
         if self.storage_service is not None:
             # Opaque object key; v4 keeps stored paths unguessable.
-            audio_filename = f"chat/{user_id}/{dweller_id}/dweller_{uuid4()}.mp3"
+            audio_filename = f"chat/{user_id}/{dweller_id}/dweller_{uuid4()}.{extension}"
             audio_url = await asyncio.to_thread(
                 self.storage_service.upload_file,
                 file_data=audio_bytes,
                 file_name=audio_filename,
-                file_type="audio/mpeg",
+                file_type=content_type,
                 bucket_name="chat-audio",
             )
         return audio_bytes, audio_url

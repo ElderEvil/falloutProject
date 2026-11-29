@@ -17,6 +17,7 @@ from app.utils.exceptions import (
     AIStorageException,
     ContentNoChangeException,
     QuotaExceededException,
+    ValidationException,
 )
 
 
@@ -190,6 +191,27 @@ async def test_generate_audio_empty_bytes_warning() -> None:
     # Empty bytes still get uploaded and stored.
     storage.upload_file.assert_called_once()
     d.crud.update.assert_called_once()
+
+
+async def test_generate_avatar_rejects_untexted_voice_line_before_any_write() -> None:
+    """A stage-direction-only line must fail before the avatar update or the photo is committed."""
+    dweller = make_dweller()
+    attrs = DwellerVisualAttributes(height="tall", voice_line_text="*She smiles.*")
+    with (
+        ai_env(storage=MagicMock()) as d,
+        patch(f"{SVC}.dweller_service.update_player_dweller", new_callable=AsyncMock) as update,
+    ):
+        d.crud.get_full_info = AsyncMock(return_value=dweller)
+        with pytest.raises(ValidationException, match="no speakable text"):
+            await dweller_ai.generate_dweller_avatar(
+                dweller_id=dweller.id,
+                dweller_first_name="Ada",
+                dweller_last_name="Vance",
+                visual_attributes_input=attrs,
+                db_session=fake_db(),
+                user=make_user(),
+            )
+    update.assert_not_awaited()
 
 
 async def test_generate_avatar_updates_and_generates_photo() -> None:

@@ -134,19 +134,63 @@ def _chat_dweller(**overrides) -> SimpleNamespace:
 
 
 async def test_conversation_keeps_one_cast_voice_across_conditions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One dweller keeps one voice, and that voice name never reaches a provider that rejects it."""
     monkeypatch.setattr(settings, "VOICE_CAST_ENABLED", True)
     generate = AsyncMock(return_value=b"audio")
+    tts = MagicMock(is_enabled=True, generate_speech=AsyncMock(return_value=b"wav-bytes"))
     healthy = _chat_dweller()
     wounded = _chat_dweller(health=15, status="fighting")
     with (
         patch.object(conversation_service, "ai_service", MagicMock(generate_audio=generate)),
         patch.object(conversation_service, "storage_service", None),
+        patch("app.services.conversation_service.get_openrouter_tts_service", return_value=tts),
     ):
         await conversation_service._generate_tts_audio("One", GenderEnum.MALE, uuid4(), uuid4(), dweller=healthy)
         await conversation_service._generate_tts_audio("Two", GenderEnum.MALE, uuid4(), uuid4(), dweller=wounded)
 
-    voices = [call.kwargs["voice"] for call in generate.await_args_list]
-    assert voices == ["Orus", "Orus"]
+    calls = tts.generate_speech.await_args_list
+    assert [call.kwargs["voice"] for call in calls] == ["Orus", "Orus"]
+    assert calls[0].kwargs["instructions"] != calls[1].kwargs["instructions"]
+    # The cast voice belongs to the cast provider only: the legacy provider never sees it.
+    generate.assert_not_awaited()
+
+
+async def test_conversation_cast_failure_falls_back_to_a_legacy_voice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When the cast provider fails, the legacy picker supplies a voice its own provider accepts."""
+    monkeypatch.setattr(settings, "VOICE_CAST_ENABLED", True)
+    generate = AsyncMock(return_value=b"mp3-bytes")
+    tts = MagicMock(is_enabled=True, generate_speech=AsyncMock(side_effect=TTSProviderException(detail="down")))
+    with (
+        patch.object(conversation_service, "ai_service", MagicMock(generate_audio=generate)),
+        patch.object(conversation_service, "storage_service", None),
+        patch("app.services.conversation_service.get_openrouter_tts_service", return_value=tts),
+    ):
+        audio, _ = await conversation_service._generate_tts_audio(
+            "One", GenderEnum.MALE, uuid4(), uuid4(), dweller=_chat_dweller()
+        )
+    assert audio == b"mp3-bytes"
+    assert generate.await_args is not None
+    assert generate.await_args.kwargs["voice"] in {"echo", "fable", "onyx"}
+
+
+async def test_cast_failure_reuses_a_cached_legacy_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed cast synthesis must find the legacy cache instead of paying a provider again."""
+    monkeypatch.setattr(settings, "VOICE_CAST_ENABLED", True)
+    dweller = _dweller()
+    legacy_key = narration_cache_key("Line", "echo")
+    storage = _storage()
+    storage.file_exists.side_effect = lambda *, file_name, bucket_name: file_name == legacy_key
+    tts = MagicMock(is_enabled=True, generate_speech=AsyncMock(side_effect=TTSProviderException(detail="down")))
+    with ai_env(storage=storage) as d, patch(OPENROUTER, return_value=tts), patch(ELEVENLABS, return_value=MagicMock()):
+        d.crud.get_full_info = AsyncMock(return_value=dweller)
+        with patch.object(dweller_ai, "ai_service", MagicMock(generate_audio=AsyncMock())) as ai:
+            await dweller_ai.generate_audio("Line", make_user(), fake_db(), dweller_info=dweller)
+            ai.generate_audio.assert_not_awaited()
+
+    asked = [call.kwargs.get("file_name") for call in storage.file_exists.call_args_list]
+    assert legacy_key in asked, asked
+    storage.upload_file.assert_not_called()
+    d.quota.check_quota.assert_not_called()
 
 
 async def test_conversation_flag_off_still_uses_the_legacy_picker(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -142,7 +142,12 @@ async def test_audio_line_with_no_text_at_all_fails_before_any_provider() -> Non
     d.quota.check_quota.assert_not_awaited()
 
 
-async def test_persisted_chat_message_keeps_stage_directions() -> None:
+async def test_save_messages_writes_the_marked_text_unchanged() -> None:
+    """The audio path cleans its own copy; what reaches the message write keeps the stage directions.
+
+    This is a routing test over the write argument, not a persistence test: it pins that cleaning
+    happens on the synthesis copy only. End-to-end persistence is covered where real sessions run.
+    """
     payload = VoiceMessagePayload(
         transcribed_text="Are you okay?",
         user_audio_url=None,

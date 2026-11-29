@@ -568,8 +568,20 @@ class DwellerAIService:
                 if audio_bytes is not None:
                     provider = "openrouter"
                     model = resolved.model
-
-            if audio_bytes is None:
+                else:
+                    # The fallback below stores under the legacy key, so an existing legacy entry must win
+                    # over paying a provider again — and over failing when every provider is unavailable.
+                    legacy_key = self._cache_key(spoken_text, voice_type)
+                    if await asyncio.to_thread(
+                        self.storage_service.file_exists, file_name=legacy_key, bucket_name="dweller-audio"
+                    ):
+                        audio_url = await asyncio.to_thread(
+                            self.storage_service.public_url, file_name=legacy_key, bucket_name="dweller-audio"
+                        )
+                        cache_key = legacy_key
+                        provider, model = "cache", legacy_key
+                        logger.info("Cache hit for legacy audio: %s", legacy_key)
+            if audio_bytes is None and audio_url is None:
                 elevenlabs_svc = get_elevenlabs_tts_service()
 
                 if elevenlabs_svc.is_enabled:
@@ -592,7 +604,7 @@ class DwellerAIService:
                 else:
                     audio_bytes = None
 
-            if audio_bytes is None:
+            if audio_bytes is None and audio_url is None:
                 # OpenAI fallback — quota-checked
                 quota_result = await quota_service.check_quota(user.id, db_session)
                 if not quota_result.allowed or quota_result.remaining < estimated_tokens:
@@ -611,16 +623,22 @@ class DwellerAIService:
                     raise AIAudioException(detail=f"Failed to generate audio via OpenAI: {e}") from e
 
             # ── persist ──────────────────────────────────────────────────
-            # A legacy fallback stores mp3 bytes, so it keeps the legacy mp3 cache key.
-            if provider != "openrouter":
-                cache_key = self._cache_key(spoken_text, voice_type)
-            audio_url = await asyncio.to_thread(
-                self.storage_service.upload_file,
-                file_data=audio_bytes,
-                file_name=cache_key,
-                file_type="audio/wav" if provider == "openrouter" else "audio/mpeg",
-                bucket_name="dweller-audio",
-            )
+            # Only upload when a provider actually produced bytes: a legacy cache hit already set audio_url.
+            if audio_bytes is not None:
+                # A legacy fallback stores mp3 bytes, so it keeps the legacy mp3 cache key.
+                if provider != "openrouter":
+                    cache_key = self._cache_key(spoken_text, voice_type)
+                audio_url = await asyncio.to_thread(
+                    self.storage_service.upload_file,
+                    file_data=audio_bytes,
+                    file_name=cache_key,
+                    file_type="audio/wav" if provider == "openrouter" else "audio/mpeg",
+                    bucket_name="dweller-audio",
+                )
+
+        # A line with cached or fresh audio must carry a URL; None here means no provider produced anything.
+        if audio_url is None:
+            raise AIAudioException(detail="No TTS provider produced audio for this line")
 
         # Cache-exempt paths bill nothing: check_quota() sums total_tokens across providers, so exempt paths must
         # record explicit zeros.
@@ -689,6 +707,10 @@ class DwellerAIService:
         user: User,
     ) -> DwellerReadFull:
         """Save avatar choices, generate a photo, and optionally add a voice line."""
+        # Validate the optional speech BEFORE any persistent change: a stage-direction-only line must not
+        # leave a committed photo behind that a retry cannot regenerate.
+        if visual_attributes_input.voice_line_text and not speech_text(visual_attributes_input.voice_line_text):
+            raise ValidationException(detail="Voice line has no speakable text after removing stage directions.")
         update_data = DwellerUpdate(
             first_name=dweller_first_name,
             last_name=dweller_last_name,

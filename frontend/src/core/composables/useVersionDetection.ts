@@ -1,4 +1,4 @@
-import { ref, computed, watch, readonly } from 'vue'
+import { ref, computed, watch, readonly, getCurrentScope, onScopeDispose } from 'vue'
 
 interface VersionInfo {
   current: string
@@ -11,15 +11,26 @@ const STORAGE_KEY = 'fallout_changelog_last_seen'
 
 export interface VersionDetectionOptions {
   isAuthenticated?: () => boolean
+  /** Auth screens must never auto-open a changelog over their primary action. */
+  isAuthRoute?: () => boolean
 }
 
 export function useVersionDetection({
   isAuthenticated = () => false,
+  isAuthRoute = () => false,
 }: VersionDetectionOptions = {}) {
   // Get current version from package.json (injected at build time)
   const currentVersion = ref(__APP_VERSION__ || '2.7.0')
   const lastSeenVersion = ref<string | null>(localStorage.getItem(STORAGE_KEY))
   const showChangelogModal = ref(false)
+  let autoShowTimer: ReturnType<typeof setTimeout> | null = null
+
+  const clearAutoShowTimer = () => {
+    if (autoShowTimer !== null) {
+      clearTimeout(autoShowTimer)
+      autoShowTimer = null
+    }
+  }
 
   // Computed properties
   const versionInfo = computed<VersionInfo>(() => ({
@@ -50,6 +61,7 @@ export function useVersionDetection({
 
   // Actions
   const markVersionAsSeen = (version: string) => {
+    clearAutoShowTimer()
     localStorage.setItem(STORAGE_KEY, version)
     lastSeenVersion.value = version
     showChangelogModal.value = false
@@ -60,6 +72,7 @@ export function useVersionDetection({
   }
 
   const hideChangelog = () => {
+    clearAutoShowTimer()
     showChangelogModal.value = false
   }
 
@@ -69,16 +82,19 @@ export function useVersionDetection({
   }
 
   watch(
-    [currentVersion, isAuthenticated],
-    async ([newVersion, isAuthenticated]) => {
-      if (isAuthenticated && newVersion && hasVersionUpdate.value) {
-        setTimeout(() => {
-          showChangelogModal.value = true
-        }, 1000)
-      }
+    [currentVersion, isAuthenticated, isAuthRoute],
+    ([newVersion, authenticated, authRoute]) => {
+      clearAutoShowTimer()
+      if (authRoute || !authenticated || !newVersion || !hasVersionUpdate.value) return
+      autoShowTimer = setTimeout(() => {
+        autoShowTimer = null
+        showChangelogModal.value = true
+      }, 1000)
     },
     { immediate: true }
   )
+
+  if (getCurrentScope()) onScopeDispose(clearAutoShowTimer)
 
   return {
     // State

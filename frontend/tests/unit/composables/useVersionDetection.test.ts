@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vite-plus/test'
+import { nextTick, ref } from 'vue'
 
 vi.stubGlobal('__APP_VERSION__', '2.18.0')
 
@@ -143,5 +144,36 @@ describe('useVersionDetection', () => {
     showChangelog()
 
     expect(versionBadgeVisible.value).toBe(false)
+  })
+
+  it('does not auto-open on an auth route and cancels a pending auto-open', async () => {
+    vi.useFakeTimers()
+    try {
+      const authenticated = ref(true)
+      const authRoute = ref(true)
+      const { showChangelogModal } = useVersionDetection({
+        isAuthenticated: () => authenticated.value,
+        isAuthRoute: () => authRoute.value,
+      })
+
+      await nextTick()
+      vi.advanceTimersByTime(1000)
+      expect(showChangelogModal.value).toBe(false)
+
+      // Leaving the auth route arms the timer; returning to it must cancel it.
+      authRoute.value = false
+      await nextTick()
+      authRoute.value = true
+      await nextTick()
+      vi.advanceTimersByTime(1000)
+      expect(showChangelogModal.value).toBe(false)
+
+      authRoute.value = false
+      await nextTick()
+      vi.advanceTimersByTime(1000)
+      expect(showChangelogModal.value).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

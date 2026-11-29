@@ -107,8 +107,10 @@ watch([() => authStore.token, dwellerVaultId], () => useVaultBoyFeedback().clear
 })
 
 // Version detection and changelog system
+const isAuthRoute = computed(() => route.meta?.authRoute === true)
 const { showChangelogModal, versionInfo, markVersionAsSeen, hideChangelog } = useVersionDetection({
   isAuthenticated: () => authStore.isAuthenticated,
+  isAuthRoute: () => isAuthRoute.value,
 })
 
 // Easter eggs

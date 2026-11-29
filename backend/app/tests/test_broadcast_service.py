@@ -97,7 +97,7 @@ def _selects_broadcast(statement: str) -> bool:
     return normalized.startswith("select") and "from broadcast" in normalized and "where broadcast.id" in normalized
 
 
-async def test_daily_broadcast_created_once(async_session, vault):
+async def test_daily_broadcast_created_once(async_session, vault, radio_room):
     with _pipeline():
         first = await get_or_create_daily(async_session, vault.id, vault_data=VAULT_DATA)
         second = await get_or_create_daily(async_session, vault.id, vault_data=VAULT_DATA)
@@ -105,7 +105,7 @@ async def test_daily_broadcast_created_once(async_session, vault):
     assert ((first.id, len(rows)), rows[0].trigger) == ((second.id, 1), "daily")
 
 
-async def test_daily_broadcast_airs_on_the_founding_day(async_session, vault):
+async def test_daily_broadcast_airs_on_the_founding_day(async_session, vault, radio_room):
     vault.created_at = utcnow()
     async_session.add(vault)
     await async_session.commit()
@@ -118,7 +118,7 @@ async def test_daily_broadcast_airs_on_the_founding_day(async_session, vault):
     assert (result.trigger, len(rows)) == ("daily", 1)
 
 
-async def test_daily_broadcast_airs_for_an_older_vault(async_session, vault):
+async def test_daily_broadcast_airs_for_an_older_vault(async_session, vault, radio_room):
     vault.created_at = utcnow() - timedelta(days=1)
     async_session.add(vault)
     await async_session.commit()
@@ -129,7 +129,7 @@ async def test_daily_broadcast_airs_for_an_older_vault(async_session, vault):
     assert result.trigger == "daily"
 
 
-async def test_regenerate_on_the_founding_day_is_limited_only_by_the_rate_limit(async_session, vault):
+async def test_regenerate_on_the_founding_day_is_limited_only_by_the_rate_limit(async_session, vault, radio_room):
     vault.created_at = utcnow()
     async_session.add(vault)
     await async_session.commit()
@@ -145,7 +145,7 @@ async def test_regenerate_on_the_founding_day_is_limited_only_by_the_rate_limit(
     assert len(rows) == MAX_REGENERATIONS_PER_DAY
 
 
-async def test_daily_broadcast_without_explicit_context_uses_vault_stats(async_session, vault):
+async def test_daily_broadcast_without_explicit_context_uses_vault_stats(async_session, vault, radio_room):
     with _pipeline():
         result = await get_or_create_daily(async_session, vault.id)
     assert f"Vault {vault.number}" in result.script
@@ -153,7 +153,7 @@ async def test_daily_broadcast_without_explicit_context_uses_vault_stats(async_s
     assert "Vault the vault" not in result.script
 
 
-async def test_regenerate_creates_manual_rows_and_enforces_cap(async_session, vault):
+async def test_regenerate_creates_manual_rows_and_enforces_cap(async_session, vault, radio_room):
     with _pipeline():
         for _ in range(MAX_REGENERATIONS_PER_DAY):
             result = await regenerate(async_session, vault.id, vault_data=VAULT_DATA)
@@ -164,14 +164,14 @@ async def test_regenerate_creates_manual_rows_and_enforces_cap(async_session, va
     assert len(rows) == MAX_REGENERATIONS_PER_DAY
 
 
-async def test_tts_failure_falls_back_to_script_only(async_session, vault):
+async def test_tts_failure_falls_back_to_script_only(async_session, vault, radio_room):
     with _pipeline(openrouter=_tts(enabled=True, error=TTSProviderException("down"))):
         result = await get_or_create_daily(async_session, vault.id, vault_data=VAULT_DATA)
     assert result.audio_url is None
     assert result.script
 
 
-async def test_elevenlabs_fallback_uploads_audio(async_session, vault):
+async def test_elevenlabs_fallback_uploads_audio(async_session, vault, radio_room):
     client = _storage()
     with _pipeline(
         openrouter=_tts(enabled=True, error=TTSProviderException("down")),
@@ -184,7 +184,7 @@ async def test_elevenlabs_fallback_uploads_audio(async_session, vault):
     assert client.upload_file.call_args.kwargs["bucket_name"] == broadcast_service.BROADCAST_AUDIO_BUCKET
 
 
-async def test_cached_audio_url_resolves_public_url(async_session, vault):
+async def test_cached_audio_url_resolves_public_url(async_session, vault, radio_room):
     await _daily_row(async_session, vault, "broadcasts/old.mp3")
     client = _storage("https://cdn/broadcasts/old.mp3")
     with _pipeline(storage=client):
@@ -195,7 +195,7 @@ async def test_cached_audio_url_resolves_public_url(async_session, vault):
     )
 
 
-async def test_superseded_audio_is_deleted_on_regenerate(async_session, vault):
+async def test_superseded_audio_is_deleted_on_regenerate(async_session, vault, radio_room):
     await _daily_row(async_session, vault, "broadcasts/old.mp3")
     client = _storage()
     with _pipeline(openrouter=_tts(enabled=True, audio=b"wav"), storage=client):
@@ -205,7 +205,7 @@ async def test_superseded_audio_is_deleted_on_regenerate(async_session, vault):
     )
 
 
-async def test_older_day_audio_is_pruned_and_key_cleared(async_session, vault):
+async def test_older_day_audio_is_pruned_and_key_cleared(async_session, vault, radio_room):
     older = await _daily_row(async_session, vault, "broadcasts/yesterday.mp3", days_ago=1)
     client = _storage()
     with _pipeline(storage=client):
@@ -217,7 +217,7 @@ async def test_older_day_audio_is_pruned_and_key_cleared(async_session, vault):
     assert older.audio_key is None
 
 
-async def test_second_prune_skips_cleared_keys(async_session, vault):
+async def test_second_prune_skips_cleared_keys(async_session, vault, radio_room):
     await _daily_row(async_session, vault, "broadcasts/yesterday.mp3", days_ago=1)
     client = _storage()
     with _pipeline(storage=client):
@@ -227,7 +227,7 @@ async def test_second_prune_skips_cleared_keys(async_session, vault):
     client.delete_file.assert_not_called()
 
 
-async def test_failed_prune_keeps_key_for_retry(async_session, vault):
+async def test_failed_prune_keeps_key_for_retry(async_session, vault, radio_room):
     older = await _daily_row(async_session, vault, "broadcasts/yesterday.mp3", days_ago=1)
     client = _storage()
     client.delete_file.side_effect = RuntimeError("storage down")
@@ -237,7 +237,7 @@ async def test_failed_prune_keeps_key_for_retry(async_session, vault):
     assert older.audio_key == "broadcasts/yesterday.mp3"
 
 
-async def test_clear_failure_rolls_back_prune(async_session, vault):
+async def test_clear_failure_rolls_back_prune(async_session, vault, radio_room):
     older = await _daily_row(async_session, vault, "broadcasts/yesterday.mp3", days_ago=1)
     async with _fail_sql(async_session, lambda s: s.startswith("UPDATE broadcast"), "clear failed"):
         with _pipeline(storage=_storage()):
@@ -246,7 +246,7 @@ async def test_clear_failure_rolls_back_prune(async_session, vault):
     assert older.audio_key == "broadcasts/yesterday.mp3"
 
 
-async def test_lock_failure_deletes_uploaded_audio(async_session, vault):
+async def test_lock_failure_deletes_uploaded_audio(async_session, vault, radio_room):
     client = _storage()
     async with _fail_sql(async_session, _selects_vault, "lock failed"):
         with (
@@ -257,7 +257,7 @@ async def test_lock_failure_deletes_uploaded_audio(async_session, vault):
     assert client.delete_file.call_count == 1
 
 
-async def test_refresh_failure_does_not_delete_committed_audio(async_session, vault):
+async def test_refresh_failure_does_not_delete_committed_audio(async_session, vault, radio_room):
     client = _storage()
     async with _fail_sql(async_session, _selects_broadcast, "refresh failed"):
         with (
@@ -271,7 +271,7 @@ async def test_refresh_failure_does_not_delete_committed_audio(async_session, va
     client.delete_file.assert_not_called()
 
 
-async def test_insert_failure_rolls_back_and_deletes_upload(async_session, vault):
+async def test_insert_failure_rolls_back_and_deletes_upload(async_session, vault, radio_room):
     client = _storage()
     async with _fail_sql(async_session, lambda s: s.startswith("INSERT INTO broadcast"), "late broadcast write failed"):
         with (

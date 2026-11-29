@@ -19,8 +19,7 @@ async def get_vault_radio_news(
 ) -> BroadcastRead:
     """Return today's broadcast, generating it once if none exists for the UTC day.
 
-    Every vault airs on every UTC day, including the day it was founded, so this never
-    returns `null` for an existing vault.
+    Requires a radio room; a vault without one returns 404.
     """
     vault = await get_user_vault_or_403(vault_id, user, db_session)
     return await get_or_create_daily(
@@ -36,7 +35,10 @@ async def regenerate_vault_radio_news(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> BroadcastRead:
-    """Render a new manual broadcast, rate-limited to three per UTC day."""
+    """Render a new manual broadcast for a vault with a radio room, rate-limited to three per UTC day.
+
+    A vault without a radio room returns 404.
+    """
     vault = await get_user_vault_or_403(vault_id, user, db_session)
     return await regenerate(
         db_session,

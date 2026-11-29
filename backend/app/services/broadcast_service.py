@@ -27,6 +27,7 @@ from app.utils.broadcast_script import build_daily_script
 from app.utils.exceptions import (
     BroadcastRateLimitException,
     ElevenLabsProviderException,
+    RadioRoomRequiredException,
     TTSProviderException,
     ValidationException,
 )
@@ -139,6 +140,15 @@ def _delete_uploaded(audio_key: str | None) -> bool:
     except Exception as e:
         logger.warning("Could not delete unused broadcast audio %s: %s", audio_key, e)
         return False
+
+
+async def _require_radio_room(db: AsyncSession, vault_id: UUID) -> None:
+    # Deferred: radio_service imports room_service, whose module-level vault_service import
+    # comes back here, so a top-level import would be circular.
+    from app.services.radio_service import RadioService
+
+    if not await RadioService.get_radio_rooms(db, vault_id):
+        raise RadioRoomRequiredException
 
 
 async def _require_vault_lock(db: AsyncSession, vault_id: UUID) -> None:
@@ -316,11 +326,13 @@ async def get_or_create_daily(
 ) -> BroadcastRead:
     """Get today's broadcast, generating it once if none exists.
 
-    Every vault airs exactly one broadcast per UTC day, including the UTC day it was founded;
-    the first read of the day generates it. Generation happens outside the vault lock; the lock
-    is taken only to re-check and insert, so a slow TTS call does not block vault operations.
+    Only a vault with a radio room airs; every other vault raises RadioRoomRequiredException.
+    Generation happens outside the vault lock; the lock is taken only to re-check and insert,
+    so a slow TTS call does not block vault operations.
     """
     today = _utc_today()
+
+    await _require_radio_room(db, vault_id)
 
     existing = await get_today_broadcast(db, vault_id)
     if existing:
@@ -367,13 +379,14 @@ async def regenerate(
     recent_notifications: list[dict[str, Any]] | None = None,
     gender_counts: list[tuple[str, int]] | None = None,
 ) -> BroadcastRead:
-    """Render a new manual broadcast, rate-limited to three per UTC day.
+    """Render a new manual broadcast for a vault with a radio room.
 
-    The rate limit is the only gate: a vault founded today can regenerate like any other,
-    subject to the same three-per-UTC-day cap.
+    Rate-limited to three per UTC day; a vault with no radio room raises
+    RadioRoomRequiredException before the limit is counted.
     """
     today = _utc_today()
 
+    await _require_radio_room(db, vault_id)
     await _ensure_regeneration_allowed(db, vault_id, today)
 
     title, script, audio_key, audio_url = await _prepare(

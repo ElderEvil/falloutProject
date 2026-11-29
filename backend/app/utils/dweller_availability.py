@@ -11,7 +11,7 @@ from enum import StrEnum
 
 from sqlmodel import col
 
-from app.core.enums import ADULT_AGE_GROUPS, DwellerStatusEnum
+from app.core.enums import ADULT_AGE_GROUPS, AWAY_STATUSES, DwellerStatusEnum
 from app.models.dweller import Dweller
 from app.options.races import can_take_purposeful_action
 from app.utils.exceptions import ResourceConflictException
@@ -44,9 +44,7 @@ def purposeful_action_error(dweller: Dweller, action: DwellerAction) -> str | No
 
 
 #: Statuses that make a dweller unavailable for a new assignment.
-UNAVAILABLE_STATUSES: frozenset[DwellerStatusEnum] = frozenset(
-    {DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.RAIDING, DwellerStatusEnum.DEAD}
-)
+UNAVAILABLE_STATUSES: frozenset[DwellerStatusEnum] = AWAY_STATUSES | {DwellerStatusEnum.DEAD}
 
 
 def availability_error(
@@ -106,9 +104,5 @@ def available_dweller_conditions(*, require_healthy: bool = False) -> tuple:
 
 def require_vault_equipment_access(dweller: Dweller) -> None:
     """Storage equipment cannot be transferred to dwellers away from the vault."""
-    if dweller.status in (
-        DwellerStatusEnum.EXPLORING,
-        DwellerStatusEnum.QUESTING,
-        DwellerStatusEnum.RAIDING,
-    ):
+    if dweller.status in AWAY_STATUSES:
         raise ResourceConflictException(detail="Cannot change equipment while outside the vault.")

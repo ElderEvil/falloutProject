@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.db_locks import try_advisory_xact_lock
-from app.core.enums import AvailabilityEnum, DwellerStatusEnum, LifecycleEnum, TrainingStatus
+from app.core.enums import AWAY_STATUSES, AvailabilityEnum, DwellerStatusEnum, LifecycleEnum, TrainingStatus
 from app.core.game_config import game_config
 from app.crud import training as training_crud
 from app.crud.dweller import dweller as dweller_crud
@@ -25,12 +25,6 @@ from app.utils.exceptions import VaultOperationException, ensure_found
 from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
-
-_AWAY_STATUSES = {
-    DwellerStatusEnum.EXPLORING,
-    DwellerStatusEnum.QUESTING,
-    DwellerStatusEnum.RAIDING,
-}
 
 
 class ExitRequestService:
@@ -50,7 +44,7 @@ class ExitRequestService:
             return "Only grown dwellers can choose to leave the vault"
         if dweller.status == DwellerStatusEnum.FIGHTING:
             return "Dweller is busy in an arena match"
-        if dweller.status in _AWAY_STATUSES:
+        if dweller.status in AWAY_STATUSES:
             return "Dweller is away from the vault"
         return None
 

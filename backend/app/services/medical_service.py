@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import DwellerStatusEnum
+from app.core.enums import AWAY_STATUSES
 from app.core.game_config import game_config
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.storage import storage as storage_crud
@@ -142,7 +142,7 @@ async def distribute_recovery_supplies(db_session: AsyncSession, vault_id: UUID)
         for dweller in dwellers:
             if dweller.is_dead or dweller.is_deleted or dweller.radiation <= 0 or not can_use_radaway(dweller):
                 continue
-            if dweller.status in (DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.RAIDING):
+            if dweller.status in AWAY_STATUSES:
                 continue
             if radaway_stock < radaway_doses or stimpak_stock < stimpak_doses:
                 break

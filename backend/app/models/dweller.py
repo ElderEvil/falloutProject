@@ -9,6 +9,7 @@ from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.enums import (
     ADULT_AGE_GROUPS,
+    AWAY_STATUSES,
     AgeGroupEnum,
     AvailabilityEnum,
     ContentProvenanceEnum,
@@ -85,7 +86,7 @@ class DwellerBaseWithoutStats(SQLModel):
     @property
     def is_in_vault(self) -> bool:
         """Whether the dweller's travel status places them inside the vault."""
-        return self.status not in (DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.RAIDING)
+        return self.status not in AWAY_STATUSES
 
     # Exit requests: a dweller in despair asks to leave once they have been unhappy long enough; the ask is resolved
     # by granting or refusing it, or withdrawn when their mood recovers.

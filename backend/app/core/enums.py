@@ -56,6 +56,12 @@ class DwellerStatusEnum(CaseInsensitiveEnum):
     DEAD = "dead"
 
 
+#: Statuses that place a dweller outside the vault for assignment/travel purposes.
+AWAY_STATUSES: frozenset[DwellerStatusEnum] = frozenset(
+    {DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.RAIDING}
+)
+
+
 class DwellerRosterFocus(CaseInsensitiveEnum):
     """Wire-only roster attention filters; not a persisted database enum."""
 

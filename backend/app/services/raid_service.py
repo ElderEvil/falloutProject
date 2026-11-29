@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import (
+    AWAY_STATUSES,
     DeathCauseEnum,
     DwellerStatusEnum,
     NotificationType,
@@ -19,12 +20,14 @@ from app.core.game_config import game_config
 from app.crud import pvp_duel as pvp_duel_crud
 from app.crud import raid as raid_crud
 from app.crud.dweller import dweller as dweller_crud
+from app.crud.room import room as room_crud
 from app.crud.storage import storage as storage_crud
 from app.crud.vault import vault as vault_crud
 from app.crud.vault_relation import vault_relation as relation_crud
 from app.models.dweller import Dweller
 from app.models.raid import Raid
 from app.models.room import Room
+from app.models.storage import Storage
 from app.models.vault import Vault
 from app.schemas.raid import RaidRead
 from app.services.dweller_service import dweller_service
@@ -45,12 +48,8 @@ from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
-_AWAY = (
-    DwellerStatusEnum.EXPLORING,
-    DwellerStatusEnum.QUESTING,
-    DwellerStatusEnum.FIGHTING,
-    DwellerStatusEnum.RAIDING,
-)
+#: Away is not enough here: a dweller already fighting is also unavailable to raid.
+_RAID_UNAVAILABLE = AWAY_STATUSES | {DwellerStatusEnum.FIGHTING}
 
 
 class RaidService:
@@ -68,15 +67,38 @@ class RaidService:
         if target_vault_id == vault_id:
             raise ValidationException("A vault cannot raid itself.")
 
-        # Vaults first, the order upkeep uses; then the relation lock that gates a ceasefire.
-        attacker: Vault | None = None
-        defender: Vault | None = None
+        attacker, defender = await self._lock_belligerents(db_session, vault_id, target_vault_id)
+        party, attacker_snapshot = await self._freeze_attackers(db_session, attacker, dweller_ids)
+        defenders, defender_snapshot, defender_room = await self._freeze_defenders(
+            db_session, defender, attacker_snapshot["tuning"]
+        )
+        raid = await self._persist_raid_transaction(
+            db_session,
+            attacker,
+            defender,
+            party,
+            attacker_snapshot,
+            defender_snapshot,
+            defender_room,
+        )
+        logger.info(
+            "Vault %s launched a raid on %s with %s raider(s); %s defender(s)",
+            attacker.id,
+            defender.id,
+            len(party),
+            len(defenders),
+        )
+        return await self._read(db_session, raid, vault_id)
+
+    async def _lock_belligerents(
+        self, db_session: AsyncSession, vault_id: UUID, target_vault_id: UUID
+    ) -> tuple[Vault, Vault]:
+        """Lock vaults in upkeep order, then the relation lock that gates a ceasefire."""
+        locked: dict[UUID, Vault | None] = {}
         for lock_id in sorted((vault_id, target_vault_id), key=str):
-            locked = await vault_crud.lock_for_update(db_session, lock_id)
-            if lock_id == vault_id:
-                attacker = locked
-            else:
-                defender = locked
+            locked[lock_id] = await vault_crud.get_for_update(db_session, lock_id)
+        attacker = locked.get(vault_id)
+        defender = locked.get(target_vault_id)
         if attacker is None or defender is None:
             raise NotFoundException("Vault not found.")
 
@@ -87,15 +109,34 @@ class RaidService:
             raise ResourceConflictException("Raids are only legal at war.")
         if await raid_crud.has_active_for_attacker(db_session, vault_id):
             raise ResourceConflictException("Your vault already has a raid in the field.")
+        return attacker, defender
 
+    async def _freeze_attackers(
+        self, db_session: AsyncSession, attacker: Vault, dweller_ids: list[UUID]
+    ) -> tuple[list[Dweller], dict[str, Any]]:
         party = await self._raider_party(db_session, attacker, dweller_ids)
-        attacker_snapshot = build_snapshot(attacker, party)
-        for member, dweller in zip(attacker_snapshot["members"], party, strict=True):
+        snapshot = build_snapshot(attacker, party)
+        for member, dweller in zip(snapshot["members"], party, strict=True):
             member["prior_room_id"] = str(dweller.room_id) if dweller.room_id else None
+        return party, snapshot
 
+    async def _freeze_defenders(
+        self, db_session: AsyncSession, defender: Vault, tuning: dict[str, float]
+    ) -> tuple[list[Dweller], dict[str, Any], Room | None]:
         defenders, defender_room = await self._select_defenders(db_session, defender)
-        defender_snapshot = build_snapshot(defender, defenders, tuning=attacker_snapshot["tuning"])
+        snapshot = build_snapshot(defender, defenders, tuning=tuning)
+        return defenders, snapshot, defender_room
 
+    async def _persist_raid_transaction(
+        self,
+        db_session: AsyncSession,
+        attacker: Vault,
+        defender: Vault,
+        party: list[Dweller],
+        attacker_snapshot: dict[str, Any],
+        defender_snapshot: dict[str, Any],
+        defender_room: Room | None,
+    ) -> Raid:
         for dweller in party:
             dweller.status = DwellerStatusEnum.RAIDING
             dweller.room_id = None
@@ -115,14 +156,7 @@ class RaidService:
         db_session.add(raid)
         await db_session.commit()
         await db_session.refresh(raid)
-        logger.info(
-            "Vault %s launched a raid on %s with %s raider(s); %s defender(s)",
-            attacker.id,
-            defender.id,
-            len(party),
-            len(defenders),
-        )
-        return await self._read(db_session, raid, vault_id)
+        return raid
 
     async def list_raids(self, db_session: AsyncSession, vault_id: UUID) -> list[RaidRead]:
         await self.resolve_due_for_vault(db_session, vault_id)
@@ -131,23 +165,17 @@ class RaidService:
 
     async def resolve_due_for_vault(self, db_session: AsyncSession, vault_id: UUID) -> int:
         """Settle due raids touching this vault; the production game tick calls this."""
-        resolved = 0
         due_ids = [raid.id for raid in await raid_crud.list_due_for_vault(db_session, vault_id, utcnow())]
-        for raid_id in due_ids:
-            try:
-                if await self._resolve_transaction(db_session, raid_id):
-                    resolved += 1
-            except Exception:
-                NotificationService.discard_deferred_notifications(db_session)
-                await db_session.rollback()
-                logger.exception("Raid %s settlement failed; leaving it for the next tick", raid_id)
-        return resolved
+        return await self._settle_due(db_session, due_ids)
 
     async def resolve_due(self, db_session: AsyncSession) -> int:
         """Global settlement used by the batch tick and tests."""
-        resolved = 0
         due_ids = [raid.id for raid in await raid_crud.list_due(db_session, utcnow())]
-        for raid_id in due_ids:
+        return await self._settle_due(db_session, due_ids)
+
+    async def _settle_due(self, db_session: AsyncSession, raid_ids: list[UUID]) -> int:
+        resolved = 0
+        for raid_id in raid_ids:
             try:
                 if await self._resolve_transaction(db_session, raid_id):
                     resolved += 1
@@ -158,14 +186,14 @@ class RaidService:
         return resolved
 
     async def _raider_party(self, db_session: AsyncSession, vault: Vault, dweller_ids: list[UUID]) -> list[Dweller]:
-        pool = await raid_crud.lock_dwellers(db_session, dweller_ids)
+        pool = await dweller_crud.get_many_for_update(db_session, dweller_ids)
         try:
             party = select_party(pool, dweller_ids)
         except ValueError as exc:
             raise ValidationException(str(exc)) from exc
         if any(not dweller.is_mature for dweller in party):
             raise ValidationException("Only adult dwellers can raid.")
-        if any(dweller.status in _AWAY for dweller in party):
+        if any(dweller.status in _RAID_UNAVAILABLE for dweller in party):
             raise ValidationException("A raider cannot already be away or in combat.")
         if any(dweller.vault_id != vault.id for dweller in party):
             raise ValidationException("That dweller is not in this vault.")
@@ -176,16 +204,21 @@ class RaidService:
     async def _select_defenders(self, db_session: AsyncSession, defender: Vault) -> tuple[list[Dweller], Room | None]:
         """Door guards first; otherwise the first occupied room right of the shaft, then down."""
         pool = [d for d in await pvp_duel_crud.get_party(db_session, defender.id, None) if d.is_mature]
-        pool = [d for d in pool if d.status not in _AWAY and d.room_id is not None]
+        pool = [d for d in pool if d.status not in _RAID_UNAVAILABLE and d.room_id is not None]
 
-        door = await raid_crud.get_door_room(db_session, defender.id)
+        door = await room_crud.get_room_by_coordinates(
+            db_session=db_session, vault_id=defender.id, x_coord=0, y_coord=0
+        )
         if door is not None:
             capacity = calculate_room_capacity(door.size if door.size is not None else door.size_min)
             door_guards = self._strongest([d for d in pool if d.room_id == door.id], capacity)
             if door_guards:
                 return door_guards, door
 
-        for room in await raid_crud.list_rooms(db_session, defender.id):
+        for room in sorted(
+            await room_crud.get_all_by_vault(db_session, defender.id),
+            key=lambda room: (room.coordinate_y or 0, room.coordinate_x or 0),
+        ):
             if room.id == (door.id if door is not None else None) or room.name.lower() == "elevator":
                 continue
             occupants = [d for d in pool if d.room_id == room.id]
@@ -218,17 +251,7 @@ class RaidService:
         if raid.resolves_at > utcnow():
             return False
 
-        attacker: Vault | None = None
-        defender: Vault | None = None
-        for lock_id in sorted((raid.attacker_vault_id, raid.defender_vault_id), key=str):
-            existing = await vault_crud.get_or_none(db_session, lock_id)
-            if existing is None:
-                continue
-            if lock_id == raid.attacker_vault_id:
-                attacker = await vault_crud.lock_for_update(db_session, lock_id)
-            else:
-                defender = await vault_crud.lock_for_update(db_session, lock_id)
-
+        attacker, defender = await self._lock_vaults(db_session, raid)
         if attacker is None:
             raid.status = RaidStatus.RESOLVED
             raid.resolved_at = utcnow()
@@ -242,18 +265,54 @@ class RaidService:
 
         # Storage is locked before participant dwellers, matching medical's storage → dweller order.
         storage = await storage_crud.get_by_vault_for_update(db_session, attacker.id)
-
         members = {
             "attacker": raid.attacker_snapshot.get("members", []),
             "defender": raid.defender_snapshot.get("members", []),
         }
-        participant_ids = [UUID(member["dweller_id"]) for side in members.values() for member in side]
-        locked = {str(d.id): d for d in await raid_crud.lock_dwellers(db_session, participant_ids)}
-
+        locked = await self._lock_participants(db_session, members)
         journal: list[dict[str, Any]] = []
         if members["defender"]:
             journal = resolve_duel(raid.attacker_snapshot, raid.defender_snapshot).journal
 
+        damage = self._damage_by_target(journal)
+        attacker_alive, defender_alive, casualties = await self._apply_casualties(
+            db_session, members, locked, damage, attacker, defender
+        )
+        won = bool(attacker_alive) and not defender_alive
+        loot_taken, loot_credited, item_granted = await self._award_loot(
+            db_session, raid, attacker, defender, storage, won=won
+        )
+        await self._restore_survivors(db_session, members["attacker"], locked)
+        await self._persist_settlement_transaction(
+            db_session,
+            raid,
+            attacker,
+            defender,
+            journal=journal,
+            casualties=casualties,
+            loot_taken=loot_taken,
+            loot_credited=loot_credited,
+            item_granted=item_granted,
+            won=won,
+        )
+        logger.info("Raid %s settled: %s, %s caps taken", raid_id, raid.outcome, loot_taken)
+        return True
+
+    async def _lock_vaults(self, db_session: AsyncSession, raid: Raid) -> tuple[Vault | None, Vault | None]:
+        locked: dict[UUID, Vault | None] = {}
+        for lock_id in sorted((raid.attacker_vault_id, raid.defender_vault_id), key=str):
+            locked[lock_id] = await vault_crud.get_for_update(db_session, lock_id)
+        return locked.get(raid.attacker_vault_id), locked.get(raid.defender_vault_id)
+
+    async def _lock_participants(
+        self, db_session: AsyncSession, members: dict[str, list[dict[str, Any]]]
+    ) -> dict[str, Dweller]:
+        participant_ids = [UUID(member["dweller_id"]) for side in members.values() for member in side]
+        locked = await dweller_crud.get_many_for_update(db_session, participant_ids)
+        return {str(dweller.id): dweller for dweller in locked}
+
+    @staticmethod
+    def _damage_by_target(journal: list[dict[str, Any]]) -> dict[str, int]:
         damage: dict[str, int] = {}
         for entry in journal:
             if entry.get("kind") != "hit":
@@ -261,7 +320,17 @@ class RaidService:
             target_id = entry.get("target_id")
             if target_id is not None:
                 damage[target_id] = damage.get(target_id, 0) + int(entry.get("damage", 0))
+        return damage
 
+    async def _apply_casualties(
+        self,
+        db_session: AsyncSession,
+        members: dict[str, list[dict[str, Any]]],
+        locked: dict[str, Dweller],
+        damage: dict[str, int],
+        attacker: Vault,
+        defender: Vault,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[str]]]:
         valid: dict[str, set[str]] = {"attacker": set(), "defender": set()}
         casualties: dict[str, list[str]] = {"attacker": [], "defender": []}
         dead: dict[str, set[str]] = {"attacker": set(), "defender": set()}
@@ -293,47 +362,77 @@ class RaidService:
             for member in members["defender"]
             if member["dweller_id"] in valid["defender"] and member["dweller_id"] not in dead["defender"]
         ]
-        attacker_won = bool(attacker_alive) and not defender_alive
+        return attacker_alive, defender_alive, casualties
 
-        loot_taken = 0
+    async def _award_loot(
+        self,
+        db_session: AsyncSession,
+        raid: Raid,
+        attacker: Vault,
+        defender: Vault,
+        storage: Storage | None,
+        *,
+        won: bool,
+    ) -> tuple[int, int, bool]:
+        if not won:
+            return 0, 0, False
+
+        loot_taken = min(raid.loot_quoted, defender.bottle_caps)
         loot_credited = 0
-        item_granted = False
-        if attacker_won:
-            loot_taken = min(raid.loot_quoted, defender.bottle_caps)
-            if loot_taken > 0:
-                await withdraw_caps(db_session=db_session, vault_obj=defender, amount=loot_taken, commit=False)
-                loot_credited = await deposit_caps(
-                    db_session=db_session,
-                    vault_obj=attacker,
-                    amount=loot_taken,
-                    commit=False,
-                    emit_event=False,
-                )
-            if (
-                storage is not None
-                and raid.loot_item_name
-                and await storage_crud.get_available_space(db_session, storage.id) > 0
-            ):
-                db_session.add(
-                    build_junk(
-                        raid.loot_item_name,
-                        "common",
-                        storage.id,
-                        value=25,
-                        description=f"Salvaged from a raid on Vault {defender.number}.",
-                    )
-                )
-                item_granted = True
+        if loot_taken > 0:
+            await withdraw_caps(db_session=db_session, vault_obj=defender, amount=loot_taken, commit=False)
+            loot_credited = await deposit_caps(
+                db_session=db_session,
+                vault_obj=attacker,
+                amount=loot_taken,
+                commit=False,
+                emit_event=False,
+            )
 
-        for member in attacker_alive:
+        item_granted = False
+        if (
+            storage is not None
+            and raid.loot_item_name
+            and await storage_crud.get_available_space(db_session, storage.id) > 0
+        ):
+            db_session.add(
+                build_junk(
+                    raid.loot_item_name,
+                    "common",
+                    storage.id,
+                    value=25,
+                    description=f"Salvaged from a raid on Vault {defender.number}.",
+                )
+            )
+            item_granted = True
+        return loot_taken, loot_credited, item_granted
+
+    async def _restore_survivors(
+        self, db_session: AsyncSession, members: list[dict[str, Any]], locked: dict[str, Dweller]
+    ) -> None:
+        for member in members:
             dweller = locked.get(member["dweller_id"])
-            if dweller is None:
+            if dweller is None or dweller.is_dead or dweller.is_deleted:
                 continue
             await self._restore_raider(db_session, dweller, member.get("prior_room_id"))
 
+    async def _persist_settlement_transaction(
+        self,
+        db_session: AsyncSession,
+        raid: Raid,
+        attacker: Vault,
+        defender: Vault,
+        *,
+        journal: list[dict[str, Any]],
+        casualties: dict[str, list[str]],
+        loot_taken: int,
+        loot_credited: int,
+        item_granted: bool,
+        won: bool,
+    ) -> None:
         raid.status = RaidStatus.RESOLVED
         raid.resolved_at = utcnow()
-        raid.outcome = "attacker" if attacker_won else "defender"
+        raid.outcome = "attacker" if won else "defender"
         raid.journal = journal
         raid.casualties = casualties
         raid.loot_taken = loot_taken
@@ -341,15 +440,8 @@ class RaidService:
         raid.item_granted = item_granted
         db_session.add(raid)
 
-        await self._notify_result(
-            db_session, raid, attacker, defender, attacker_won, loot_taken, loot_credited, item_granted
-        )
-        try:
-            await db_session.commit()
-        except Exception:
-            NotificationService.discard_deferred_notifications(db_session)
-            await db_session.rollback()
-            raise
+        await self._notify_result(db_session, raid, attacker, defender)
+        await db_session.commit()
         await NotificationService.deliver_deferred_notifications(db_session)
         if loot_credited > 0:
             await event_bus.emit(
@@ -357,20 +449,12 @@ class RaidService:
                 attacker.id,
                 {"resource_type": "caps", "amount": loot_credited},
             )
-        logger.info("Raid %s settled: %s, %s caps taken", raid_id, raid.outcome, loot_taken)
-        return True
 
     async def _release_without_target_transaction(self, db_session: AsyncSession, raid: Raid, attacker: Vault) -> None:
         """The defender was deleted: send the raiders home and close the raid without loot."""
         members = raid.attacker_snapshot.get("members", [])
-        locked = {
-            str(d.id): d
-            for d in await raid_crud.lock_dwellers(db_session, [UUID(member["dweller_id"]) for member in members])
-        }
-        for member in members:
-            dweller = locked.get(member["dweller_id"])
-            if dweller is not None and not dweller.is_dead and not dweller.is_deleted:
-                await self._restore_raider(db_session, dweller, member.get("prior_room_id"))
+        locked = await self._lock_participants(db_session, {"attacker": members, "defender": []})
+        await self._restore_survivors(db_session, members, locked)
         raid.status = RaidStatus.RESOLVED
         raid.resolved_at = utcnow()
         raid.outcome = "defender"
@@ -412,52 +496,52 @@ class RaidService:
             commit=False,
         )
 
-    async def _notify_result(
-        self,
-        db_session: AsyncSession,
-        raid: Raid,
-        attacker: Vault,
-        defender: Vault,
-        won: bool,
-        taken: int,
-        credited: int,
-        item_granted: bool,
-    ) -> None:
+    async def _notify_result(self, db_session: AsyncSession, raid: Raid, attacker: Vault, defender: Vault) -> None:
         if attacker.user_id is not None:
-            sentence = (
-                f"Your raid on Vault {defender.number} returned {credited} caps"
-                + (f" and one {raid.loot_item_name}" if item_granted else "")
-                + f"; {len((raid.casualties or {}).get('attacker', []))} raider(s) lost."
-                if won
-                else f"Your raid on Vault {defender.number} failed; "
-                f"{len((raid.casualties or {}).get('attacker', []))} raider(s) lost."
-            )
-            await NotificationService.create_and_send(
-                db_session,
-                user_id=attacker.user_id,
-                vault_id=attacker.id,
-                notification_type=NotificationType.COMBAT_VICTORY if won else NotificationType.COMBAT_DEFEAT,
-                title="Raid returned" if won else "Raid failed",
-                message=sentence,
-                meta_data={"raid_id": str(raid.id)},
-                commit=False,
-            )
+            await self._notify_attacker(db_session, raid, attacker, defender)
         if defender.user_id is not None:
-            await NotificationService.create_and_send(
-                db_session,
-                user_id=defender.user_id,
-                vault_id=defender.id,
-                notification_type=NotificationType.COMBAT_DEFEAT if won else NotificationType.COMBAT_VICTORY,
-                title="Vault raided" if won else "Vault defended",
-                message=(
-                    f"Vault {attacker.number} raided your vault: {taken} caps taken; "
-                    f"{len((raid.casualties or {}).get('defender', []))} defender(s) lost."
-                    if won
-                    else f"Vault {attacker.number}'s raid was turned back at the door."
-                ),
-                meta_data={"raid_id": str(raid.id)},
-                commit=False,
+            await self._notify_defender(db_session, raid, attacker, defender)
+
+    async def _notify_attacker(self, db_session: AsyncSession, raid: Raid, attacker: Vault, defender: Vault) -> None:
+        won = raid.outcome == "attacker"
+        losses = len((raid.casualties or {}).get("attacker", []))
+        if won:
+            message = (
+                f"Your raid on Vault {defender.number} returned {raid.loot_credited} caps"
+                + (f" and one {raid.loot_item_name}" if raid.item_granted else "")
+                + f"; {losses} raider(s) lost."
             )
+        else:
+            message = f"Your raid on Vault {defender.number} failed; {losses} raider(s) lost."
+        await NotificationService.create_and_send(
+            db_session,
+            user_id=attacker.user_id,
+            vault_id=attacker.id,
+            notification_type=NotificationType.COMBAT_VICTORY if won else NotificationType.COMBAT_DEFEAT,
+            title="Raid returned" if won else "Raid failed",
+            message=message,
+            meta_data={"raid_id": str(raid.id)},
+            commit=False,
+        )
+
+    async def _notify_defender(self, db_session: AsyncSession, raid: Raid, attacker: Vault, defender: Vault) -> None:
+        won = raid.outcome == "attacker"
+        losses = len((raid.casualties or {}).get("defender", []))
+        message = (
+            f"Vault {attacker.number} raided your vault: {raid.loot_taken} caps taken; {losses} defender(s) lost."
+            if won
+            else f"Vault {attacker.number}'s raid was turned back at the door."
+        )
+        await NotificationService.create_and_send(
+            db_session,
+            user_id=defender.user_id,
+            vault_id=defender.id,
+            notification_type=NotificationType.COMBAT_DEFEAT if won else NotificationType.COMBAT_VICTORY,
+            title="Vault raided" if won else "Vault defended",
+            message=message,
+            meta_data={"raid_id": str(raid.id)},
+            commit=False,
+        )
 
     async def _read(self, db_session: AsyncSession, raid: Raid, viewer_vault_id: UUID) -> RaidRead:
         incoming = viewer_vault_id == raid.defender_vault_id

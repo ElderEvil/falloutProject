@@ -11,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import (
     ADULT_AGE_GROUPS,
+    AWAY_STATUSES,
     AgeGroupEnum,
     AvailabilityEnum,
     ContentProvenanceEnum,
@@ -820,13 +821,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
                     self.model.availability == AvailabilityEnum.VAULT,
                     and_(
                         self.model.availability.is_(None),
-                        self.model.status.notin_(
-                            (
-                                DwellerStatusEnum.EXPLORING,
-                                DwellerStatusEnum.QUESTING,
-                                DwellerStatusEnum.RAIDING,
-                            )
-                        ),
+                        self.model.status.notin_(tuple(AWAY_STATUSES)),
                     ),
                 )
             )

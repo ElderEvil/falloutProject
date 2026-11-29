@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import AgeGroupEnum, DwellerStatusEnum
+from app.core.enums import AWAY_STATUSES, AgeGroupEnum, DwellerStatusEnum
 from app.core.game_config import game_config
 from app.core.tick_profiling import tick_phase, tick_sql_phase
 from app.models import Dweller, Room, Storage, Vault
@@ -62,14 +62,7 @@ class CRUDResource:
             Dweller.vault_id == vault_id,
             Dweller.is_deleted.is_(False),
             Dweller.is_dead.is_(False),
-            Dweller.status.not_in(
-                [
-                    DwellerStatusEnum.DEAD,
-                    DwellerStatusEnum.EXPLORING,
-                    DwellerStatusEnum.QUESTING,
-                    DwellerStatusEnum.RAIDING,
-                ]
-            ),
+            Dweller.status.not_in([DwellerStatusEnum.DEAD, *AWAY_STATUSES]),
         )
         with (
             tick_phase("resources.load.dwellers"),

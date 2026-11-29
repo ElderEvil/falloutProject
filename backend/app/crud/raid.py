@@ -3,20 +3,16 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func
-from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import RaidStatus
 from app.crud.base import CRUDBase
-from app.models.dweller import Dweller
 from app.models.raid import Raid
-from app.models.room import Room
 
 
 class CRUDRaid(CRUDBase[Raid, None, None]):
-    """Raids plus the room and participant lookups the service needs."""
+    """Raids plus their due/active lookups; room and dweller reads reuse their own CRUD."""
 
     async def get_for_update(self, db_session: AsyncSession, raid_id: UUID) -> Raid | None:
         result = await db_session.execute(
@@ -72,31 +68,6 @@ class CRUDRaid(CRUDBase[Raid, None, None]):
             .limit(1)
         )
         return result.scalar_one_or_none() is not None
-
-    async def get_door_room(self, db_session: AsyncSession, vault_id: UUID) -> Room | None:
-        result = await db_session.execute(
-            select(Room).where(Room.vault_id == vault_id, func.lower(Room.name) == "vault door")
-        )
-        return result.scalar_one_or_none()
-
-    async def list_rooms(self, db_session: AsyncSession, vault_id: UUID) -> list[Room]:
-        result = await db_session.execute(
-            select(Room).where(Room.vault_id == vault_id).order_by(col(Room.coordinate_y), col(Room.coordinate_x))
-        )
-        return list(result.scalars().all())
-
-    async def lock_dwellers(self, db_session: AsyncSession, dweller_ids: list[UUID]) -> list[Dweller]:
-        if not dweller_ids:
-            return []
-        result = await db_session.execute(
-            select(Dweller)
-            .where(col(Dweller.id).in_(dweller_ids))
-            .order_by(col(Dweller.id))
-            .options(selectinload(Dweller.weapon), selectinload(Dweller.outfit))
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        return list(result.scalars().all())
 
 
 raid = CRUDRaid(Raid)

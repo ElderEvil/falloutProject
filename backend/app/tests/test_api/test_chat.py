@@ -358,7 +358,9 @@ class TestMessageIdCorrelation:
             ),
             patch.object(conversation_service, "_generate_response_with_agent", new=AsyncMock(return_value=generated)),
             patch.object(
-                conversation_service, "_generate_tts_audio", new=AsyncMock(return_value=(b"fake audio bytes", None, audio_content_type))
+                conversation_service,
+                "_generate_tts_audio",
+                new=AsyncMock(return_value=(b"fake audio bytes", None, audio_content_type)),
             ),
             patch.object(conversation_service, "_save_messages_to_db", new=AsyncMock(return_value=message_id)),
             patch(

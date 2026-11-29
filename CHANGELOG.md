@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.46.0 (2026-11-29)
+
+### Features
+
+* **diplomacy:** raid belligerent vaults at war ([#1610](https://github.com/ElderEvil/falloutProject/issues/1610)) 76e2ff0
+
 ## 3.45.0 (2026-11-28)
 
 ### Features

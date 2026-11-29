@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.48.3 (2026-11-29)
+
+### Bug Fixes
+
+* **exploration:** show pack items on the expedition detail only 0ad42b1
+* **exploration:** show pack items on the expedition detail only ([#1623](https://github.com/ElderEvil/falloutProject/issues/1623)) 8727cca
+* **objectives:** judge state-derived objectives by live state when claiming 62b1c8a
+* **objectives:** judge state-derived objectives by live state when claiming ([#1620](https://github.com/ElderEvil/falloutProject/issues/1620)) 6991710
+* **vault:** dock build controls below the grid d58a7e4
+* **vault:** keep build controls off the room grid 83a1c1d
+* **vault:** keep build controls off the room grid ([#1619](https://github.com/ElderEvil/falloutProject/issues/1619)) 4bffed8
+* **vault:** keep build-mode grid padding scoped to the grid 678f6e5
+* **vault:** use the Button primitive for the dock chips 8b0fa33
+
 ## 3.48.2 (2026-11-29)
 
 ### Bug Fixes

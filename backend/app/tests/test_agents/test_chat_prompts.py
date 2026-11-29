@@ -224,7 +224,7 @@ def test_prompts_refuse_general_assistant_tasks_and_stay_in_character() -> None:
     ("number", "key", "marker"),
     [
         (67, SHORT_RATIONS_SCENARIO, "Short Rations"),
-        (68, RATIO_SCENARIO, "The Ratio"),
+        (68, RATIO_SCENARIO, "Eight Men"),
         (69, EIGHT_WOMEN_SCENARIO, "Eight Women"),
     ],
 )

@@ -287,6 +287,7 @@ async def test_vault_scenarios_list_vault_1(async_client, superuser_token_header
         (69, "vault_69_test"),
     ]
     test_start, *experiments = scenarios
+    assert experiments[1]["title"] == "Vault 68 — Eight Men, One Woman"
     assert experiments[-1]["title"] == "Vault 69 — Eight Women, One Man"
     assert test_start["default_boosted"]
     assert test_start["expedition"]

@@ -417,6 +417,7 @@ describe('OnboardingSpotlight', () => {
   })
 
   describe('dialog coordination', () => {
+    const guideCard = () => document.querySelector<HTMLElement>('.onboarding-card')
     const openOverlay = () => {
       const scope = effectScope()
       const open = ref(false)
@@ -424,21 +425,26 @@ describe('OnboardingSpotlight', () => {
       return { scope, open }
     }
 
-    it('suspends the card and cut-out while a dialog is open, then resumes the same lesson', async () => {
+    it('keeps the card mounted but inert while a dialog is open, then resumes the same lesson', async () => {
       boundedAnchor('resource-power')
       await startTour()
       expect(document.body.textContent).toContain('Check your reserves')
-      expect(document.querySelector('.onboarding-card')).not.toBeNull()
+      expect(guideCard()).not.toBeNull()
 
       const { scope, open } = openOverlay()
       open.value = true
       await flushPromises()
-      expect(document.querySelector('.onboarding-card')).toBeNull()
+      expect(guideCard()).not.toBeNull()
+      expect(guideCard()?.style.display).toBe('none')
+      expect(guideCard()?.getAttribute('aria-hidden')).toBe('true')
+      expect(guideCard()?.hasAttribute('inert')).toBe(true)
       expect(document.querySelector('.onboarding-cutout--off')).not.toBeNull()
 
       open.value = false
       await flushPromises()
-      expect(document.querySelector('.onboarding-card')).not.toBeNull()
+      expect(guideCard()).not.toBeNull()
+      expect(guideCard()?.style.display).not.toBe('none')
+      expect(guideCard()?.hasAttribute('inert')).toBe(false)
       expect(document.body.textContent).toContain('Check your reserves')
 
       scope.stop()
@@ -446,22 +452,22 @@ describe('OnboardingSpotlight', () => {
 
     it('stays suspended until every stacked dialog closes', async () => {
       await startTour()
-      expect(document.querySelector('.onboarding-card')).not.toBeNull()
+      expect(guideCard()).not.toBeNull()
 
       const roomDialog = openOverlay()
       const confirmDialog = openOverlay()
       roomDialog.open.value = true
       confirmDialog.open.value = true
       await flushPromises()
-      expect(document.querySelector('.onboarding-card')).toBeNull()
+      expect(guideCard()?.style.display).toBe('none')
 
       confirmDialog.open.value = false
       await flushPromises()
-      expect(document.querySelector('.onboarding-card')).toBeNull()
+      expect(guideCard()?.style.display).toBe('none')
 
       roomDialog.open.value = false
       await flushPromises()
-      expect(document.querySelector('.onboarding-card')).not.toBeNull()
+      expect(guideCard()?.style.display).not.toBe('none')
 
       roomDialog.scope.stop()
       confirmDialog.scope.stop()
@@ -469,18 +475,46 @@ describe('OnboardingSpotlight', () => {
 
     it('releases suspension when an open dialog unmounts with the route', async () => {
       await startTour()
-      expect(document.querySelector('.onboarding-card')).not.toBeNull()
+      expect(guideCard()).not.toBeNull()
 
       const dialog = mount(TerminalModal, {
         props: { open: true },
         global: { stubs: { Icon: true, Teleport: { template: '<div><slot /></div>' } } },
       })
       await flushPromises()
-      expect(document.querySelector('.onboarding-card')).toBeNull()
+      expect(guideCard()?.style.display).toBe('none')
 
       dialog.unmount()
       await flushPromises()
-      expect(document.querySelector('.onboarding-card')).not.toBeNull()
+      expect(guideCard()?.style.display).not.toBe('none')
+    })
+
+    it('acknowledges the generator tap when its room opens behind the panel', async () => {
+      await startFrom('orientation.resources')
+      expect(document.body.textContent).toContain('Open the Power Generator')
+
+      const { scope, open } = openOverlay()
+      open.value = true
+      await flushPromises()
+      expect(guideCard()).not.toBeNull()
+      expect(guideCard()?.style.display).toBe('none')
+
+      window.dispatchEvent(
+        new CustomEvent('onboarding:room-opened', { detail: { anchor: 'room-power' } })
+      )
+      await flushPromises()
+
+      expect(useOnboardingState().teaching('v1').lessons['orientation.generator']).toBe(
+        'acknowledged'
+      )
+      expect(document.body.textContent).toContain('Understand SPECIAL staffing')
+
+      open.value = false
+      await flushPromises()
+      expect(guideCard()?.style.display).not.toBe('none')
+      expect(document.body.textContent).toContain('Understand SPECIAL staffing')
+
+      scope.stop()
     })
   })
 

@@ -253,9 +253,11 @@ describe('VaultView', () => {
       expect(wrapper.find('.build-control').exists()).toBe(false)
       expect(wrapper.find('.build-mode-grid').exists()).toBe(true)
 
-      // The dock sits after the grid in document order: it never floats over a cell.
-      const html = wrapper.html()
-      expect(html.indexOf('build-toolbar')).toBeGreaterThan(html.indexOf('data-testid="room-grid"'))
+      // The dock is a sibling that follows the grid wrapper, so it never floats over a cell.
+      const gridWrapper = wrapper.find('[data-testid="room-grid"]').element.parentElement!
+      const dockParent = dock.element.parentElement!
+      const order = Array.from(dockParent.children)
+      expect(order.indexOf(dock.element)).toBeGreaterThan(order.indexOf(gridWrapper))
 
       // The report surface folds into the dock instead of stacking above the grid.
       expect(wrapper.text()).not.toContain('Review incident report')

@@ -19,6 +19,7 @@ interface RadioStats {
   manualCostCaps: number
   radioMode: string
   radioHappinessBonus: number
+  raidRiskPerHour: number
 }
 
 export function useRadioRoom(
@@ -74,6 +75,7 @@ export function useRadioRoom(
         manualCostCaps: data.manual_cost_caps ?? 0,
         radioMode: data.radio_mode ?? 'recruitment',
         radioHappinessBonus: data.radio_happiness_bonus ?? 0,
+        raidRiskPerHour: data.raid_risk_per_hour ?? 0,
       }
     } catch (error) {
       notifyErrorOnce(error, 'Failed to load radio stats')

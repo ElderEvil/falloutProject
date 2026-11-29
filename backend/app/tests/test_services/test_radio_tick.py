@@ -54,9 +54,9 @@ async def radio_room_fixture(async_session, vault) -> Room:
 async def test_recruits_only_when_the_roll_succeeds(async_session, vault, radio_room) -> None:
     await _set_mode(async_session, vault, "recruitment")
     before = await crud.dweller.count_in_vault(async_session, vault.id)
-    assert (await process_radio(async_session, vault.id, rng=_rng(1.0)))["recruited"] == 0
+    assert (await process_radio(async_session, vault.id, seconds_passed=60, rng=_rng(1.0)))["recruited"] == 0
     assert await crud.dweller.count_in_vault(async_session, vault.id) == before
-    assert (await process_radio(async_session, vault.id, rng=_rng(0.0)))["recruited"] == 1
+    assert (await process_radio(async_session, vault.id, seconds_passed=60, rng=_rng(0.0)))["recruited"] == 1
     assert await crud.dweller.count_in_vault(async_session, vault.id) == before + 1
 
 
@@ -65,13 +65,13 @@ async def test_does_not_recruit_when_the_phase_is_gated(async_session, vault, mo
     if has_room:
         await _make_radio_room(async_session, vault)
     await _set_mode(async_session, vault, mode)
-    assert (await process_radio(async_session, vault.id, rng=_rng(0.0)))["recruited"] == 0
+    assert (await process_radio(async_session, vault.id, seconds_passed=60, rng=_rng(0.0)))["recruited"] == 0
 
 
 async def test_recovers_the_session_when_recruitment_raises(async_session, vault) -> None:
     vault_id = vault.id
     with patch.object(radio_service, "check_for_recruitment", new=AsyncMock(side_effect=SQLAlchemyError("boom"))):
-        stats = await process_radio(async_session, vault_id)
+        stats = await process_radio(async_session, vault_id, seconds_passed=60)
     assert "error" in stats
     assert stats["recruited"] == 0
     # recover_session rolled back, so the session still serves queries. Read the captured id: the
@@ -98,3 +98,23 @@ async def test_process_vault_tick_runs_the_radio_phase(async_session, vault) -> 
         result = await game_loop_service.process_vault_tick(async_session, vault.id)
     radio.assert_awaited_once()
     assert result["updates"]["radio"] == {"recruited": 1}
+
+
+async def test_raid_flag_comes_from_the_beacon_roll(async_session, vault) -> None:
+    with (
+        patch.object(radio_service, "check_for_recruitment", new=AsyncMock(return_value=None)),
+        patch.object(radio_service, "check_for_raid", new=AsyncMock(return_value=MagicMock(type="raider_attack"))),
+    ):
+        stats = await process_radio(async_session, vault.id, seconds_passed=60)
+    assert stats["raids"] == 1
+
+
+async def test_raid_failure_keeps_the_recruitment_result(async_session, vault) -> None:
+    dweller = MagicMock(first_name="A", last_name="B")
+    with (
+        patch.object(radio_service, "check_for_recruitment", new=AsyncMock(return_value=dweller)),
+        patch.object(radio_service, "check_for_raid", new=AsyncMock(side_effect=SQLAlchemyError("boom"))),
+    ):
+        stats = await process_radio(async_session, vault.id, seconds_passed=60)
+    assert (stats["recruited"], stats["raids"]) == (1, 0)
+    assert "error" in stats

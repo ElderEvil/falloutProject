@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -8,10 +10,22 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import AgeGroupEnum, GenderEnum, NotificationType, RarityEnum, RoomTypeEnum, SPECIALEnum
+from app.core.enums import (
+    AgeGroupEnum,
+    DwellerStatusEnum,
+    GenderEnum,
+    IncidentStatus,
+    IncidentType,
+    NotificationType,
+    RarityEnum,
+    RoomTypeEnum,
+    SPECIALEnum,
+)
 from app.core.event_bus import event_bus
 from app.core.game_config import game_config
+from app.crud import game_state_crud
 from app.crud.broadcast import get_today_broadcast
+from app.crud.incident import incident_crud
 from app.crud.notification import notification as notification_crud
 from app.models.dweller import Dweller
 from app.models.room import Room
@@ -22,11 +36,13 @@ from app.schemas.dweller import DwellerCreate, DwellerCreateCommonOverride
 from app.schemas.room import RoomCreate
 from app.services import broadcast_service
 from app.services.broadcast_service import get_or_create_daily
+from app.services.combat import incident_spawning
 from app.services.dweller_recycling_service import dweller_recycling_service
 from app.services.radio_service import RadioService
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.utils.query_counter import count_sql_statements
 from app.utils.exceptions import RadioRoomRequiredException, ResourceConflictException
+from app.utils.time import utcnow
 
 GHOST_BIO = "A survivor from the wastes who was lost to time."
 GHOST_IMAGE = "https://s3-api.evillab.tech/dweller-images/ghost-signal.png"
@@ -92,6 +108,42 @@ async def _commit(session: AsyncSession, vault, **fields) -> Vault:
 async def _recruit(session: AsyncSession, vault, roll: float = 0.0, **kwargs):
     with patch("random.random", return_value=roll):
         return await RadioService.recruit_dweller(session, vault.id, **kwargs)
+
+
+def _rng(value: float) -> SimpleNamespace:
+    return SimpleNamespace(random=lambda: value)
+
+
+async def _make_room(session: AsyncSession, vault, name: str, *, x: int = 0, y: int = 0) -> Room:
+    room_in = RoomCreate(**RADIO_ROOM, name=name, coordinate_x=x, coordinate_y=y, vault_id=vault.id)
+    return await crud.room.create(db_session=session, obj_in=room_in)
+
+
+async def _raid_ready_vault(session: AsyncSession, vault, *, tier: int = 1, staffed: bool = True) -> tuple[Room, Room]:
+    """Vault door at (0,0), a studio at x=3, a watching player and the minimum incident population."""
+    door = await _make_room(session, vault, "Vault Door")
+    studio = await _make_radio_room(session, vault, "Radio Studio", x=3)
+    if tier != 1:
+        studio.tier = tier
+        session.add(studio)
+        await session.commit()
+
+    residents = game_config.incident.min_vault_population
+    if staffed:
+        dj = await _make_dweller(session, vault, studio, **DJ)
+        dj.status = DwellerStatusEnum.WORKING
+        session.add(dj)
+        await session.commit()
+        residents -= 1
+    for _ in range(residents):
+        await _make_dweller(session, vault)
+
+    state = await game_state_crud.get_or_create(session, vault.id)
+    state.last_activity_time = utcnow()
+    state.last_presence_at = utcnow()
+    session.add(state)
+    await session.commit()
+    return door, studio
 
 
 @pytest_asyncio.fixture(name="radio_room")
@@ -277,13 +329,14 @@ async def test_failed_ratio_recruit_preserves_caps_and_emits_no_success(
 
 
 async def test_manual_recruit_success(async_session, vault, radio_room, radio_dweller) -> None:
-    await _commit(async_session, vault, bottle_caps=COST + 500)
+    await _commit(async_session, vault, bottle_caps=2000)
     initial_caps = vault.bottle_caps
+    price = await RadioService.calculate_manual_recruit_price(async_session, vault.id)
     dweller, _ = await RadioService.manual_recruit(async_session, vault.id)
     assert dweller is not None
     assert dweller.vault_id == vault.id
     await async_session.refresh(vault)
-    assert vault.bottle_caps == initial_caps - COST
+    assert vault.bottle_caps == initial_caps - price
 
 
 @pytest.mark.parametrize(
@@ -429,3 +482,171 @@ async def test_daily_broadcast_airs_with_a_radio_room(async_session, vault, radi
         broadcast = await get_or_create_daily(async_session, vault.id)
     assert broadcast.trigger == "daily"
     assert broadcast.script
+
+
+# --- dynamic manual-recruit pricing ---
+
+
+async def test_manual_recruit_price_is_the_base_at_the_population_floor(async_session, vault) -> None:
+    assert await RadioService.calculate_manual_recruit_price(async_session, vault.id) == COST
+    assert await RadioService.calculate_manual_recruit_price(async_session, vault.id, population=10) == COST
+
+
+async def test_manual_recruit_price_rises_with_population_and_clamps(async_session, vault) -> None:
+    prices = [
+        await RadioService.calculate_manual_recruit_price(async_session, vault.id, population=population)
+        for population in (10, 25, 50, 110, 1000)
+    ]
+    assert prices == [500, 650, 900, 1500, 1500]
+
+
+async def test_manual_recruit_price_rounds_to_ten_and_never_drops_below_base(async_session, vault) -> None:
+    for population in range(120):
+        price = await RadioService.calculate_manual_recruit_price(async_session, vault.id, population=population)
+        assert price % 10 == 0
+        assert price >= COST
+
+
+async def test_each_recent_arrival_adds_a_price_step(async_session, vault) -> None:
+    prices = []
+    for _ in range(3):
+        await _make_dweller(async_session, vault)
+        prices.append(await RadioService.calculate_manual_recruit_price(async_session, vault.id, population=10))
+    assert prices == [550, 600, 650]
+
+
+async def test_stale_deleted_and_dead_arrivals_do_not_raise_the_price(async_session, vault) -> None:
+    stale = await _make_dweller(async_session, vault)
+    stale.created_at = utcnow() - timedelta(hours=game_config.radio.recruit_cost_join_window_hours + 1)
+    ghost = await _make_dweller(async_session, vault)
+    ghost.is_deleted = True
+    dead = await _make_dweller(async_session, vault)
+    dead.is_dead = True
+    async_session.add_all([stale, ghost, dead])
+    await async_session.commit()
+    assert await RadioService.calculate_manual_recruit_price(async_session, vault.id, population=10) == COST
+
+
+async def test_manual_recruit_rejects_caps_below_the_dynamic_price(
+    async_session, vault, radio_room, radio_dweller
+) -> None:
+    price = await RadioService.calculate_manual_recruit_price(async_session, vault.id)
+    await _commit(async_session, vault, bottle_caps=price - 10)
+    with pytest.raises(ValueError, match=rf"Insufficient caps \({price - 10}/{price}\)"):
+        await RadioService.manual_recruit(async_session, vault.id)
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == price - 10
+
+
+async def test_recruitment_stats_quote_the_dynamic_price(async_session, vault, radio_room, radio_dweller) -> None:
+    price = await RadioService.calculate_manual_recruit_price(async_session, vault.id)
+    stats = await RadioService.get_recruitment_stats(async_session, vault.id)
+    assert stats["manual_cost_caps"] == price > COST
+
+
+async def test_recruitment_stats_without_a_vault_fall_back_to_the_base_price(async_session) -> None:
+    stats = await RadioService.get_recruitment_stats(async_session, uuid4())
+    assert (stats["manual_cost_caps"], stats["raid_risk_per_hour"]) == (COST, 0.0)
+
+
+# --- radio beacon raid risk ---
+
+
+async def test_raid_risk_is_zero_without_a_recruitment_broadcast(async_session, vault) -> None:
+    await _raid_ready_vault(async_session, vault)
+    await _commit(async_session, vault, radio_mode="happiness")
+    assert await RadioService.calculate_raid_risk(async_session, vault) == 0.0
+
+
+async def test_raid_risk_is_zero_for_an_unstaffed_studio(async_session, vault) -> None:
+    await _raid_ready_vault(async_session, vault, staffed=False)
+    assert await RadioService.calculate_raid_risk(async_session, vault) == 0.0
+
+
+async def test_raid_risk_scales_with_the_studio_tier(async_session, vault) -> None:
+    await _raid_ready_vault(async_session, vault, tier=2)
+    expected = game_config.radio.raid_chance_per_hour * game_config.radio.tier_2_multiplier
+    assert await RadioService.calculate_raid_risk(async_session, vault) == pytest.approx(expected)
+    stats = await RadioService.get_recruitment_stats(async_session, vault.id)
+    assert stats["raid_risk_per_hour"] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(("mode", "staffed"), [("happiness", True), ("recruitment", False)])
+async def test_check_for_raid_needs_a_staffed_recruitment_broadcast(async_session, vault, mode, staffed) -> None:
+    await _raid_ready_vault(async_session, vault, staffed=staffed)
+    await _commit(async_session, vault, radio_mode=mode)
+    with patch.object(incident_spawning, "spawn_incident", new_callable=AsyncMock) as spawn:
+        assert await RadioService.check_for_raid(async_session, vault.id, seconds_passed=3600, rng=_rng(0.0)) is None
+    spawn.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("activity_minutes", "presence_minutes", "state_exists"),
+    [(0, 0, False), (30, 0, True), (0, 5, True), (0, None, True)],
+)
+async def test_check_for_raid_needs_a_present_player(
+    async_session, vault, activity_minutes, presence_minutes, state_exists
+) -> None:
+    await _raid_ready_vault(async_session, vault)
+    state = await game_state_crud.get_by_vault_id(async_session, vault.id)
+    if state is None:
+        raise AssertionError("raid setup must create game state")
+    if not state_exists:
+        await async_session.delete(state)
+    else:
+        state.last_activity_time = utcnow() - timedelta(minutes=activity_minutes)
+        state.last_presence_at = None if presence_minutes is None else utcnow() - timedelta(minutes=presence_minutes)
+        async_session.add(state)
+    await async_session.commit()
+    with patch.object(incident_spawning, "spawn_incident", new_callable=AsyncMock) as spawn:
+        assert await RadioService.check_for_raid(async_session, vault.id, seconds_passed=3600, rng=_rng(0.0)) is None
+    spawn.assert_not_awaited()
+
+
+async def test_check_for_raid_does_not_spawn_when_the_roll_fails(async_session, vault) -> None:
+    await _raid_ready_vault(async_session, vault)
+    with patch.object(incident_spawning, "spawn_incident", new_callable=AsyncMock) as spawn:
+        assert await RadioService.check_for_raid(async_session, vault.id, seconds_passed=3600, rng=_rng(1.0)) is None
+    spawn.assert_not_awaited()
+
+
+async def test_check_for_raid_spawns_a_raider_attack_at_the_vault_door(async_session, vault) -> None:
+    door, _ = await _raid_ready_vault(async_session, vault)
+    with patch("random.randint", return_value=1):
+        incident = await RadioService.check_for_raid(async_session, vault.id, seconds_passed=3600, rng=_rng(0.0))
+    assert incident is not None
+    assert (incident.type, incident.room_id) == (IncidentType.RAIDER_ATTACK, door.id)
+
+
+async def test_check_for_raid_respects_the_raider_cooldown(async_session, vault) -> None:
+    door, _ = await _raid_ready_vault(async_session, vault)
+    recent = await incident_crud.create(
+        async_session, vault_id=vault.id, room_id=door.id, incident_type=IncidentType.RAIDER_ATTACK, difficulty=1
+    )
+    recent.status = IncidentStatus.RESOLVED
+    recent.start_time = utcnow() - timedelta(seconds=game_config.radio.raid_cooldown_seconds // 2)
+    async_session.add(recent)
+    await async_session.commit()
+    with patch.object(incident_spawning, "spawn_incident", new_callable=AsyncMock) as spawn:
+        assert await RadioService.check_for_raid(async_session, vault.id, seconds_passed=3600, rng=_rng(0.0)) is None
+    spawn.assert_not_awaited()
+
+
+async def test_check_for_raid_respects_the_active_incident_cap(async_session, vault) -> None:
+    door, _ = await _raid_ready_vault(async_session, vault)
+    for _ in range(game_config.incident.max_active_incidents):
+        await incident_crud.create(
+            async_session, vault_id=vault.id, room_id=door.id, incident_type=IncidentType.FIRE, difficulty=1
+        )
+    with patch.object(incident_spawning, "spawn_incident", new_callable=AsyncMock) as spawn:
+        assert await RadioService.check_for_raid(async_session, vault.id, seconds_passed=3600, rng=_rng(0.0)) is None
+    spawn.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("tier", "expected_difficulty"), [(1, 1), (3, 3)])
+async def test_raid_difficulty_grows_with_the_studio_tier(async_session, vault, tier, expected_difficulty) -> None:
+    await _raid_ready_vault(async_session, vault, tier=tier)
+    with patch("random.randint", return_value=1):
+        incident = await RadioService.check_for_raid(async_session, vault.id, seconds_passed=3600, rng=_rng(0.0))
+    assert incident is not None
+    assert incident.difficulty == expected_difficulty

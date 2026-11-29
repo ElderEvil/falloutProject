@@ -47,6 +47,7 @@ const STATS_RESPONSE = {
     manual_cost_caps: 250,
     radio_mode: 'recruitment',
     radio_happiness_bonus: 0,
+    raid_risk_per_hour: 0.15,
   },
 }
 
@@ -85,6 +86,7 @@ describe('useRadioRoom', () => {
 
     expect(get).toHaveBeenCalledWith('/api/v1/radio/vault/vault-1/stats')
     expect(api.manualRecruitCost.value).toBe(250)
+    expect(api.radioStats.value?.raidRiskPerHour).toBe(0.15)
   })
 
   it('reports a stats load failure without throwing', async () => {

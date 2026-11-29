@@ -705,7 +705,41 @@ class RadioConfig(BaseSettings):
     base_recruitment_rate: float = Field(default=1.0 / 360.0, description="1 recruit per 6 hours in minutes", ge=0.0)
     charisma_rate_multiplier: float = Field(default=0.05, description="+5% per charisma point", ge=0.0)
     happiness_rate_multiplier: float = Field(default=0.01, description="+1% per happiness %", ge=0.0)
-    manual_recruitment_cost: int = Field(default=500, description="Caps to recruit manually", ge=0)
+    manual_recruitment_cost: int = Field(
+        default=500,
+        description="Base caps to recruit manually; the effective price scales with population and recent arrivals",
+        ge=0,
+    )
+    recruit_cost_population_floor: int = Field(
+        default=10, description="Population at or below which the manual recruit price stays at the base cost", ge=0
+    )
+    recruit_cost_population_slope: float = Field(
+        default=0.02, description="Price growth per dweller above the population floor", ge=0.0
+    )
+    recruit_cost_max_multiplier: float = Field(
+        default=3.0, description="Cap on the population multiplier applied to the manual recruit price", ge=1.0
+    )
+    recruit_cost_join_window_hours: int = Field(
+        default=24, description="Window in hours during which arrivals still raise the manual recruit price", ge=1
+    )
+    recruit_cost_join_step: float = Field(
+        default=0.10,
+        description="Fraction the manual recruit price rises per dweller that arrived inside the join window",
+        ge=0.0,
+    )
+
+    raid_chance_per_hour: float = Field(
+        default=0.15,
+        description="Raider-attack chance per hour while a tier-1 studio broadcasts in recruitment mode",
+        ge=0.0,
+        le=1.0,
+    )
+    raid_cooldown_seconds: int = Field(
+        default=3600, description="Minimum seconds between radio-drawn raider attacks", ge=0
+    )
+    raid_difficulty_bonus_per_tier: int = Field(
+        default=1, description="Extra raider difficulty per studio tier above 1", ge=0, le=5
+    )
 
     tier_1_multiplier: float = Field(default=1.0, ge=0.0)
     tier_2_multiplier: float = Field(default=1.5, ge=0.0)

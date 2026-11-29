@@ -250,7 +250,7 @@ class GameLoopService:
 
         # After happiness so the recruitment rate reads the freshest value.
         with tick_phase("radio"):
-            results["updates"]["radio"] = await self._process_radio(db_session, vault_id)
+            results["updates"]["radio"] = await self._process_radio(db_session, vault_id, seconds_passed)
 
         with tick_phase("breeding"):
             results["updates"]["breeding"] = await self._process_breeding(
@@ -472,9 +472,9 @@ class GameLoopService:
         """Process happiness updates for all dwellers in a vault."""
         return await dwellers_tick.process_happiness(db_session, vault_id, seconds_passed)
 
-    async def _process_radio(self, db_session: AsyncSession, vault_id: UUID) -> RadioStats:
-        """Roll the radio's passive recruitment for a vault."""
-        return await radio_tick.process_radio(db_session, vault_id)
+    async def _process_radio(self, db_session: AsyncSession, vault_id: UUID, seconds_passed: int) -> RadioStats:
+        """Roll the radio's passive recruitment and beacon risk for a vault."""
+        return await radio_tick.process_radio(db_session, vault_id, seconds_passed=seconds_passed)
 
     async def _process_events(
         self, db_session: AsyncSession, vault_id: UUID, seconds_passed: int, game_state: GameState | None = None

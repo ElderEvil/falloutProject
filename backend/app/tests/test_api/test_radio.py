@@ -72,6 +72,7 @@ async def test_get_radio_stats_with_radio(async_client, async_session, superuser
     assert data["has_radio"] is True
     assert data["radio_rooms_count"] == 1
     assert data["recruitment_rate"] >= 0.0
+    assert data["raid_risk_per_hour"] == 0.0  # unstaffed studio advertises nothing
     assert "speedup_multipliers" not in data
 
 
@@ -81,6 +82,8 @@ async def test_manual_recruit_success(async_client, async_session, superuser_tok
     vault = await _vault(async_session, 995, bottle_caps=1000, population_max=10)
     room = await _radio_room(async_session, vault)
     await _staff(async_session, vault, room)
+    stats = await async_client.get(f"/radio/vault/{vault.id}/stats", headers=superuser_token_headers)
+    price = stats.json()["manual_cost_caps"]
     response = await async_client.post(
         f"/radio/vault/{vault.id}/recruit",
         headers=superuser_token_headers,
@@ -92,7 +95,9 @@ async def test_manual_recruit_success(async_client, async_session, superuser_tok
     assert data["dweller"]["last_name"] == last_name
     expected_name = f"Cass {last_name or ''}".strip()
     assert data["message"] == f"{expected_name} has joined your vault!"
-    assert data["caps_spent"] == 500
+    assert data["caps_spent"] == price
+    vault_response = await async_client.get(f"/vaults/{vault.id}", headers=superuser_token_headers)
+    assert vault_response.json()["bottle_caps"] == 1000 - price
 
 
 async def test_set_radio_mode(async_client, async_session, superuser_token_headers):
@@ -114,6 +119,8 @@ async def test_manual_recruit_does_not_break_subsequent_api_calls(async_client, 
     response = await async_client.get(f"/vaults/{vault.id}", headers=superuser_token_headers)
     assert response.status_code == 200, "Pre-recruitment: Should access vault"
     initial_caps = response.json()["bottle_caps"]
+    stats = await async_client.get(f"/radio/vault/{vault.id}/stats", headers=superuser_token_headers)
+    price = stats.json()["manual_cost_caps"]
     response = await async_client.get(f"/dwellers/vault/{vault.id}/", headers=superuser_token_headers)
     assert response.status_code == 200, "Pre-recruitment: Should fetch dwellers"
     initial_dweller_count = len(response.json())
@@ -121,10 +128,10 @@ async def test_manual_recruit_does_not_break_subsequent_api_calls(async_client, 
     assert response.status_code == 200
     recruit_data = response.json()
     assert "dweller" in recruit_data
-    assert recruit_data["caps_spent"] == 500
+    assert recruit_data["caps_spent"] == price
     response = await async_client.get(f"/vaults/{vault.id}", headers=superuser_token_headers)
     assert response.status_code == 200, "Post-recruitment vault access must succeed"
-    assert response.json()["bottle_caps"] == initial_caps - 500, "Caps should be deducted"
+    assert response.json()["bottle_caps"] == initial_caps - price, "Caps should be deducted"
     response = await async_client.get(f"/dwellers/vault/{vault.id}/", headers=superuser_token_headers)
     assert response.status_code == 200, "Post-recruitment dweller fetch must succeed"
     assert len(response.json()) == initial_dweller_count + 1, "Should have one more dweller"

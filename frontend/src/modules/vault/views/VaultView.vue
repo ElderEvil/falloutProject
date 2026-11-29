@@ -525,7 +525,7 @@ const reviewActiveIncidents = () => {
 }
 
 @media (min-width: 1024px) {
-  :global(body:has(.onboarding-card)) .build-mode-grid {
+  :global(body:has(.onboarding-card) .build-mode-grid) {
     padding-right: 26rem;
   }
 }

@@ -73,9 +73,7 @@ async def test_radio_news_regenerate_with_a_radio_room_is_not_a_conflict(
 
 
 @pytest.mark.parametrize("method", ["get", "post"])
-async def test_radio_news_is_404_without_a_radio_room(
-    async_client, async_session, superuser_token_headers, method
-):
+async def test_radio_news_is_404_without_a_radio_room(async_client, async_session, superuser_token_headers, method):
     vault = await _vault(async_session, with_radio=False)
     path = f"/vaults/{vault.id}/radio-news" + ("/regenerate" if method == "post" else "")
 

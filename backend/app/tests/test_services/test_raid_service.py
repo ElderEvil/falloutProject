@@ -24,6 +24,7 @@ from app.models.vault import Vault
 from app.services.notification_service import NotificationService
 from app.services.raid_service import raid_service
 from app.services.vault_service import vault_service
+from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.utils.exceptions import ResourceConflictException
 from app.utils.time import utcnow
 
@@ -325,6 +326,142 @@ async def test_hard_delete_is_refused_while_a_raid_is_in_the_field(
 
     with pytest.raises(ResourceConflictException):
         await vault_service.delete_vault(async_session, defender.id, soft=False)
+
+
+async def test_soft_deleted_target_releases_raiders_without_loot(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
+) -> None:
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+    vault.bottle_caps = 5_000
+    defender.bottle_caps = 5_000
+    async_session.add(vault)
+    async_session.add(defender)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await vault_service.delete_vault(async_session, defender.id, soft=True)
+    await _resolve_now(async_session, launched.raid_id)
+
+    resolved = (await raid_service.list_raids(async_session, vault.id))[0]
+    assert resolved.status == RaidStatus.RESOLVED
+    assert resolved.outcome == "defender"
+    assert resolved.loot_caps == 0
+    await async_session.refresh(vault)
+    await async_session.refresh(dweller)
+    assert vault.bottle_caps == 5_000
+    assert dweller.status == DwellerStatusEnum.IDLE
+
+
+async def test_a_transferred_raider_is_not_restored_into_the_attacker(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
+) -> None:
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    room = await _door(async_session, defender)
+    dweller.vault_id = defender.id
+    dweller.status = DwellerStatusEnum.WORKING
+    dweller.room_id = room.id
+    async_session.add(dweller)
+    await async_session.commit()
+
+    await _resolve_now(async_session, launched.raid_id)
+    resolved = (await raid_service.list_raids(async_session, vault.id))[0]
+
+    assert resolved.outcome == "defender"
+    await async_session.refresh(dweller)
+    assert dweller.vault_id == defender.id
+    assert dweller.status == DwellerStatusEnum.WORKING
+    assert dweller.room_id == room.id
+
+
+async def test_unpositioned_room_does_not_outrank_a_positioned_room(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    dweller_in_vault: Dweller,
+) -> None:
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+    await _door(async_session, defender)
+    unpositioned = Room(
+        name="Power Generator",
+        category=RoomTypeEnum.PRODUCTION,
+        ability=SPECIALEnum.STRENGTH,
+        base_cost=100,
+        size_min=3,
+        size_max=6,
+        size=3,
+        vault_id=defender.id,
+    )
+    positioned = Room(
+        name="Diner",
+        category=RoomTypeEnum.PRODUCTION,
+        ability=SPECIALEnum.AGILITY,
+        base_cost=100,
+        size_min=3,
+        size_max=6,
+        size=3,
+        coordinate_x=3,
+        coordinate_y=1,
+        vault_id=defender.id,
+    )
+    second = Dweller(**create_fake_adult_dweller(), vault_id=defender.id)
+    async_session.add(unpositioned)
+    async_session.add(positioned)
+    async_session.add(second)
+    await async_session.commit()
+    await async_session.refresh(unpositioned)
+    await async_session.refresh(positioned)
+
+    dweller_in_vault.room_id = unpositioned.id
+    dweller_in_vault.status = DwellerStatusEnum.WORKING
+    second.room_id = positioned.id
+    second.status = DwellerStatusEnum.WORKING
+    async_session.add(dweller_in_vault)
+    async_session.add(second)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    raid = await raid_crud.get(async_session, launched.raid_id)
+    assert raid is not None
+    assert raid.defender_room_id == positioned.id
+
+
+async def test_soft_deleted_target_does_not_restore_a_transferred_raider(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
+) -> None:
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    room = await _door(async_session, defender)
+    dweller.vault_id = defender.id
+    dweller.status = DwellerStatusEnum.WORKING
+    dweller.room_id = room.id
+    async_session.add(dweller)
+    await async_session.commit()
+    await vault_service.delete_vault(async_session, defender.id, soft=True)
+
+    await _resolve_now(async_session, launched.raid_id)
+    resolved = (await raid_service.list_raids(async_session, vault.id))[0]
+
+    assert resolved.outcome == "defender"
+    await async_session.refresh(dweller)
+    assert dweller.vault_id == defender.id
+    assert dweller.status == DwellerStatusEnum.WORKING
+    assert dweller.room_id == room.id
 
 
 async def test_late_notification_failure_rolls_back_loot_and_raider_status(

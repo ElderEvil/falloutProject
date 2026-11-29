@@ -69,9 +69,8 @@ class RaidService:
 
         attacker, defender = await self._lock_belligerents(db_session, vault_id, target_vault_id)
         party, attacker_snapshot = await self._freeze_attackers(db_session, attacker, dweller_ids)
-        defenders, defender_snapshot, defender_room = await self._freeze_defenders(
-            db_session, defender, attacker_snapshot["tuning"]
-        )
+        defenders, defender_room = await self._select_defenders(db_session, defender)
+        defender_snapshot = build_snapshot(defender, defenders, tuning=attacker_snapshot["tuning"])
         raid = await self._persist_raid_transaction(
             db_session,
             attacker,
@@ -96,7 +95,8 @@ class RaidService:
         """Lock vaults in upkeep order, then the relation lock that gates a ceasefire."""
         locked: dict[UUID, Vault | None] = {}
         for lock_id in sorted((vault_id, target_vault_id), key=str):
-            locked[lock_id] = await vault_crud.get_for_update(db_session, lock_id)
+            vault_row = await vault_crud.get_for_update(db_session, lock_id)
+            locked[lock_id] = None if vault_row is not None and vault_row.is_deleted else vault_row
         attacker = locked.get(vault_id)
         defender = locked.get(target_vault_id)
         if attacker is None or defender is None:
@@ -119,13 +119,6 @@ class RaidService:
         for member, dweller in zip(snapshot["members"], party, strict=True):
             member["prior_room_id"] = str(dweller.room_id) if dweller.room_id else None
         return party, snapshot
-
-    async def _freeze_defenders(
-        self, db_session: AsyncSession, defender: Vault, tuning: dict[str, float]
-    ) -> tuple[list[Dweller], dict[str, Any], Room | None]:
-        defenders, defender_room = await self._select_defenders(db_session, defender)
-        snapshot = build_snapshot(defender, defenders, tuning=tuning)
-        return defenders, snapshot, defender_room
 
     async def _persist_raid_transaction(
         self,
@@ -217,7 +210,12 @@ class RaidService:
 
         for room in sorted(
             await room_crud.get_all_by_vault(db_session, defender.id),
-            key=lambda room: (room.coordinate_y or 0, room.coordinate_x or 0),
+            key=lambda room: (
+                room.coordinate_y is None,
+                room.coordinate_y or 0,
+                room.coordinate_x is None,
+                room.coordinate_x or 0,
+            ),
         ):
             if room.id == (door.id if door is not None else None) or room.name.lower() == "elevator":
                 continue
@@ -282,7 +280,7 @@ class RaidService:
         loot_taken, loot_credited, item_granted = await self._award_loot(
             db_session, raid, attacker, defender, storage, won=won
         )
-        await self._restore_survivors(db_session, members["attacker"], locked)
+        await self._restore_survivors(db_session, attacker_alive, locked, attacker.id)
         await self._persist_settlement_transaction(
             db_session,
             raid,
@@ -301,7 +299,8 @@ class RaidService:
     async def _lock_vaults(self, db_session: AsyncSession, raid: Raid) -> tuple[Vault | None, Vault | None]:
         locked: dict[UUID, Vault | None] = {}
         for lock_id in sorted((raid.attacker_vault_id, raid.defender_vault_id), key=str):
-            locked[lock_id] = await vault_crud.get_for_update(db_session, lock_id)
+            vault_row = await vault_crud.get_for_update(db_session, lock_id)
+            locked[lock_id] = None if vault_row is not None and vault_row.is_deleted else vault_row
         return locked.get(raid.attacker_vault_id), locked.get(raid.defender_vault_id)
 
     async def _lock_participants(
@@ -408,11 +407,15 @@ class RaidService:
         return loot_taken, loot_credited, item_granted
 
     async def _restore_survivors(
-        self, db_session: AsyncSession, members: list[dict[str, Any]], locked: dict[str, Dweller]
+        self,
+        db_session: AsyncSession,
+        members: list[dict[str, Any]],
+        locked: dict[str, Dweller],
+        vault_id: UUID,
     ) -> None:
         for member in members:
             dweller = locked.get(member["dweller_id"])
-            if dweller is None or dweller.is_dead or dweller.is_deleted:
+            if dweller is None or dweller.is_dead or dweller.is_deleted or dweller.vault_id != vault_id:
                 continue
             await self._restore_raider(db_session, dweller, member.get("prior_room_id"))
 
@@ -454,7 +457,7 @@ class RaidService:
         """The defender was deleted: send the raiders home and close the raid without loot."""
         members = raid.attacker_snapshot.get("members", [])
         locked = await self._lock_participants(db_session, {"attacker": members, "defender": []})
-        await self._restore_survivors(db_session, members, locked)
+        await self._restore_survivors(db_session, members, locked, attacker.id)
         raid.status = RaidStatus.RESOLVED
         raid.resolved_at = utcnow()
         raid.outcome = "defender"

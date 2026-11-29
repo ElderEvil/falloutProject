@@ -250,6 +250,11 @@ const openRoomOverlay = (roomId: string) => {
   if (!room) return false
   selectedRoomForDetail.value = room
   showDetailModal.value = true
+  if (room.id === powerRoomId.value) {
+    window.dispatchEvent(
+      new CustomEvent('onboarding:room-opened', { detail: { anchor: 'room-power' } })
+    )
+  }
   return true
 }
 
@@ -300,8 +305,7 @@ const handleRoomClick = (room: Room, event: MouseEvent | KeyboardEvent) => {
     return
   }
 
-  selectedRoomForDetail.value = room
-  showDetailModal.value = true
+  openRoomOverlay(room.id)
 }
 
 // Handle room updated from detail modal

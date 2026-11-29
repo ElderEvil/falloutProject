@@ -206,6 +206,20 @@ describe('RoomGrid', () => {
     expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(true)
   })
 
+  it('announces the power room with its onboarding anchor when opened', async () => {
+    useRoomStore().rooms = [productionRoom]
+    const listener = vi.fn()
+    window.addEventListener('onboarding:room-opened', listener)
+    try {
+      const wrapper = render()
+      await wrapper.get('.built-room').trigger('click')
+      expect(listener).toHaveBeenCalledOnce()
+      expect((listener.mock.calls[0][0] as CustomEvent).detail).toEqual({ anchor: 'room-power' })
+    } finally {
+      window.removeEventListener('onboarding:room-opened', listener)
+    }
+  })
+
   it('uses the visible room text as its accessible name', () => {
     useRoomStore().rooms = [mockRoom]
     const wrapper = render()

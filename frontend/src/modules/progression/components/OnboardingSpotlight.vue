@@ -306,10 +306,12 @@ onMounted(() => {
   window.addEventListener('resize', refreshViewport)
   // Capture catches scrolling inside panels (the side panel has its own scroller).
   window.addEventListener('scroll', refreshViewport, { capture: true, passive: true })
+  window.addEventListener('onboarding:room-opened', onRoomOpened)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', refreshViewport)
   window.removeEventListener('scroll', refreshViewport, { capture: true })
+  window.removeEventListener('onboarding:room-opened', onRoomOpened)
   if (anchorFrame) cancelAnimationFrame(anchorFrame)
 })
 
@@ -381,6 +383,15 @@ const continueLesson = () => {
   if (lesson) acknowledgeLesson(vaultId.value, lesson.id)
 }
 
+/** A tap lesson is satisfied by opening the anchored room, not only by Continue. */
+const onRoomOpened = (event: Event) => {
+  const anchor = (event as CustomEvent<{ anchor?: string }>).detail?.anchor
+  const lesson = currentLesson.value
+  if (!anchor || !lesson || lesson.kind !== 'tap' || !vaultId.value) return
+  if (!(lesson.anchors ?? []).includes(anchor)) return
+  acknowledgeLesson(vaultId.value, lesson.id)
+}
+
 function onGuideClaim() {
   const objective = guideObjective.value
   if (!objective || !isObjectiveClaimable(objective)) return
@@ -414,9 +425,15 @@ function onClaim() {
         aria-hidden="true"
       />
       <Card
-        v-if="!blockedByOverlay"
+        v-show="!blockedByOverlay"
         :class="[cardClass, { 'max-h-[calc(50svh-6rem)]': !showWelcome && targetEl }]"
-        v-bind="{ role: 'region', 'aria-live': 'polite', 'aria-label': 'Vault onboarding' }"
+        v-bind="{
+          role: 'region',
+          'aria-live': 'polite',
+          'aria-label': 'Vault onboarding',
+          'aria-hidden': blockedByOverlay ? 'true' : undefined,
+          inert: blockedByOverlay || undefined,
+        }"
       >
         <CardHeader class="shrink-0 gap-2 p-0">
           <div class="flex items-center justify-between gap-3">

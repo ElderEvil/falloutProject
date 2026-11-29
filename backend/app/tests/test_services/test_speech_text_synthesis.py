@@ -118,6 +118,24 @@ async def test_audio_line_with_only_stage_directions_fails_before_any_provider()
     d.crud.update.assert_not_awaited()
 
 
+async def test_audio_line_with_no_text_at_all_fails_before_any_provider() -> None:
+    """An empty line has nothing to speak: reject it instead of uploading silently."""
+    dweller = _dweller()
+    tts = MagicMock(is_enabled=True, generate_speech=AsyncMock(return_value=b"wav"))
+    eleven = MagicMock(is_enabled=True, generate_speech=AsyncMock(return_value=b"mp3"))
+    with (
+        ai_env(storage=_storage()) as d,
+        patch(OPENROUTER, return_value=tts),
+        patch(ELEVENLABS, return_value=eleven),
+    ):
+        d.crud.get_full_info = AsyncMock(return_value=dweller)
+        with pytest.raises(ValidationException, match="no speakable text"):
+            await dweller_ai.generate_audio("", make_user(), fake_db(), dweller_info=dweller)
+    tts.generate_speech.assert_not_awaited()
+    eleven.generate_speech.assert_not_awaited()
+    d.quota.check_quota.assert_not_awaited()
+
+
 async def test_persisted_chat_message_keeps_stage_directions() -> None:
     payload = VoiceMessagePayload(
         transcribed_text="Are you okay?",

@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.48.2 (2026-11-29)
+
+### Bug Fixes
+
+* **auth:** keep changelog off auth screens 64d1462
+* **auth:** keep changelog off auth screens ([#1616](https://github.com/ElderEvil/falloutProject/issues/1616)) c1b2a0e
+* **onboarding:** advance generator step when room opens 5168db6
+* **onboarding:** advance generator step when room opens ([#1617](https://github.com/ElderEvil/falloutProject/issues/1617)) 7e0108e
+
 ## 3.48.1 (2026-11-29)
 
 ### Bug Fixes

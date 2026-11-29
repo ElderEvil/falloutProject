@@ -14,7 +14,9 @@ from app.services.progression.objectives.guidance import (
     current_state_progress,
     read_objectives,
 )
+from app.services.rewards.settlement import claim_objective_reward
 from app.tests.test_services._transaction_helpers import fail_sql
+from app.utils.exceptions import ValidationException
 
 ROOM = {
     "category": RoomTypeEnum.PRODUCTION,
@@ -160,3 +162,50 @@ async def test_read_objectives_credits_reach_state_for_every_step_not_just_the_c
 
     assert progress["Reach 3 Dwellers"] == 3, "progress is capped at the objective target"
     assert progress["Reach 10 Dwellers"] == 5, "a non-current reach step still reports the true population"
+
+
+async def test_claim_reconciles_reach_progress_with_live_state(async_session, vault):
+    """A reach objective must be claimable as soon as the vault satisfies it.
+
+    Arrivals are recorded by events, so a membership that lands before the objective is assigned
+    (or an event that never fires) leaves the stored counter one short. The objective list derives
+    progress from live state and shows the target as met, so the claim path has to agree — otherwise
+    the player sees a claimable objective that the server always rejects.
+    """
+    await _dweller(async_session, vault, first_name="First")
+    await _dweller(async_session, vault, first_name="Second")
+    objective = _objective(
+        "reach", {"reach_type": "dweller_count"}, amount=2, challenge="Reach 2 Dwellers", reward="50 caps"
+    )
+    objective.category = ObjectiveCategoryEnum.ACHIEVEMENT
+    link = VaultObjectiveProgressLink(vault_id=vault.id, objective_id=objective.id, progress=1, total=2)
+    async_session.add_all([objective, link])
+    vault.bottle_caps = 500
+    await async_session.commit()
+
+    shown = next(item for item in await read_objectives(async_session, vault.id) if item.id == objective.id)
+    assert shown.progress == shown.total == 2
+
+    await claim_objective_reward(async_session, objective.id, vault.id)
+    await async_session.refresh(vault)
+
+    assert vault.bottle_caps == 550
+    refreshed = (
+        await async_session.execute(
+            select(VaultObjectiveProgressLink).where(VaultObjectiveProgressLink.objective_id == objective.id)
+        )
+    ).scalar_one()
+    assert refreshed.is_completed
+    assert refreshed.progress == 2
+
+
+async def test_claim_still_rejects_an_objective_with_no_live_state(async_session, vault):
+    """Event-only objectives keep the guard: there is no state to derive, so progress must be earned."""
+    objective = _objective("collect", {"item_type": "junk"}, amount=5, challenge="Collect 5 junk", reward="10 caps")
+    objective.category = ObjectiveCategoryEnum.DAILY
+    link = VaultObjectiveProgressLink(vault_id=vault.id, objective_id=objective.id, progress=1, total=5)
+    async_session.add_all([objective, link])
+    await async_session.commit()
+
+    with pytest.raises(ValidationException, match="Complete the objective before claiming its reward"):
+        await claim_objective_reward(async_session, objective.id, vault.id)

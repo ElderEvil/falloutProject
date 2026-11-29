@@ -1,7 +1,6 @@
 # Chat continuation and dweller awareness — research
 
-Status: implemented (branch `feat/chat-continuation`, plan in
-`docs/plans/2026-11-20-chat-continuation-and-awareness.md`). Source baseline: local `master` @
+Status: implemented (branch `feat/chat-continuation`; plan retained in git history). Source baseline: local `master` @
 `fda7fdda3`. Decisions taken from this report: one permanent thread per (user, dweller) — no
 session splitting, because continuity across days is the goal; memory extraction automatic with
 hash dedupe, bio-restatement rejection and a 20-fact cap; token cost accepted.

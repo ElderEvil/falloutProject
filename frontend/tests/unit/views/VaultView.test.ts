@@ -222,6 +222,53 @@ describe('VaultView', () => {
       expect(wrapper.findComponent(BuildModeButton).text()).toContain('Build')
     })
 
+    it('docks the build control below the grid and folds the incident surfaces', async () => {
+      useRoomStore().rooms = [{ id: 'room-1', vault_id: 'vault-1' }] as never
+      useIncidentStore().aftermaths.set('room-1', {
+        incidentId: 'incident-1',
+        roomId: 'room-1',
+        type: 'fire',
+        roomName: 'Generator',
+        outcome: 'victory',
+        capsEarned: 10,
+        experienceEarned: 5,
+        loot: null,
+        unclaimed: [],
+        enemiesDefeated: 0,
+        damageDealt: 0,
+        rounds: 1,
+      } as never)
+
+      const { wrapper } = await mountLoadedVault()
+
+      expect(wrapper.find('.build-toolbar').exists()).toBe(false)
+      expect(wrapper.find('.build-control').exists()).toBe(true)
+      expect(wrapper.text()).toContain('Review incident report')
+
+      await wrapper.findComponent(BuildModeButton).find('button').trigger('click')
+      await flushPromises()
+
+      const dock = wrapper.find('.build-toolbar')
+      expect(dock.exists()).toBe(true)
+      expect(wrapper.find('.build-control').exists()).toBe(false)
+      expect(wrapper.find('.build-mode-grid').exists()).toBe(true)
+
+      // The dock is a sibling that follows the grid wrapper, so it never floats over a cell.
+      const gridWrapper = wrapper.find('[data-testid="room-grid"]').element.parentElement!
+      const dockParent = dock.element.parentElement!
+      const order = Array.from(dockParent.children)
+      expect(order.indexOf(dock.element)).toBeGreaterThan(order.indexOf(gridWrapper))
+
+      // The report surface folds into the dock instead of stacking above the grid.
+      expect(wrapper.text()).not.toContain('Review incident report')
+      const fold = dock.find('.dock-fold')
+      expect(fold.text()).toContain('1 report')
+      expect(dock.text()).toContain('Cancel Building')
+
+      await fold.trigger('click')
+      expect(wrapper.findComponent({ name: 'RoomGrid' }).props('openRoomId')).toBe('room-1')
+    })
+
     it('keeps the B and Escape keyboard shortcuts working', async () => {
       const { wrapper, roomStore } = await mountLoadedVault()
 

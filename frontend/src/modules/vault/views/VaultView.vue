@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
+import { Icon } from '@iconify/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -340,13 +341,14 @@ const reviewActiveIncidents = () => {
 
           <RaidBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
 
-          <!-- Incident Alert Banner -->
-          <div v-if="activeIncidents.length > 0" class="w-full mb-4">
+          <!-- Incident surfaces fold into the build dock while building, so the
+               destructive control owns the row instead of competing with them. -->
+          <div v-if="!buildModeActive && activeIncidents.length > 0" class="w-full mb-4">
             <IncidentAlert :incidents="activeIncidents" @click="handleIncidentClicked" />
           </div>
 
           <Button
-            v-if="pendingIncidentReports.length"
+            v-if="!buildModeActive && pendingIncidentReports.length"
             variant="outline"
             class="w-full mb-4"
             @click="openRoomId = pendingIncidentReports[0]?.roomId ?? null"
@@ -367,12 +369,9 @@ const reviewActiveIncidents = () => {
           </div>
 
           <!-- Room Grid -->
-          <div class="relative w-full">
-            <div class="build-control absolute right-4 top-4 z-30">
-              <BuildModeButton
-                :buildModeActive="buildModeActive"
-                @toggleBuildMode="toggleBuildMode"
-              />
+          <div class="relative w-full" :class="{ 'build-mode-grid': buildModeActive }">
+            <div v-if="!buildModeActive" class="build-control absolute right-4 top-4 z-30">
+              <BuildModeButton :buildModeActive="false" @toggleBuildMode="toggleBuildMode" />
             </div>
             <RoomGrid
               :incidents="activeIncidents"
@@ -383,6 +382,47 @@ const reviewActiveIncidents = () => {
               @room-opened="openRoomId = null"
               @review-incidents="reviewActiveIncidents"
             />
+          </div>
+
+          <!-- Build dock: docked below the grid so the destructive control never
+               covers a placement cell. Incident surfaces collapse to chips here. -->
+          <div
+            v-if="buildModeActive"
+            class="build-toolbar border-t border-dashed border-theme-primary/20"
+          >
+            <div class="build-dock-incidents">
+              <Button
+                v-if="activeIncidents.length > 0"
+                variant="outline"
+                size="xs"
+                type="button"
+                class="dock-fold"
+                title="Review active incidents"
+                @click="reviewActiveIncidents"
+              >
+                <Icon icon="mdi:alert-circle-outline" class="size-4" />
+                <span>
+                  {{ activeIncidents.length }} incident{{ activeIncidents.length === 1 ? '' : 's' }}
+                </span>
+              </Button>
+              <Button
+                v-if="pendingIncidentReports.length > 0"
+                variant="outline"
+                size="xs"
+                type="button"
+                class="dock-fold"
+                title="Review incident report"
+                @click="openRoomId = pendingIncidentReports[0]?.roomId ?? null"
+              >
+                <Icon icon="mdi:clipboard-text-outline" class="size-4" />
+                <span>
+                  {{ pendingIncidentReports.length }} report{{
+                    pendingIncidentReports.length === 1 ? '' : 's'
+                  }}
+                </span>
+              </Button>
+            </div>
+            <BuildModeButton :buildModeActive="true" @toggleBuildMode="toggleBuildMode" />
           </div>
 
           <!-- Build Menu -->
@@ -431,6 +471,65 @@ const reviewActiveIncidents = () => {
 }
 
 /* Build Control */
+/* Docked below the grid: incident chips left, Cancel Building right. */
+.build-toolbar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+}
+
+.build-dock-incidents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* Folded incident surface: keeps the review path while building. */
+.dock-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2rem;
+  padding: 0 0.7rem;
+  border: 1px dashed color-mix(in srgb, var(--color-warning) 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+  color: var(--color-warning);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.dock-fold:hover {
+  border-color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+}
+
+.dock-fold:focus-visible {
+  outline: 2px solid var(--color-warning);
+  outline-offset: 2px;
+}
+
+.build-mode-grid {
+  transition: padding-right 0.2s ease-out;
+}
+
+@media (min-width: 1024px) {
+  :global(body:has(.onboarding-card) .build-mode-grid) {
+    padding-right: 26rem;
+  }
+}
+
 .build-control {
   animation: subtlePulse 3s ease-in-out infinite;
 }

@@ -39,8 +39,17 @@ class OpenRouterTtsService:
         """True when an OpenRouter API key is configured."""
         return bool(settings.OPENROUTER_API_KEY.strip())
 
-    async def generate_speech(self, text: str) -> bytes:
-        """Generate speech audio via OpenRouter HeyGen and return WAV bytes."""
+    async def generate_speech(
+        self,
+        text: str,
+        *,
+        voice: str | None = None,
+        instructions: str | None = None,
+        speed: float | None = None,
+        model: str | None = None,
+        response_format: str = "pcm",
+    ) -> bytes:
+        """Generate speech audio via OpenRouter, wrapping PCM into WAV by default."""
         if not self.is_enabled:
             raise TTSProviderException(detail="OpenRouter TTS is not configured")
 
@@ -48,12 +57,16 @@ class OpenRouterTtsService:
             "Authorization": f"Bearer {settings.OPENROUTER_API_KEY.strip()}",
             "Content-Type": "application/json",
         }
-        payload = {
-            "model": DEFAULT_MODEL,
+        payload: dict[str, object] = {
+            "model": model or DEFAULT_MODEL,
             "input": text,
-            "voice": DEFAULT_VOICE,
-            "response_format": "pcm",
+            "voice": voice or DEFAULT_VOICE,
+            "response_format": response_format,
         }
+        if instructions is not None:
+            payload["instructions"] = instructions
+        if speed is not None:
+            payload["speed"] = speed
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -74,7 +87,9 @@ class OpenRouterTtsService:
                 )
             )
 
-        # Wrap PCM → WAV
+        # Wrap PCM → WAV; a provider-side WAV is already a container.
+        if response_format != "pcm":
+            return response.content
         return _pcm_to_wav(response.content)
 
 

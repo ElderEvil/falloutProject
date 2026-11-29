@@ -15,7 +15,7 @@ from app.crud.llm_interaction import llm_interaction as llm_interaction_crud
 from app.models import User
 from app.models.base import SPECIALModel
 from app.models.dweller import BIO_MAX_CHARS
-from app.options.races import RaceOption, passes_as_human
+from app.options.races import RaceOption, passes_as_human, race_of
 from app.schemas.dweller import DwellerReadFull, DwellerUpdate, DwellerVisualAttributes
 from app.schemas.llm_interaction import LLMInteractionCreate
 from app.services.ai_service import get_ai_service
@@ -23,6 +23,7 @@ from app.services.bio_service import bio_service, compile_bio, truncate_bio
 from app.services.dweller_service import dweller_service
 from app.services.elevenlabs_service import get_elevenlabs_tts_service
 from app.services.map_service import map_service
+from app.services.openrouter_tts_service import get_openrouter_tts_service
 from app.services.prompt_service import get_instructions, get_provider_model_snapshot
 from app.services.quota_service import quota_service
 from app.services.storage import get_storage_client
@@ -34,9 +35,11 @@ from app.utils.exceptions import (
     ContentNoChangeException,
     ElevenLabsProviderException,
     QuotaExceededException,
+    TTSProviderException,
     ValidationException,
 )
 from app.utils.narration_keys import elevenlabs_voice_id, narration_cache_key
+from app.utils.voice_cast import ResolvedVoice, cast_cache_key, conditions_for, resolve_voice
 
 logger = logging.getLogger(__name__)
 
@@ -475,6 +478,39 @@ class DwellerAIService:
         """Return a deterministic cache filename from a sha256 of text + voice."""
         return narration_cache_key(text, voice_type)
 
+    @staticmethod
+    def _resolve_cast(dweller: DwellerReadFull) -> ResolvedVoice:
+        """Resolve a dweller's archetype and active conditions into one cast voice."""
+        return resolve_voice(
+            race_of(dweller) or RaceOption.HUMAN,
+            dweller.age_group,
+            dweller.gender,
+            conditions_for(
+                health=dweller.health,
+                max_health=dweller.max_health,
+                radiation=dweller.radiation,
+                status=dweller.status,
+            ),
+        )
+
+    async def _cast_speech(self, text: str, resolved: ResolvedVoice) -> bytes | None:
+        """Synthesize the cast voice; None when unavailable so the legacy chain still runs."""
+        tts = get_openrouter_tts_service()
+        if not tts.is_enabled:
+            return None
+        try:
+            return await tts.generate_speech(
+                text=text,
+                voice=resolved.voice,
+                instructions=resolved.instructions,
+                speed=resolved.speed,
+                model=resolved.model,
+                response_format="wav",
+            )
+        except TTSProviderException:
+            logger.warning("OpenRouter cast TTS failed for dweller narration, falling back", exc_info=True)
+            return None
+
     async def generate_audio(
         self,
         text: str,
@@ -488,8 +524,8 @@ class DwellerAIService:
         """Generates a voice line for a dweller, uploads it to storage, and updates dweller info.
 
         Cache-first: existing voice_line_url raises ContentNoChangeException; storage cache keyed by sha256(text+voice)
-        reuses the URL. ElevenLabs (quota-exempt) is tried first, falling through to quota-checked OpenAI TTS on
-        failure or when disabled.
+        reuses the URL. With VOICE_CAST_ENABLED the archetype cast is tried first (quota-exempt), then ElevenLabs
+        (quota-exempt), then quota-checked OpenAI TTS on failure or when disabled.
         """
         estimated_tokens = ceil(len(text) / 4)
 
@@ -502,7 +538,8 @@ class DwellerAIService:
             raise AIStorageException(detail="Audio upload service is not available. Cannot generate audio.")
 
         # ── cache lookup ──────────────────────────────────────────────────
-        cache_key = self._cache_key(text, voice_type)
+        resolved = self._resolve_cast(dweller_obj) if settings.VOICE_CAST_ENABLED else None
+        cache_key = cast_cache_key(text, resolved) if resolved is not None else self._cache_key(text, voice_type)
         audio_url: str | None = None
         provider, model = "cache", cache_key
         # Sync S3 head/URL calls — keep them off the event loop like upload_file.
@@ -515,29 +552,37 @@ class DwellerAIService:
 
         # ── provider dispatch ────────────────────────────────────────────
         if audio_url is None:
-            elevenlabs_svc = get_elevenlabs_tts_service()
+            audio_bytes: bytes | None = None
             provider = "openai"
             model = "tts-1"
+            if resolved is not None:
+                audio_bytes = await self._cast_speech(text, resolved)
+                if audio_bytes is not None:
+                    provider = "openrouter"
+                    model = resolved.model
 
-            if elevenlabs_svc.is_enabled:
-                provider = "elevenlabs"
-                model = "eleven_multilingual_v2"
-                try:
-                    audio_bytes = await elevenlabs_svc.generate_speech(
-                        text=text, voice_id=elevenlabs_voice_id(voice_type)
-                    )
-                except ElevenLabsProviderException:
-                    logger.warning(
-                        "ElevenLabs TTS failed for dweller %s, falling back to OpenAI",
-                        dweller_obj.id,
-                        exc_info=True,
-                    )
+            if audio_bytes is None:
+                elevenlabs_svc = get_elevenlabs_tts_service()
+
+                if elevenlabs_svc.is_enabled:
+                    provider = "elevenlabs"
+                    model = "eleven_multilingual_v2"
+                    try:
+                        audio_bytes = await elevenlabs_svc.generate_speech(
+                            text=text, voice_id=elevenlabs_voice_id(voice_type)
+                        )
+                    except ElevenLabsProviderException:
+                        logger.warning(
+                            "ElevenLabs TTS failed for dweller %s, falling back to OpenAI",
+                            dweller_obj.id,
+                            exc_info=True,
+                        )
+                        audio_bytes = None
+                        # Reset provider/model for the OpenAI fallback
+                        provider = "openai"
+                        model = "tts-1"
+                else:
                     audio_bytes = None
-                    # Reset provider/model for the OpenAI fallback
-                    provider = "openai"
-                    model = "tts-1"
-            else:
-                audio_bytes = None
 
             if audio_bytes is None:
                 # OpenAI fallback — quota-checked
@@ -556,11 +601,14 @@ class DwellerAIService:
                     raise AIAudioException(detail=f"Failed to generate audio via OpenAI: {e}") from e
 
             # ── persist ──────────────────────────────────────────────────
+            # A legacy fallback stores mp3 bytes, so it keeps the legacy mp3 cache key.
+            if provider != "openrouter":
+                cache_key = self._cache_key(text, voice_type)
             audio_url = await asyncio.to_thread(
                 self.storage_service.upload_file,
                 file_data=audio_bytes,
                 file_name=cache_key,
-                file_type="audio/mpeg",
+                file_type="audio/wav" if provider == "openrouter" else "audio/mpeg",
                 bucket_name="dweller-audio",
             )
 

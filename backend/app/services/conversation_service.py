@@ -7,11 +7,13 @@ from uuid import UUID, uuid4
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.config import settings
 from app.core.enums import GenderEnum
 from app.crud.chat_message import chat_message as chat_message_crud
 from app.crud.llm_interaction import llm_interaction as llm_interaction_crud
 from app.models import User
 from app.models.chat_message import ChatMessageCreate
+from app.options.races import RaceOption, race_of
 from app.schemas.chat import VoiceChatResult
 from app.schemas.chat_models import AgentChatResult, VoiceMessagePayload
 from app.schemas.llm_interaction import LLMInteractionCreate
@@ -30,6 +32,7 @@ from app.services.prompt_service import get_instructions, get_provider_model_sna
 from app.services.quota_service import quota_service
 from app.services.storage import get_storage_client
 from app.utils.exceptions import ValidationException
+from app.utils.voice_cast import conditions_for, resolve_voice
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +55,21 @@ class ConversationService:
         if gender is not None and gender in VOICE_MAP:
             return random.choice(VOICE_MAP[gender])
         return "alloy"
+
+    @staticmethod
+    def _cast_voice_for(dweller) -> str:
+        """One archetype voice per dweller, stable across lines instead of a per-call random pick."""
+        return resolve_voice(
+            race_of(dweller) or RaceOption.HUMAN,
+            dweller.age_group,
+            dweller.gender,
+            conditions_for(
+                health=dweller.health,
+                max_health=dweller.max_health,
+                radiation=dweller.radiation,
+                status=dweller.status,
+            ),
+        ).voice
 
     async def _transcribe_audio(
         self, audio_bytes: bytes, user_id: UUID, dweller_id: UUID, audio_filename: str
@@ -83,9 +101,17 @@ class ConversationService:
         )
 
     async def _generate_tts_audio(
-        self, text: str, gender: GenderEnum | None, user_id: UUID, dweller_id: UUID
+        self,
+        text: str,
+        gender: GenderEnum | None,
+        user_id: UUID,
+        dweller_id: UUID,
+        *,
+        dweller=None,
     ) -> tuple[bytes, str | None]:
-        voice = self._select_voice_for_gender(gender)
+        voice = self._cast_voice_for(dweller) if settings.VOICE_CAST_ENABLED and dweller is not None else None
+        if voice is None:
+            voice = self._select_voice_for_gender(gender)
         logger.info("Generating TTS audio")
         audio_bytes = await self.ai_service.generate_audio(text=text, voice=voice, model="tts-1")
         audio_url = None
@@ -199,7 +225,7 @@ class ConversationService:
             )
             thread_id = await complete_exchange(db_session, thread=thread, state=response.conversation_state)
             dweller_audio_bytes, dweller_audio_url = await self._generate_tts_audio(
-                response.response_text, dweller.gender, user.id, dweller_id
+                response.response_text, dweller.gender, user.id, dweller_id, dweller=dweller
             )
             payload = VoiceMessagePayload(
                 transcribed_text=transcribed_text,

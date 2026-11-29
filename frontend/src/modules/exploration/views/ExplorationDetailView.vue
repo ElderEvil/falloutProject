@@ -22,7 +22,7 @@ import ExplorerNavbar from '../components/ExplorerNavbar.vue'
 import ExplorerSummaryCard from '../components/ExplorerSummaryCard.vue'
 import ExplorerStatsGrid from '../components/ExplorerStatsGrid.vue'
 import ExplorationEventLog from '../components/ExplorationEventLog.vue'
-import ExplorationLootList from '../components/ExplorationLootList.vue'
+import ExplorationPackStrip from '../components/ExplorationPackStrip.vue'
 import ExplorerEquipmentSlots from '../components/ExplorerEquipmentSlots.vue'
 import ExplorerActions from '../components/ExplorerActions.vue'
 
@@ -367,8 +367,18 @@ watch(isReady, (ready) => {
 
             <ExplorerStatsGrid v-if="exploration" :exploration="exploration" />
 
-            <!-- Loot found mid-journey -->
-            <ExplorationLootList :items="exploration.loot_collected" />
+            <!-- Pack contents: the list card carries only the slot count. -->
+            <section
+              class="pack-panel mt-4 mb-4 rounded-lg border-2 border-theme-primary bg-terminal-background p-4 shadow-[0_0_20px_var(--color-theme-glow)]"
+            >
+              <h3
+                class="section-title mb-2 flex items-center text-base font-bold text-theme-primary"
+              >
+                <Icon icon="mdi:package-variant" class="mr-2" />
+                Pack
+              </h3>
+              <ExplorationPackStrip :exploration="exploration" detailed />
+            </section>
 
             <!-- Event Log Section -->
             <ExplorationEventLog

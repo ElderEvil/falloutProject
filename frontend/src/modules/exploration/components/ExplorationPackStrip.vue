@@ -2,15 +2,17 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import { Progress } from '@/core/components/ui/progress'
-import { getItemIcon } from '@/core/models/items'
+import { getItemIcon, getRarityBorderClass, getRarityTextClass } from '@/core/models/items'
 import type { Exploration, LootItem } from '@/modules/exploration/stores/exploration'
 
-const props = defineProps<{
-  exploration: Exploration
-}>()
-
-/** Loot icons are a glance cue, not an inventory; the count carries the rest. */
-const MAX_ICONS = 10
+const props = withDefaults(
+  defineProps<{
+    exploration: Exploration
+    /** List every carried pack item with its icon, rarity and quantity. */
+    detailed?: boolean
+  }>(),
+  { detailed: false }
+)
 
 // Keep this filter in step with the backend pack rule in
 // backend/app/utils/exploration_carry.py: capacity is 15 + 2 x Strength, and
@@ -43,49 +45,66 @@ const isFull = computed(() => capacity.value > 0 && used.value >= capacity.value
 const fillPercentage = computed(() =>
   capacity.value > 0 ? Math.min(100, (used.value / capacity.value) * 100) : 0
 )
-
-const visibleIcons = computed(() => packItems.value.slice(0, MAX_ICONS))
-const overflowCount = computed(() => Math.max(0, packItems.value.length - MAX_ICONS))
 </script>
 
 <template>
-  <div class="pack-strip flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-    <span class="text-[0.625rem] uppercase tracking-[0.05em]">Pack</span>
-    <span
-      class="pack-count font-bold tabular-nums"
-      :class="isFull ? 'text-warning' : 'text-foreground'"
-    >
-      {{ used }} / {{ capacity }}
-    </span>
-    <Progress
-      class="h-1 min-w-16 flex-1"
-      size="xs"
-      :tone="isFull ? 'warning' : 'default'"
-      :model-value="fillPercentage"
-      label="Pack capacity"
-      :value-text="`${used} of ${capacity} slots`"
-    />
-    <span class="flex items-center gap-0.5" aria-hidden="true">
+  <div class="pack-strip grid gap-2 text-xs text-muted-foreground">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span v-if="!detailed" class="text-[0.625rem] uppercase tracking-[0.05em]">Pack</span>
       <span
-        v-for="(item, index) in visibleIcons"
-        :key="`${item.item_name}-${index}`"
-        class="pack-item inline-flex text-muted-foreground"
-        :title="item.item_name"
+        class="pack-count font-bold tabular-nums"
+        :class="isFull ? 'text-warning' : 'text-foreground'"
       >
-        <Icon
-          :icon="getItemIcon(item.item_type ?? 'item', { name: item.item_name })"
-          class="size-3.5"
-        />
+        {{ used }} / {{ capacity }}
       </span>
-      <span v-if="overflowCount > 0" class="pack-overflow text-[0.625rem] tabular-nums">
-        +{{ overflowCount }}
+      <Progress
+        class="h-1 min-w-16 flex-1"
+        size="xs"
+        :tone="isFull ? 'warning' : 'default'"
+        :model-value="fillPercentage"
+        label="Pack capacity"
+        :value-text="`${used} of ${capacity} slots`"
+      />
+      <span
+        v-if="isFull"
+        class="pack-full-tag rounded-sm border border-warning/40 px-1 text-[0.625rem] font-bold uppercase tracking-[0.05em] text-warning"
+      >
+        Pack full
       </span>
-    </span>
-    <span
-      v-if="isFull"
-      class="pack-full-tag rounded-sm border border-warning/40 px-1 text-[0.625rem] font-bold uppercase tracking-[0.05em] text-warning"
-    >
-      Pack full
-    </span>
+    </div>
+
+    <div v-if="detailed" class="pack-detail">
+      <p v-if="packItems.length === 0" class="text-[0.6875rem] italic opacity-70">Pack is empty.</p>
+      <ul
+        v-else
+        class="flex max-h-[260px] flex-col gap-1.5 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
+        tabindex="0"
+        aria-label="Pack items"
+      >
+        <li
+          v-for="(item, index) in packItems"
+          :key="`${item.item_name}-${item.found_at}-${index}`"
+          class="pack-detail-item flex items-center justify-between gap-2 rounded border-l-[3px] bg-black/30 py-1.5 pr-2 pl-2"
+          :class="getRarityBorderClass(item.rarity)"
+        >
+          <span class="flex min-w-0 items-center gap-1.5">
+            <Icon
+              :icon="getItemIcon(item.item_type ?? 'item', { name: item.item_name })"
+              class="size-4 shrink-0"
+              :class="getRarityTextClass(item.rarity)"
+            />
+            <span class="truncate font-semibold" :class="getRarityTextClass(item.rarity)">
+              {{ item.item_name }}
+            </span>
+          </span>
+          <span class="flex shrink-0 items-center gap-1.5 text-[0.6875rem]">
+            <span class="font-semibold" :class="getRarityTextClass(item.rarity)">
+              {{ item.rarity }}
+            </span>
+            <span class="tabular-nums opacity-70">x{{ item.quantity }}</span>
+          </span>
+        </li>
+      </ul>
+    </div>
   </div>
 </template>

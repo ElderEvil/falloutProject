@@ -24,7 +24,7 @@ for (const width of [1280, 375]) {
             {
               number: 68,
               key: 'vault_68_test',
-              title: 'Vault 68 — The Ratio',
+              title: 'Vault 68 — Eight Men, One Woman',
               description: 'Start with eight male residents and one female resident.',
               default_boosted: false,
               expedition: false,
@@ -65,7 +65,7 @@ for (const width of [1280, 375]) {
     await random.press('Space')
     await expect(input).toHaveValue(/^[1-9]\d{0,2}$/)
     expect(creations).toHaveLength(0)
-    const experiment = page.getByRole('button', { name: 'Vault 68 — The Ratio' })
+    const experiment = page.getByRole('button', { name: 'Vault 68 — Eight Men, One Woman' })
     await experiment.focus()
     await experiment.press('Enter')
     const setupHeading = page.getByRole('heading', { name: 'Choose your vault mode' })
@@ -85,7 +85,7 @@ for (const width of [1280, 375]) {
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Ready to open the doors?' })).toBeFocused()
     await expect(page.getByText('068', { exact: true })).toBeVisible()
-    await expect(page.getByText('Vault 68 — The Ratio', { exact: true })).toBeVisible()
+    await expect(page.getByText('Vault 68 — Eight Men, One Woman', { exact: true })).toBeVisible()
     expect(creations).toHaveLength(0)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)

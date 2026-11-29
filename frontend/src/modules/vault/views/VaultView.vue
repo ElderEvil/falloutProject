@@ -391,8 +391,10 @@ const reviewActiveIncidents = () => {
             class="build-toolbar border-t border-dashed border-theme-primary/20"
           >
             <div class="build-dock-incidents">
-              <button
+              <Button
                 v-if="activeIncidents.length > 0"
+                variant="outline"
+                size="xs"
                 type="button"
                 class="dock-fold"
                 title="Review active incidents"
@@ -402,9 +404,11 @@ const reviewActiveIncidents = () => {
                 <span>
                   {{ activeIncidents.length }} incident{{ activeIncidents.length === 1 ? '' : 's' }}
                 </span>
-              </button>
-              <button
+              </Button>
+              <Button
                 v-if="pendingIncidentReports.length > 0"
+                variant="outline"
+                size="xs"
                 type="button"
                 class="dock-fold"
                 title="Review incident report"
@@ -416,7 +420,7 @@ const reviewActiveIncidents = () => {
                     pendingIncidentReports.length === 1 ? '' : 's'
                   }}
                 </span>
-              </button>
+              </Button>
             </div>
             <BuildModeButton :buildModeActive="true" @toggleBuildMode="toggleBuildMode" />
           </div>

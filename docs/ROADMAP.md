@@ -89,7 +89,7 @@ contract lives in the [UTC migration preparation](backend/UTC_MIGRATION.md).
 [#1112](https://github.com/ElderEvil/falloutProject/issues/1112); only #928 was closed. A maintainer
 playtest on current master (2026-11-11) reported the game working, which is a smoke check, not the
 recorded journey evidence the journeys still require. Journeys stay the active work; the
-[implementation plan](plans/2026-11-08-3.0-platform-boundary.md) records the shipped phases.
+implementation record lives in the release history and git history.
 
 Remaining 3.0 follow-ups:
 
@@ -129,7 +129,6 @@ research with reopening conditions. Earlier priority labels are historical durin
 Closing a deferred source does **not** mean it shipped or its findings were rejected.
 
 - [Integration plan and recovery inventory](features/INTEGRATION_PLAN.md)
-- [Complete prior roadmap](ROADMAP_ARCHIVE_2026-10-20.md), preserved with its distinct decisions and links
 - [Pre-consolidation issue/PR snapshot](https://github.com/ElderEvil/falloutProject/blob/6fa41900d4eac8514c1b0160d93da4ddbaaf52a8/docs/planning/BACKLOG_SNAPSHOT_2026-10-20.md)
   (historical; the original issue and PR bodies remain on GitHub)
 - [Release history](../CHANGELOG.md)

@@ -142,7 +142,6 @@ then; reopening a source requires its recorded condition and a bounded implement
   engineering, operations and the deferred register); 9 open PRs became 5. Nineteen source issues and
   four experimental PRs were closed with disposition/recovery links. Closed source bodies remain
   unchanged, none of the deferred PRs was merged, and all four source branches were verified on origin.
-- [Historical roadmap](../ROADMAP_ARCHIVE_2026-10-20.md): complete prior roadmap, retained as dated evidence.
 - [Original open-item snapshot](https://github.com/ElderEvil/falloutProject/blob/6fa41900d4eac8514c1b0160d93da4ddbaaf52a8/docs/planning/BACKLOG_SNAPSHOT_2026-10-20.md)
   (historical): all 23 issue bodies, all 9 PR
   descriptions, exact PR heads and captured discussion/reviews for the four deferred PRs.

@@ -11,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import (
     ADULT_AGE_GROUPS,
+    AWAY_STATUSES,
     AgeGroupEnum,
     AvailabilityEnum,
     ContentProvenanceEnum,
@@ -820,7 +821,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
                     self.model.availability == AvailabilityEnum.VAULT,
                     and_(
                         self.model.availability.is_(None),
-                        self.model.status.notin_((DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING)),
+                        self.model.status.notin_(tuple(AWAY_STATUSES)),
                     ),
                 )
             )
@@ -1069,7 +1070,15 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         self, db_session: AsyncSession, dweller_id: UUID, include_deleted: bool = False
     ) -> Dweller | None:
         """Load fresh dweller state locked FOR UPDATE."""
-        query = select(self.model).where(self.model.id == dweller_id)
+        query = (
+            select(self.model)
+            .where(self.model.id == dweller_id)
+            .options(
+                selectinload(self.model.weapon),
+                selectinload(self.model.outfit),
+                selectinload(self.model.pet),
+            )
+        )
         if not include_deleted:
             query = query.where(~col(self.model.is_deleted))
         result = await db_session.execute(query.with_for_update().execution_options(populate_existing=True))

@@ -46,6 +46,7 @@ export const DWELLER_STATUSES = [
   'training',
   'resting',
   'fighting',
+  'raiding',
   'dead',
 ] as const
 export type DwellerStatus = (typeof DWELLER_STATUSES)[number]

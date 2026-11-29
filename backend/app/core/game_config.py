@@ -1358,6 +1358,15 @@ class DiplomacyConfig(BaseSettings):
     stake_pct: int = Field(default=1, ge=0, le=100, description="Share of caps each side escrows in a stake duel")
     stake_min: int = Field(default=100, ge=0, description="Stake duel escrow floor in caps")
     stake_max: int = Field(default=2000, ge=1, description="Stake duel escrow ceiling in caps")
+    raid_duration_minutes: int = Field(default=30, ge=1, description="Minutes a raid party is away")
+    raid_party_max: int = Field(default=3, ge=1, le=3, description="Maximum raiders in one party")
+    raid_fallback_guard_max: int = Field(
+        default=3, ge=1, le=3, description="Defenders drawn from the first occupied room when the door is empty"
+    )
+    raid_loot_pct: int = Field(default=10, ge=0, le=100, description="Share of the defender's caps quoted as loot")
+    raid_loot_min: int = Field(default=25, ge=0, description="Loot quote floor when the defender holds caps")
+    raid_loot_max: int = Field(default=500, ge=0, description="Loot quote ceiling")
+    raid_item_name: str = Field(default="Scrap Metal", min_length=3, max_length=80, description="Junk granted on a win")
 
 
 class StorageConfig(BaseSettings):

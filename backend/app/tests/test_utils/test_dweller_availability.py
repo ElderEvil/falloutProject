@@ -75,6 +75,14 @@ def test_children_remain_age_blocked(action: DwellerAction) -> None:
 def test_available_dweller_conditions_and_statuses() -> None:
     assert len(available_dweller_conditions()) == 4
     assert len(available_dweller_conditions(require_healthy=True)) == 5
-    assert frozenset({DwellerStatusEnum.EXPLORING, DwellerStatusEnum.QUESTING, DwellerStatusEnum.DEAD}) == (
-        UNAVAILABLE_STATUSES
+    assert (
+        frozenset(
+            {
+                DwellerStatusEnum.EXPLORING,
+                DwellerStatusEnum.QUESTING,
+                DwellerStatusEnum.RAIDING,
+                DwellerStatusEnum.DEAD,
+            }
+        )
+        == UNAVAILABLE_STATUSES
     )

@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { usePolling } from '@/core/composables/usePolling'
 import { handleStoreError } from '@/core/utils/errorHandler'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal, StakeDuel, TreatyKind } from '../models/envoy'
+import type { EnvoyConfig, EnvoyFiling, EnvoySignal, Raid, TreatyKind } from '../models/envoy'
 import { envoyService } from '../services/envoyService'
 
 /** One band sweep every 30 s; the store is the only poll owner for the terminal. */
@@ -39,8 +39,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
   const signals = ref<EnvoySignal[]>([])
   const filings = ref<EnvoyFiling[]>([])
   const config = ref<EnvoyConfig | null>(null)
-  /** The last stake duel the server posted; the stake on it is the server's price. */
-  const stakeDuel = ref<StakeDuel | null>(null)
+  /** This vault's raids in both directions; due raids settle when the list is read. */
+  const raids = ref<Raid[]>([])
   const loading = ref(false)
   const refreshing = ref(false)
   const acting = ref(false)
@@ -109,7 +109,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     signals.value = []
     filings.value = []
     config.value = null
-    stakeDuel.value = null
+    raids.value = []
     errorMessage.value = null
     actionError.value = null
     actionErrorStatus.value = null
@@ -141,15 +141,17 @@ export const useEnvoyStore = defineStore('envoy', () => {
     actionErrorStatus.value = null
     if (stateVaultId.value !== vaultId) clear()
     try {
-      const [nextSignals, nextFilings, nextConfig] = await Promise.all([
+      const [nextSignals, nextFilings, nextConfig, nextRaids] = await Promise.all([
         envoyService.signals(vaultId),
         envoyService.log(vaultId),
         envoyService.config(vaultId),
+        envoyService.raids(vaultId),
       ])
       if (version !== loadVersion) return false
       signals.value = nextSignals
       filings.value = nextFilings
       config.value = nextConfig
+      raids.value = nextRaids
       stateVaultId.value = vaultId
       return true
     } catch (error) {
@@ -174,13 +176,15 @@ export const useEnvoyStore = defineStore('envoy', () => {
     const revision = logRevision
     refreshing.value = true
     try {
-      const [nextSignals, nextFilings] = await Promise.all([
+      const [nextSignals, nextFilings, nextRaids] = await Promise.all([
         envoyService.signals(vaultId),
         envoyService.log(vaultId),
+        envoyService.raids(vaultId),
       ])
       if (version !== loadVersion || revision !== logRevision) return
       signals.value = nextSignals
       filings.value = nextFilings
+      raids.value = nextRaids
       errorMessage.value = null
     } catch (error) {
       // Keep the last good sweep on screen; the banner names the failure.
@@ -262,30 +266,26 @@ export const useEnvoyStore = defineStore('envoy', () => {
   }
 
   /**
-   * Post a wager inside an existing war. The server prices the stake from the
-   * purse and escrows it, so nothing but the target and the party leaves here —
-   * and nothing is written until the bout comes back.
+   * Send a raid party at a belligerent. The server freezes the defence and the
+   * loot, so only the target and the party leave here; nothing settles until the
+   * timer runs out.
    */
-  async function postStakeDuel(
-    targetVaultId: string,
-    dwellerIds: string[]
-  ): Promise<StakeDuel | null> {
+  async function postRaid(targetVaultId: string, dwellerIds: string[]): Promise<Raid | null> {
     const vaultId = stateVaultId.value
     if (!vaultId || acting.value) return null
     const version = loadVersion
     acting.value = true
     clearActionError()
     try {
-      const duel = await envoyService.stakeDuel(vaultId, targetVaultId, dwellerIds)
+      const raid = await envoyService.launchRaid(vaultId, targetVaultId, dwellerIds)
       if (version !== loadVersion) return null
       logRevision += 1
-      stakeDuel.value = duel
-      // The purse just lost an escrow and the war clock kept running: re-sweep for both.
+      raids.value = [raid, ...raids.value.filter((existing) => existing.raid_id !== raid.raid_id)]
+      // The roster and the news both changed: re-sweep for the field and the log.
       await refresh()
-      // The re-sweep outlives the act: a switch during it makes the toast a lie.
-      return version === loadVersion ? duel : null
+      return version === loadVersion ? raid : null
     } catch (error) {
-      failAction(error, 'Failed to stake the duel', version)
+      failAction(error, 'Failed to send the raid', version)
       return null
     } finally {
       if (version === loadVersion) acting.value = false
@@ -354,7 +354,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     signals,
     filings,
     config,
-    stakeDuel,
+    raids,
     loading,
     refreshing,
     acting,
@@ -377,7 +377,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     hail,
     fileTreaty,
     declareWar,
-    postStakeDuel,
+    postRaid,
     respond,
     start,
     stop,

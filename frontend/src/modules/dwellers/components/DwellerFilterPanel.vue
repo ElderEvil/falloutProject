@@ -118,6 +118,7 @@ const statusOptions = [
   { value: 'exploring', label: 'Exploring', icon: 'mdi:compass-outline' },
   { value: 'questing', label: 'Questing', icon: 'mdi:sword-cross' },
   { value: 'fighting', label: 'Fighting', icon: 'mdi:boxing-glove' },
+  { value: 'raiding', label: 'Raiding', icon: 'mdi:sword-cross' },
   { value: 'dead', label: 'Dead', icon: 'mdi:skull' },
 ]
 

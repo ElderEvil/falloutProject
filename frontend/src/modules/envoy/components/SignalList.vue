@@ -2,12 +2,14 @@
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
 import { Skeleton } from '@/core/components/ui/skeleton'
-import type { EnvoySignal, TreatyKind } from '../models/envoy'
+import type { EnvoySignal, Raid, TreatyKind } from '../models/envoy'
 import SignalCard from './SignalCard.vue'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     signals: EnvoySignal[]
+    raids: Raid[]
+    vaultId: string
     awaiting: Set<string>
     loading?: boolean
     refreshing?: boolean
@@ -21,8 +23,16 @@ const emit = defineEmits<{
   respond: [signal: EnvoySignal, accept: boolean]
   propose: [signal: EnvoySignal, kind: TreatyKind]
   declare: [signal: EnvoySignal]
-  stake: [signal: EnvoySignal]
+  raid: [signal: EnvoySignal]
 }>()
+
+function outgoingRaid(): Raid | null {
+  return (
+    props.raids.find(
+      (raid) => raid.attacker_vault_id === props.vaultId && raid.status === 'TRAVELLING'
+    ) ?? null
+  )
+}
 </script>
 
 <template>
@@ -52,13 +62,14 @@ const emit = defineEmits<{
         <li v-for="signal in signals" :key="signal.vault_id">
           <SignalCard
             :signal="signal"
+            :active-raid="outgoingRaid()"
             :awaiting="awaiting.has(signal.vault_id)"
             :busy="busy"
             @hail="emit('hail', signal)"
             @respond="(accept) => emit('respond', signal, accept)"
             @propose="(kind) => emit('propose', signal, kind)"
             @declare="emit('declare', signal)"
-            @stake="emit('stake', signal)"
+            @raid="emit('raid', signal)"
           />
         </li>
       </ul>

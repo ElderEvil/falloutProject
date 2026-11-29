@@ -86,6 +86,7 @@ describe('DwellerFilterPanel', () => {
         'Exploring',
         'Questing',
         'Fighting',
+        'Raiding',
         'Dead',
       ])
     })

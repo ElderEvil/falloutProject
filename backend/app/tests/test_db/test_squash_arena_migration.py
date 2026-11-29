@@ -8,7 +8,7 @@ MIGRATION = load_migration(
 # Labels added to the persisted enums by migrations that shipped AFTER this squash.
 # Every post-squash ADD VALUE migration must extend the matching set here, or this guard drifts.
 ROOM_TYPE_LABELS_ADDED_AFTER_SQUASH: set[str] = {"ARENA", "RESPONSE"}
-DWELLER_STATUS_LABELS_ADDED_AFTER_SQUASH: set[str] = {"FIGHTING"}
+DWELLER_STATUS_LABELS_ADDED_AFTER_SQUASH: set[str] = {"FIGHTING", "RAIDING"}
 
 
 def test_upgrade_labels_match_enum_drift_snapshot() -> None:

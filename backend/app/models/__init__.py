@@ -28,6 +28,7 @@ from .pvp_duel import PvpDuel
 from .quest import Quest
 from .quest_requirement import QuestRequirement
 from .quest_reward import QuestReward
+from .raid import Raid
 from .relationship import Relationship
 from .room import Room
 from .storage import Storage

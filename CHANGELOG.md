@@ -5853,7 +5853,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- **Async action migration** — `docs/frontend/ASYNC_ACTION_MIGRATION.md` executed: loading and error actions centralized into Pinia stores for radio, notifications, chat, happiness, storage, equipment, relationships, dweller filter, training, and login; view-local loading duplication removed
+- **Async action migration** — loading and error actions centralized into Pinia stores for radio, notifications, chat, happiness, storage, equipment, relationships, dweller filter, training, and login; view-local loading duplication removed
 - **Error surfacing** — replaced silent `console` diagnostics with surfaced store errors for room, vault, training, storage, unassign, profile, incident, and objective request failures
 - **Polling → SSE fallback migrations** — exploration, combat modal, profile statistics, social/training, and incident polling migrated to SSE fallback patterns
 - **Frontend type contract alignment** — shared UI variant contracts (`UButton`/`UInput`), accessibility attributes, dweller/room status contracts, exploration/quest views, room training/grid interactions, card clicks, map SVG attributes, chat and room actions, storage tab rendering, dweller appearance form, and vault contracts typed to pass truthful `vue-tsc` typecheck

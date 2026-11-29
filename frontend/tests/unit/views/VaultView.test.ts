@@ -222,6 +222,20 @@ describe('VaultView', () => {
       expect(wrapper.findComponent(BuildModeButton).text()).toContain('Build')
     })
 
+    it('moves the build control into the toolbar while building', async () => {
+      const { wrapper } = await mountLoadedVault()
+
+      expect(wrapper.find('.build-toolbar').exists()).toBe(false)
+      expect(wrapper.find('.build-control').exists()).toBe(true)
+
+      await wrapper.findComponent(BuildModeButton).find('button').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('.build-toolbar').exists()).toBe(true)
+      expect(wrapper.find('.build-control').exists()).toBe(false)
+      expect(wrapper.find('.build-mode-grid').exists()).toBe(true)
+    })
+
     it('keeps the B and Escape keyboard shortcuts working', async () => {
       const { wrapper, roomStore } = await mountLoadedVault()
 

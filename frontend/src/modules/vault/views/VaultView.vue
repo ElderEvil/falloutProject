@@ -367,8 +367,12 @@ const reviewActiveIncidents = () => {
           </div>
 
           <!-- Room Grid -->
-          <div class="relative w-full">
-            <div class="build-control absolute right-4 top-4 z-30">
+          <div class="relative w-full" :class="{ 'build-mode-grid': buildModeActive }">
+            <div
+              :class="
+                buildModeActive ? 'build-toolbar' : 'build-control absolute right-4 top-4 z-30'
+              "
+            >
               <BuildModeButton
                 :buildModeActive="buildModeActive"
                 @toggleBuildMode="toggleBuildMode"
@@ -431,6 +435,23 @@ const reviewActiveIncidents = () => {
 }
 
 /* Build Control */
+.build-toolbar {
+  display: flex;
+  width: 100%;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+.build-mode-grid {
+  transition: padding-right 0.2s ease-out;
+}
+
+@media (min-width: 1024px) {
+  :global(body:has(.onboarding-card)) .build-mode-grid {
+    padding-right: 26rem;
+  }
+}
+
 .build-control {
   animation: subtlePulse 3s ease-in-out infinite;
 }

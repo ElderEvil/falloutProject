@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.47.0 (2026-11-29)
+
+### Features
+
+* **chat:** recognise experimental vault conditions ([#1612](https://github.com/ElderEvil/falloutProject/issues/1612)) 1752550
+
 ## 3.46.0 (2026-11-29)
 
 ### Features

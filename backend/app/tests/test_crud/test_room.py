@@ -370,3 +370,36 @@ async def test_upgrade_keeps_merged_size_and_scales_capacity(async_session: Asyn
     assert room.output == 72
     assert room.image_url == get_room_image_url("Radio studio", tier=2, size=9)
     assert vault.bottle_caps == 100_000 - 1500
+
+
+@pytest.mark.parametrize("tier", [1, 2, 3])
+def test_every_shipped_room_formula_parses_and_evaluates(tier: int) -> None:
+    """A malformed formula must fail here, not silently produce 0 output in production.
+
+    ``evaluate_output_formula`` swallows a parse error and returns 0, which is the right runtime
+    behaviour but hides the defect: the Nuclear reactor shipped with a formula containing ``?`` and
+    produced no power at all. Evaluate the shipped formulas directly so the error surfaces.
+    """
+    from app.crud.room import _evaluate_room_formula
+    from app.utils.static_data import game_data_store
+
+    # Abilities the resource tick maps to a resource; a production room using one must produce.
+    producing_abilities = {"strength", "agility", "perception", "intelligence", "endurance"}
+
+    for room in game_data_store.rooms:
+        ability = str(getattr(room.ability, "value", room.ability)).lower()
+        must_produce = (
+            str(getattr(room.category, "value", room.category)).upper() == "PRODUCTION"
+            and ability in producing_abilities
+        )
+        if must_produce:
+            assert room.output_formula, f"{room.name} is a production room that ships without an output formula"
+        for attr in ("capacity_formula", "output_formula"):
+            formula = getattr(room, attr, None)
+            if not formula:
+                continue
+            for size in range(room.size_min, room.size_max + 1):
+                value = _evaluate_room_formula(formula, level=tier, size=size)
+                assert value >= 0, f"{room.name} {attr} went negative at S={size}, L={tier}"
+                if attr == "output_formula" and room.category == RoomTypeEnum.PRODUCTION:
+                    assert value > 0, f"{room.name} produces nothing at S={size}, L={tier}"

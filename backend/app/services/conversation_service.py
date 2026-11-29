@@ -7,11 +7,13 @@ from uuid import UUID, uuid4
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.config import settings
 from app.core.enums import GenderEnum
 from app.crud.chat_message import chat_message as chat_message_crud
 from app.crud.llm_interaction import llm_interaction as llm_interaction_crud
 from app.models import User
 from app.models.chat_message import ChatMessageCreate
+from app.options.races import RaceOption, race_of
 from app.schemas.chat import VoiceChatResult
 from app.schemas.chat_models import AgentChatResult, VoiceMessagePayload
 from app.schemas.llm_interaction import LLMInteractionCreate
@@ -26,10 +28,13 @@ from app.services.chat.continuation import (
 )
 from app.services.chat.guardrail import screen_input
 from app.services.chat.notifications import send_chat_notification, unlock_places_after_conversation
+from app.services.openrouter_tts_service import get_openrouter_tts_service
 from app.services.prompt_service import get_instructions, get_provider_model_snapshot
 from app.services.quota_service import quota_service
 from app.services.storage import get_storage_client
-from app.utils.exceptions import ValidationException
+from app.utils.exceptions import TTSProviderException, ValidationException
+from app.utils.speech_text import speech_text
+from app.utils.voice_cast import ResolvedVoice, conditions_for, resolve_voice
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +57,43 @@ class ConversationService:
         if gender is not None and gender in VOICE_MAP:
             return random.choice(VOICE_MAP[gender])
         return "alloy"
+
+    @staticmethod
+    def _cast_for(dweller) -> ResolvedVoice:
+        """One archetype voice per dweller, stable across lines instead of a per-call random pick."""
+        return resolve_voice(
+            race_of(dweller) or RaceOption.HUMAN,
+            dweller.age_group,
+            dweller.gender,
+            conditions_for(
+                health=dweller.health,
+                max_health=dweller.max_health,
+                radiation=dweller.radiation,
+                status=dweller.status,
+            ),
+        )
+
+    async def _synthesize_cast(self, text: str, resolved: ResolvedVoice) -> bytes | None:
+        """Synthesize through the cast provider; None when unavailable so the legacy chain still runs.
+
+        Cast voice names (Puck, Kore, …) belong to the cast provider only — they must never be handed to a
+        provider that validates its voice list.
+        """
+        tts = get_openrouter_tts_service()
+        if not tts.is_enabled:
+            return None
+        try:
+            return await tts.generate_speech(
+                text=text,
+                voice=resolved.voice,
+                instructions=resolved.instructions,
+                speed=resolved.speed,
+                model=resolved.model,
+                response_format="wav",
+            )
+        except TTSProviderException:
+            logger.warning("Cast TTS failed for a voice reply, falling back to the legacy voice", exc_info=True)
+            return None
 
     async def _transcribe_audio(
         self, audio_bytes: bytes, user_id: UUID, dweller_id: UUID, audio_filename: str
@@ -83,23 +125,42 @@ class ConversationService:
         )
 
     async def _generate_tts_audio(
-        self, text: str, gender: GenderEnum | None, user_id: UUID, dweller_id: UUID
-    ) -> tuple[bytes, str | None]:
-        voice = self._select_voice_for_gender(gender)
-        logger.info("Generating TTS audio")
-        audio_bytes = await self.ai_service.generate_audio(text=text, voice=voice, model="tts-1")
+        self,
+        text: str,
+        gender: GenderEnum | None,
+        user_id: UUID,
+        dweller_id: UUID,
+        *,
+        dweller=None,
+    ) -> tuple[bytes, str | None, str]:
+        """Synthesize the dweller reply; returns (audio bytes, stored URL, content type)."""
+        spoken_text = speech_text(text)
+        if not spoken_text:
+            logger.warning("Dweller voice reply has no speakable text after removing stage directions")
+            raise ValidationException(detail="Voice reply contains only stage directions; nothing to speak.")
+        resolved = self._cast_for(dweller) if settings.VOICE_CAST_ENABLED and dweller is not None else None
+        audio_bytes: bytes | None = None
+        content_type, extension = "audio/mpeg", "mp3"
+        if resolved is not None:
+            audio_bytes = await self._synthesize_cast(spoken_text, resolved)
+            if audio_bytes is not None:
+                content_type, extension = "audio/wav", "wav"
+        if audio_bytes is None:
+            voice = self._select_voice_for_gender(gender)
+            logger.info("Generating TTS audio")
+            audio_bytes = await self.ai_service.generate_audio(text=spoken_text, voice=voice, model="tts-1")
         audio_url = None
         if self.storage_service is not None:
             # Opaque object key; v4 keeps stored paths unguessable.
-            audio_filename = f"chat/{user_id}/{dweller_id}/dweller_{uuid4()}.mp3"
+            audio_filename = f"chat/{user_id}/{dweller_id}/dweller_{uuid4()}.{extension}"
             audio_url = await asyncio.to_thread(
                 self.storage_service.upload_file,
                 file_data=audio_bytes,
                 file_name=audio_filename,
-                file_type="audio/mpeg",
+                file_type=content_type,
                 bucket_name="chat-audio",
             )
-        return audio_bytes, audio_url
+        return audio_bytes, audio_url, content_type
 
     async def _save_messages_to_db(
         self,
@@ -198,8 +259,8 @@ class ConversationService:
                 db_session, dweller, transcribed_text, instructions, conversation=conversation
             )
             thread_id = await complete_exchange(db_session, thread=thread, state=response.conversation_state)
-            dweller_audio_bytes, dweller_audio_url = await self._generate_tts_audio(
-                response.response_text, dweller.gender, user.id, dweller_id
+            dweller_audio_bytes, dweller_audio_url, dweller_audio_content_type = await self._generate_tts_audio(
+                response.response_text, dweller.gender, user.id, dweller_id, dweller=dweller
             )
             payload = VoiceMessagePayload(
                 transcribed_text=transcribed_text,
@@ -228,6 +289,7 @@ class ConversationService:
                 dweller_response=response.response_text,
                 dweller_audio_url=dweller_audio_url,
                 dweller_audio_bytes=dweller_audio_bytes,
+                dweller_audio_content_type=dweller_audio_content_type,
                 dweller_message_id=dweller_message_id,
                 happiness_impact=response.happiness_impact,
                 action_suggestion=response.action_suggestion,

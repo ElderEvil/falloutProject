@@ -322,6 +322,7 @@ class TestMessageIdCorrelation:
     )
     @pytest.mark.parametrize("return_audio", [False, True])
     @pytest.mark.parametrize("as_admin", [False, True])
+    @pytest.mark.parametrize("audio_content_type", ["audio/mpeg", "audio/wav"])
     async def test_voice_chat_ws_action_suggestion_includes_message_id(
         self,
         async_client,
@@ -334,6 +335,7 @@ class TestMessageIdCorrelation:
         reply,
         encoded_transcription,
         encoded_reply,
+        audio_content_type,
     ) -> None:
         from app.schemas.chat_models import AgentChatResult
         from app.schemas.happiness import HappinessImpact, HappinessReasonCode
@@ -356,7 +358,9 @@ class TestMessageIdCorrelation:
             ),
             patch.object(conversation_service, "_generate_response_with_agent", new=AsyncMock(return_value=generated)),
             patch.object(
-                conversation_service, "_generate_tts_audio", new=AsyncMock(return_value=(b"fake audio bytes", None))
+                conversation_service,
+                "_generate_tts_audio",
+                new=AsyncMock(return_value=(b"fake audio bytes", None, audio_content_type)),
             ),
             patch.object(conversation_service, "_save_messages_to_db", new=AsyncMock(return_value=message_id)),
             patch(
@@ -374,7 +378,10 @@ class TestMessageIdCorrelation:
         assert response.status_code == 200
         if return_audio:
             assert response.content == b"fake audio bytes"
-            assert response.headers["content-type"] == "audio/mpeg"
+            # The response label must match the bytes it carries: cast voices are WAV, legacy is MP3.
+            assert response.headers["content-type"] == audio_content_type
+            extension = "wav" if audio_content_type.endswith("wav") else "mp3"
+            assert response.headers["content-disposition"] == f'inline; filename="dweller_response.{extension}"'
             assert response.headers["x-message-id"] == str(message_id)
             assert response.headers["x-transcription"] == encoded_transcription
             assert unquote(response.headers["x-transcription"]) == transcription

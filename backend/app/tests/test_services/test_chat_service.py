@@ -599,7 +599,9 @@ async def test_chat_commits_usage_messages_and_happiness_together(
         patch(f"{SERVICE}.stream_with_fallback", new=generate_stream),
         patch.object(chat_message_crud, "create_message", new=fail_reply),
         patch.object(conversation_service, "_transcribe_audio", new=AsyncMock(return_value=("Hi", None, None))),
-        patch.object(conversation_service, "_generate_tts_audio", new=AsyncMock(return_value=(b"audio", None))),
+        patch.object(
+            conversation_service, "_generate_tts_audio", new=AsyncMock(return_value=(b"audio", None, "audio/mpeg"))
+        ),
     ):
         if mode == "stream":
             events = await _events(async_session, test_user, dweller_id, "Hi")

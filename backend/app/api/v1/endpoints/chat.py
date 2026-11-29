@@ -89,11 +89,14 @@ async def voice_chat_with_dweller(
         audio_filename=audio_file.filename or "audio.webm",
     )
     if return_audio:
+        # Cast voices synthesize WAV, the legacy chain MP3: the label must match the bytes.
+        content_type = result.dweller_audio_content_type
+        extension = "wav" if content_type.endswith("wav") else "mp3"
         return Response(
             content=result.dweller_audio_bytes,
-            media_type="audio/mpeg",
+            media_type=content_type,
             headers={
-                "Content-Disposition": 'inline; filename="dweller_response.mp3"',
+                "Content-Disposition": f'inline; filename="dweller_response.{extension}"',
                 "X-Transcription": quote(result.transcription, safe=""),
                 "X-Response-Text": quote(result.dweller_response, safe=""),
                 "X-Message-Id": str(result.dweller_message_id),

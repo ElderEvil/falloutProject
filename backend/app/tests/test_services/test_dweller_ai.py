@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.core.config import settings
 from app.schemas.dweller import DwellerVisualAttributes
 from app.schemas.dweller_ai import DwellerBackstory
 from app.services.dweller_ai_service import BIO_MAX_LENGTH, dweller_ai
@@ -16,7 +17,15 @@ from app.utils.exceptions import (
     AIStorageException,
     ContentNoChangeException,
     QuotaExceededException,
+    ValidationException,
 )
+
+
+@pytest.fixture(autouse=True)
+def _legacy_tts_chain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the legacy provider chain; archetype casting has its own module."""
+    monkeypatch.setattr(settings, "VOICE_CAST_ENABLED", False)
+
 
 DEFAULT_PORTRAIT = "/static/dweller_images/base/FOS_Dw_Default_Human_Male.webp"
 
@@ -175,11 +184,34 @@ async def test_generate_audio_empty_bytes_warning() -> None:
     dweller = make_dweller(visual_attributes=None)
     with ai_env(storage=storage, ai=ai) as d:
         d.crud.get_full_info = AsyncMock(return_value=dweller)
-        result = await dweller_ai.generate_audio(text="", user=make_user(), db_session=fake_db(), dweller_info=dweller)
+        result = await dweller_ai.generate_audio(
+            text="Hello", user=make_user(), db_session=fake_db(), dweller_info=dweller
+        )
     assert result is dweller
     # Empty bytes still get uploaded and stored.
     storage.upload_file.assert_called_once()
     d.crud.update.assert_called_once()
+
+
+async def test_generate_avatar_rejects_untexted_voice_line_before_any_write() -> None:
+    """A stage-direction-only line must fail before the avatar update or the photo is committed."""
+    dweller = make_dweller()
+    attrs = DwellerVisualAttributes(height="tall", voice_line_text="*She smiles.*")
+    with (
+        ai_env(storage=MagicMock()) as d,
+        patch(f"{SVC}.dweller_service.update_player_dweller", new_callable=AsyncMock) as update,
+    ):
+        d.crud.get_full_info = AsyncMock(return_value=dweller)
+        with pytest.raises(ValidationException, match="no speakable text"):
+            await dweller_ai.generate_dweller_avatar(
+                dweller_id=dweller.id,
+                dweller_first_name="Ada",
+                dweller_last_name="Vance",
+                visual_attributes_input=attrs,
+                db_session=fake_db(),
+                user=make_user(),
+            )
+    update.assert_not_awaited()
 
 
 async def test_generate_avatar_updates_and_generates_photo() -> None:

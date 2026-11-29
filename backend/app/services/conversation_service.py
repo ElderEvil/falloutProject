@@ -32,6 +32,7 @@ from app.services.prompt_service import get_instructions, get_provider_model_sna
 from app.services.quota_service import quota_service
 from app.services.storage import get_storage_client
 from app.utils.exceptions import ValidationException
+from app.utils.speech_text import speech_text
 from app.utils.voice_cast import conditions_for, resolve_voice
 
 logger = logging.getLogger(__name__)
@@ -112,8 +113,12 @@ class ConversationService:
         voice = self._cast_voice_for(dweller) if settings.VOICE_CAST_ENABLED and dweller is not None else None
         if voice is None:
             voice = self._select_voice_for_gender(gender)
+        spoken_text = speech_text(text)
+        if not spoken_text:
+            logger.warning("Dweller voice reply has no speakable text after removing stage directions")
+            raise ValidationException(detail="Voice reply contains only stage directions; nothing to speak.")
         logger.info("Generating TTS audio")
-        audio_bytes = await self.ai_service.generate_audio(text=text, voice=voice, model="tts-1")
+        audio_bytes = await self.ai_service.generate_audio(text=spoken_text, voice=voice, model="tts-1")
         audio_url = None
         if self.storage_service is not None:
             # Opaque object key; v4 keeps stored paths unguessable.

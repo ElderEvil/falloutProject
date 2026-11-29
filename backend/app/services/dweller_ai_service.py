@@ -39,6 +39,7 @@ from app.utils.exceptions import (
     ValidationException,
 )
 from app.utils.narration_keys import elevenlabs_voice_id, narration_cache_key
+from app.utils.speech_text import speech_text
 from app.utils.voice_cast import ResolvedVoice, cast_cache_key, conditions_for, resolve_voice
 
 logger = logging.getLogger(__name__)
@@ -527,8 +528,6 @@ class DwellerAIService:
         reuses the URL. With VOICE_CAST_ENABLED the archetype cast is tried first (quota-exempt), then ElevenLabs
         (quota-exempt), then quota-checked OpenAI TTS on failure or when disabled.
         """
-        estimated_tokens = ceil(len(text) / 4)
-
         dweller_obj = await _resolve_dweller(db_session, dweller_info, dweller_id)
         if dweller_obj.visual_attributes and dweller_obj.visual_attributes.get("voice_line_url"):
             raise ContentNoChangeException(detail="Dweller already has an audio line. Overwrite not implemented yet.")
@@ -537,9 +536,18 @@ class DwellerAIService:
             logger.warning("Storage service is disabled, cannot generate audio for dweller %s", dweller_obj.id)
             raise AIStorageException(detail="Audio upload service is not available. Cannot generate audio.")
 
+        # Stage directions are prose, not speech: clean the synthesis input and its cache key, never the stored line.
+        spoken_text = speech_text(text)
+        if not spoken_text:
+            logger.warning("Dweller audio line is only stage directions; nothing to synthesize")
+            raise ValidationException(detail="Voice line has no speakable text after removing stage directions.")
+        estimated_tokens = ceil(len(spoken_text) / 4)
+
         # ── cache lookup ──────────────────────────────────────────────────
         resolved = self._resolve_cast(dweller_obj) if settings.VOICE_CAST_ENABLED else None
-        cache_key = cast_cache_key(text, resolved) if resolved is not None else self._cache_key(text, voice_type)
+        cache_key = cast_cache_key(spoken_text, resolved) if resolved is not None else self._cache_key(
+            spoken_text, voice_type
+        )
         audio_url: str | None = None
         provider, model = "cache", cache_key
         # Sync S3 head/URL calls — keep them off the event loop like upload_file.
@@ -556,7 +564,7 @@ class DwellerAIService:
             provider = "openai"
             model = "tts-1"
             if resolved is not None:
-                audio_bytes = await self._cast_speech(text, resolved)
+                audio_bytes = await self._cast_speech(spoken_text, resolved)
                 if audio_bytes is not None:
                     provider = "openrouter"
                     model = resolved.model
@@ -569,7 +577,7 @@ class DwellerAIService:
                     model = "eleven_multilingual_v2"
                     try:
                         audio_bytes = await elevenlabs_svc.generate_speech(
-                            text=text, voice_id=elevenlabs_voice_id(voice_type)
+                            text=spoken_text, voice_id=elevenlabs_voice_id(voice_type)
                         )
                     except ElevenLabsProviderException:
                         logger.warning(
@@ -594,7 +602,9 @@ class DwellerAIService:
                     )
 
                 try:
-                    audio_bytes = await self.ai_service.generate_audio(text=text, voice=voice_type, model="tts-1")
+                    audio_bytes = await self.ai_service.generate_audio(
+                        text=spoken_text, voice=voice_type, model="tts-1"
+                    )
                     if not len(audio_bytes):
                         logger.warning("Empty audio bytes from OpenAI TTS")
                 except (ValueError, RuntimeError) as e:
@@ -603,7 +613,7 @@ class DwellerAIService:
             # ── persist ──────────────────────────────────────────────────
             # A legacy fallback stores mp3 bytes, so it keeps the legacy mp3 cache key.
             if provider != "openrouter":
-                cache_key = self._cache_key(text, voice_type)
+                cache_key = self._cache_key(spoken_text, voice_type)
             audio_url = await asyncio.to_thread(
                 self.storage_service.upload_file,
                 file_data=audio_bytes,
@@ -629,7 +639,7 @@ class DwellerAIService:
         await self._log_audio_result(
             db_session,
             user.id,
-            text,
+            spoken_text,
             voice_type,
             audio_url,
             provider=provider,

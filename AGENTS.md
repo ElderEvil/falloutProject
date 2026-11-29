@@ -111,8 +111,13 @@ pnpm install
 pnpm run dev                  # :5173 (runs types:generate first)
 pnpm run types:generate       # requires backend at :8000; run after backend API changes
 pnpm run lint && pnpm run typecheck
-pnpm run test:run             # CI-equivalent (or: pnpm run test -- <file>)
+pnpm run test:run             # CI-equivalent (or: pnpm run test <file>)
+pnpm run test:run --changed master    # iteration: only tests affected since master
+pnpm run test:run --changed           # iteration: only tests affected by uncommitted work
+pnpm run test:run --sinceLastRun      # iteration: only files whose deps changed since their last run
 ```
+
+**Test scope while iterating:** scope runs with `--changed [ref]` or `--sinceLastRun`; reserve the full `pnpm run test:run` for bug-repro proof and for anything presented as CI evidence. Pass these flags **without** `--` — with pnpm 11, `pnpm run test:run -- --changed master` silently drops the flag and runs all 356 files. Both flags need Vitest ≥ 5.1 (current 5.1.0 via `vite-plus`). Do not combine them: `--changed` + `--sinceLastRun` runs the union, which on a cold cache is the full suite. A scoped run exits 0 with `No affected test files found` when nothing matches — that is not a green suite.
 
 ### Conventions
 

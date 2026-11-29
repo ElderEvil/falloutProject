@@ -12,7 +12,12 @@ import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 const routeQuery = reactive<Record<string, string | undefined>>({})
 const { mockRouterReplace } = vi.hoisted(() => ({ mockRouterReplace: vi.fn() }))
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: routeQuery, params: { id: 'vault-1' }, path: '/vault/vault-1' }),
+  useRoute: () => ({
+    query: routeQuery,
+    params: { id: 'vault-1' },
+    path: '/vault/vault-1',
+    meta: {},
+  }),
   useRouter: () => ({ replace: mockRouterReplace }),
 }))
 

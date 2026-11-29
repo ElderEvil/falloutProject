@@ -158,7 +158,9 @@ describe('ExplorationDetailView', () => {
 
   // Required, not optional: `siteButton().disabled` passes when the CTA never rendered.
   const siteButton = () => {
-    const button = wrapper.findAll('button').find((candidate) => candidate.text().includes('Expedition site'))
+    const button = wrapper
+      .findAll('button')
+      .find((candidate) => candidate.text().includes('Expedition site'))
     if (!button) throw new Error('Expedition site CTA was not rendered')
     return button
   }
@@ -304,6 +306,46 @@ describe('ExplorationDetailView', () => {
       expect(text).toContain('Stimpaks')
       expect(text).toContain('RadAway')
       expect(text).toContain('Enemies')
+    })
+
+    it('renders the pack contents with capacity and item detail', async () => {
+      explorationStore.activeExplorations['expl-1'] = makeExploration({
+        loot_collected: [
+          {
+            item_name: 'Desk Fan',
+            quantity: 2,
+            rarity: 'common',
+            item_type: 'junk',
+            found_at: '2026-01-01T00:10:00Z',
+          },
+          {
+            item_name: 'Stimpak',
+            quantity: 1,
+            rarity: 'common',
+            item_type: 'stimpak',
+            found_at: '2026-01-01T00:20:00Z',
+          },
+          {
+            item_name: 'Combat Rifle',
+            quantity: 1,
+            rarity: 'rare',
+            item_type: 'weapon',
+            equipped: true,
+            found_at: '2026-01-01T00:30:00Z',
+          },
+        ],
+        pack_slots_used: 2,
+        carry_capacity: 25,
+      }) as never
+
+      await mountView()
+
+      expect(wrapper.find('.pack-panel').exists()).toBe(true)
+      expect(wrapper.find('.pack-count').text()).toBe('2 / 25')
+      const rows = wrapper.findAll('.pack-detail-item')
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.text()).toContain('Desk Fan')
+      expect(rows[0]!.text()).toContain('x2')
     })
 
     it('renders the event log with events', async () => {

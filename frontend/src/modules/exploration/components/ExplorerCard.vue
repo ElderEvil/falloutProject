@@ -59,8 +59,6 @@ const {
   canRecall,
 } = useExplorationProgress(() => props.exploration)
 
-const recentEvents = computed(() => props.exploration.events?.slice(-3).reverse() ?? [])
-
 const isParty = computed(
   () => !!props.exploration.target_location_id || (props.partyMembers?.length ?? 0) > 1
 )
@@ -236,29 +234,6 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
     </div>
 
     <PartyRoster v-if="isParty" :members="party" />
-
-    <!-- Recent Events Preview -->
-    <div v-if="!isParty && recentEvents.length > 0" class="recent-events">
-      <div class="recent-events-header">
-        <Icon icon="mdi:history" class="mr-1" />
-        Recent Activity
-      </div>
-      <div class="event-list">
-        <div v-for="(event, idx) in recentEvents" :key="idx" class="event-item">
-          <Icon
-            :icon="
-              event.type === 'combat'
-                ? 'mdi:sword-cross'
-                : event.type === 'loot'
-                  ? 'mdi:treasure-chest'
-                  : 'mdi:map-marker'
-            "
-            class="event-icon"
-          />
-          <span class="event-text">{{ event.description }}</span>
-        </div>
-      </div>
-    </div>
 
     <a
       class="view-on-map inline-flex w-fit items-center gap-1 text-sm text-theme-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
@@ -493,49 +468,5 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.recent-events {
-  padding: 0.75rem;
-  background: var(--color-surface-sunken);
-  border: 1px solid rgba(var(--color-theme-primary-rgb, 0, 255, 0), 0.2);
-  border-radius: 4px;
-}
-
-.recent-events-header {
-  display: flex;
-  align-items: center;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--color-theme-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.5rem;
-}
-
-.event-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.event-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  color: rgba(var(--color-theme-primary-rgb, 0, 255, 0), 0.8);
-}
-
-.event-icon {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-  margin-top: 0.125rem;
-}
-
-.event-text {
-  flex: 1;
-  line-height: 1.3;
 }
 </style>

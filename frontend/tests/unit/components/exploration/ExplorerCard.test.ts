@@ -158,9 +158,9 @@ describe('ExplorerCard', () => {
     found_at: '2026-01-01T00:10:00Z',
   })
 
-  it('renders pack, item count and recent activity from the real list payload', () => {
+  it('renders the pack count and item count from the real list payload without the event preview', () => {
     // The explorer list serves ExplorationReadShort. Reading it through the detail-only fields
-    // used to show "0 / 15", no item count and no activity; keep this fixture on the list shape.
+    // used to show "0 / 15" and no item count; keep this fixture on the list shape.
     const listRow: ExplorationReadShort = {
       id: 'exploration-1',
       vault_id: 'vault-1',
@@ -197,7 +197,7 @@ describe('ExplorerCard', () => {
       .findAll('.terminal-metric')
       .find((metric) => metric.text().includes('Items'))
     expect(itemsMetric?.text()).toContain('2')
-    expect(wrapper.find('.recent-events').text()).toContain('Found a desk fan')
+    expect(wrapper.text()).not.toContain('Found a desk fan')
   })
 
   it('renders the whole dispatch party as compact quest-style member rows', () => {
@@ -230,7 +230,7 @@ describe('ExplorerCard', () => {
     })
 
     expect(wrapper.find('.dweller-info').exists()).toBe(false)
-    expect(wrapper.find('.recent-events').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Old activity')
     expect(wrapper.findAll('.member-name').map((node) => node.text())).toEqual(['Lucy MacLean'])
     expect(wrapper.findComponent(ExplorerActions).props('compact')).toBe(true)
   })

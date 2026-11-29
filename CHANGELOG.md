@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.48.0 (2026-11-29)
+
+### Features
+
+* **narration:** per-archetype dweller voices and stage-direction-free speech ([#1613](https://github.com/ElderEvil/falloutProject/issues/1613)) 1be7832
+
+### Documentation
+
+* **agents:** scope frontend test runs while iterating 018d406
+* **agents:** scope frontend test runs while iterating ([#1614](https://github.com/ElderEvil/falloutProject/issues/1614)) 3ae7701
+
 ## 3.47.0 (2026-11-29)
 
 ### Features

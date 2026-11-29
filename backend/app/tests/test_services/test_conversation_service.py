@@ -172,7 +172,7 @@ async def test_audio_helpers_do_not_log_transcript_or_gender(caplog, monkeypatch
     monkeypatch.setattr(conversation_service, "storage_service", None)
     with caplog.at_level("DEBUG", logger="app.services.conversation_service"):
         transcript, _, _ = await conversation_service._transcribe_audio(b"audio", uuid4(), uuid4(), "audio.webm")
-        audio, _ = await conversation_service._generate_tts_audio(private_text, GenderEnum.FEMALE, uuid4(), uuid4())
+        audio, _, _ = await conversation_service._generate_tts_audio(private_text, GenderEnum.FEMALE, uuid4(), uuid4())
     assert transcript == private_text
     assert audio == b"generated audio"
     assert private_text not in caplog.text

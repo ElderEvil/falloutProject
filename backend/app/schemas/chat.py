@@ -296,3 +296,7 @@ class VoiceChatResult(DwellerVoiceChatResponse):
     """Completed voice conversation, including audio for binary playback."""
 
     dweller_audio_bytes: bytes = Field(exclude=True)
+    dweller_audio_content_type: str = Field(
+        "audio/mpeg",
+        description="Content type of the returned audio: audio/wav for cast voices, audio/mpeg otherwise",
+    )

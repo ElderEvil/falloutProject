@@ -132,7 +132,8 @@ class ConversationService:
         dweller_id: UUID,
         *,
         dweller=None,
-    ) -> tuple[bytes, str | None]:
+    ) -> tuple[bytes, str | None, str]:
+        """Synthesize the dweller reply; returns (audio bytes, stored URL, content type)."""
         spoken_text = speech_text(text)
         if not spoken_text:
             logger.warning("Dweller voice reply has no speakable text after removing stage directions")
@@ -159,7 +160,7 @@ class ConversationService:
                 file_type=content_type,
                 bucket_name="chat-audio",
             )
-        return audio_bytes, audio_url
+        return audio_bytes, audio_url, content_type
 
     async def _save_messages_to_db(
         self,
@@ -258,7 +259,7 @@ class ConversationService:
                 db_session, dweller, transcribed_text, instructions, conversation=conversation
             )
             thread_id = await complete_exchange(db_session, thread=thread, state=response.conversation_state)
-            dweller_audio_bytes, dweller_audio_url = await self._generate_tts_audio(
+            dweller_audio_bytes, dweller_audio_url, dweller_audio_content_type = await self._generate_tts_audio(
                 response.response_text, dweller.gender, user.id, dweller_id, dweller=dweller
             )
             payload = VoiceMessagePayload(
@@ -288,6 +289,7 @@ class ConversationService:
                 dweller_response=response.response_text,
                 dweller_audio_url=dweller_audio_url,
                 dweller_audio_bytes=dweller_audio_bytes,
+                dweller_audio_content_type=dweller_audio_content_type,
                 dweller_message_id=dweller_message_id,
                 happiness_impact=response.happiness_impact,
                 action_suggestion=response.action_suggestion,

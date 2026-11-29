@@ -145,9 +145,14 @@ async def test_conversation_keeps_one_cast_voice_across_conditions(monkeypatch: 
         patch.object(conversation_service, "storage_service", None),
         patch("app.services.conversation_service.get_openrouter_tts_service", return_value=tts),
     ):
-        await conversation_service._generate_tts_audio("One", GenderEnum.MALE, uuid4(), uuid4(), dweller=healthy)
-        await conversation_service._generate_tts_audio("Two", GenderEnum.MALE, uuid4(), uuid4(), dweller=wounded)
+        _, _, healthy_type = await conversation_service._generate_tts_audio(
+            "One", GenderEnum.MALE, uuid4(), uuid4(), dweller=healthy
+        )
+        _, _, wounded_type = await conversation_service._generate_tts_audio(
+            "Two", GenderEnum.MALE, uuid4(), uuid4(), dweller=wounded
+        )
 
+    assert (healthy_type, wounded_type) == ("audio/wav", "audio/wav")
     calls = tts.generate_speech.await_args_list
     assert [call.kwargs["voice"] for call in calls] == ["Orus", "Orus"]
     assert calls[0].kwargs["instructions"] != calls[1].kwargs["instructions"]
@@ -165,7 +170,7 @@ async def test_conversation_cast_failure_falls_back_to_a_legacy_voice(monkeypatc
         patch.object(conversation_service, "storage_service", None),
         patch("app.services.conversation_service.get_openrouter_tts_service", return_value=tts),
     ):
-        audio, _ = await conversation_service._generate_tts_audio(
+        audio, _, content_type = await conversation_service._generate_tts_audio(
             "One", GenderEnum.MALE, uuid4(), uuid4(), dweller=_chat_dweller()
         )
     assert audio == b"mp3-bytes"

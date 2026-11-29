@@ -22,6 +22,12 @@ SPOKEN = "Favorite, huh? That's... nice to hear."
 ONLY_BEAT = "*A gentle, broken smile flickers through the scars.*"
 
 
+@pytest.fixture(autouse=True)
+def _legacy_tts_chain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default to the legacy chain; cast tests opt back in explicitly."""
+    monkeypatch.setattr(settings, "VOICE_CAST_ENABLED", False)
+
+
 def _storage() -> MagicMock:
     storage = MagicMock(enabled=True)
     storage.file_exists.return_value = False

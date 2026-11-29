@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.core.config import settings
 from app.schemas.dweller import DwellerVisualAttributes
 from app.schemas.dweller_ai import DwellerBackstory
 from app.services.dweller_ai_service import BIO_MAX_LENGTH, dweller_ai
@@ -17,6 +18,13 @@ from app.utils.exceptions import (
     ContentNoChangeException,
     QuotaExceededException,
 )
+
+
+@pytest.fixture(autouse=True)
+def _legacy_tts_chain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the legacy provider chain; archetype casting has its own module."""
+    monkeypatch.setattr(settings, "VOICE_CAST_ENABLED", False)
+
 
 DEFAULT_PORTRAIT = "/static/dweller_images/base/FOS_Dw_Default_Human_Male.webp"
 

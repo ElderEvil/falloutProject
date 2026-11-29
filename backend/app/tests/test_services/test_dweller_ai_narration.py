@@ -4,12 +4,19 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.core.config import settings
 from app.services.dweller_ai_service import dweller_ai
 from app.tests.test_services.test_dweller_ai_helpers import ai_env, fake_db, make_dweller, make_user
 from app.utils.exceptions import ContentNoChangeException, ElevenLabsProviderException
 
 ELEVEN = "app.services.dweller_ai_service.get_elevenlabs_tts_service"
 CACHED = "https://cdn.example.com/pa/cached.mp3"
+
+
+@pytest.fixture(autouse=True)
+def _legacy_tts_chain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the legacy provider chain; archetype casting has its own module."""
+    monkeypatch.setattr(settings, "VOICE_CAST_ENABLED", False)
 
 
 def _storage(*, hit: bool, url: str = "http://cdn.example.com/audio.mp3") -> MagicMock:

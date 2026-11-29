@@ -120,8 +120,8 @@ class Settings(BaseSettings):
 
     # OpenRouter TTS provider (HeyGen, primary broadcast TTS path)
     OPENROUTER_API_KEY: str = ""
-    # Archetype voice casting for dweller narration; off until the cast table is tuned by ear.
-    VOICE_CAST_ENABLED: bool = False
+    # Archetype voice casting for dweller narration (Gemini flash TTS via OpenRouter).
+    VOICE_CAST_ENABLED: bool = True
 
     # TypeSafe Jev decision model (optional). Independent of the chat provider:
     # Jev answers typed questions with confidence and is complementary to chat.

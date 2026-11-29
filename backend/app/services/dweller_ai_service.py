@@ -545,8 +545,8 @@ class DwellerAIService:
 
         # ── cache lookup ──────────────────────────────────────────────────
         resolved = self._resolve_cast(dweller_obj) if settings.VOICE_CAST_ENABLED else None
-        cache_key = cast_cache_key(spoken_text, resolved) if resolved is not None else self._cache_key(
-            spoken_text, voice_type
+        cache_key = (
+            cast_cache_key(spoken_text, resolved) if resolved is not None else self._cache_key(spoken_text, voice_type)
         )
         audio_url: str | None = None
         provider, model = "cache", cache_key

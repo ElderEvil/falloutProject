@@ -183,7 +183,9 @@ async def test_generate_audio_empty_bytes_warning() -> None:
     dweller = make_dweller(visual_attributes=None)
     with ai_env(storage=storage, ai=ai) as d:
         d.crud.get_full_info = AsyncMock(return_value=dweller)
-        result = await dweller_ai.generate_audio(text="Hello", user=make_user(), db_session=fake_db(), dweller_info=dweller)
+        result = await dweller_ai.generate_audio(
+            text="Hello", user=make_user(), db_session=fake_db(), dweller_info=dweller
+        )
     assert result is dweller
     # Empty bytes still get uploaded and stored.
     storage.upload_file.assert_called_once()

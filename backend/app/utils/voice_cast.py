@@ -25,8 +25,7 @@ _HUMAN_TEEN_FEMALE = "Speak as a teenage girl: quick, defensive, trying to sound
 _HUMAN_CHILD_MALE = "Speak as a small child, nine years old: bright, piping, tugging at a sleeve for attention."
 _HUMAN_CHILD_FEMALE = "Speak as a small child, seven or eight years old: high quick voice, eager, slightly breathless."
 _HUMAN_ELDER_MALE = (
-    "Speak as a very old man: thin reedy voice, gravelly, slow, audible breaths between phrases, "
-    "warm but worn out."
+    "Speak as a very old man: thin reedy voice, gravelly, slow, audible breaths between phrases, warm but worn out."
 )
 _HUMAN_ELDER_FEMALE = "Speak as a very old woman: thin, dry, patient, audible breaths between phrases."
 _GHOUL_ADULT_MALE = (

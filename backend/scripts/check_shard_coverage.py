@@ -46,9 +46,12 @@ def main() -> int:
     full_set = set(full)
     print(f"full collection: {len(full)} node ids ({len(full_set)} unique)")
 
+    # Assign the groups from the same durations file the balance check reads below, otherwise
+    # pytest-split falls back to its default .test_durations and we validate the wrong split.
+    split_args = ["--splits", str(args.splits), "--durations-path", str(args.durations)]
     groups: dict[int, list[str]] = {}
     for g in range(1, args.splits + 1):
-        groups[g] = collect(["--splits", str(args.splits), "--group", str(g)])
+        groups[g] = collect([*split_args, "--group", str(g)])
         print(f"  group {g}: {len(groups[g])} node ids")
 
     flat = [nid for ids in groups.values() for nid in ids]
@@ -71,18 +74,23 @@ def main() -> int:
         print(f"warning: {args.durations} missing, balance not checked", file=sys.stderr)
 
     if durations:
-        loads = {g: sum(durations.get(nid, 0.0) for nid in ids) for g, ids in groups.items()}
+        # Match pytest-split: durations are restricted to the collected tests, and any test
+        # without a recorded duration is weighted at that set's mean, not zero.
+        recorded = {nid: durations[nid] for nid in full_set if nid in durations}
+        fallback = sum(recorded.values()) / len(recorded) if recorded else 1.0
+        loads = {g: sum(recorded.get(nid, fallback) for nid in ids) for g, ids in groups.items()}
         total = sum(loads.values()) or 1.0
         spread = (max(loads.values()) - min(loads.values())) / total
         for g, load in loads.items():
-            print(f"  group {g} load: {load:7.1f}s  ({100 * load / total:4.1f}% of recorded time)")
+            print(f"  group {g} load: {load:7.1f}s  ({100 * load / total:4.1f}% of total load)")
         print(f"  spread: {100 * spread:.1f}% (tolerance {100 * args.tolerance:.0f}%)")
         if spread > args.tolerance:
             failures.append(f"shard loads spread {100 * spread:.1f}% > {100 * args.tolerance:.0f}%")
-        unknown = [nid for nid in full_set if nid not in durations]
+        unknown = [nid for nid in full_set if nid not in recorded]
         if unknown:
             print(
-                f"  note: {len(unknown)} node ids absent from {args.durations.name} (new tests, split evenly by count)"
+                f"  note: {len(unknown)} node ids absent from {args.durations.name} "
+                f"(estimated at the {fallback:.2f}s recorded mean, as pytest-split does)"
             )
     else:
         print("  balance: skipped (no durations file)")

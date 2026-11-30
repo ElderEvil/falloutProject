@@ -9,6 +9,7 @@ import {
   TooltipTrigger,
 } from '@/core/components/ui/tooltip'
 import { Badge } from '@/core/components/ui/badge'
+import { Button } from '@/core/components/ui/button'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { hasRadioRoom } from '@/modules/rooms/models/room'
@@ -192,9 +193,11 @@ onBeforeUnmount(() => {
         ref="incidentMenuRoot"
         class="admin-incident-controls relative flex shrink-0 items-center"
       >
-        <button
+        <Button
+          variant="outline"
+          size="xs"
           type="button"
-          class="admin-incident-trigger flex shrink-0 items-center gap-1.5 rounded border border-danger/50 px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-danger/20"
+          class="admin-incident-trigger shrink-0 gap-1.5 border-danger/50 text-xs font-semibold text-white hover:bg-danger/20"
           aria-haspopup="menu"
           :aria-expanded="showIncidentMenu"
           @click="showIncidentMenu = !showIncidentMenu"
@@ -205,7 +208,7 @@ onBeforeUnmount(() => {
             :icon="showIncidentMenu ? 'mdi:chevron-down' : 'mdi:chevron-up'"
             class="h-3.5 w-3.5"
           />
-        </button>
+        </Button>
 
         <div
           v-if="showIncidentMenu"
@@ -213,18 +216,20 @@ onBeforeUnmount(() => {
           aria-label="Spawn a test incident"
           class="absolute bottom-full right-0 z-50 mb-2 w-44 rounded border border-danger/40 bg-surface-warm/95 p-1 shadow-lg backdrop-blur"
         >
-          <button
+          <Button
             v-for="incident in testIncidents"
             :key="incident.type"
+            variant="ghost"
+            size="xs"
             type="button"
             role="menuitem"
-            class="admin-incident-button flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs font-semibold text-white transition-colors hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-50"
+            class="admin-incident-button w-full justify-start gap-2 text-xs font-semibold text-white hover:bg-danger/20"
             :disabled="isLoading || isSpawningIncident"
             @click="spawnIncident(incident.type)"
           >
             <Icon :icon="incident.icon" class="h-3.5 w-3.5" />
             <span>{{ incident.label }}</span>
-          </button>
+          </Button>
         </div>
       </div>
 

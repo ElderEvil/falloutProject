@@ -25,6 +25,11 @@ interface Props extends PrimitiveProps {
   ariaExpanded?: boolean
   'aria-pressed'?: boolean
   ariaPressed?: boolean
+  // Popup/disclosure triggers need these; they ride the attrs spread at runtime,
+  // the type just has to admit them under strictTemplates.
+  'aria-haspopup'?: string
+  ariaHaspopup?: string
+  role?: string
   title?: string
   type?: string
 }
@@ -55,6 +60,7 @@ const rootAttrs = computed<Record<string, unknown>>(() => ({
   'aria-describedby': props.ariaDescribedby ?? props['aria-describedby'],
   'aria-controls': props.ariaControls ?? props['aria-controls'],
   'aria-expanded': props.ariaExpanded ?? props['aria-expanded'],
+  'aria-haspopup': props.ariaHaspopup ?? props['aria-haspopup'],
   'aria-pressed': props.ariaPressed ?? props['aria-pressed'],
   title: props.title,
   onClick: (event: MouseEvent) => emit('click', event),

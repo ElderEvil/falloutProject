@@ -54,6 +54,19 @@ stops that dweller's training. A capped trainee is released normally; the toggle
 idle dwellers or switch their training stat. Demolishing a training room cancels active rounds without
 awarding stats and preserves completed/cancelled history with an empty room reference.
 
+## Auto-assignment coverage
+
+`auto_assign_all_rooms` walks the tiers in this order: production (STR/AGI/PER) -> med/science (INT) ->
+radio (CHA) -> training -> response station (END) -> storage (END) -> crafting (no SPECIAL, ranked by total).
+Utility rooms come after training so a pass cannot starve progression, and crafting stays last.
+
+Radio studios ship as **PRODUCTION + CHARISMA**, so the production tier never picks them up; they are
+selected by ability instead of category. Storage is **CAPACITY + ENDURANCE** and its workers feed the
+vault-wide weapon-maintenance pool. **Living Quarters are CAPACITY + CHARISMA and are never staffed** by
+auto-assignment: posting there means `RESTING`, not working, and family scenarios own those rooms. Response
+Station placement is ordinary posting - hazard teams gate on the station existing and on active responders,
+not on who stands in it.
+
 ## Dweller XP and leveling
 
 `experience` is cumulative lifetime XP, never progress reset on level-up. Seeding,

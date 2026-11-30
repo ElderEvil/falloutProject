@@ -31,6 +31,10 @@ PRODUCTION_ABILITIES = [
 
 MEDSCI_ABILITIES = [SPECIALEnum.INTELLIGENCE]
 RADIO_ABILITIES = [SPECIALEnum.CHARISMA]
+RESPONSE_ABILITIES = [SPECIALEnum.ENDURANCE]
+# CAPACITY + ENDURANCE is the storage room family; Living Quarters are CAPACITY + CHARISMA and stay out of
+# every pass - auto-assignment would post dwellers there to rest, which is not a work posting.
+STORAGE_ABILITIES = [SPECIALEnum.ENDURANCE]
 TRAINING_ABILITIES = list(SPECIALEnum)
 
 
@@ -512,19 +516,38 @@ class DwellerAssignmentService:
         age_group: AgeGroupEnum | None = None,
     ) -> dict[str, int | list[dict[str, str]]]:
         """Intelligently assign unassigned dwellers to ALL room types based on SPECIAL stats.
-        Priority: Production -> Med/Science -> Radio -> Training -> Crafting.
+
+        Priority: Production -> Med/Science -> Radio -> Training -> Response -> Storage -> Crafting.
+        Utility rooms come after training so adding them cannot starve a vault's progression, and crafting
+        stays last because its rooms have no SPECIAL of their own.
         """
         all_rooms = await crud.room.get_by_categories(
             db_session,
             vault_id,
-            [RoomTypeEnum.PRODUCTION, RoomTypeEnum.MISC, RoomTypeEnum.TRAINING, RoomTypeEnum.CRAFTING],
+            [
+                RoomTypeEnum.PRODUCTION,
+                RoomTypeEnum.MISC,
+                RoomTypeEnum.TRAINING,
+                RoomTypeEnum.CRAFTING,
+                RoomTypeEnum.CAPACITY,
+                RoomTypeEnum.RESPONSE,
+            ],
         )
 
         production_rooms = [r for r in all_rooms if r.category == RoomTypeEnum.PRODUCTION]
         medsci_rooms = [
             r for r in all_rooms if r.category == RoomTypeEnum.MISC and r.ability == SPECIALEnum.INTELLIGENCE
         ]
-        radio_rooms = [r for r in all_rooms if r.category == RoomTypeEnum.MISC and r.ability == SPECIALEnum.CHARISMA]
+        # Radio studios are PRODUCTION + CHARISMA in the catalog; the MISC check keeps any older row working.
+        radio_rooms = [
+            r
+            for r in all_rooms
+            if r.ability == SPECIALEnum.CHARISMA and r.category in (RoomTypeEnum.PRODUCTION, RoomTypeEnum.MISC)
+        ]
+        response_rooms = [r for r in all_rooms if r.category == RoomTypeEnum.RESPONSE]
+        storage_rooms = [
+            r for r in all_rooms if r.category == RoomTypeEnum.CAPACITY and r.ability == SPECIALEnum.ENDURANCE
+        ]
         training_rooms = [r for r in all_rooms if r.category == RoomTypeEnum.TRAINING]
         crafting_rooms = [r for r in all_rooms if r.category == RoomTypeEnum.CRAFTING]
 
@@ -541,6 +564,8 @@ class DwellerAssignmentService:
             (medsci_rooms, MEDSCI_ABILITIES, False),
             (radio_rooms, RADIO_ABILITIES, False),
             (training_rooms, TRAINING_ABILITIES, True),
+            (response_rooms, RESPONSE_ABILITIES, False),
+            (storage_rooms, STORAGE_ABILITIES, False),
         ):
             unassigned_dwellers = await self._assign_to_rooms_proportional(
                 rooms,

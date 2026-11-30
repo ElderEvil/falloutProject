@@ -56,7 +56,22 @@ async def _auto_dweller(
 async def auto_assign_vault_fixture(async_session):
     data = create_fake_vault()
     data["user_id"] = await _owner_id(async_session)
-    return await crud.vault.create(async_session, VaultCreateWithUserID(**data))
+    vault = await crud.vault.create(async_session, VaultCreateWithUserID(**data))
+    # Auto-assignment is gated behind the Overseer's Office.
+    await _auto_room(async_session, vault, "Overseer's Office", RoomTypeEnum.MISC, size=6, size_max=6)
+    return vault
+
+
+async def test_auto_assign_requires_overseers_office(
+    async_client, async_session, superuser_token_headers, vault
+) -> None:
+    await _auto_room(async_session, vault, "Power Generator", RoomTypeEnum.PRODUCTION, SPECIALEnum.STRENGTH)
+    await _auto_dweller(async_session, vault, "Unposted")
+
+    response = await async_client.post(f"/vaults/{vault.id}/dwellers/auto-assign-all", headers=superuser_token_headers)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Build the Overseer's Office to auto-assign dwellers."
 
 
 @pytest.mark.smoke

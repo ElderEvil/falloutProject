@@ -19,7 +19,7 @@ from app.services.dweller_assignment_service import (
     DwellerAssignmentService,
     dweller_assignment_service,
 )
-from app.utils.exceptions import VaultOperationException
+from app.utils.exceptions import OverseersOfficeRequiredException, VaultOperationException
 
 SVC = "app.services.dweller_assignment_service"
 
@@ -120,6 +120,8 @@ def _assignment_env(
             return stack.enter_context(patch(f"{SVC}.crud.{path}", **kwargs))
 
         p(f"room.{room_getter}", new_callable=AsyncMock, return_value=list(rooms))
+        # Every pass is gated behind the Overseer's Office.
+        p("room.get_names_by_vault", new_callable=AsyncMock, return_value=["Overseer's Office"])
         mocks["adults"] = p("dweller.get_unassigned_adults", new_callable=AsyncMock, return_value=list(adults))
         if youth is None:
             mocks["youth"] = p("dweller.get_unassigned_youth")
@@ -445,12 +447,13 @@ class TestAutoAssignAllRooms:
             patch.object(svc, "_assign_to_rooms_proportional") as mock_assign,
             patch(f"{SVC}.crud.dweller.get_unassigned_youth", new_callable=AsyncMock, return_value=[]),
             patch(f"{SVC}.crud.dweller.lock_vault", new_callable=AsyncMock),
+            patch(f"{SVC}.crud.room.get_names_by_vault", new_callable=AsyncMock, return_value=["Overseer's Office"]),
         ):
             # production → d1 unassigned, medsci and radio have no rooms, training takes d1.
-            mock_assign.side_effect = [[d1], [d1], [d1], []]
+            mock_assign.side_effect = [[d1], [d1], [d1], [], [], []]
             mock_db.execute = AsyncMock(side_effect=[_make_exec_result([r_prod, r_train]), _make_exec_result([d1])])
             await svc.auto_assign_all_rooms(mock_db, "v1")
-        assert mock_assign.call_count == 4
+        assert mock_assign.call_count == 6
         assert mock_assign.call_args_list[1][0][3] == [d1]  # medsci receives d1
         assert mock_assign.call_args_list[3][0][3] == [d1]  # training receives d1
 
@@ -466,6 +469,29 @@ class TestAutoAssignAllRooms:
         assert result["assigned_count"] == 1
         assert result["assignments"][0]["room_id"] == str(_R_CRAFT)
         env["update"].assert_called_once()
+
+
+class TestOverseersOfficeGate:
+    @pytest.mark.asyncio
+    async def test_pass_refused_without_the_office(self, svc, mock_db):
+        with (
+            patch(f"{SVC}.crud.room.get_by_categories", new_callable=AsyncMock, return_value=[]),
+            patch(f"{SVC}.crud.room.get_names_by_vault", new_callable=AsyncMock, return_value=["Power Generator"]),
+            pytest.raises(OverseersOfficeRequiredException),
+        ):
+            await svc.auto_assign_all_rooms(mock_db, "v1")
+
+    @pytest.mark.asyncio
+    async def test_office_name_variants_unlock_the_pass(self, svc, mock_db):
+        # The aliases cover the catalog spelling and the snake_case objective type.
+        for name in ("Overseer's Office", "overseers_office"):
+            with (
+                patch(f"{SVC}.crud.room.get_by_categories", new_callable=AsyncMock, return_value=[]),
+                patch(f"{SVC}.crud.room.get_names_by_vault", new_callable=AsyncMock, return_value=[name]),
+                patch(f"{SVC}.crud.dweller.get_unassigned_adults", new_callable=AsyncMock, return_value=[]),
+                patch(f"{SVC}.crud.dweller.get_unassigned_youth", new_callable=AsyncMock, return_value=[]),
+            ):
+                await svc.auto_assign_all_rooms(mock_db, "v1")
 
 
 class TestTrainingReleaseOnReassignment:

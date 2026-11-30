@@ -12,7 +12,7 @@ import { useDwellerStore } from '../stores/dweller'
 import { ADULT_AGE_GROUPS, type DwellerShort } from '../models/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useRoomStore } from '@/modules/rooms/stores/room'
-import { isCraftingRoom, isTrainingRoom } from '@/modules/rooms/models/roomParts'
+import { isCraftingRoom, isOverseersOffice, isTrainingRoom } from '@/modules/rooms/models/roomParts'
 import { useBlockingOverlay } from '@/core/composables/useBlockingOverlay'
 
 interface Props {
@@ -69,6 +69,10 @@ const activeAgeFilter = computed(() =>
 
 const hasTrainingRooms = computed(() => roomStore.rooms.some((room) => isTrainingRoom(room)))
 const hasCraftingRooms = computed(() => roomStore.rooms.some((room) => isCraftingRoom(room)))
+// Vault-wide assignment is an Overseer decision, so the office gates every pass (the backend enforces it too).
+const hasOverseersOffice = computed(() => roomStore.rooms.some((room) => isOverseersOffice(room)))
+const officeLockHint = "Requires Overseer's Office"
+const withOfficeGate = (hint: string) => (hasOverseersOffice.value ? hint : officeLockHint)
 
 const emptyHint = 'No idle dwellers without a room match the current age filter'
 
@@ -81,27 +85,35 @@ const filterNote = computed(() =>
 const pluralFor = (count: number) => (count === 1 ? '' : 's')
 
 const productionTooltip = computed(() =>
-  eligibleByTarget.value.production === 0
-    ? emptyHint
-    : `Assign ${eligibleByTarget.value.production} idle dweller${pluralFor(eligibleByTarget.value.production)}${filterNote.value} to production rooms by best SPECIAL. Rooms can fill up, so fewer may be assigned.`
+  withOfficeGate(
+    eligibleByTarget.value.production === 0
+      ? emptyHint
+      : `Assign ${eligibleByTarget.value.production} idle dweller${pluralFor(eligibleByTarget.value.production)}${filterNote.value} to production rooms by best SPECIAL. Rooms can fill up, so fewer may be assigned.`
+  )
 )
 
 const allRoomsTooltip = computed(() =>
-  eligibleByTarget.value.all === 0
-    ? emptyHint
-    : `Assign ${eligibleByTarget.value.all} idle dweller${pluralFor(eligibleByTarget.value.all)}${filterNote.value} across all room types (production, med/science, radio, training, crafting) by best SPECIAL. Rooms can fill up, so fewer may be assigned.`
+  withOfficeGate(
+    eligibleByTarget.value.all === 0
+      ? emptyHint
+      : `Assign ${eligibleByTarget.value.all} idle dweller${pluralFor(eligibleByTarget.value.all)}${filterNote.value} across production, med/science, radio, training, response station, storage and crafting rooms by best SPECIAL. Rooms can fill up, so fewer may be assigned.`
+  )
 )
 
 const trainingTooltip = computed(() =>
-  eligibleByTarget.value.training === 0
-    ? emptyHint
-    : `Assign ${eligibleByTarget.value.training} idle dweller${pluralFor(eligibleByTarget.value.training)}${filterNote.value} to training rooms, prioritizing each room's lowest eligible SPECIAL stat.`
+  withOfficeGate(
+    eligibleByTarget.value.training === 0
+      ? emptyHint
+      : `Assign ${eligibleByTarget.value.training} idle dweller${pluralFor(eligibleByTarget.value.training)}${filterNote.value} to training rooms, prioritizing each room's lowest eligible SPECIAL stat.`
+  )
 )
 
 const craftingTooltip = computed(() =>
-  eligibleByTarget.value.crafting === 0
-    ? emptyHint
-    : `Assign ${eligibleByTarget.value.crafting} idle dweller${pluralFor(eligibleByTarget.value.crafting)}${filterNote.value} to crafting rooms, prioritizing the highest total SPECIAL.`
+  withOfficeGate(
+    eligibleByTarget.value.crafting === 0
+      ? emptyHint
+      : `Assign ${eligibleByTarget.value.crafting} idle dweller${pluralFor(eligibleByTarget.value.crafting)}${filterNote.value} to crafting rooms, prioritizing the highest total SPECIAL.`
+  )
 )
 
 const handleUnassignAll = async () => {
@@ -147,7 +159,7 @@ const handleAutoAssign = async (target: keyof typeof bulkAssignActions) => {
             size="sm"
             class="border-2 border-theme-primary"
             @click="handleAutoAssign('all')"
-            :disabled="autoAssigning === 'all' || eligibleByTarget.all === 0"
+            :disabled="autoAssigning === 'all' || eligibleByTarget.all === 0 || !hasOverseersOffice"
           >
             <Icon
               :icon="autoAssigning === 'all' ? 'mdi:loading' : 'mdi:auto-mode'"
@@ -168,7 +180,11 @@ const handleAutoAssign = async (target: keyof typeof bulkAssignActions) => {
             size="sm"
             class="border-2 border-theme-primary"
             @click="handleAutoAssign('production')"
-            :disabled="autoAssigning === 'production' || eligibleByTarget.production === 0"
+            :disabled="
+              autoAssigning === 'production' ||
+              eligibleByTarget.production === 0 ||
+              !hasOverseersOffice
+            "
           >
             <Icon
               :icon="autoAssigning === 'production' ? 'mdi:loading' : 'mdi:factory'"
@@ -189,7 +205,9 @@ const handleAutoAssign = async (target: keyof typeof bulkAssignActions) => {
             size="sm"
             class="border-2 border-theme-primary"
             @click="handleAutoAssign('training')"
-            :disabled="autoAssigning === 'training' || eligibleByTarget.training === 0"
+            :disabled="
+              autoAssigning === 'training' || eligibleByTarget.training === 0 || !hasOverseersOffice
+            "
           >
             <Icon
               :icon="autoAssigning === 'training' ? 'mdi:loading' : 'mdi:dumbbell'"
@@ -210,7 +228,9 @@ const handleAutoAssign = async (target: keyof typeof bulkAssignActions) => {
             size="sm"
             class="border-2 border-theme-primary"
             @click="handleAutoAssign('crafting')"
-            :disabled="autoAssigning === 'crafting' || eligibleByTarget.crafting === 0"
+            :disabled="
+              autoAssigning === 'crafting' || eligibleByTarget.crafting === 0 || !hasOverseersOffice
+            "
           >
             <Icon
               :icon="autoAssigning === 'crafting' ? 'mdi:loading' : 'mdi:hammer-wrench'"

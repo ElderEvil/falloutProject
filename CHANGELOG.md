@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.54.0 (2026-11-30)
+
+### Features
+
+* **vault:** fold the incident spawners into a menu and dock Build in the control bar ([#1629](https://github.com/ElderEvil/falloutProject/issues/1629)) 7edbc6b
+
 ## 3.53.1 (2026-11-30)
 
 ### Bug Fixes

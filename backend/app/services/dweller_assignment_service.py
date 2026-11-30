@@ -8,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.core.enums import ADULT_AGE_GROUPS, AgeGroupEnum, DwellerStatusEnum, RoomTypeEnum, SPECIALEnum
 from app.core.game_config import game_config
+from app.crud import training as training_crud
 from app.crud.dweller import determine_status_for_room
 from app.models.dweller import Dweller
 from app.models.room import Room
@@ -19,7 +20,7 @@ from app.services.room_assignment_policy import (
 )
 from app.services.training_service import training_service
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
-from app.utils.exceptions import ResourceConflictException
+from app.utils.exceptions import ResourceConflictException, VaultOperationException
 from app.utils.time import utcnow
 
 PRODUCTION_ABILITIES = [
@@ -66,10 +67,25 @@ class DwellerAssignmentService:
             return False
         return True
 
+    async def _release_active_training(self, db_session: AsyncSession, dweller: Dweller) -> None:
+        """Cancel a live training session before the dweller is posted elsewhere.
+
+        `DwellerService.update_dweller` does this whenever `room_id` changes, but the assignment
+        passes write the dweller row directly. Leaving the session ACTIVE keeps counting it against
+        the training room's capacity, so ghost rows eventually make every room read full and refuse
+        new trainees.
+        """
+        active_training = await training_crud.training.get_active_by_dweller(db_session, dweller.id)
+        if active_training is not None:
+            await training_service.cancel_training(db_session, active_training.id, dweller=dweller, commit=False)
+
     async def _persist_room_assignment(self, db_session: AsyncSession, dweller_id: UUID, room: Room) -> bool:
         """Persist a standard worker placement (room + derived status); False leaves it unassigned."""
         if not await self._try_claim_worker_slot(db_session, room):
             return False
+        dweller = await crud.dweller.get(db_session, dweller_id)
+        if dweller is not None:
+            await self._release_active_training(db_session, dweller)
         await crud.dweller.update(
             db_session,
             dweller_id,
@@ -131,7 +147,12 @@ class DwellerAssignmentService:
         if room.category == RoomTypeEnum.TRAINING:
             if not await self._try_claim_worker_slot(db_session, room):
                 return False
-            await training_service.start_training(db_session, dweller.id, room.id)
+            try:
+                await training_service.start_training(db_session, dweller.id, room.id)
+            except ResourceConflictException, VaultOperationException:
+                # Session capacity is counted from active trainings, not room occupancy, so a room can
+                # pass the slot claim and still be full. Skip it instead of aborting the whole pass.
+                return False
         elif not await self._persist_room_assignment(db_session, dweller.id, room):
             return False
 
@@ -359,6 +380,7 @@ class DwellerAssignmentService:
 
         for dweller in dwellers:
             if dweller.room_id is not None:
+                await self._release_active_training(db_session, dweller)
                 if dweller.room_id in arena_room_ids:
                     await arena_service.clear_fighter_slots_for_dweller(db_session, dweller.id, commit=False)
                 await crud.dweller.update(

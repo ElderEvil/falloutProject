@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.52.0 (2026-11-30)
+
+### Features
+
+* **broadcast:** report wounded dwellers, squash full meters, fix condition pronouns ([#1633](https://github.com/ElderEvil/falloutProject/issues/1633)) ee449af
+
 ## 3.51.0 (2026-11-30)
 
 ### Features

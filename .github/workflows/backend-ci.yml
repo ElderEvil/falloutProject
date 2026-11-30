@@ -81,4 +81,4 @@ jobs:
 
       - name: Run tests
         working-directory: backend
-        run: uv run pytest app/tests -n auto -v --tb=short --timeout=180 --timeout-method=thread
+        run: uv run pytest app/tests -n auto -v --tb=short --timeout=180 --timeout-method=thread --durations=0

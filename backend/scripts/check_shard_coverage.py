@@ -32,8 +32,7 @@ def collect(extra: list[str]) -> list[str]:
         print(out.stdout[-4000:], file=sys.stderr)
         print(out.stderr[-4000:], file=sys.stderr)
         sys.exit(f"collection failed for {extra or ['(all)']}")
-    ids = [line.strip() for line in out.stdout.splitlines() if "::" in line and not line.startswith(" ")]
-    return ids
+    return [line.strip() for line in out.stdout.splitlines() if "::" in line and not line.startswith(" ")]
 
 
 def main() -> int:

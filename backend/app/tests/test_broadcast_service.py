@@ -505,3 +505,44 @@ def test_with_ffmpeg_uses_wav_input():
         assert broadcast_service._post_process(b"wav") == (b"mp3", "audio/mpeg", "mp3")
     command = run.call_args.args[0]
     assert command[command.index("-f") + 1] == "wav"
+
+
+def _notif(kind: str, message: str, nid=None):
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    return SimpleNamespace(
+        id=nid or uuid4(),
+        meta_data={},
+        notification_type=kind,
+        title=kind.replace("_", " ").title(),
+        message=message,
+    )
+
+
+async def test_a_death_outranks_the_routine_feed(async_session, vault):
+    """Six level-ups in the last hour must not push a death out of the broadcast."""
+    death = _notif("dweller_died", "Nora has died. Cause: radiation")
+    routine = [_notif("level_up", f"Dweller {i} reached a new level") for i in range(5)]
+    with (
+        patch.object(crud.notification, "get_deaths_for_vault", AsyncMock(return_value=[death])),
+        patch.object(crud.notification, "get_recent_for_vault", AsyncMock(return_value=routine)),
+    ):
+        rows = await broadcast_service._recent_notifications(async_session, vault.id)
+    assert rows[0]["notification_type"] == "dweller_died"
+    assert len(rows) == 6
+
+
+async def test_a_death_already_in_the_feed_is_not_duplicated(async_session, vault):
+    death = _notif("dweller_died", "Nora has died. Cause: radiation")
+    with (
+        patch.object(crud.notification, "get_deaths_for_vault", AsyncMock(return_value=[death])),
+        patch.object(crud.notification, "get_recent_for_vault", AsyncMock(return_value=[death])),
+    ):
+        rows = await broadcast_service._recent_notifications(async_session, vault.id)
+    assert len(rows) == 1
+
+
+async def test_recent_notifications_reads_through_the_crud_feed(async_session, vault):
+    """Guards the feed's own query: a mismatched session parameter raises instead of returning rows."""
+    assert await broadcast_service._recent_notifications(async_session, vault.id) == []

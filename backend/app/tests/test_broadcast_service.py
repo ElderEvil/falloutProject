@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import event
 from sqlmodel import select
 
+from app import crud
 from app.crud.broadcast import create_broadcast
 from app.models.broadcast import Broadcast
 from app.services import broadcast_service
@@ -17,6 +18,8 @@ from app.services.broadcast_service import (
 )
 from app.utils.exceptions import (
     BroadcastRateLimitException,
+    RadioRoomRequiredException,
+    ResourceConflictException,
     TTSProviderException,
 )
 from app.utils.time import utcnow
@@ -281,6 +284,132 @@ async def test_insert_failure_rolls_back_and_deletes_upload(async_session, vault
             await regenerate(async_session, vault.id, vault_data=VAULT_DATA)
     await async_session.rollback()
     assert ((await async_session.exec(select(Broadcast))).all(), client.delete_file.call_count) == ([], 1)
+
+
+@asynccontextmanager
+async def _count_sql(async_session, predicate):
+    statements: list[str] = []
+    connection = (await async_session.connection()).sync_connection
+
+    def hook(_conn, _cursor, statement, _parameters, _context, _many):
+        if predicate(statement):
+            statements.append(statement)
+
+    event.listen(connection, "before_cursor_execute", hook)
+    try:
+        yield statements
+    finally:
+        event.remove(connection, "before_cursor_execute", hook)
+
+
+@contextmanager
+def _spy_radio_check_under_guard(events: list[str]):
+    """Spy on the placement guard and the radio re-check without replacing either."""
+    real_guard = broadcast_service.vault_placement_guard
+    real_require = broadcast_service._require_radio_room
+
+    @asynccontextmanager
+    async def guard_spy(db_session, vault_id, *, conflict_detail):
+        events.append("guard-enter")
+        async with real_guard(db_session, vault_id, conflict_detail=conflict_detail):
+            events.append("guard-held")
+            yield
+        events.append("guard-exit")
+
+    async def require_spy(db_session, vault_id):
+        events.append("radio-check")
+        return await real_require(db_session, vault_id)
+
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(broadcast_service, "vault_placement_guard", guard_spy))
+        stack.enter_context(patch.object(broadcast_service, "_require_radio_room", require_spy))
+        yield
+
+
+async def _demolish_during_tts(async_session, radio_room, monkeypatch) -> None:
+    """Make ``_prepare`` stand in for a demolition committing during the TTS wait."""
+    real_prepare = broadcast_service._prepare
+
+    async def prepare_after_demolition(*args, **kwargs):
+        await crud.room.delete(async_session, id=radio_room.id, soft=False)
+        return await real_prepare(*args, **kwargs)
+
+    monkeypatch.setattr(broadcast_service, "_prepare", prepare_after_demolition)
+
+
+async def test_daily_broadcast_is_not_created_when_the_radio_room_is_demolished_during_tts(
+    async_session, vault, radio_room, monkeypatch
+):
+    """A room demolished between the pre-check and the insert leaves no daily row behind."""
+    await _demolish_during_tts(async_session, radio_room, monkeypatch)
+    client = _storage()
+
+    with (
+        _pipeline(openrouter=_tts(enabled=True, audio=b"wav"), storage=client),
+        pytest.raises(RadioRoomRequiredException),
+    ):
+        await get_or_create_daily(async_session, vault.id, vault_data=VAULT_DATA)
+
+    assert (await async_session.exec(select(Broadcast))).all() == []
+    client.delete_file.assert_called_once()
+
+
+async def test_regenerate_is_not_created_when_the_radio_room_is_demolished_during_tts(
+    async_session, vault, radio_room, monkeypatch
+):
+    """The manual path refuses the insert too when the last radio room went away mid-render."""
+    await _demolish_during_tts(async_session, radio_room, monkeypatch)
+    client = _storage()
+
+    with (
+        _pipeline(openrouter=_tts(enabled=True, audio=b"wav"), storage=client),
+        pytest.raises(RadioRoomRequiredException),
+    ):
+        await regenerate(async_session, vault.id, vault_data=VAULT_DATA)
+
+    assert (await async_session.exec(select(Broadcast))).all() == []
+    client.delete_file.assert_called_once()
+
+
+@pytest.mark.parametrize("entry_point", [get_or_create_daily, regenerate])
+async def test_radio_room_is_rechecked_inside_the_placement_guard(async_session, vault, radio_room, entry_point):
+    """The no-room check runs again while the vault placement lock is held, not only before _prepare."""
+    events: list[str] = []
+
+    with _spy_radio_check_under_guard(events), _pipeline():
+        await entry_point(async_session, vault.id, vault_data=VAULT_DATA)
+
+    assert events == ["radio-check", "guard-enter", "guard-held", "radio-check", "guard-exit"]
+
+
+async def test_daily_broadcast_reports_a_busy_layout_without_writing(async_session, vault, radio_room, monkeypatch):
+    """A demolition holding the placement lock blocks the insert instead of racing it."""
+    client = _storage()
+
+    @asynccontextmanager
+    async def held_elsewhere(_source, _lock_key):
+        yield False
+
+    monkeypatch.setattr("app.core.db_locks.hold_advisory_lock", held_elsewhere)
+
+    with (
+        _pipeline(openrouter=_tts(enabled=True, audio=b"wav"), storage=client),
+        pytest.raises(ResourceConflictException),
+    ):
+        await get_or_create_daily(async_session, vault.id, vault_data=VAULT_DATA)
+
+    assert (await async_session.exec(select(Broadcast))).all() == []
+    client.delete_file.assert_called_once()
+
+
+async def test_cached_daily_broadcast_is_reused_without_a_second_insert(async_session, vault, radio_room):
+    """The cache check still short-circuits before the insert on the normal path."""
+    with _pipeline():
+        first = await get_or_create_daily(async_session, vault.id, vault_data=VAULT_DATA)
+        async with _count_sql(async_session, lambda s: s.startswith("INSERT INTO broadcast")) as inserts:
+            second = await get_or_create_daily(async_session, vault.id, vault_data=VAULT_DATA)
+
+    assert (first.id, second.id, inserts, second.script) == (first.id, first.id, [], first.script)
 
 
 def test_no_ffmpeg_returns_raw_wav():

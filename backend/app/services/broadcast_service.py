@@ -22,6 +22,7 @@ from app.models.vault import Vault
 from app.schemas.broadcast import BroadcastRead
 from app.services.elevenlabs_service import get_elevenlabs_tts_service
 from app.services.openrouter_tts_service import get_openrouter_tts_service
+from app.services.room_assignment_policy import vault_placement_guard
 from app.services.storage.factory import get_storage_client
 from app.utils.broadcast_script import build_daily_script
 from app.utils.exceptions import (
@@ -43,6 +44,10 @@ MP3_CONTENT_TYPE = "audio/mpeg"
 # Broadcast clips must be publicly readable; the default storage bucket is private.
 # Reuse the existing public narration bucket rather than creating another one.
 BROADCAST_AUDIO_BUCKET = "dweller-audio"
+
+# A demolition holds the vault's placement lock while it rewrites the grid, so the broadcast's
+# insert section reports contention the same way the other placement writers do.
+VAULT_LAYOUT_BUSY = "Vault layout is busy — try again."
 
 
 def _utc_today() -> date:
@@ -328,7 +333,9 @@ async def get_or_create_daily(
 
     Only a vault with a radio room airs; every other vault raises RadioRoomRequiredException.
     Generation happens outside the vault lock; the lock is taken only to re-check and insert,
-    so a slow TTS call does not block vault operations.
+    so a slow TTS call does not block vault operations. The vault placement lock covers that
+    insert section because a demolition can commit during the TTS wait: without it the row
+    could land in a vault whose last radio room is already gone.
     """
     today = _utc_today()
 
@@ -349,20 +356,23 @@ async def get_or_create_daily(
     )
 
     try:
-        await _require_vault_lock(db, vault_id)
-        existing = await get_today_broadcast(db, vault_id)
-        if existing:
-            await asyncio.to_thread(_delete_uploaded, audio_key)
-            return _serialize(existing)
-        broadcast = await create_broadcast(
-            db,
-            vault_id=vault_id,
-            title=title,
-            script=script,
-            audio_key=audio_key,
-            trigger="daily",
-        )
-        await db.commit()
+        async with vault_placement_guard(db, vault_id, conflict_detail=VAULT_LAYOUT_BUSY):
+            await _require_vault_lock(db, vault_id)
+            # Re-check under the placement lock: the room seen above can be demolished while TTS renders.
+            await _require_radio_room(db, vault_id)
+            existing = await get_today_broadcast(db, vault_id)
+            if existing:
+                await asyncio.to_thread(_delete_uploaded, audio_key)
+                return _serialize(existing)
+            broadcast = await create_broadcast(
+                db,
+                vault_id=vault_id,
+                title=title,
+                script=script,
+                audio_key=audio_key,
+                trigger="daily",
+            )
+            await db.commit()
     except Exception:
         await asyncio.to_thread(_delete_uploaded, audio_key)
         raise
@@ -382,7 +392,9 @@ async def regenerate(
     """Render a new manual broadcast for a vault with a radio room.
 
     Rate-limited to three per UTC day; a vault with no radio room raises
-    RadioRoomRequiredException before the limit is counted.
+    RadioRoomRequiredException before the limit is counted. The insert section runs
+    under the vault placement lock and re-checks the room, so a demolition that lands
+    during the TTS wait cannot leave a manual broadcast behind in a silent vault.
     """
     today = _utc_today()
 
@@ -401,18 +413,21 @@ async def regenerate(
     )
 
     try:
-        await _require_vault_lock(db, vault_id)
-        await _ensure_regeneration_allowed(db, vault_id, today)
-        previous = await get_today_broadcast(db, vault_id)
-        broadcast = await create_broadcast(
-            db,
-            vault_id=vault_id,
-            title=title,
-            script=script,
-            audio_key=audio_key,
-            trigger="manual",
-        )
-        await db.commit()
+        async with vault_placement_guard(db, vault_id, conflict_detail=VAULT_LAYOUT_BUSY):
+            await _require_vault_lock(db, vault_id)
+            await _ensure_regeneration_allowed(db, vault_id, today)
+            # Re-check under the placement lock: the room seen above can be demolished while TTS renders.
+            await _require_radio_room(db, vault_id)
+            previous = await get_today_broadcast(db, vault_id)
+            broadcast = await create_broadcast(
+                db,
+                vault_id=vault_id,
+                title=title,
+                script=script,
+                audio_key=audio_key,
+                trigger="manual",
+            )
+            await db.commit()
     except Exception:
         await asyncio.to_thread(_delete_uploaded, audio_key)
         raise

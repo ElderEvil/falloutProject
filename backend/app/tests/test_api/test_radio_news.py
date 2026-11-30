@@ -1,4 +1,5 @@
-from unittest.mock import AsyncMock
+from contextlib import contextmanager
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,6 +71,34 @@ async def test_radio_news_regenerate_with_a_radio_room_is_not_a_conflict(
 
     assert response.status_code == 200
     assert response.json()["trigger"] == "manual"
+
+
+@contextmanager
+def _demolish_mid_render(session, room):
+    """Delete the room inside ``_prepare``, standing in for a demolition committing during the TTS wait."""
+    real_prepare = broadcast_service._prepare
+
+    async def prepare_after_demolition(*args, **kwargs):
+        await crud.room.delete(session, id=room.id, soft=False)
+        return await real_prepare(*args, **kwargs)
+
+    with patch.object(broadcast_service, "_prepare", prepare_after_demolition):
+        yield
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+async def test_radio_news_is_404_when_the_room_is_demolished_mid_render(
+    async_client, async_session, superuser_token_headers, method
+):
+    vault = await _vault(async_session, with_radio=True)
+    room = (await crud.room.get_all_by_vault(async_session, vault.id))[0]
+    path = f"/vaults/{vault.id}/radio-news" + ("/regenerate" if method == "post" else "")
+
+    with _demolish_mid_render(async_session, room):
+        response = await getattr(async_client, method)(path, headers=superuser_token_headers)
+
+    assert response.status_code == 404
+    assert await get_today_broadcast(async_session, vault.id) is None
 
 
 @pytest.mark.parametrize("method", ["get", "post"])

@@ -18,6 +18,7 @@ from app.crud.broadcast import (
     get_audio_keys_before,
     get_today_broadcast,
 )
+from app.models.notification import Notification
 from app.models.vault import Vault
 from app.schemas.broadcast import BroadcastRead
 from app.services.elevenlabs_service import get_elevenlabs_tts_service

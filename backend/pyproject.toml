@@ -47,7 +47,7 @@ test = [
     "aiosqlite>=0.22.1",
     "coverage>=7.15.4",
     "factory-boy>=3.3.3",
-    "fakeredis[lua]>=2.36.2",
+    "fakeredis[lua]>=2.41.0",
     "pydantic-ai-slim[typesafe]>=2.65.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
@@ -61,7 +61,7 @@ lint = [
     "ty>=0.0.99",
 ]
 dev = [
-    "fakeredis[lua]>=2.36.2",
+    "fakeredis[lua]>=2.41.0",
     "memray>=1.20.0",
 ]
 

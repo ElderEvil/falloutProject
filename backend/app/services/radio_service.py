@@ -449,15 +449,20 @@ class RadioService:
         vault_id: UUID,
         caps_cost: int | None = None,
         override: DwellerCreateCommonOverride | None = None,
-    ) -> tuple[Dweller, bool]:
-        """Manually recruit a dweller for caps."""
+    ) -> tuple[Dweller, bool, int]:
+        """Manually recruit a dweller for caps.
+
+        ``caps_cost`` is an internal/test override. When omitted, the price is recomputed after
+        ``lock_population_for_update`` returns, from the locked population, so a recruit that committed first
+        cannot leave the caller charged a quote that predates the lock.
+
+        Returns:
+            The new dweller, whether it was recycled, and the caps actually charged.
+        """
         from app.crud import vault as crud_vault
         from app.services.vault_service import vault_service
 
         vault = await crud_vault.get(db_session, vault_id)
-
-        if caps_cost is None:
-            caps_cost = await RadioService.calculate_manual_recruit_price(db_session, vault_id)
 
         radio_rooms = await RadioService.get_radio_rooms(db_session, vault_id)
         if not radio_rooms:
@@ -474,6 +479,9 @@ class RadioService:
         vault, population = await crud.vault.lock_population_for_update(db_session, vault_id)
         if crud.vault.population_limit_reached(vault.population_max, population):
             raise ValidationException(detail=RadioService._population_limit_message(vault, population))
+
+        if caps_cost is None:
+            caps_cost = await RadioService.calculate_manual_recruit_price(db_session, vault_id, population=population)
 
         if vault.bottle_caps < caps_cost:
             msg = f"Insufficient caps ({vault.bottle_caps}/{caps_cost})"
@@ -492,7 +500,7 @@ class RadioService:
             recycled,
         )
 
-        return dweller, recycled
+        return dweller, recycled, caps_cost
 
     @staticmethod
     async def get_recruitment_stats(

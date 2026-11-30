@@ -100,6 +100,33 @@ async def test_manual_recruit_success(async_client, async_session, superuser_tok
     assert vault_response.json()["bottle_caps"] == 1000 - price
 
 
+async def test_manual_recruit_charges_the_price_under_the_population_lock(
+    async_client, async_session, superuser_token_headers, monkeypatch
+):
+    """A recruit that commits before the lock raises the charge above the stats quote."""
+    vault = await _vault(async_session, 993, bottle_caps=100_000, population_max=10)
+    room = await _radio_room(async_session, vault)
+    await _staff(async_session, vault, room, first_name="First", last_name="DJ")
+    stats = await async_client.get(f"/radio/vault/{vault.id}/stats", headers=superuser_token_headers)
+    quote = stats.json()["manual_cost_caps"]
+
+    real_lock = crud.vault.lock_population_for_update
+
+    async def lock_after_arrival(db_session, vault_id):
+        await _staff(db_session, vault, room, first_name="Second", last_name="DJ")
+        return await real_lock(db_session, vault_id)
+
+    monkeypatch.setattr(crud.vault, "lock_population_for_update", lock_after_arrival)
+
+    response = await async_client.post(f"/radio/vault/{vault.id}/recruit", headers=superuser_token_headers, json={})
+
+    assert response.status_code == 200
+    charged = response.json()["caps_spent"]
+    assert charged > quote
+    vault_response = await async_client.get(f"/vaults/{vault.id}", headers=superuser_token_headers)
+    assert vault_response.json()["bottle_caps"] == 100_000 - charged
+
+
 async def test_set_radio_mode(async_client, async_session, superuser_token_headers):
     vault = await _vault(async_session, 994)
     response = await async_client.put(

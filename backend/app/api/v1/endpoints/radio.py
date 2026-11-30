@@ -48,11 +48,10 @@ async def manual_recruit_dweller(
     """
     await get_user_vault_or_403(vault_id, user, db_session)
 
-    caps_cost = await radio_service.calculate_manual_recruit_price(db_session, vault_id)
-    dweller, recycled = await radio_service.manual_recruit(
+    # The service quotes under the population lock; report the charge it actually made.
+    dweller, recycled, caps_spent = await radio_service.manual_recruit(
         db_session,
         vault_id,
-        caps_cost=caps_cost,
         override=recruit_request.override,
     )
 
@@ -61,7 +60,7 @@ async def manual_recruit_dweller(
     return RecruitmentResponse(
         dweller=DwellerRead.model_validate(dweller),
         message=f"{dweller.display_name} has joined your vault!",
-        caps_spent=caps_cost,
+        caps_spent=caps_spent,
         recycled=recycled,
     )
 

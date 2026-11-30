@@ -62,8 +62,12 @@ export function useRadioRoom(
       return
     }
 
+    const generation = authStore.sessionGeneration
+
     try {
       const data = await getRadioStats(vaultIdValue)
+      // A vault switch or session change while the request was in flight owns the state now.
+      if (vaultId.value !== vaultIdValue || authStore.sessionGeneration !== generation) return
       if (data.manual_cost_caps != null) {
         manualRecruitCost.value = data.manual_cost_caps
       }
@@ -119,6 +123,9 @@ export function useRadioRoom(
     } catch {
       toast.warning('Radio mode changed, but vault details could not refresh')
     }
+
+    // Raid risk and the beacon warning depend on the mode, so the cached stats are stale now.
+    await loadRadioStats()
 
     toast.success(`Radio mode set to ${mode}`)
   }

@@ -295,7 +295,7 @@ async def test_ratio_vault_rolls_gender_for_fresh_rare_and_recycled_radio_recrui
     assert (recruit.gender, recruit.rarity) == (majority, RarityEnum.RARE)
     assert recruit.id != deleted_dweller.id
     with patch("random.random", return_value=0.0), patch("random.randrange", return_value=8):
-        recruit, recycled = await RadioService.manual_recruit(async_session, vault.id, caps_cost=0)
+        recruit, recycled, _ = await RadioService.manual_recruit(async_session, vault.id, caps_cost=0)
     assert recycled
     assert (recruit.id, recruit.gender) == (deleted_dweller.id, minority)
 
@@ -332,11 +332,42 @@ async def test_manual_recruit_success(async_session, vault, radio_room, radio_dw
     await _commit(async_session, vault, bottle_caps=2000)
     initial_caps = vault.bottle_caps
     price = await RadioService.calculate_manual_recruit_price(async_session, vault.id)
-    dweller, _ = await RadioService.manual_recruit(async_session, vault.id)
+    dweller, recycled, charged = await RadioService.manual_recruit(async_session, vault.id)
     assert dweller is not None
     assert dweller.vault_id == vault.id
+    assert (charged, recycled) == (price, False)
     await async_session.refresh(vault)
-    assert vault.bottle_caps == initial_caps - price
+    assert vault.bottle_caps == initial_caps - charged
+
+
+async def test_manual_recruit_charges_the_price_quoted_under_the_lock(
+    async_session, vault, radio_room, radio_dweller, monkeypatch
+) -> None:
+    await _commit(async_session, vault, bottle_caps=100_000)
+    stale_quote = await RadioService.calculate_manual_recruit_price(async_session, vault.id)
+    real_lock = crud.vault.lock_population_for_update
+
+    async def lock_after_concurrent_arrival(session, vault_id):
+        await _make_dweller(session, vault)  # the racing recruit commits before our lock is granted
+        return await real_lock(session, vault_id)
+
+    monkeypatch.setattr(crud.vault, "lock_population_for_update", lock_after_concurrent_arrival)
+
+    _, _, charged = await RadioService.manual_recruit(async_session, vault.id)
+
+    assert charged > stale_quote
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == 100_000 - charged
+
+
+async def test_manual_recruit_honours_an_explicit_caps_override(
+    async_session, vault, radio_room, radio_dweller
+) -> None:
+    await _commit(async_session, vault, bottle_caps=1000)
+    _, _, charged = await RadioService.manual_recruit(async_session, vault.id, caps_cost=0)
+    assert charged == 0
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == 1000
 
 
 @pytest.mark.parametrize(

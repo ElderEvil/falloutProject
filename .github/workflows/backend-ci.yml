@@ -93,4 +93,6 @@ jobs:
         with:
           name: test-durations
           path: backend/.test_durations
+          # .test_durations is a dotfile; upload-artifact skips those by default.
+          include-hidden-files: true
           retention-days: 1

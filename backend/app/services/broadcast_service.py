@@ -355,6 +355,7 @@ async def get_or_create_daily(
         variant_seed=f"{vault_id}:{today.isoformat()}",
     )
 
+    committed = False
     try:
         async with vault_placement_guard(db, vault_id, conflict_detail=VAULT_LAYOUT_BUSY):
             await _require_vault_lock(db, vault_id)
@@ -373,8 +374,11 @@ async def get_or_create_daily(
                 trigger="daily",
             )
             await db.commit()
+            # Only a failure before this point leaves a row pointing at the upload; releasing the guard can fail too.
+            committed = True
     except Exception:
-        await asyncio.to_thread(_delete_uploaded, audio_key)
+        if not committed:
+            await asyncio.to_thread(_delete_uploaded, audio_key)
         raise
     await db.refresh(broadcast)
     result = _serialize(broadcast, audio_url=audio_url)
@@ -412,6 +416,7 @@ async def regenerate(
         variant_seed=f"{vault_id}:{today.isoformat()}:regen:{uuid4()}",
     )
 
+    committed = False
     try:
         async with vault_placement_guard(db, vault_id, conflict_detail=VAULT_LAYOUT_BUSY):
             await _require_vault_lock(db, vault_id)
@@ -428,8 +433,11 @@ async def regenerate(
                 trigger="manual",
             )
             await db.commit()
+            # Only a failure before this point leaves a row pointing at the upload; releasing the guard can fail too.
+            committed = True
     except Exception:
-        await asyncio.to_thread(_delete_uploaded, audio_key)
+        if not committed:
+            await asyncio.to_thread(_delete_uploaded, audio_key)
         raise
     await db.refresh(broadcast)
     await _delete_superseded(previous, audio_key)

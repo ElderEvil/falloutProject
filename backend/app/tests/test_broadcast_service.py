@@ -412,6 +412,48 @@ async def test_cached_daily_broadcast_is_reused_without_a_second_insert(async_se
     assert (first.id, second.id, inserts, second.script) == (first.id, first.id, [], first.script)
 
 
+@contextmanager
+def _guard_fails_on_release():
+    """Enter the real placement guard, then fail while releasing it."""
+    real_guard = broadcast_service.vault_placement_guard
+
+    @asynccontextmanager
+    async def failing_guard(db_session, vault_id, *, conflict_detail):
+        async with real_guard(db_session, vault_id, conflict_detail=conflict_detail):
+            yield
+        raise RuntimeError("advisory lock release failed")
+
+    with patch.object(broadcast_service, "vault_placement_guard", failing_guard):
+        yield
+
+
+async def test_daily_broadcast_keeps_the_audio_when_the_guard_fails_after_commit(async_session, vault, radio_room):
+    storage = _storage()
+    with (
+        _pipeline(openrouter=_tts(enabled=True), storage=storage),
+        _guard_fails_on_release(),
+        pytest.raises(RuntimeError, match="advisory lock release failed"),
+    ):
+        await get_or_create_daily(async_session, vault.id, vault_data=VAULT_DATA)
+
+    rows = (await async_session.exec(select(Broadcast))).all()
+    # The row is committed and references the upload, so the upload must survive the failed release.
+    assert (len(rows), rows[0].audio_key is None, storage.delete_file.call_count) == (1, False, 0)
+
+
+async def test_regenerate_keeps_the_audio_when_the_guard_fails_after_commit(async_session, vault, radio_room):
+    storage = _storage()
+    with (
+        _pipeline(openrouter=_tts(enabled=True), storage=storage),
+        _guard_fails_on_release(),
+        pytest.raises(RuntimeError, match="advisory lock release failed"),
+    ):
+        await regenerate(async_session, vault.id, vault_data=VAULT_DATA)
+
+    rows = (await async_session.exec(select(Broadcast))).all()
+    assert (len(rows), rows[0].audio_key is None, storage.delete_file.call_count) == (1, False, 0)
+
+
 def test_no_ffmpeg_returns_raw_wav():
     with patch("app.services.broadcast_service.shutil.which", return_value=None):
         assert broadcast_service._post_process(b"wav") == (b"wav", "audio/wav", "wav")

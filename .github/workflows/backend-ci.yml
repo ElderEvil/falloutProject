@@ -23,13 +23,16 @@ concurrency:
 
 jobs:
   backend-ci:
-    name: Backend Tests (${{ matrix.python-version }})
+    name: Backend Tests (${{ matrix.python-version }}, shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         python-version: ['3.14']
+        # 3 shards = 115s of recorded test time each. The suite is database-bound, so
+        # separate runners (each with its own Postgres) beat extra xdist workers.
+        shard: [1, 2, 3]
     env:
       UV_PYTHON: ${{ matrix.python-version }}
       UTC_MIGRATION_REQUIRE_POSTGRES: '1'
@@ -81,18 +84,56 @@ jobs:
 
       - name: Run tests
         working-directory: backend
-        # Records every test's duration; `--durations` alone has a 5ms floor and
-        # silently drops fast tests, which wrecks the shard balance.
+        # Group assignment comes from backend/.test_durations, recorded by a full run.
+        # scripts/check_shard_coverage.py proves the groups partition the suite.
         run: >-
           uv run pytest app/tests -n auto -v --tb=short --timeout=180 --timeout-method=thread
-          --store-durations --durations-path .test_durations
+          --splits 3 --group ${{ matrix.shard }}
 
-      - name: Upload recorded durations
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  shard-coverage:
+    name: Shard coverage and balance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UTC_MIGRATION_REQUIRE_POSTGRES: '1'
+    permissions:
+      contents: read
+
+    services:
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: fallout_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: test-durations
-          path: backend/.test_durations
-          # .test_durations is a dotfile; upload-artifact skips those by default.
-          include-hidden-files: true
-          retention-days: 1
+          persist-credentials: false
+
+      - name: Set up backend test environment
+        uses: ./.github/actions/backend-test-setup
+
+      # Guards against a shard silently losing tests: collects every group, asserts the
+      # union equals the full collection with no duplicates, and checks the balance.
+      - name: Prove the shards partition the suite
+        working-directory: backend
+        run: uv run python scripts/check_shard_coverage.py --splits 3

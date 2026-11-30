@@ -75,9 +75,30 @@ def test_human_child_entries_are_distinct_per_gender() -> None:
 def test_conditions_append_to_the_identity_and_multiply_speed() -> None:
     base = resolve_voice("human", "adult", "male")
     injured = resolve_voice("human", "adult", "male", ["injured"])
-    assert injured.instructions == f"{base.instructions} {CONDITION_FRAGMENTS['injured'][0]}"
+    assert injured.instructions == (
+        f"{base.instructions} He is wounded: strained, shallow breaths, gritting through pain, "
+        "voice breaking at the end."
+    )
     assert injured.speed == pytest.approx(base.speed * 0.95)
     assert injured.voice == base.voice
+
+
+@pytest.mark.parametrize(
+    ("gender", "subject", "possessive", "be", "have"),
+    [
+        ("female", "she", "her", "is", "has"),
+        ("male", "he", "his", "is", "has"),
+        ("synth", "they", "their", "are", "have"),
+        (None, "they", "their", "are", "have"),
+    ],
+)
+def test_condition_fragments_follow_the_dwellers_pronouns(
+    gender: str | None, subject: str, possessive: str, be: str, have: str
+) -> None:
+    instructions = resolve_voice("human", "adult", gender, ["injured", "rad_sick", "exhausted"]).instructions.lower()
+    assert f"{subject} {be} wounded" in instructions
+    assert f"faint rasp in {possessive} throat" in instructions
+    assert f"{subject} {have} been awake" in instructions
 
 
 def test_repeated_condition_does_not_stack_twice() -> None:

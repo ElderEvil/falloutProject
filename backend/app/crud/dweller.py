@@ -419,6 +419,14 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         rows = (await db_session.execute(query)).all()
         return {str(gender.value if hasattr(gender, "value") else gender): int(count) for gender, count in rows}
 
+    async def count_wounded_and_rad_sick(self, db_session: AsyncSession, vault_id: UUID) -> tuple[int, int]:
+        """(wounded, rad_sick) living dwellers; the 40% thresholds match voice_cast.conditions_for."""
+        wounded = func.sum(case((self.model.health * 10 < self.model.max_health * 4, 1), else_=0))
+        rad_sick = func.sum(case((self.model.radiation * 10 >= self.model.max_health * 4, 1), else_=0))
+        query = select(wounded, rad_sick).where(*self._living_conditions(vault_id))
+        row = (await db_session.execute(query)).one()
+        return int(row[0] or 0), int(row[1] or 0)
+
     async def get_pending_exit_requests(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
         """Living dwellers who have asked to leave and are still waiting."""
         query = (

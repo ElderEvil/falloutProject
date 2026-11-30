@@ -156,6 +156,43 @@ async def test_daily_broadcast_without_explicit_context_uses_vault_stats(async_s
     assert "Vault the vault" not in result.script
 
 
+async def _prepared_script(async_session, vault) -> str:
+    with _pipeline():
+        _, script, _, _ = await broadcast_service._prepare(
+            async_session,
+            vault.id,
+            VAULT_DATA,
+            recent_notifications=None,
+            gender_counts=None,
+            today=broadcast_service._utc_today(),
+        )
+    return script
+
+
+async def test_prepared_script_reports_a_wounded_dweller(async_session, vault, radio_room, dweller):
+    dweller.health = 1
+    dweller.max_health = 100
+    dweller.radiation = 0
+    await async_session.commit()
+
+    script = await _prepared_script(async_session, vault)
+
+    assert "1 dweller is recovering from wounds" in script
+
+
+async def test_prepared_script_has_no_medbay_segment_when_everyone_is_healthy(
+    async_session, vault, radio_room, dweller
+):
+    dweller.health = 100
+    dweller.max_health = 100
+    dweller.radiation = 0
+    await async_session.commit()
+
+    script = await _prepared_script(async_session, vault)
+
+    assert "medbay" not in script.lower()
+
+
 async def test_regenerate_creates_manual_rows_and_enforces_cap(async_session, vault, radio_room):
     with _pipeline():
         for _ in range(MAX_REGENERATIONS_PER_DAY):

@@ -5,13 +5,14 @@ import RadioControls from '@/modules/rooms/components/RadioControls.vue'
 
 vi.mock('@iconify/vue', () => createIconifyMock())
 
-function mountControls(mode: string) {
+function mountControls(mode: string, raidRiskPerHour = 0) {
   return mount(RadioControls, {
     props: {
       localRadioMode: mode,
       isRecruiting: false,
       manualRecruitCost: 100,
       assignedDwellers: [],
+      raidRiskPerHour,
     },
     global: {
       stubs: { Icon: true },
@@ -34,5 +35,35 @@ describe('RadioControls status dot', () => {
 
     expect(wrapper.text()).toContain('Broadcasting')
     expect(wrapper.get('.status-dot').attributes('class')).not.toMatch(/(^|\s)recruiting(\s|$)/)
+  })
+})
+
+describe('RadioControls raid beacon warning', () => {
+  it('is hidden in happiness mode even when raiders are expected', () => {
+    const wrapper = mountControls('happiness', 0.15)
+
+    expect(wrapper.find('.beacon-warning').exists()).toBe(false)
+  })
+
+  it('is hidden when there is no raid risk', () => {
+    const wrapper = mountControls('recruitment', 0)
+
+    expect(wrapper.find('.beacon-warning').exists()).toBe(false)
+  })
+
+  it('estimates the raider interval from the hourly risk', () => {
+    const wrapper = mountControls('recruitment', 0.15)
+
+    expect(wrapper.get('.beacon-warning').text()).toBe(
+      'This broadcast is a beacon — expect raiders roughly every 7 h.'
+    )
+  })
+
+  it('says within the hour when raids are at least hourly', () => {
+    const wrapper = mountControls('recruitment', 2)
+
+    expect(wrapper.get('.beacon-warning').text()).toBe(
+      'This broadcast is a beacon — expect raiders within the hour.'
+    )
   })
 })

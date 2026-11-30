@@ -107,6 +107,21 @@ vi.mock('@/core/plugins/axios', () => ({
           },
         })
       }
+      if (url.includes('/radio/') && url.endsWith('/stats')) {
+        return Promise.resolve({
+          data: {
+            has_radio: true,
+            recruitment_rate: 0.1,
+            rate_per_hour: 1.5,
+            estimated_hours_per_recruit: 4,
+            radio_rooms_count: 1,
+            manual_cost_caps: 100,
+            radio_mode: 'recruitment',
+            radio_happiness_bonus: 0,
+            raid_risk_per_hour: 0.15,
+          },
+        })
+      }
       if (url.endsWith('/rush')) {
         return Promise.resolve({
           data: {
@@ -861,16 +876,19 @@ describe('RoomDetailModal', () => {
       expect(recruitBtn.attributes('disabled')).toBeDefined()
     })
 
-    it('enables recruitment with the cost once the room is staffed', () => {
+    it('enables recruitment with the cost once the room is staffed', async () => {
       seedRadioDwellers()
+      useAuthStore().token = 'test-token'
 
       const wrapper = mountRoom(radioRoom)
+      await flushPromises()
       const recruitBtn = wrapper.find('.recruit-btn')
 
       expect(recruitBtn.exists()).toBe(true)
       expect(recruitBtn.attributes('disabled')).toBeUndefined()
       expect(wrapper.text()).toContain('Recruit Dweller')
       expect(wrapper.text()).toContain('100 caps')
+      expect(wrapper.get('.beacon-warning').text()).toContain('every 7 h')
     })
   })
 

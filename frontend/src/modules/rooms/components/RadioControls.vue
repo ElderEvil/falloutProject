@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { Alert } from '@/core/components/ui/alert'
@@ -9,9 +10,23 @@ interface Props {
   isRecruiting: boolean
   manualRecruitCost: number
   assignedDwellers: DwellerShort[]
+  raidRiskPerHour: number
 }
 
-defineProps<Props>()
+const props = defineProps<Props>()
+
+/**
+ * Recruitment broadcasts draw raiders. Keep the warning to a single compact
+ * line, and never round a sub-hour risk down to "every 1 h".
+ */
+const beaconWarning = computed(() => {
+  if (props.localRadioMode !== 'recruitment' || props.raidRiskPerHour <= 0) return ''
+  if (props.raidRiskPerHour >= 1) {
+    return 'This broadcast is a beacon — expect raiders within the hour.'
+  }
+  const hours = Math.max(1, Math.round(1 / props.raidRiskPerHour))
+  return `This broadcast is a beacon — expect raiders roughly every ${hours} h.`
+})
 
 const emit = defineEmits<{
   switchMode: [mode: 'recruitment' | 'happiness']
@@ -57,6 +72,16 @@ const emit = defineEmits<{
         Happiness
       </button>
     </div>
+
+    <!-- Raid Beacon Warning -->
+    <Alert
+      v-if="beaconWarning"
+      variant="default"
+      class="beacon-warning mb-1 border-warning bg-warning/10 px-3 py-1.5 text-xs text-warning sm:whitespace-nowrap"
+    >
+      <Icon icon="mdi:radio-tower" class="h-4 w-4 shrink-0" />
+      {{ beaconWarning }}
+    </Alert>
 
     <!-- Staffing Warning -->
     <Alert

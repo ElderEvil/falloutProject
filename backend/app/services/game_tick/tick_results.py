@@ -83,6 +83,7 @@ class ResourcesStats(TypedDict, total=False):
 
 class RadioStats(TypedDict, total=False):
     recruited: int
+    raids: int
     error: str
 
 

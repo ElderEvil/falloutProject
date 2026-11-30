@@ -396,6 +396,7 @@ onUnmounted(() => {
             :is-recruiting="isRecruiting"
             :manual-recruit-cost="manualRecruitCost"
             :assigned-dwellers="assignedDwellers"
+            :raid-risk-per-hour="radioStats?.raidRiskPerHour ?? 0"
             @switch-mode="handleSwitchRadioMode"
             @recruit="handleRecruitDweller"
           />

@@ -19,6 +19,7 @@ interface RadioStats {
   manualCostCaps: number
   radioMode: string
   radioHappinessBonus: number
+  raidRiskPerHour: number
 }
 
 export function useRadioRoom(
@@ -61,8 +62,12 @@ export function useRadioRoom(
       return
     }
 
+    const generation = authStore.sessionGeneration
+
     try {
       const data = await getRadioStats(vaultIdValue)
+      // A vault switch or session change while the request was in flight owns the state now.
+      if (vaultId.value !== vaultIdValue || authStore.sessionGeneration !== generation) return
       if (data.manual_cost_caps != null) {
         manualRecruitCost.value = data.manual_cost_caps
       }
@@ -74,6 +79,7 @@ export function useRadioRoom(
         manualCostCaps: data.manual_cost_caps ?? 0,
         radioMode: data.radio_mode ?? 'recruitment',
         radioHappinessBonus: data.radio_happiness_bonus ?? 0,
+        raidRiskPerHour: data.raid_risk_per_hour ?? 0,
       }
     } catch (error) {
       notifyErrorOnce(error, 'Failed to load radio stats')
@@ -117,6 +123,9 @@ export function useRadioRoom(
     } catch {
       toast.warning('Radio mode changed, but vault details could not refresh')
     }
+
+    // Raid risk and the beacon warning depend on the mode, so the cached stats are stale now.
+    await loadRadioStats()
 
     toast.success(`Radio mode set to ${mode}`)
   }

@@ -11555,6 +11555,8 @@ export interface components {
              * @default 0
              */
             radio_happiness_bonus: number;
+            /** Raid Risk Per Hour */
+            raid_risk_per_hour: number;
         };
         /**
          * RaidCreate

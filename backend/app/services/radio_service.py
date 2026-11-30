@@ -2,15 +2,17 @@
 
 import logging
 import random
+from datetime import timedelta
 from types import ModuleType
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import GenderEnum, RarityEnum
+from app.core.enums import GenderEnum, IncidentType, RarityEnum
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
+from app.models.incident import Incident
 from app.models.room import Room
 from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreateCommonOverride
@@ -18,6 +20,7 @@ from app.services.notification_service import notification_service
 from app.services.room_service import room_service
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.exceptions import ValidationException, VaultOperationException
+from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +101,41 @@ class RadioService:
         return rate
 
     @staticmethod
+    def _population_price_factor(population: int) -> float:
+        """Price multiplier for vault size, flat at the floor and capped by config."""
+        settings = game_config.radio
+        raw = 1.0 + settings.recruit_cost_population_slope * (population - settings.recruit_cost_population_floor)
+        return min(max(raw, 1.0), settings.recruit_cost_max_multiplier)
+
+    @staticmethod
+    async def calculate_manual_recruit_price(
+        db_session: AsyncSession,
+        vault_id: UUID,
+        *,
+        population: int | None = None,
+    ) -> int:
+        """Caps for one manual recruit: the base price scaled by vault size and recent arrivals.
+
+        ``get_joined_since`` does not filter soft-deleted or dead rows, so the join count is filtered here to
+        mirror ``count_living_in_vault``. Rounded to the nearest 10 for legible prices, never below the base.
+        """
+        settings = game_config.radio
+        if population is None:
+            population = await crud.dweller.count_living_in_vault(db_session, vault_id)
+
+        joined = await crud.dweller.get_joined_since(
+            db_session,
+            vault_id=vault_id,
+            since=utcnow() - timedelta(hours=settings.recruit_cost_join_window_hours),
+        )
+        joins = sum(1 for dweller in joined if not dweller.is_deleted and not dweller.is_dead)
+
+        population_factor = RadioService._population_price_factor(population)
+        join_factor = 1.0 + settings.recruit_cost_join_step * joins
+        price = round(settings.manual_recruitment_cost * population_factor * join_factor / 10.0) * 10
+        return max(settings.manual_recruitment_cost, price)
+
+    @staticmethod
     async def calculate_happiness_bonus(
         db_session: AsyncSession,
         vault: Vault,
@@ -123,6 +161,127 @@ class RadioService:
         }
 
         return float(game_config.radio.happiness_bonus * len(staffed_rooms))
+
+    @staticmethod
+    async def _staffed_radio_tiers(db_session: AsyncSession, vault_id: UUID, radio_rooms: list[Room]) -> set[int]:
+        """Tiers of the radio rooms with at least one dweller actively working the broadcast."""
+        room_dwellers = await crud.dweller.get_by_room_ids(db_session, vault_id, [room.id for room in radio_rooms])
+        staffed_rooms = {
+            dweller.room_id for dweller in room_dwellers if dweller.room_id is not None and dweller.status == "working"
+        }
+        return {room.tier for room in radio_rooms if room.id in staffed_rooms}
+
+    @staticmethod
+    async def calculate_raid_risk(
+        db_session: AsyncSession,
+        vault: Vault,
+        radio_rooms: list[Room] | None = None,
+    ) -> float:
+        """Raider-attack chance per hour from the radio beacon.
+
+        Broadcasting for recruits advertises the vault: a staffed studio adds risk, and a higher tier reaches
+        farther. Happiness broadcasts draw nobody.
+        """
+        if vault.radio_mode != "recruitment":
+            return 0.0
+
+        if radio_rooms is None:
+            radio_rooms = await RadioService.get_radio_rooms(db_session, vault.id)
+
+        if not radio_rooms:
+            return 0.0
+
+        tiers = await RadioService._staffed_radio_tiers(db_session, vault.id, radio_rooms)
+        if not tiers:
+            return 0.0
+
+        best_multiplier = max(game_config.radio.get_tier_multiplier(tier) for tier in tiers)
+        return game_config.radio.raid_chance_per_hour * best_multiplier
+
+    @staticmethod
+    async def check_for_raid(
+        db_session: AsyncSession,
+        vault_id: UUID,
+        *,
+        seconds_passed: int,
+        rng: ModuleType = random,
+    ) -> Incident | None:
+        """Roll the beacon: a staffed recruitment broadcast can draw a raider attack.
+
+        Gates mirror incident spawning (presence, population, cap) plus the radio-specific state: recruitment
+        mode, a working DJ and a per-vault raider cooldown. Imports are local because incident_spawning reaches
+        game_loop_service, which imports this module.
+        """
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from app.services.combat import incident_spawning
+        from app.utils.exceptions import IncidentsDisabledException, ResourceConflictException
+
+        vault = await crud.vault.get_or_none(db_session, id=vault_id, include_deleted=True)
+        if vault is None or vault.is_deleted:
+            return None
+        if vault.radio_mode != "recruitment":
+            return None
+        if incident_spawning.is_spawning_disabled(vault):
+            return None
+
+        radio_rooms = await RadioService.get_radio_rooms(db_session, vault_id)
+        if not radio_rooms:
+            return None
+
+        tiers = await RadioService._staffed_radio_tiers(db_session, vault_id, radio_rooms)
+        if not tiers:
+            return None
+
+        game_state = await crud.game_state_crud.get_by_vault_id(db_session, vault_id)
+        presence_window = game_config.incident.spawn_presence_seconds
+        if (
+            game_state is None
+            or game_state.is_paused
+            or not game_state.is_user_online()
+            or game_state.last_presence_at is None
+            or (utcnow() - game_state.last_presence_at).total_seconds() > presence_window
+        ):
+            return None
+
+        if await crud.dweller.count_living_in_vault(db_session, vault_id) < game_config.incident.min_vault_population:
+            return None
+
+        latest_raid = await crud.incident_crud.get_latest_of_type(db_session, vault_id, IncidentType.RAIDER_ATTACK)
+        if (
+            latest_raid is not None
+            and (utcnow() - latest_raid.start_time).total_seconds() < game_config.radio.raid_cooldown_seconds
+        ):
+            return None
+
+        active_incidents = await crud.incident_crud.get_active_by_vault(db_session, vault_id)
+        if incident_spawning.is_at_incident_cap(active_incidents):
+            return None
+
+        best_tier = max(tiers)
+        risk_per_hour = game_config.radio.raid_chance_per_hour * game_config.radio.get_tier_multiplier(best_tier)
+        if rng.random() >= risk_per_hour * (seconds_passed / 3600):
+            return None
+
+        difficulty_bonus = (best_tier - 1) * game_config.radio.raid_difficulty_bonus_per_tier
+        try:
+            incident = await incident_spawning.spawn_incident(
+                db_session,
+                vault_id,
+                IncidentType.RAIDER_ATTACK,
+                difficulty_bonus=difficulty_bonus,
+            )
+        except (IncidentsDisabledException, ResourceConflictException) as e:
+            logger.info("Radio raid skipped for vault %s: %s", vault_id, e)
+            return None
+        except SQLAlchemyError:
+            await db_session.rollback()
+            logger.exception("Radio raid spawn failed for vault %s", vault_id)
+            return None
+
+        if incident is not None:
+            logger.info("Radio broadcast drew raiders to vault %s (tier %s)", vault_id, best_tier)
+        return incident
 
     @staticmethod
     async def check_for_recruitment(
@@ -290,15 +449,20 @@ class RadioService:
         vault_id: UUID,
         caps_cost: int | None = None,
         override: DwellerCreateCommonOverride | None = None,
-    ) -> tuple[Dweller, bool]:
-        """Manually recruit a dweller for caps."""
+    ) -> tuple[Dweller, bool, int]:
+        """Manually recruit a dweller for caps.
+
+        ``caps_cost`` is an internal/test override. When omitted, the price is recomputed after
+        ``lock_population_for_update`` returns, from the locked population, so a recruit that committed first
+        cannot leave the caller charged a quote that predates the lock.
+
+        Returns:
+            The new dweller, whether it was recycled, and the caps actually charged.
+        """
         from app.crud import vault as crud_vault
         from app.services.vault_service import vault_service
 
         vault = await crud_vault.get(db_session, vault_id)
-
-        if caps_cost is None:
-            caps_cost = game_config.radio.manual_recruitment_cost
 
         radio_rooms = await RadioService.get_radio_rooms(db_session, vault_id)
         if not radio_rooms:
@@ -315,6 +479,9 @@ class RadioService:
         vault, population = await crud.vault.lock_population_for_update(db_session, vault_id)
         if crud.vault.population_limit_reached(vault.population_max, population):
             raise ValidationException(detail=RadioService._population_limit_message(vault, population))
+
+        if caps_cost is None:
+            caps_cost = await RadioService.calculate_manual_recruit_price(db_session, vault_id, population=population)
 
         if vault.bottle_caps < caps_cost:
             msg = f"Insufficient caps ({vault.bottle_caps}/{caps_cost})"
@@ -333,7 +500,7 @@ class RadioService:
             recycled,
         )
 
-        return dweller, recycled
+        return dweller, recycled, caps_cost
 
     @staticmethod
     async def get_recruitment_stats(
@@ -354,7 +521,13 @@ class RadioService:
                 "manual_cost_caps": game_config.radio.manual_recruitment_cost,
                 "radio_mode": "recruitment",
                 "radio_happiness_bonus": 0.0,
+                "raid_risk_per_hour": 0.0,
             }
+
+        population = await crud.dweller.count_living_in_vault(db_session, vault_id)
+        manual_cost_caps = await RadioService.calculate_manual_recruit_price(
+            db_session, vault_id, population=population
+        )
 
         # Get radio rooms
         radio_rooms = await RadioService.get_radio_rooms(db_session, vault_id)
@@ -366,9 +539,10 @@ class RadioService:
                 "rate_per_hour": 0.0,
                 "estimated_hours_per_recruit": 0.0,
                 "radio_rooms_count": 0,
-                "manual_cost_caps": game_config.radio.manual_recruitment_cost,
+                "manual_cost_caps": manual_cost_caps,
                 "radio_mode": vault.radio_mode,
                 "radio_happiness_bonus": 0.0,
+                "raid_risk_per_hour": 0.0,
             }
 
         # Calculate rate (per minute)
@@ -379,6 +553,7 @@ class RadioService:
         hours_per_recruit = 1.0 / rate_per_hour if rate_per_hour > 0 else 0.0
 
         radio_happiness_bonus = await RadioService.calculate_happiness_bonus(db_session, vault, radio_rooms)
+        raid_risk_per_hour = await RadioService.calculate_raid_risk(db_session, vault, radio_rooms)
 
         return {
             "has_radio": True,
@@ -386,9 +561,10 @@ class RadioService:
             "rate_per_hour": rate_per_hour,
             "estimated_hours_per_recruit": hours_per_recruit,
             "radio_rooms_count": len(radio_rooms),
-            "manual_cost_caps": game_config.radio.manual_recruitment_cost,
+            "manual_cost_caps": manual_cost_caps,
             "radio_mode": vault.radio_mode,
             "radio_happiness_bonus": radio_happiness_bonus,
+            "raid_risk_per_hour": raid_risk_per_hour,
         }
 
     @staticmethod

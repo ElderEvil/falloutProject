@@ -15,9 +15,14 @@ import { flushPromises } from '@vue/test-utils'
 const { get, put, post } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }))
 vi.mock('@/core/plugins/axios', () => createAxiosMock({ get, put, post }))
 
-vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
+const routeParams = vi.hoisted(() => ({ params: { id: 'vault-1' } as { id: string } }))
+vi.mock('vue-router', async () => {
+  const { reactive } = await import('vue')
+  routeParams.params = reactive(routeParams.params)
+  return createRouterMock({ params: routeParams.params })
+})
 
-const authState = vi.hoisted(() => ({ token: 'test-token' as string | null }))
+const authState = vi.hoisted(() => ({ token: 'test-token' as string | null, sessionGeneration: 0 }))
 vi.mock('@/modules/auth/stores/auth', () => ({ useAuthStore: () => authState }))
 
 const vaultState = vi.hoisted(() => ({
@@ -47,6 +52,7 @@ const STATS_RESPONSE = {
     manual_cost_caps: 250,
     radio_mode: 'recruitment',
     radio_happiness_bonus: 0,
+    raid_risk_per_hour: 0.15,
   },
 }
 
@@ -68,8 +74,10 @@ function setup() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   authState.token = 'test-token'
+  authState.sessionGeneration = 0
+  routeParams.params.id = 'vault-1'
   vaultState.activeVault = { radio_mode: 'recruitment' }
   vaultState.refreshVault.mockResolvedValue(undefined)
   dwellerState.fetchDwellersByVault.mockResolvedValue(undefined)
@@ -85,6 +93,7 @@ describe('useRadioRoom', () => {
 
     expect(get).toHaveBeenCalledWith('/api/v1/radio/vault/vault-1/stats')
     expect(api.manualRecruitCost.value).toBe(250)
+    expect(api.radioStats.value?.raidRiskPerHour).toBe(0.15)
   })
 
   it('reports a stats load failure without throwing', async () => {
@@ -118,6 +127,43 @@ describe('useRadioRoom', () => {
     })
     expect(api.localRadioMode.value).toBe('happiness')
     expect(toast.success).toHaveBeenCalledWith('Radio mode set to happiness')
+  })
+
+  it('reloads the radio stats after a successful mode switch', async () => {
+    get.mockResolvedValueOnce({
+      data: { ...STATS_RESPONSE.data, radio_mode: 'happiness', raid_risk_per_hour: 0 },
+    })
+    get.mockResolvedValueOnce({ data: { ...STATS_RESPONSE.data, raid_risk_per_hour: 0.42 } })
+
+    const api = setup()
+    await flushPromises()
+    expect(api.radioStats.value?.raidRiskPerHour).toBe(0)
+
+    await api.handleSwitchRadioMode('recruitment')
+    await flushPromises()
+
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(api.radioStats.value?.raidRiskPerHour).toBe(0.42)
+  })
+
+  it('ignores stats that resolve after the vault switched', async () => {
+    let resolveStats: (value: typeof STATS_RESPONSE) => void = () => {}
+    get.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStats = resolve
+      })
+    )
+
+    const api = setup()
+    await flushPromises()
+    expect(api.manualRecruitCost.value).toBe(100)
+
+    routeParams.params.id = 'vault-2'
+    resolveStats(STATS_RESPONSE)
+    await flushPromises()
+
+    expect(api.manualRecruitCost.value).toBe(100)
+    expect(api.radioStats.value).toBeNull()
   })
 
   it('reverts the optimistic mode when the switch fails', async () => {

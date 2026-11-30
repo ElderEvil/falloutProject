@@ -112,6 +112,20 @@ class CRUDIncident:
         return list(result.scalars().all())
 
     @staticmethod
+    async def get_latest_of_type(
+        db_session: AsyncSession, vault_id: UUID, incident_type: IncidentType
+    ) -> Incident | None:
+        """Most recent incident of one type for a vault, any status."""
+        query = (
+            select(Incident)
+            .where(col(Incident.vault_id) == vault_id, col(Incident.type) == incident_type)
+            .order_by(col(Incident.start_time).desc())
+            .limit(1)
+        )
+        result = await db_session.execute(query)
+        return result.scalars().first()
+
+    @staticmethod
     async def get_by_room(db_session: AsyncSession, room_id: UUID) -> list[Incident]:
         """Get active incidents in a specific room."""
         query = select(Incident).where(

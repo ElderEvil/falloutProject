@@ -35,7 +35,7 @@ def upgrade() -> None:
             """
             UPDATE room
             SET output = 8 * COALESCE(size, size_min) * (tier + 4) - 8
-            WHERE name IN ('Nuclear reactor', 'Garden', 'Water purification')
+            WHERE LOWER(TRIM(name)) IN ('nuclear reactor', 'garden', 'water purification')
               AND (output IS NULL OR output = 0)
             """
         )
@@ -46,7 +46,7 @@ def upgrade() -> None:
             """
             UPDATE room
             SET output = 4 * COALESCE(size, size_min) * (tier + 4) - 4
-            WHERE name = 'Nuka-Cola bottler'
+            WHERE LOWER(TRIM(name)) = 'nuka-cola bottler'
               AND (output IS NULL OR output = 0)
             """
         )
@@ -54,13 +54,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Restore the shipped state: these rooms produce nothing until the data fix is re-applied."""
-    op.execute(
-        sa.text(
-            """
-            UPDATE room
-            SET output = 0
-            WHERE name IN ('Nuclear reactor', 'Garden', 'Water purification', 'Nuka-Cola bottler')
-            """
-        )
-    )
+    """No-op: the backfill is not reversible without destroying real production data.
+
+    Nothing records which rows this migration wrote. A matching room may have had a real
+    ``output`` before the upgrade (the backfill skips it) or been built afterwards, and the
+    game keeps recomputing the value as rooms are upgraded. Resetting those names to zero
+    would erase both, so the downgrade leaves every row's ``output`` untouched; rolling the
+    schema back only means new rooms are again created without a usable formula.
+    """

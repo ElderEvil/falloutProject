@@ -492,7 +492,7 @@ class TestTrainingReleaseOnReassignment:
 
         assert result == {"unassigned_count": 1}
         active_trainings.assert_awaited_once_with(mock_db, vault_id)
-        cancel.assert_awaited_once_with(mock_db, training.id, dweller=dweller, commit=False)
+        cancel.assert_awaited_once_with(mock_db, training.id, dweller=dweller, commit=False, require_active=False)
 
     @pytest.mark.asyncio
     async def test_unassign_all_skips_dwellers_without_training(self, svc, mock_db):
@@ -528,7 +528,7 @@ class TestTrainingReleaseOnReassignment:
         ):
             assert await svc._persist_room_assignment(mock_db, dweller.id, room) is True
 
-        cancel.assert_awaited_once_with(mock_db, training.id, dweller=dweller, commit=False)
+        cancel.assert_awaited_once_with(mock_db, training.id, dweller=dweller, commit=False, require_active=False)
 
     @pytest.mark.asyncio
     async def test_full_training_room_is_skipped_not_fatal(self, svc, mock_db):

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.50.0 (2026-11-30)
+
+### Features
+
+* **radio:** dynamic recruit pricing and the broadcast as a raider beacon ([#1624](https://github.com/ElderEvil/falloutProject/issues/1624)) bc5b5c1
+
 ## 3.49.0 (2026-11-30)
 
 ### Features

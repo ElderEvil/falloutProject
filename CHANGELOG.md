@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.53.1 (2026-11-30)
+
+### Bug Fixes
+
+* **deploy:** give the backend room to start ([#1636](https://github.com/ElderEvil/falloutProject/issues/1636)) a1d94c4
+
 ## 3.53.0 (2026-11-30)
 
 ### Features

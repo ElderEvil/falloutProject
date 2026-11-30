@@ -8,6 +8,7 @@ Run from backend/ with the test dependency group installed:
 
 Exit code 1 on any violation, so it can gate a PR.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -81,8 +82,9 @@ def main() -> int:
             failures.append(f"shard loads spread {100 * spread:.1f}% > {100 * args.tolerance:.0f}%")
         unknown = [nid for nid in full_set if nid not in durations]
         if unknown:
-            print(f"  note: {len(unknown)} node ids absent from {args.durations.name} "
-                  f"(new tests, split evenly by count)")
+            print(
+                f"  note: {len(unknown)} node ids absent from {args.durations.name} (new tests, split evenly by count)"
+            )
     else:
         print("  balance: skipped (no durations file)")
 

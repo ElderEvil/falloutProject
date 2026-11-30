@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.52.1 (2026-11-30)
+
+### Bug Fixes
+
+* **broadcast:** let a death reach the headlines ([#1634](https://github.com/ElderEvil/falloutProject/issues/1634)) 3c76aac
+
 ## 3.52.0 (2026-11-30)
 
 ### Features

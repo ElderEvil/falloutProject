@@ -11,6 +11,7 @@ from app import crud
 from app.core.enums import AgeGroupEnum, GenderEnum, NotificationType, RarityEnum, RoomTypeEnum, SPECIALEnum
 from app.core.event_bus import event_bus
 from app.core.game_config import game_config
+from app.crud.broadcast import get_today_broadcast
 from app.crud.notification import notification as notification_crud
 from app.models.dweller import Dweller
 from app.models.room import Room
@@ -19,11 +20,13 @@ from app.options.factions import faction_restrictions
 from app.options.races import RaceOption
 from app.schemas.dweller import DwellerCreate, DwellerCreateCommonOverride
 from app.schemas.room import RoomCreate
+from app.services import broadcast_service
+from app.services.broadcast_service import get_or_create_daily
 from app.services.dweller_recycling_service import dweller_recycling_service
 from app.services.radio_service import RadioService
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.utils.query_counter import count_sql_statements
-from app.utils.exceptions import ResourceConflictException
+from app.utils.exceptions import RadioRoomRequiredException, ResourceConflictException
 
 GHOST_BIO = "A survivor from the wastes who was lost to time."
 GHOST_IMAGE = "https://s3-api.evillab.tech/dweller-images/ghost-signal.png"
@@ -413,3 +416,16 @@ async def test_recruit_dweller_does_not_recycle_recently_deleted(async_session, 
     dweller, recycled = await _recruit(async_session, vault)
     assert recycled is False
     assert dweller.id != recent.id
+
+
+async def test_daily_broadcast_requires_a_radio_room(async_session, vault) -> None:
+    with pytest.raises(RadioRoomRequiredException):
+        await get_or_create_daily(async_session, vault.id)
+    assert await get_today_broadcast(async_session, vault.id) is None
+
+
+async def test_daily_broadcast_airs_with_a_radio_room(async_session, vault, radio_room) -> None:
+    with patch.object(broadcast_service, "_render_audio", new=AsyncMock(return_value=(None, None))):
+        broadcast = await get_or_create_daily(async_session, vault.id)
+    assert broadcast.trigger == "daily"
+    assert broadcast.script

@@ -17,7 +17,6 @@ import { Button } from '@/core/components/ui/button'
 import BuildModeButton from '@/core/components/common/BuildModeButton.vue'
 import RoomMenu from '@/modules/rooms/components/RoomMenu.vue'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
-import RadioNewsWidget from '@/modules/radio-news/components/RadioNewsWidget.vue'
 import WorldEventBanner from '@/modules/world-event/components/WorldEventBanner.vue'
 import RaidBanner from '@/modules/pvp/components/RaidBanner.vue'
 import { getOverseerAttentionCount } from '@/modules/vault/models/overseerBriefing'
@@ -331,11 +330,6 @@ const reviewActiveIncidents = () => {
       <div class="main-content flicker" :class="{ collapsed: isCollapsed }">
         <div class="container mx-auto flex flex-col items-center justify-center px-4 py-8 lg:px-8">
           <GameControlPanel v-if="vaultId" :vaultId="vaultId" />
-
-          <!-- Floating radio tuner: lives outside the control bar, whose
-               -translate-x-1/2 transform would turn it into the containing
-               block for the trigger's fixed positioning (and clip it). -->
-          <RadioNewsWidget v-if="vaultId" :vault-id="vaultId" />
 
           <WorldEventBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
 

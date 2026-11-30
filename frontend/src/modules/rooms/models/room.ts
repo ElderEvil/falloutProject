@@ -37,6 +37,11 @@ export function supportsRoomStyles(room: Pick<Room, 'name'>): boolean {
   return THEMED_ROOM_NAMES.has(room.name)
 }
 
+// Mirrors the backend broadcast gate: Vault Radio Hour airs only while the vault owns a radio room.
+export function hasRadioRoom(rooms: Pick<Room, 'name'>[]): boolean {
+  return rooms.some((room) => room.name.toLowerCase().includes('radio'))
+}
+
 export function roomStyle(room: Pick<Room, 'room_style'>): RoomStyleValue {
   return ROOM_STYLES.some((style) => style.value === room.room_style)
     ? (room.room_style as RoomStyleValue)

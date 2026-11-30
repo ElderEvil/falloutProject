@@ -48,7 +48,7 @@ const stubs = {
     props: ['openRoomId'],
   },
   GameControlPanel: true,
-  RadioNewsWidget: true,
+  RadioNewsWidget: { template: '<div data-testid="floating-radio" />' },
   RaidBanner: {
     name: 'RaidBanner',
     template: '<div data-testid="raid-banner" />',
@@ -152,6 +152,12 @@ describe('VaultView', () => {
     const { filter } = await mountLoadedVault()
 
     expect(filter.fetchAllDwellers).toHaveBeenCalledWith('vault-1')
+  })
+
+  it('no longer floats a radio widget over the vault', async () => {
+    const { wrapper } = await mountLoadedVault()
+
+    expect(wrapper.find('[data-testid="floating-radio"]').exists()).toBe(false)
   })
 
   it('renders the raid entry banner for the loaded vault', async () => {

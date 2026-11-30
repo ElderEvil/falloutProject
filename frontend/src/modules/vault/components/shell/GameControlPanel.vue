@@ -9,15 +9,19 @@ import {
 } from '@/core/components/ui/tooltip'
 import { Badge } from '@/core/components/ui/badge'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { useRoomStore } from '@/modules/rooms/stores/room'
+import { hasRadioRoom } from '@/modules/rooms/models/room'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { IncidentType } from '@/modules/combat/models/incident'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { formatDuration } from '@/core/utils/time'
+import RadioNewsWidget from '@/modules/radio-news/components/RadioNewsWidget.vue'
 
 const vaultStore = useVaultStore()
 const authStore = useAuthStore()
 const incidentStore = useIncidentStore()
+const roomStore = useRoomStore()
 
 const isSuperuser = computed(() => authStore.user?.is_superuser ?? false)
 
@@ -28,6 +32,7 @@ const props = defineProps<{
 const isPaused = computed(() => vaultStore.gameState?.is_paused ?? false)
 const isLoading = computed(() => vaultStore.isLoading)
 const isSpawningIncident = ref(false)
+const vaultHasRadioRoom = computed(() => hasRadioRoom(roomStore.rooms))
 
 const vault = computed(() => vaultStore.loadedVaults[props.vaultId] ?? null)
 const isSurvival = computed(() => vault.value?.vault_mode === 'survival')
@@ -121,6 +126,9 @@ onMounted(() => {
       <Icon icon="mdi:clock-outline" class="h-5 w-5" />
       <span class="font-mono text-sm">{{ totalGameTime }}</span>
     </div>
+
+    <!-- Vault Radio Hour: inline tuner, and only while the vault owns a radio room. -->
+    <RadioNewsWidget v-if="vaultHasRadioRoom" :vault-id="vaultId" inline />
 
     <div class="game-control-actions flex min-w-max flex-nowrap items-center gap-2">
       <div class="h-4 w-px shrink-0 bg-theme-primary/10" />

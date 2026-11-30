@@ -277,6 +277,13 @@ class BroadcastRateLimitException(DomainError):
     default_detail = "Manual broadcast regeneration limit reached."
 
 
+class RadioRoomRequiredException(DomainError):
+    """Raised when Vault Radio Hour is requested for a vault with no radio room."""
+
+    status_code = status.HTTP_404_NOT_FOUND
+    default_detail = "Build a Radio Studio to air Vault Radio Hour."
+
+
 class BucketNotFoundError(DomainError):
     """Raised when a storage bucket is not found or cannot be created."""
 

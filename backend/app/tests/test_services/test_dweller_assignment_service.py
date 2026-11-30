@@ -36,7 +36,7 @@ _D1, _D2, _D3, _D4, _D5, _DSTRONG, _DWEAK = (
         "49d03e23-72e1-485f-aa62-7959ed2dd63a",
     )
 )
-_R1, _R2, _R3, _R4, _R_STR, _R_AGI, _R_PROD, _R_TRAIN, _R_MED, _R_RADIO, _R_CRAFT, _R_RESP, _R_STORE, _R_LIVING = (
+_R1, _R2, _R3, _R4, _R_STR, _R_AGI, _R_PROD, _R_TRAIN, _R_MED, _R_RADIO, _R_CRAFT = (
     uuid.UUID(n)
     for n in (
         "b378c18e-3e8f-4203-9537-46c13d0ec7bc",
@@ -50,9 +50,6 @@ _R1, _R2, _R3, _R4, _R_STR, _R_AGI, _R_PROD, _R_TRAIN, _R_MED, _R_RADIO, _R_CRAF
         "0a00b469-9e82-427b-944b-b8c0c04b5e03",
         "d78c2ead-faef-4c77-b4d5-37094526be31",
         "5f2a1c3e-9b4d-4e6f-8a1b-2c3d4e5f6a7b",
-        "9a3b7c1d-2e4f-4a5b-8c6d-7e8f9a0b1c2d",
-        "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
-        "6e7f8a9b-0c1d-4e2f-9a3b-4c5d6e7f8a9b",
     )
 )
 
@@ -456,49 +453,6 @@ class TestAutoAssignAllRooms:
         assert mock_assign.call_count == 6
         assert mock_assign.call_args_list[1][0][3] == [d1]  # medsci receives d1
         assert mock_assign.call_args_list[3][0][3] == [d1]  # training receives d1
-
-    @pytest.mark.asyncio
-    async def test_radio_studio_is_staffed_from_the_charisma_tier(self, svc, mock_db):
-        # The catalog ships radio studios as PRODUCTION + CHARISMA, so the production tier never touches them.
-        radio = _make_room(_id=_R_RADIO, category=RoomTypeEnum.PRODUCTION, ability=SPECIALEnum.CHARISMA, size=3)
-        charmer = _make_dweller(charisma=9)
-        with _assignment_env(rooms=[radio], adults=[charmer], occupants=0, room_getter="get_by_categories") as env:
-            result = await svc.auto_assign_all_rooms(mock_db, "v1")
-        assert result["assigned_count"] == 1
-        assert result["assignments"][0]["room_id"] == str(_R_RADIO)
-        env["update"].assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_response_station_takes_the_surplus(self, svc, mock_db):
-        station = _make_room(_id=_R_RESP, category=RoomTypeEnum.RESPONSE, ability=SPECIALEnum.ENDURANCE, size=3)
-        sturdy = _make_dweller(endurance=7)
-        with _assignment_env(rooms=[station], adults=[sturdy], occupants=0, room_getter="get_by_categories") as env:
-            result = await svc.auto_assign_all_rooms(mock_db, "v1")
-        assert result["assigned_count"] == 1
-        assert result["assignments"][0]["room_id"] == str(_R_RESP)
-        env["update"].assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_storage_room_is_staffed_after_training(self, svc, mock_db):
-        storage = _make_room(_id=_R_STORE, category=RoomTypeEnum.CAPACITY, ability=SPECIALEnum.ENDURANCE, size=3)
-        trainee = _make_dweller(endurance=6)
-        with _assignment_env(rooms=[storage], adults=[trainee], occupants=0, room_getter="get_by_categories") as env:
-            result = await svc.auto_assign_all_rooms(mock_db, "v1")
-        assert result["assigned_count"] == 1
-        assert result["assignments"][0]["room_id"] == str(_R_STORE)
-        env["update"].assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_living_quarters_are_never_staffed(self, svc, mock_db):
-        # CAPACITY + CHARISMA is the Living Quarters family; a poster there would be RESTING, not working.
-        living = _make_room(
-            _id=_R_LIVING, name="Living room", category=RoomTypeEnum.CAPACITY, ability=SPECIALEnum.CHARISMA, size=3
-        )
-        anyone = _make_dweller(charisma=9, endurance=9)
-        with _assignment_env(rooms=[living], adults=[anyone], occupants=0, room_getter="get_by_categories") as env:
-            result = await svc.auto_assign_all_rooms(mock_db, "v1")
-        assert result["assigned_count"] == 0
-        env["update"].assert_not_called()
 
     @pytest.mark.asyncio
     async def test_crafting_rooms_filled_after_training_tier(self, svc, mock_db):

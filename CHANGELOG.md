@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.51.0 (2026-11-30)
+
+### Features
+
+* **assignment:** staff radio, response and storage rooms in auto-assign-all ([#1631](https://github.com/ElderEvil/falloutProject/issues/1631)) ca262f0
+
 ## 3.50.1 (2026-11-30)
 
 ### Bug Fixes

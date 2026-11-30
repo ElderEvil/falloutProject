@@ -107,6 +107,26 @@ _OBJECTIVES_ZERO_LINES = (
     "No unclaimed rewards at the objectives desk. Enjoy the quiet while it lasts.",
 )
 
+# Medbay report: count-only, wounded first like voice_cast.conditions_for. {report} is a clause such as
+# "2 dwellers are in the medbay and 1 more is down with radiation sickness".
+_MEDBAY_LINES = (
+    "Medbay bulletin: {report}.",
+    "A note from the medbay: {report}.",
+    "Medical news: {report}.",
+)
+
+
+def _medbay_report(wounded: int, rad_sick: int) -> str:
+    """One clause naming the wounded and rad-sick counts, with singular/plural agreement."""
+    clauses: list[str] = []
+    if wounded:
+        clauses.append(f"{wounded} dweller{'s are' if wounded != 1 else ' is'} recovering from wounds")
+    if rad_sick:
+        noun = "more" if wounded else f"dweller{'s' if rad_sick != 1 else ''}"
+        clauses.append(f"{rad_sick} {noun} {'are' if rad_sick != 1 else 'is'} down with radiation sickness")
+    return " and ".join(clauses)
+
+
 _SEGMENT_KINDS = ("housekeeping", "weather", "psa", "jukebox", "objectives", "housing")
 
 _PSA_LINES = (
@@ -246,6 +266,8 @@ def build_daily_script(
     recent_notifications: list[dict],
     gender_counts: list[tuple[str, int]] | None = None,
     rewards_ready: int = 0,
+    wounded: int = 0,
+    rad_sick: int = 0,
     vault_number: int | None = None,
     variant_seed: str | None = None,
     _now: datetime | None = None,
@@ -304,10 +326,18 @@ def build_daily_script(
             _pick(_SUPPLY_TRANSITIONS, f"{seed_base}:transition"),
         ]
     )
+    full: list[str] = []
+    full_at: int | None = None
     for label, (current, maximum) in [("power", power), ("food", food), ("water", water)]:
         if maximum and maximum > 0:
             ratio = current / maximum
             pct = round(ratio * 100)
+            if pct == 100:
+                # Full resources share one sentence, spoken where the first of them would have gone.
+                if full_at is None:
+                    full_at = len(parts)
+                full.append(label)
+                continue
             line = f"{label.capitalize()} is at {pct}%."
             if ratio < 0.25:
                 line += " " + _pick(_LOW_SUPPLY_FLAVOR[label], f"{seed_base}:{label}:low")
@@ -315,10 +345,29 @@ def build_daily_script(
         else:
             parts.append(f"{label.capitalize()} readings are unavailable.")
 
-    if notable:
-        parts.extend(["Now for today's headlines.", notable])
+    if full_at is not None:
+        first, *rest = full
+        if not rest:
+            full_line = f"{first.capitalize()} is at 100%."
+        else:
+            head = (
+                f"{first.capitalize()} and {rest[0]}"
+                if len(rest) == 1
+                else f"{first.capitalize()}, {' and '.join(rest)}"
+            )
+            full_line = f"{head} {'are all' if len(rest) > 1 else 'are'} at 100%."
+        parts.insert(full_at, full_line)
 
     signoff = _pick(_SIGN_OFFS, f"{seed_base}:signoff").format(vault=vault_label)
+
+    # Medbay report sits after the meters and before the headlines, unless the script is already at its ceiling.
+    if wounded or rad_sick:
+        medbay = _pick(_MEDBAY_LINES, f"{seed_base}:medbay").format(report=_medbay_report(wounded, rad_sick))
+        if len(" ".join([*parts, medbay, signoff]).split()) + reserved <= _SCRIPT_MAX_WORDS:
+            parts.append(medbay)
+
+    if notable:
+        parts.extend(["Now for today's headlines.", notable])
 
     # Word-count floor: some seeds render a short broadcast. Top it up with distinct filler lines (never a repeat,
     # never past the hard ceiling) before the sign-off closes the show.

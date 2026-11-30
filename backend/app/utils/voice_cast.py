@@ -111,14 +111,18 @@ VOICE_CAST: dict[tuple[str, str, str], VoiceCast] = {
 #: Any archetype absent from the table speaks as an adult human male.
 DEFAULT_CAST = VOICE_CAST["human", "adult", "male"]
 
-#: Condition -> (instruction fragment, speed multiplier), in deterministic append order.
+#: Condition -> (instruction fragment, speed multiplier), in deterministic append order. Fragments are
+#: formatted with the dweller's pronouns so a female, child or synth dweller is never called "he".
 CONDITION_FRAGMENTS: dict[str, tuple[str, float]] = {
     "rad_sick": (
-        "He is badly irradiated: hoarse, breathless, dragging each word, faint rasp in the throat.",
+        "{subj} {be} badly irradiated: hoarse, breathless, dragging each word, faint rasp in {poss} throat.",
         0.95,
     ),
-    "injured": ("He is wounded: strained, shallow breaths, gritting through pain, voice breaking at the end.", 0.95),
-    "exhausted": ("He has been awake for forty hours: flat, slow, slurring slightly, no energy.", 0.92),
+    "injured": (
+        "{subj} {be} wounded: strained, shallow breaths, gritting through pain, voice breaking at the end.",
+        0.95,
+    ),
+    "exhausted": ("{subj} {has} been awake for forty hours: flat, slow, slurring slightly, no energy.", 0.92),
 }
 
 #: Statuses that mean the dweller has been pushing without rest.
@@ -133,6 +137,17 @@ def _text(value: object) -> str:
     return raw.lower() if isinstance(raw, str) else ""
 
 
+def _pronoun_slots(gender: object) -> dict[str, str]:
+    """Pronoun and verb-agreement slots for condition fragments; unknown genders speak as 'they'."""
+    match _text(gender):
+        case "male":
+            return {"subj": "he", "poss": "his", "be": "is", "has": "has"}
+        case "female":
+            return {"subj": "she", "poss": "her", "be": "is", "has": "has"}
+        case _:
+            return {"subj": "they", "poss": "their", "be": "are", "has": "have"}
+
+
 def resolve_voice(
     race: str | None,
     age_group: str | None,
@@ -142,6 +157,7 @@ def resolve_voice(
     """Resolve an archetype to a voice; an unknown archetype falls back instead of raising."""
     cast = VOICE_CAST.get((_text(race), _text(age_group), _text(gender)), DEFAULT_CAST)
     fragments = [cast.identity]
+    slots = _pronoun_slots(gender)
     speed = cast.speed
     seen: set[str] = set()
     for condition in conditions:
@@ -151,7 +167,8 @@ def resolve_voice(
             continue
         seen.add(name)
         instruction, multiplier = fragment
-        fragments.append(instruction)
+        text = instruction.format(**slots)
+        fragments.append(text[:1].upper() + text[1:])
         speed *= multiplier
     return ResolvedVoice(
         voice=cast.voice,

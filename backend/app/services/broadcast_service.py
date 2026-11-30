@@ -230,6 +230,15 @@ async def _rewards_ready(db: AsyncSession, vault_id: UUID) -> int:
         return 0
 
 
+async def _condition_counts(db: AsyncSession, vault_id: UUID) -> tuple[int, int]:
+    """(wounded, rad_sick) dwellers for the medbay segment; a failed count must not cost the broadcast."""
+    try:
+        return await crud.dweller.count_wounded_and_rad_sick(db, vault_id)
+    except Exception:
+        logger.warning("Dweller condition counts failed for vault %s", vault_id, exc_info=True)
+        return 0, 0
+
+
 async def _prepare(
     db: AsyncSession,
     vault_id: UUID,
@@ -239,6 +248,8 @@ async def _prepare(
     today: date,
     variant_seed: str | None = None,
     rewards_ready: int | None = None,
+    wounded: int | None = None,
+    rad_sick: int | None = None,
 ) -> tuple[str, str, str | None, str | None]:
     if vault_data is None:
         vault = await crud.vault.get_or_none(db, vault_id, include_deleted=True)
@@ -253,6 +264,8 @@ async def _prepare(
         gender_counts = await _gender_counts(db, vault_id)
     if rewards_ready is None:
         rewards_ready = await _rewards_ready(db, vault_id)
+    if wounded is None or rad_sick is None:
+        wounded, rad_sick = await _condition_counts(db, vault_id)
 
     title, script = build_daily_script(
         population=int(data.get("population", 0)),
@@ -265,6 +278,8 @@ async def _prepare(
         recent_notifications=recent_notifications,
         gender_counts=gender_counts,
         rewards_ready=rewards_ready,
+        wounded=wounded,
+        rad_sick=rad_sick,
         vault_number=data.get("number"),
         variant_seed=variant_seed,
     )

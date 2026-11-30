@@ -94,6 +94,46 @@ def test_resource_percentages() -> None:
     assert "of 20" not in script
 
 
+def test_all_full_resources_share_one_sentence() -> None:
+    script = build_daily_script(**_variety(), variant_seed="s1")[1]
+    assert "Power, food and water are all at 100%." in script
+    assert script.count("100%") == 1
+
+
+def test_one_full_resource_keeps_the_singular_phrasing() -> None:
+    script = build_daily_script(**_variety(power=(100, 100), food=(50, 100), water=(50, 100)), variant_seed="s1")[1]
+    assert "Power is at 100%." in script
+    assert "Food is at 50%." in script
+    assert script.count("100%") == 1
+
+
+def test_two_full_resources_are_joined_and_keep_the_first_slots_position() -> None:
+    script = build_daily_script(**_variety(power=(100, 100), food=(50, 100), water=(100, 100)), variant_seed="s1")[1]
+    assert "Power and water are at 100%. Food is at 50%." in script
+
+
+def test_medbay_segment_reports_and_agrees_in_number() -> None:
+    assert "1 dweller is recovering from wounds" in _with_conditions(wounded=1)
+    assert "7 dwellers are recovering from wounds" in _with_conditions(wounded=7)
+    assert "1 dweller is down with radiation sickness" in _with_conditions(rad_sick=1)
+    assert "3 dwellers are down with radiation sickness" in _with_conditions(rad_sick=3)
+
+
+def test_medbay_segment_combines_wounded_and_rad_sick() -> None:
+    script = _with_conditions(wounded=2, rad_sick=3)
+    assert "2 dwellers are recovering from wounds and 3 more are down with radiation sickness" in script
+
+
+def test_zero_condition_counts_leave_the_script_unchanged() -> None:
+    baseline = build_daily_script(**_variety(), variant_seed="s1")[1]
+    assert build_daily_script(**_variety(wounded=0, rad_sick=0), variant_seed="s1")[1] == baseline
+    assert "medbay" not in baseline.lower()
+
+
+def _with_conditions(**overrides: int) -> str:
+    return build_daily_script(**_variety(**overrides), variant_seed="s1")[1]
+
+
 @pytest.mark.parametrize(
     "notification",
     [_n("dweller_level_up", name="Max"), _n("level_up", "A dweller reached level 6.")],

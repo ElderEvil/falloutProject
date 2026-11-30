@@ -8,6 +8,7 @@ from app.models.base import SPECIALModel
 from app.options.races import RaceOption, passes_as_human, race_descriptions, race_of, state_of_being_of
 from app.schemas.dweller import DwellerReadFull
 from app.services.vault.scenario_service import vault_scenario_service
+from app.utils.voice_cast import conditions_for
 
 AGE_VOICE_GUIDANCE: dict[AgeGroupEnum, str] = {
     AgeGroupEnum.CHILD: (
@@ -131,6 +132,36 @@ def vault_condition_line(dweller: object) -> str:
     )
 
 
+#: How each live condition reads in the prompt. The names come from ``voice_cast.conditions_for``, so the words
+#: a dweller says and the voice that says them derive from one predicate instead of two drifting copies.
+CONDITION_GUIDANCE: dict[str, str] = {
+    "injured": "wounded, moving stiffly and losing your breath",
+    "rad_sick": "sick with radiation, queasy and unsteady",
+    "exhausted": "running on no sleep, flat and slow",
+}
+
+
+def condition_line(dweller: object) -> str:
+    """Body-condition guidance for the prompt; empty when the dweller is healthy."""
+    conditions = conditions_for(
+        health=getattr(dweller, "health", 0) or 0,
+        max_health=getattr(dweller, "max_health", 0) or 0,
+        radiation=getattr(dweller, "radiation", 0) or 0,
+        status=getattr(dweller, "status", None),
+    )
+    phrases = [CONDITION_GUIDANCE[name] for name in conditions if name in CONDITION_GUIDANCE]
+    if not phrases:
+        return ""
+    if len(phrases) == 1:
+        joined = phrases[0]
+    else:
+        joined = f"{', '.join(phrases[:-1])} and {phrases[-1]}"
+    return (
+        f"You are {joined}. Let it colour what you say and choose to do; mention it only when it matters, "
+        "and never recite it mechanically."
+    )
+
+
 def family_prompt_line(family: Sequence[Mapping[str, Any]]) -> str:
     """Authoritative family line; empty when no relatives are registered."""
     members = [f"{member['name']} ({member['relation']})" for member in family if member.get("name")]
@@ -147,6 +178,7 @@ def dweller_trait_lines(dweller: object, family: Sequence[Mapping[str, Any]] = (
         vault_condition_line(dweller),
         age_voice_line(getattr(dweller, "age_group", None)),
         happiness_mood_line(getattr(dweller, "happiness", 50)),
+        condition_line(dweller),
         family_prompt_line(family),
     )
     return "\n".join(line for line in candidates if line)

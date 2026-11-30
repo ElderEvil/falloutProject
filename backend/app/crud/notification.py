@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import cast
 from uuid import UUID
 
@@ -6,6 +6,7 @@ from sqlalchemy import CursorResult, and_, func, or_, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.enums import NotificationType
 from app.crud.base import CRUDBase
 from app.models.notification import Notification, NotificationCreate, NotificationUpdate
 from app.utils.time import utcnow
@@ -55,6 +56,28 @@ class CRUDNotification(CRUDBase[Notification, NotificationCreate, NotificationUp
 
         query = (
             query.order_by(desc(col(Notification.created_at)), desc(col(Notification.id))).offset(offset).limit(limit)
+        )
+        result = await db.execute(query)  # ty: ignore[deprecated] -- Compatible with tick/test SQLAlchemy sessions.
+        return list(result.scalars().all())
+
+    async def get_deaths_for_vault(
+        self, db: AsyncSession, vault_id: UUID, *, hours: int = 24, limit: int = 3
+    ) -> list[Notification]:
+        """Recent death notifications for one vault, newest first.
+
+        Deaths are rare enough that the newest-few-notifications feed buries them under level-ups within
+        minutes, so the broadcast fetches them separately instead of trusting the general feed.
+        """
+        cutoff = utcnow() - timedelta(hours=hours)
+        query = (
+            select(Notification)
+            .where(
+                Notification.vault_id == vault_id,
+                col(Notification.notification_type) == NotificationType.DWELLER_DIED.value,
+                col(Notification.created_at) >= cutoff,
+            )
+            .order_by(col(Notification.created_at).desc(), col(Notification.id).desc())
+            .limit(limit)
         )
         result = await db.execute(query)  # ty: ignore[deprecated] -- Compatible with tick/test SQLAlchemy sessions.
         return list(result.scalars().all())

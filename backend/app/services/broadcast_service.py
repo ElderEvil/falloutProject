@@ -204,7 +204,21 @@ def _serialize(broadcast: Any, *, audio_url: str | None = None) -> BroadcastRead
 
 
 async def _recent_notifications(db: AsyncSession, vault_id: UUID) -> list[dict[str, Any]]:
+    """Newest notifications, with deaths hoisted in front so five level-ups cannot bury one."""
+    try:
+        deaths = await crud.notification.get_deaths_for_vault(db, vault_id)
+    except Exception:
+        logger.warning("Death notifications lookup failed for vault %s", vault_id, exc_info=True)
+        deaths = []
     rows = await crud.notification.get_recent_for_vault(db, vault_id, limit=5)
+    seen: set[UUID] = set()
+    merged: list[Notification] = []
+    for row in [*deaths, *rows]:
+        if row.id in seen:
+            continue
+        seen.add(row.id)
+        merged.append(row)
+    rows = merged
     return [
         {
             **(row.meta_data or {}),

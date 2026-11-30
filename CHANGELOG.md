@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.49.0 (2026-11-30)
+
+### Features
+
+* **radio:** gate Vault Radio Hour behind a radio room ([#1621](https://github.com/ElderEvil/falloutProject/issues/1621)) c7204a5
+
+### Bug Fixes
+
+* **rooms:** give every resource room a working output formula and backfill it ([#1622](https://github.com/ElderEvil/falloutProject/issues/1622)) c7024bd
+
 ## 3.48.3 (2026-11-29)
 
 ### Bug Fixes

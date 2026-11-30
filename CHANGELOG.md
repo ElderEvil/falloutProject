@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.50.1 (2026-11-30)
+
+### Bug Fixes
+
+* **training:** cancel live sessions before re-posting a dweller ([#1630](https://github.com/ElderEvil/falloutProject/issues/1630)) 69cc406
+
 ## 3.50.0 (2026-11-30)
 
 ### Features

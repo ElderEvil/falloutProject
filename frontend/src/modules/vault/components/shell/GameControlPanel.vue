@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onClickOutside } from '@vueuse/core'
 import { Icon } from '@iconify/vue'
 import {
   Tooltip,
@@ -32,6 +33,8 @@ const props = defineProps<{
 const isPaused = computed(() => vaultStore.gameState?.is_paused ?? false)
 const isLoading = computed(() => vaultStore.isLoading)
 const isSpawningIncident = ref(false)
+const showIncidentMenu = ref(false)
+const incidentMenuRoot = ref<HTMLElement | null>(null)
 const vaultHasRadioRoom = computed(() => hasRadioRoom(roomStore.rooms))
 
 const vault = computed(() => vaultStore.loadedVaults[props.vaultId] ?? null)
@@ -79,6 +82,7 @@ const spawnIncident = async (type: IncidentType) => {
   isSpawningIncident.value = true
   try {
     await incidentStore.spawnDebugIncident(props.vaultId, authStore.token, type)
+    showIncidentMenu.value = false
   } catch (error) {
     handleStoreError(error, 'Failed to spawn incident')
   } finally {
@@ -96,8 +100,23 @@ const initializeGameState = async () => {
   }
 }
 
+const closeIncidentMenu = () => {
+  showIncidentMenu.value = false
+}
+
+const handleIncidentMenuKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && showIncidentMenu.value) closeIncidentMenu()
+}
+
+onClickOutside(incidentMenuRoot, closeIncidentMenu)
+
 onMounted(() => {
+  window.addEventListener('keydown', handleIncidentMenuKeydown)
   void initializeGameState()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleIncidentMenuKeydown)
 })
 </script>
 
@@ -166,26 +185,54 @@ onMounted(() => {
         <span class="text-xs font-semibold text-warning">PAUSED</span>
       </div>
 
+      <!-- Dev tooling stays folded: seven spawn buttons in the bar crowded out the
+           clock, the tuner and the build control. -->
       <div
         v-if="isSuperuser"
-        class="admin-incident-controls flex shrink-0 flex-nowrap items-center gap-1"
+        ref="incidentMenuRoot"
+        class="admin-incident-controls relative flex shrink-0 items-center"
       >
-        <span class="mr-1 hidden text-xs font-semibold text-danger lg:inline">TEST INCIDENTS</span>
-        <TooltipProvider :delay-duration="200">
-          <Tooltip v-for="incident in testIncidents" :key="incident.type">
-            <TooltipTrigger as-child>
-              <button
-                class="admin-incident-button flex shrink-0 items-center gap-1 rounded border border-danger/50 px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-50"
-                :disabled="isLoading || isSpawningIncident"
-                @click="spawnIncident(incident.type)"
-              >
-                <Icon :icon="incident.icon" class="h-3.5 w-3.5" />
-                <span class="hidden sm:inline">{{ incident.label }}</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{{ `Spawn ${incident.label} incident` }}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <button
+          type="button"
+          class="admin-incident-trigger flex shrink-0 items-center gap-1.5 rounded border border-danger/50 px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-danger/20"
+          aria-haspopup="menu"
+          :aria-expanded="showIncidentMenu"
+          @click="showIncidentMenu = !showIncidentMenu"
+        >
+          <Icon icon="mdi:flask-outline" class="h-3.5 w-3.5" />
+          <span class="hidden lg:inline">Test incidents</span>
+          <Icon
+            :icon="showIncidentMenu ? 'mdi:chevron-down' : 'mdi:chevron-up'"
+            class="h-3.5 w-3.5"
+          />
+        </button>
+
+        <div
+          v-if="showIncidentMenu"
+          role="menu"
+          aria-label="Spawn a test incident"
+          class="absolute bottom-full right-0 z-50 mb-2 w-44 rounded border border-danger/40 bg-surface-warm/95 p-1 shadow-lg backdrop-blur"
+        >
+          <button
+            v-for="incident in testIncidents"
+            :key="incident.type"
+            type="button"
+            role="menuitem"
+            class="admin-incident-button flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs font-semibold text-white transition-colors hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="isLoading || isSpawningIncident"
+            @click="spawnIncident(incident.type)"
+          >
+            <Icon :icon="incident.icon" class="h-3.5 w-3.5" />
+            <span>{{ incident.label }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right rail: the vault's own controls dock here, set apart from the
+           game controls by a divider. -->
+      <div v-if="$slots['actions-end']" class="flex shrink-0 items-center gap-2">
+        <div class="h-4 w-px shrink-0 bg-theme-primary/10" />
+        <slot name="actions-end" />
       </div>
     </div>
   </div>

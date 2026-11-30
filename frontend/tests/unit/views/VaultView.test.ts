@@ -47,7 +47,13 @@ const stubs = {
     template: '<div data-testid="room-grid" />',
     props: ['openRoomId'],
   },
-  GameControlPanel: true,
+  // The build control now docks inside the panel's right rail, so the stub has to
+  // render that slot for the build-mode assertions below.
+  GameControlPanel: {
+    name: 'GameControlPanel',
+    template: '<div class="game-control-panel-stub"><slot name="actions-end" /></div>',
+    props: ['vaultId'],
+  },
   RadioNewsWidget: { template: '<div data-testid="floating-radio" />' },
   RaidBanner: {
     name: 'RaidBanner',

@@ -329,7 +329,19 @@ const reviewActiveIncidents = () => {
       <!-- Main Content Area -->
       <div class="main-content flicker" :class="{ collapsed: isCollapsed }">
         <div class="container mx-auto flex flex-col items-center justify-center px-4 py-8 lg:px-8">
-          <GameControlPanel v-if="vaultId" :vaultId="vaultId" />
+          <GameControlPanel v-if="vaultId" :vaultId="vaultId">
+            <!-- Build lives in the control bar's right rail: docked and separate,
+                 instead of floating over the first row of rooms. -->
+            <template #actions-end>
+              <div v-if="!buildModeActive" class="build-control">
+                <BuildModeButton
+                  compact
+                  :buildModeActive="false"
+                  @toggleBuildMode="toggleBuildMode"
+                />
+              </div>
+            </template>
+          </GameControlPanel>
 
           <WorldEventBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
 
@@ -364,9 +376,6 @@ const reviewActiveIncidents = () => {
 
           <!-- Room Grid -->
           <div class="relative w-full" :class="{ 'build-mode-grid': buildModeActive }">
-            <div v-if="!buildModeActive" class="build-control absolute right-4 top-4 z-30">
-              <BuildModeButton :buildModeActive="false" @toggleBuildMode="toggleBuildMode" />
-            </div>
             <RoomGrid
               :incidents="activeIncidents"
               :highlightedRoomId="highlightedRoomId"

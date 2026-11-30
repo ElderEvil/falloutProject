@@ -51,6 +51,15 @@ describe('BuildModeButton', () => {
     expect(wrapper.text()).toContain('ESC')
   })
 
+  it('drops the keyboard badge in the compact bar variant', () => {
+    const wrapper = mount(BuildModeButton, {
+      props: { buildModeActive: false, compact: true },
+    })
+
+    expect(wrapper.text().trim()).toBe('Build')
+    expect(wrapper.find('.font-mono').exists()).toBe(false)
+  })
+
   it('should emit toggleBuildMode on click', async () => {
     const wrapper = mount(BuildModeButton, {
       props: { buildModeActive: false },

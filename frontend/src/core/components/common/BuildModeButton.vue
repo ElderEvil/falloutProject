@@ -9,9 +9,14 @@ import {
 } from '@/core/components/ui/tooltip'
 import { computed } from 'vue'
 
-const props = defineProps<{
-  buildModeActive: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    buildModeActive: boolean
+    /** Slim variant for the game control bar, where a 56px button would inflate the row. */
+    compact?: boolean
+  }>(),
+  { compact: false }
+)
 
 const emit = defineEmits<{
   (e: 'toggleBuildMode'): void
@@ -28,19 +33,24 @@ const iconName = computed(() => (props.buildModeActive ? 'mdi:close' : 'mdi:hamm
         <Button
           :data-onboarding="buildModeActive ? undefined : 'build'"
           :variant="buildModeActive ? 'destructive' : 'secondary'"
-          size="lg"
-          class="h-14 gap-3 border-2 px-6 text-base font-bold uppercase tracking-wide"
+          :size="compact ? 'sm' : 'lg'"
+          class="font-bold uppercase tracking-wide"
           :class="
-            buildModeActive
-              ? 'border-danger bg-surface-warm'
-              : 'border-theme-primary bg-surface-warm text-theme-primary shadow-glow-md hover:shadow-glow-lg'
+            compact
+              ? buildModeActive
+                ? 'gap-1.5 border border-danger bg-surface-warm'
+                : 'gap-1.5 border border-theme-primary bg-surface-warm text-theme-primary'
+              : buildModeActive
+                ? 'h-14 gap-3 border-2 px-6 text-base border-danger bg-surface-warm'
+                : 'h-14 gap-3 border-2 px-6 text-base border-theme-primary bg-surface-warm text-theme-primary shadow-glow-md hover:shadow-glow-lg'
           "
           @click="emit('toggleBuildMode')"
         >
-          <Icon :icon="iconName" class="size-6" />
-          <span class="inline-flex items-center gap-2">
+          <Icon :icon="iconName" :class="compact ? 'size-4' : 'size-6'" />
+          <span class="inline-flex items-center" :class="compact ? 'gap-1.5' : 'gap-2'">
             {{ buildModeActive ? 'Cancel Building' : 'Build' }}
             <span
+              v-if="!compact"
               class="text-xs px-1.5 py-0.5 bg-black/30 border border-current rounded-sm font-bold font-mono opacity-80"
             >
               {{ buildModeActive ? 'ESC' : 'B' }}

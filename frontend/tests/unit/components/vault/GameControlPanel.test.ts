@@ -76,14 +76,45 @@ describe('GameControlPanel', () => {
     expect(wrapper.find('.game-control-actions').classes()).toContain('flex-nowrap')
   })
 
+  it('keeps the incident spawners behind a closed dropdown', () => {
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    expect(wrapper.find('.admin-incident-trigger').exists()).toBe(true)
+    expect(wrapper.findAll('.admin-incident-button')).toHaveLength(0)
+  })
+
   it('offers each incident type to superusers for targeted UI testing', async () => {
     const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
 
-    expect(wrapper.findAll('.admin-incident-button')).toHaveLength(7)
-    expect(wrapper.find('.admin-incident-button span.hidden').exists()).toBe(true)
-    await wrapper.findAll('.admin-incident-button')[0].trigger('click')
+    await wrapper.get('.admin-incident-trigger').trigger('click')
+
+    const items = wrapper.findAll('.admin-incident-button')
+    expect(items).toHaveLength(7)
+    expect(items.map((item) => item.text())).toContain('Fire')
+
+    await items[0].trigger('click')
 
     expect(incidentStore.spawnDebugIncident).toHaveBeenCalledWith('vault-1', 'test-token', 'fire')
+    expect(wrapper.findAll('.admin-incident-button')).toHaveLength(0)
+  })
+
+  it('hides the incident dropdown from non-superusers', () => {
+    const originalUser = authStore.user
+    authStore.user = { is_superuser: false }
+
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    expect(wrapper.find('.admin-incident-trigger').exists()).toBe(false)
+    authStore.user = originalUser
+  })
+
+  it('renders the vault action slot at the right end of the bar', () => {
+    const wrapper = mount(GameControlPanel, {
+      props: { vaultId: 'vault-1' },
+      slots: { 'actions-end': '<button data-testid="docked-build">Build</button>' },
+    })
+
+    expect(wrapper.find('[data-testid="docked-build"]').exists()).toBe(true)
   })
 
   it('shows a neutral mode chip for standard vaults without the permanent-death note', () => {

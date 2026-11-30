@@ -7,6 +7,7 @@ import pytest
 from app.agents.chat_prompts import (
     age_voice_line,
     build_chat_instructions,
+    condition_line,
     dweller_trait_lines,
     family_prompt_line,
     happiness_mood_line,
@@ -15,7 +16,7 @@ from app.agents.chat_prompts import (
     vault_condition_line,
 )
 from app.agents.chat_tools import load_family_members
-from app.core.enums import AgeGroupEnum, GenderEnum, RarityEnum
+from app.core.enums import AgeGroupEnum, DwellerStatusEnum, GenderEnum, RarityEnum
 from app.crud.dweller import dweller as dweller_crud
 from app.schemas.dweller import DwellerReadFull
 from app.services.chat import agent_runner
@@ -314,3 +315,33 @@ async def test_load_family_members_returns_empty_without_relatives(kind: str) ->
     else:
         session = MagicMock(get=AsyncMock(return_value=None))
     assert await load_family_members(session, SimpleNamespace(id=dweller_id)) == []
+
+
+def test_condition_line_is_empty_for_a_healthy_dweller() -> None:
+    assert condition_line(_dweller()) == ""
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({"health": 18}, "wounded"),
+        ({"radiation": 30}, "sick with radiation"),
+        ({"status": DwellerStatusEnum.EXPLORING}, "running on no sleep"),
+        ({"status": "exploring"}, "running on no sleep"),
+    ],
+)
+def test_condition_line_names_the_active_condition(overrides: dict[str, object], expected: str) -> None:
+    line = condition_line(_dweller(**overrides))
+    assert expected in line
+    assert line.startswith("You are ")
+
+
+def test_condition_line_follows_the_cast_voice_order() -> None:
+    line = condition_line(_dweller(health=18, radiation=30, status=DwellerStatusEnum.FIGHTING))
+    assert line.index("wounded") < line.index("sick with radiation") < line.index("running on no sleep")
+    assert " and " in line
+
+
+def test_chat_instructions_carry_the_condition_and_stay_silent_when_healthy() -> None:
+    assert "wounded" in build_chat_instructions(_dweller(health=18))
+    assert "wounded" not in build_chat_instructions(_dweller())

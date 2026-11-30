@@ -213,7 +213,7 @@ class TestUnassignAllDwellers:
             patch(f"{SVC}.crud.dweller.get_multi_by_vault") as mock_get,
             patch(f"{SVC}.crud.dweller.update") as mock_update,
             patch(f"{SVC}.crud.room.get_by_category", new_callable=AsyncMock, return_value=[]),
-            patch(f"{SVC}.crud.training.training.get_active_by_dweller", new_callable=AsyncMock, return_value=None),
+            patch(f"{SVC}.crud.training.training.get_active_by_vault", new_callable=AsyncMock, return_value=[]),
         ):
             mock_get.return_value = [d]
             await svc.unassign_all_dwellers(mock_db, "v1")
@@ -474,23 +474,24 @@ class TestTrainingReleaseOnReassignment:
     @pytest.mark.asyncio
     async def test_unassign_all_cancels_active_training(self, svc, mock_db):
         dweller = _make_dweller(room_id=_R_TRAIN, vault_id=uuid.uuid4())
-        training = MagicMock(id=uuid.uuid4())
+        training = MagicMock(id=uuid.uuid4(), dweller_id=dweller.id)
+        vault_id = uuid.uuid4()
 
         with (
             patch(f"{SVC}.crud.dweller.get_multi_by_vault", new_callable=AsyncMock, return_value=[dweller]),
             patch(f"{SVC}.crud.room.get_by_category", new_callable=AsyncMock, return_value=[]),
             patch(
-                f"{SVC}.training_crud.training.get_active_by_dweller",
+                f"{SVC}.training_crud.training.get_active_by_vault",
                 new_callable=AsyncMock,
-                return_value=training,
-            ) as active_training,
+                return_value=[training],
+            ) as active_trainings,
             patch(f"{SVC}.training_service.cancel_training", new_callable=AsyncMock) as cancel,
             patch(f"{SVC}.crud.dweller.update", new_callable=AsyncMock),
         ):
-            result = await svc.unassign_all_dwellers(mock_db, uuid.uuid4())
+            result = await svc.unassign_all_dwellers(mock_db, vault_id)
 
         assert result == {"unassigned_count": 1}
-        active_training.assert_awaited_once_with(mock_db, dweller.id)
+        active_trainings.assert_awaited_once_with(mock_db, vault_id)
         cancel.assert_awaited_once_with(mock_db, training.id, dweller=dweller, commit=False)
 
     @pytest.mark.asyncio
@@ -500,7 +501,7 @@ class TestTrainingReleaseOnReassignment:
         with (
             patch(f"{SVC}.crud.dweller.get_multi_by_vault", new_callable=AsyncMock, return_value=[dweller]),
             patch(f"{SVC}.crud.room.get_by_category", new_callable=AsyncMock, return_value=[]),
-            patch(f"{SVC}.training_crud.training.get_active_by_dweller", new_callable=AsyncMock, return_value=None),
+            patch(f"{SVC}.training_crud.training.get_active_by_vault", new_callable=AsyncMock, return_value=[]),
             patch(f"{SVC}.training_service.cancel_training", new_callable=AsyncMock) as cancel,
             patch(f"{SVC}.crud.dweller.update", new_callable=AsyncMock),
         ):

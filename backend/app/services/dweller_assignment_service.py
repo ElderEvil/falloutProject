@@ -377,10 +377,19 @@ class DwellerAssignmentService:
         from app.services.combat.arena_service import arena_service
 
         arena_room_ids = {room.id for room in await crud.room.get_by_category(db_session, vault_id, RoomTypeEnum.ARENA)}
+        # One query beats a lookup per dweller, and the vault's session set is small by design.
+        active_trainings = {
+            training.dweller_id: training
+            for training in await training_crud.training.get_active_by_vault(db_session, vault_id)
+        }
 
         for dweller in dwellers:
             if dweller.room_id is not None:
-                await self._release_active_training(db_session, dweller)
+                active_training = active_trainings.get(dweller.id)
+                if active_training is not None:
+                    await training_service.cancel_training(
+                        db_session, active_training.id, dweller=dweller, commit=False
+                    )
                 if dweller.room_id in arena_room_ids:
                     await arena_service.clear_fighter_slots_for_dweller(db_session, dweller.id, commit=False)
                 await crud.dweller.update(

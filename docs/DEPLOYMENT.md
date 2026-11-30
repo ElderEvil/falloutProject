@@ -1199,28 +1199,68 @@ the dweller plan did not change, so there was no plan evidence to justify a glob
 setting change. Production keeps `random_page_cost=4` and
 `effective_io_concurrency=16`. Revisit only with a specific query plan that improves.
 
-### Dweller bloat reclaim runbook (pending, not executed)
+### Dweller bloat reclaim (executed 2026-11-06)
 
-Dweller is still ~1.5 GB after the write-path/index work. This is a one-time physical
-compaction to reclaim dead-tuple space and apply the new `fillfactor` to existing pages;
-it is **not** safe to run during normal traffic and was **not** run against production
-from this change.
+Dweller carried ~1.5 GB of dead-tuple space left over from the pre-#1275 write path. The
+one-time physical compaction ran against production on **2026-11-06 17:30 UTC** as
+`VACUUM (FULL, ANALYZE) dweller` (979.5 ms, retained in `pg_stat_statements` with
+`stats_since` matching `last_analyze`), and the table is back to its natural size:
+**8,176 kB** total (7,120 kB heap + 832 kB indexes) for 3,206 rows.
 
-Preferred: `pg_repack` in a maintenance window. It needs the `pg_repack` extension and
-client binary, doubles the table's disk while it works, and leaves the original table
-intact if it aborts.
+Measured on `fallout_db`, live:
 
-```bash
-# Scheduled window only; scale writers down first if required by the plan.
-pg_repack --table public.dweller --no-superuser-check
+| Fact | 2026-11-02 | 2026-11-30 |
+| --- | ---: | ---: |
+| `pg_total_relation_size('dweller')` | 1,512 MB | 8,176 kB |
+| `dweller` dead tuples | 253 | 13 |
+| HOT share of `dweller` updates | 99.96 % | 99.90 % |
+| `notification` rows past the 90-day unread window | — | 0 |
+| `notification` acted-on rows past the 30-day read window | — | 118 (waiting on the next 00:00 cleanup) |
+| whole database | — | 298 MB |
+
+Re-measure with:
+
+```sql
+select pg_size_pretty(pg_total_relation_size('dweller')) as total,
+       pg_size_pretty(pg_relation_size('dweller')) as heap,
+       pg_size_pretty(pg_indexes_size('dweller')) as idx,
+       n_tup_upd, n_tup_hot_upd, n_dead_tup
+from pg_stat_user_tables where relname = 'dweller';
+-- unread undismissed rows only expire at the 90-day window, acted-on rows at 30 days
+select count(*) as total,
+       count(*) filter (where not is_read and not is_dismissed
+                        and created_at < now() - interval '90 days') as past_unread_window,
+       count(*) filter (where (is_read or is_dismissed)
+                        and created_at < now() - interval '30 days') as past_read_window
+from notification;
 ```
+
+Post-run check: the tick's dweller reads show no slow-query regression — the hottest
+statements (three `select … from dweller …` shapes, ~0.9–1.2 M calls each since the
+reclaim) average **1.55–2.85 ms** with a worst case of 867 ms, against 99.9 % HOT updates
+and 13 dead tuples. Re-run after any future compaction:
+
+```sql
+select calls, round(mean_exec_time::numeric, 2) as mean_ms,
+       round(max_exec_time::numeric, 2) as max_ms,
+       left(regexp_replace(query, '\s+', ' ', 'g'), 60)
+from pg_stat_statements
+where query ilike '%from dweller%' and calls > 500
+order by total_exec_time desc limit 5;
+```
+
+The write path keeps 99.9 % of updates HOT and dead tuples near zero, so the file only
+needs this treatment again if the total climbs back toward the old figure.
+`pg_repack` is **not** installed in this database (`pg_extension` holds only `plpgsql` and
+`pg_stat_statements`), so the `VACUUM FULL` path below is the only available one —
+install the extension first if you want the online variant next time.
 
 Fallback: `VACUUM FULL public.dweller` with the API and workers paused. It takes
 `ACCESS EXCLUSIVE`, rewrites the table, and needs free disk roughly equal to the table
 plus indexes. Rollback is a restore from the pre-window backup; there is no online
 rollback for a completed `VACUUM FULL`.
 
-Before either path: take a database backup, record `pg_total_relation_size('dweller')`,
+Before the run: take a database backup, record `pg_total_relation_size('dweller')`,
 confirm replica/worker counts are zero, and watch `pg_stat_activity` for blockers. After
 the run: refresh statistics (`ANALYZE public.dweller`), re-record table and index sizes,
 and confirm the next tick burst has no slow-query regression.
@@ -1242,8 +1282,8 @@ engine reuse (#1277).
 
 Explicitly deferred:
 
-- One-time dweller bloat reclaim (`pg_repack` / `VACUUM FULL`) until a maintenance
-  window; current size and rollback notes are above.
+- One-time dweller bloat reclaim: deferred in #1271, since executed against production —
+  current measurements and the repeat runbook are above.
 - Live `pg_stat_activity` peak sampling during a production tick burst; the budget is
   derived from the deployed topology and will be validated at rollout.
 - Post-deploy notification growth measurement and unread coalescing (#1272).

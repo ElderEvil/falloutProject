@@ -8,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.core.enums import ADULT_AGE_GROUPS, AgeGroupEnum, DwellerStatusEnum, RoomTypeEnum, SPECIALEnum
 from app.core.game_config import game_config
+from app.crud import training as training_crud
 from app.crud.dweller import determine_status_for_room
 from app.models.dweller import Dweller
 from app.models.room import Room
@@ -19,7 +20,7 @@ from app.services.room_assignment_policy import (
 )
 from app.services.training_service import training_service
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
-from app.utils.exceptions import ResourceConflictException
+from app.utils.exceptions import ResourceConflictException, VaultOperationException
 from app.utils.time import utcnow
 
 PRODUCTION_ABILITIES = [
@@ -66,14 +67,32 @@ class DwellerAssignmentService:
             return False
         return True
 
+    async def _release_active_training(self, db_session: AsyncSession, dweller: Dweller) -> None:
+        """Cancel a live training session before the dweller is posted elsewhere.
+
+        `DwellerService.update_dweller` does this whenever `room_id` changes, but the assignment
+        passes write the dweller row directly. Leaving the session ACTIVE keeps counting it against
+        the training room's capacity, so ghost rows eventually make every room read full and refuse
+        new trainees.
+        """
+        active_training = await training_crud.training.get_active_by_dweller(db_session, dweller.id)
+        if active_training is not None:
+            await training_service.cancel_training(
+                db_session, active_training.id, dweller=dweller, commit=False, require_active=False
+            )
+
     async def _persist_room_assignment(self, db_session: AsyncSession, dweller_id: UUID, room: Room) -> bool:
         """Persist a standard worker placement (room + derived status); False leaves it unassigned."""
         if not await self._try_claim_worker_slot(db_session, room):
             return False
+        dweller = await crud.dweller.get(db_session, dweller_id)
+        if dweller is not None:
+            await self._release_active_training(db_session, dweller)
         await crud.dweller.update(
             db_session,
             dweller_id,
             DwellerUpdate(room_id=room.id, status=determine_status_for_room(room.category, room.name)),
+            commit=False,
         )
         return True
 
@@ -131,7 +150,12 @@ class DwellerAssignmentService:
         if room.category == RoomTypeEnum.TRAINING:
             if not await self._try_claim_worker_slot(db_session, room):
                 return False
-            await training_service.start_training(db_session, dweller.id, room.id)
+            try:
+                await training_service.start_training(db_session, dweller.id, room.id, commit=False)
+            except ResourceConflictException, VaultOperationException:
+                # Session capacity is counted from active trainings, not room occupancy, so a room can
+                # pass the slot claim and still be full. Skip it instead of aborting the whole pass.
+                return False
         elif not await self._persist_room_assignment(db_session, dweller.id, room):
             return False
 
@@ -300,7 +324,8 @@ class DwellerAssignmentService:
         """Fill one vacant apprentice slot per production room from unassigned youth.
 
         Outside worker capacity: max one youth per room, none where an apprentice trains; adult-only runs skip.
-        Vault row locked for the whole pass, single commit at end; uq_dweller_active_apprentice_room backstops races.
+        Vault row locked for the whole pass and writes staged for the calling operation's commit;
+        uq_dweller_active_apprentice_room backstops races.
         """
         if age_group in ADULT_AGE_GROUPS:
             return 0
@@ -342,7 +367,6 @@ class DwellerAssignmentService:
             self._record_assignment(assignments, assigned_dweller_ids, youth.id, room)
             candidates.remove(youth)
 
-        await db_session.commit()
         return eligible_apprentices
 
     async def unassign_all_dwellers(
@@ -356,9 +380,20 @@ class DwellerAssignmentService:
         from app.services.combat.arena_service import arena_service
 
         arena_room_ids = {room.id for room in await crud.room.get_by_category(db_session, vault_id, RoomTypeEnum.ARENA)}
+        # One query beats a lookup per dweller, and the vault's session set is small by design.
+        active_trainings = {
+            training.dweller_id: training
+            for training in await training_crud.training.get_active_by_vault(db_session, vault_id)
+        }
 
         for dweller in dwellers:
             if dweller.room_id is not None:
+                active_training = active_trainings.get(dweller.id)
+                if active_training is not None:
+                    # The snapshot is unlocked: a session may have finished before we got here.
+                    await training_service.cancel_training(
+                        db_session, active_training.id, dweller=dweller, commit=False, require_active=False
+                    )
                 if dweller.room_id in arena_room_ids:
                     await arena_service.clear_fighter_slots_for_dweller(db_session, dweller.id, commit=False)
                 await crud.dweller.update(
@@ -424,6 +459,8 @@ class DwellerAssignmentService:
         eligible_apprentices = await self._assign_room_apprentices(
             db_session, vault_id, all_production_rooms, assignments, assigned_dweller_ids, age_group
         )
+        # One transaction owner: every placement above staged its writes.
+        await db_session.commit()
         return self._result(assignments, eligible_workers, eligible_apprentices)
 
     async def auto_assign_training_rooms(
@@ -448,6 +485,7 @@ class DwellerAssignmentService:
             set(),
             prefer_lowest_stat=True,
         )
+        await db_session.commit()
         return self._result(assignments, len(unassigned_dwellers))
 
     async def auto_assign_crafting_rooms(
@@ -464,6 +502,7 @@ class DwellerAssignmentService:
         assignments: list[dict[str, str]] = []
 
         await self._assign_crafting_rooms(db_session, crafting_rooms, unassigned_dwellers, assignments, set())
+        await db_session.commit()
         return self._result(assignments, len(unassigned_dwellers))
 
     async def auto_assign_all_rooms(
@@ -520,6 +559,7 @@ class DwellerAssignmentService:
         eligible_apprentices = await self._assign_room_apprentices(
             db_session, vault_id, production_rooms, assignments, assigned_dweller_ids, age_group
         )
+        await db_session.commit()
         return self._result(assignments, eligible_workers, eligible_apprentices)
 
 

@@ -187,16 +187,20 @@ class TrainingService:
         )
 
     async def _lock_active_training(
-        self, db_session: AsyncSession, training_id: UUID, operation: str
+        self, db_session: AsyncSession, training_id: UUID, operation: str, *, require_active: bool = True
     ) -> tuple[Training, Dweller]:
-        """Lock the dweller before the session, matching assignment write order."""
+        """Lock the dweller before the session, matching assignment write order.
+
+        With ``require_active=False`` a session that already finished is returned untouched rather than
+        raising, so callers reconciling a snapshot of live sessions can skip it and keep going.
+        """
         training = await training_crud.training.get(db_session, training_id)
         training = ensure_found(training, Training, identifier=training_id)
         dweller = await dweller_crud.get_for_update(db_session, training.dweller_id)
         dweller = ensure_found(dweller, Dweller, identifier=training.dweller_id)
         training = await training_crud.training.get_for_update(db_session, training_id)
         training = ensure_found(training, Training, identifier=training_id)
-        if not training.is_active():
+        if not training.is_active() and require_active:
             raise VaultOperationException(detail=f"Training is {training.status}, cannot {operation}")
         return training, dweller
 
@@ -353,11 +357,19 @@ class TrainingService:
         dweller: Dweller | None = None,
         *,
         commit: bool = True,
+        require_active: bool = True,
     ) -> Training:
         """Cancel an active training session.
         Dweller does not gain the stat increase.
+
+        ``require_active=False`` makes cancellation idempotent for reconciliation: a session that
+        already ended is returned as-is instead of raising.
         """
-        training, dweller = await self._lock_active_training(db_session, training_id, "cancel")
+        training, dweller = await self._lock_active_training(
+            db_session, training_id, "cancel", require_active=require_active
+        )
+        if not training.is_active():
+            return training
 
         training.status = TrainingStatus.CANCELLED
         training.completed_at = utcnow()

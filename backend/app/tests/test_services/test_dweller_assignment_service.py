@@ -19,6 +19,7 @@ from app.services.dweller_assignment_service import (
     DwellerAssignmentService,
     dweller_assignment_service,
 )
+from app.utils.exceptions import VaultOperationException
 
 SVC = "app.services.dweller_assignment_service"
 
@@ -131,6 +132,12 @@ def _assignment_env(
             count.return_value = occupants
         mocks["count"] = count
         mocks["lock"] = p("dweller.lock_vault", new_callable=AsyncMock)
+        # Re-posting a dweller now consults its active training first, so the pass needs the
+        # lookup answered even when no test cares about training.
+        mocks["active_training"] = p(
+            "training.training.get_active_by_dweller", new_callable=AsyncMock, return_value=None
+        )
+        mocks["dweller_get"] = p("dweller.get", new_callable=AsyncMock, return_value=None)
         if with_update:
             mocks["update"] = p("dweller.update")
         yield mocks
@@ -206,6 +213,7 @@ class TestUnassignAllDwellers:
             patch(f"{SVC}.crud.dweller.get_multi_by_vault") as mock_get,
             patch(f"{SVC}.crud.dweller.update") as mock_update,
             patch(f"{SVC}.crud.room.get_by_category", new_callable=AsyncMock, return_value=[]),
+            patch(f"{SVC}.crud.training.training.get_active_by_vault", new_callable=AsyncMock, return_value=[]),
         ):
             mock_get.return_value = [d]
             await svc.unassign_all_dwellers(mock_db, "v1")
@@ -458,6 +466,88 @@ class TestAutoAssignAllRooms:
         assert result["assigned_count"] == 1
         assert result["assignments"][0]["room_id"] == str(_R_CRAFT)
         env["update"].assert_called_once()
+
+
+class TestTrainingReleaseOnReassignment:
+    """Ghost training rows keep occupying a room's slots, so every re-posting must cancel them."""
+
+    @pytest.mark.asyncio
+    async def test_unassign_all_cancels_active_training(self, svc, mock_db):
+        dweller = _make_dweller(room_id=_R_TRAIN, vault_id=uuid.uuid4())
+        training = MagicMock(id=uuid.uuid4(), dweller_id=dweller.id)
+        vault_id = uuid.uuid4()
+
+        with (
+            patch(f"{SVC}.crud.dweller.get_multi_by_vault", new_callable=AsyncMock, return_value=[dweller]),
+            patch(f"{SVC}.crud.room.get_by_category", new_callable=AsyncMock, return_value=[]),
+            patch(
+                f"{SVC}.training_crud.training.get_active_by_vault",
+                new_callable=AsyncMock,
+                return_value=[training],
+            ) as active_trainings,
+            patch(f"{SVC}.training_service.cancel_training", new_callable=AsyncMock) as cancel,
+            patch(f"{SVC}.crud.dweller.update", new_callable=AsyncMock),
+        ):
+            result = await svc.unassign_all_dwellers(mock_db, vault_id)
+
+        assert result == {"unassigned_count": 1}
+        active_trainings.assert_awaited_once_with(mock_db, vault_id)
+        cancel.assert_awaited_once_with(mock_db, training.id, dweller=dweller, commit=False, require_active=False)
+
+    @pytest.mark.asyncio
+    async def test_unassign_all_skips_dwellers_without_training(self, svc, mock_db):
+        dweller = _make_dweller(room_id=_R1, vault_id=uuid.uuid4())
+
+        with (
+            patch(f"{SVC}.crud.dweller.get_multi_by_vault", new_callable=AsyncMock, return_value=[dweller]),
+            patch(f"{SVC}.crud.room.get_by_category", new_callable=AsyncMock, return_value=[]),
+            patch(f"{SVC}.training_crud.training.get_active_by_vault", new_callable=AsyncMock, return_value=[]),
+            patch(f"{SVC}.training_service.cancel_training", new_callable=AsyncMock) as cancel,
+            patch(f"{SVC}.crud.dweller.update", new_callable=AsyncMock),
+        ):
+            await svc.unassign_all_dwellers(mock_db, uuid.uuid4())
+
+        cancel.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_persist_room_assignment_cancels_active_training(self, svc, mock_db):
+        dweller = _make_dweller(room_id=_R_TRAIN, vault_id=uuid.uuid4())
+        room = _make_room(_id=_R1, size=6)
+        training = MagicMock(id=uuid.uuid4())
+
+        with (
+            patch(f"{SVC}.validate_room_worker_capacity", new_callable=AsyncMock),
+            patch(f"{SVC}.crud.dweller.get", new_callable=AsyncMock, return_value=dweller),
+            patch(
+                f"{SVC}.training_crud.training.get_active_by_dweller",
+                new_callable=AsyncMock,
+                return_value=training,
+            ),
+            patch(f"{SVC}.training_service.cancel_training", new_callable=AsyncMock) as cancel,
+            patch(f"{SVC}.crud.dweller.update", new_callable=AsyncMock),
+        ):
+            assert await svc._persist_room_assignment(mock_db, dweller.id, room) is True
+
+        cancel.assert_awaited_once_with(mock_db, training.id, dweller=dweller, commit=False, require_active=False)
+
+    @pytest.mark.asyncio
+    async def test_full_training_room_is_skipped_not_fatal(self, svc, mock_db):
+        room = _make_room(_id=_R_TRAIN, category=RoomTypeEnum.TRAINING, ability=SPECIALEnum.PERCEPTION, size=6)
+        dweller = _make_dweller(perception=3)
+        assignments: list[dict[str, str]] = []
+
+        with (
+            patch(f"{SVC}.validate_room_worker_capacity", new_callable=AsyncMock),
+            patch(
+                f"{SVC}.training_service.start_training",
+                new_callable=AsyncMock,
+                side_effect=VaultOperationException(detail="Training room is at full capacity"),
+            ),
+        ):
+            claimed = await svc._assign_dweller_to_room(dweller, room, mock_db, assignments, set())
+
+        assert claimed is False
+        assert assignments == []
 
 
 class TestModuleConstants:

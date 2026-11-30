@@ -34,10 +34,11 @@ describe('DwellerBulkActions counts', () => {
     setActivePinia(createPinia())
   })
 
-  const seedRooms = () => {
+  const seedRooms = (withOffice = true) => {
     useRoomStore().rooms = [
       { id: 'training-room', category: 'training' },
       { id: 'crafting-room', category: 'crafting' },
+      ...(withOffice ? [{ id: 'office', name: "Overseer's Office", category: 'misc.' }] : []),
     ] as never
   }
 
@@ -79,6 +80,30 @@ describe('DwellerBulkActions counts', () => {
     filter.allDwellersLoadedVaultId = 'vault-1'
 
     expect(counts(mountToolbar())).toEqual([...expected])
+  })
+
+  it("locks every pass until the Overseer's Office exists", async () => {
+    seedRooms(false)
+    const { filter } = useDwellerStore()
+    filter.allDwellers = [idle({ id: 'a' })]
+    filter.allDwellersLoadedVaultId = 'vault-1'
+
+    const wrapper = mountToolbar()
+    // Unassign stays available; only the passes are gated.
+    const passButtons = wrapper.findAll('button').filter((button) => button.text().includes('Assign'))
+    expect(passButtons.length).toBeGreaterThan(0)
+    expect(passButtons.every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+  })
+
+  it('unlocks the passes once the office is built', async () => {
+    seedRooms(true)
+    const { filter } = useDwellerStore()
+    filter.allDwellers = [idle({ id: 'a' })]
+    filter.allDwellersLoadedVaultId = 'vault-1'
+
+    const wrapper = mountToolbar()
+    const disabled = wrapper.findAll('button').map((button) => button.attributes('disabled') !== undefined)
+    expect(disabled[0]).toBe(false)
   })
 
   it('drops the count immediately after a single assignment from the full roster', async () => {

@@ -67,6 +67,11 @@ auto-assignment: posting there means `RESTING`, not working, and family scenario
 Station placement is ordinary posting - hazard teams gate on the station existing and on active responders,
 not on who stands in it.
 
+Every vault-wide pass (all, production, training, crafting) is an Overseer decision and is gated on the
+Overseer's Office: the service raises `OverseersOfficeRequiredException` (409, "Build the Overseer's Office
+to auto-assign dwellers.") and the dwellers toolbar disables the buttons with `Requires Overseer's Office`.
+Unassign-all is not gated - it takes work away rather than handing it out.
+
 ## Dweller XP and leveling
 
 `experience` is cumulative lifetime XP, never progress reset on level-up. Seeding,

@@ -183,6 +183,8 @@ async def auto_assign_all_rooms(
     2. Med/Science rooms (Intelligence) - medical and research services
     3. Radio rooms (Charisma) - recruitment and happiness
     4. Training rooms (all 7 SPECIAL stats) - for development
+    5. Response station (Endurance) and storage (Endurance) - hazards and weapon maintenance
+    6. Crafting rooms (no ability) - ranked by total SPECIAL
 
     Within each tier, dwellers are distributed proportionally to room capacities.
     Dwellers are matched to rooms based on their relevant SPECIAL stat (highest stat dwellers assigned first).

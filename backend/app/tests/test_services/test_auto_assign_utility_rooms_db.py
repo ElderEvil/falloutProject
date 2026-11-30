@@ -57,8 +57,14 @@ async def _create_room(
     )
 
 
+async def _add_office(async_session: AsyncSession, vault) -> None:
+    """Every vault-wide pass is gated behind the Overseer's Office."""
+    await _create_room(async_session, vault, "Overseer's Office", RoomTypeEnum.MISC, None)
+
+
 async def test_radio_studio_is_staffed(async_session: AsyncSession, vault) -> None:
     """Radio studios ship as PRODUCTION + CHARISMA, which the production tier's abilities never match."""
+    await _add_office(async_session, vault)
     dweller = await _create_adult(async_session, vault)
     studio = await _create_room(async_session, vault, "Radio studio", RoomTypeEnum.PRODUCTION, SPECIALEnum.CHARISMA)
 
@@ -72,6 +78,7 @@ async def test_radio_studio_is_staffed(async_session: AsyncSession, vault) -> No
 
 
 async def test_response_station_is_staffed(async_session: AsyncSession, vault) -> None:
+    await _add_office(async_session, vault)
     dweller = await _create_adult(async_session, vault)
     station = await _create_room(async_session, vault, "Response Station", RoomTypeEnum.RESPONSE, SPECIALEnum.ENDURANCE)
 
@@ -85,6 +92,7 @@ async def test_response_station_is_staffed(async_session: AsyncSession, vault) -
 
 async def test_storage_room_is_staffed(async_session: AsyncSession, vault) -> None:
     """Storage workers feed the vault-wide weapon-maintenance pool, so the room must accept postings."""
+    await _add_office(async_session, vault)
     dweller = await _create_adult(async_session, vault)
     storage = await _create_room(async_session, vault, "Storage room", RoomTypeEnum.CAPACITY, SPECIALEnum.ENDURANCE)
 
@@ -98,6 +106,7 @@ async def test_storage_room_is_staffed(async_session: AsyncSession, vault) -> No
 
 async def test_living_quarters_are_never_staffed(async_session: AsyncSession, vault) -> None:
     """CAPACITY + CHARISMA is Living Quarters: a posting there means RESTING, and family scenarios own them."""
+    await _add_office(async_session, vault)
     dweller = await _create_adult(async_session, vault)
     living = await _create_room(async_session, vault, "Living room", RoomTypeEnum.CAPACITY, SPECIALEnum.CHARISMA)
 

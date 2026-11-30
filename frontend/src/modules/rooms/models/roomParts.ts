@@ -44,7 +44,7 @@ export function isBarbershop(room: Room | null): boolean {
 }
 
 export function isOverseersOffice(room: Room | null): boolean {
-  return room?.name.toLowerCase() === "overseer's office"
+  return room?.name?.toLowerCase() === "overseer's office"
 }
 
 /** A room contributes to resource production when it is a production room with an ability. */

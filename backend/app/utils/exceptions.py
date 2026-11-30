@@ -284,6 +284,12 @@ class RadioRoomRequiredException(DomainError):
     default_detail = "Build a Radio Studio to air Vault Radio Hour."
 
 
+class OverseersOfficeRequiredException(ResourceConflictException):
+    """Raised when a vault-wide assignment pass runs without an Overseer's Office."""
+
+    default_detail = "Build the Overseer's Office to auto-assign dwellers."
+
+
 class BucketNotFoundError(DomainError):
     """Raised when a storage bucket is not found or cannot be created."""
 

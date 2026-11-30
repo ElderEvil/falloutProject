@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onClickOutside } from '@vueuse/core'
 import { Icon } from '@iconify/vue'
 import {
   Tooltip,
@@ -8,6 +9,7 @@ import {
   TooltipTrigger,
 } from '@/core/components/ui/tooltip'
 import { Badge } from '@/core/components/ui/badge'
+import { Button } from '@/core/components/ui/button'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { hasRadioRoom } from '@/modules/rooms/models/room'
@@ -32,6 +34,10 @@ const props = defineProps<{
 const isPaused = computed(() => vaultStore.gameState?.is_paused ?? false)
 const isLoading = computed(() => vaultStore.isLoading)
 const isSpawningIncident = ref(false)
+const showIncidentMenu = ref(false)
+const incidentMenuRoot = ref<HTMLElement | null>(null)
+const incidentMenu = ref<HTMLElement | null>(null)
+const incidentTrigger = ref<InstanceType<typeof Button> | null>(null)
 const vaultHasRadioRoom = computed(() => hasRadioRoom(roomStore.rooms))
 
 const vault = computed(() => vaultStore.loadedVaults[props.vaultId] ?? null)
@@ -79,6 +85,7 @@ const spawnIncident = async (type: IncidentType) => {
   isSpawningIncident.value = true
   try {
     await incidentStore.spawnDebugIncident(props.vaultId, authStore.token, type)
+    closeIncidentMenu({ restoreFocus: true })
   } catch (error) {
     handleStoreError(error, 'Failed to spawn incident')
   } finally {
@@ -96,97 +103,214 @@ const initializeGameState = async () => {
   }
 }
 
+const triggerElement = (): HTMLElement | null =>
+  (incidentTrigger.value?.$el as HTMLElement | undefined) ?? null
+
+const incidentItems = (): HTMLElement[] => [
+  ...(incidentMenu.value?.querySelectorAll<HTMLElement>('.admin-incident-button') ?? []),
+]
+
+const closeIncidentMenu = (options: { restoreFocus?: boolean } = {}) => {
+  if (!showIncidentMenu.value) return
+  showIncidentMenu.value = false
+  if (options.restoreFocus) triggerElement()?.focus()
+}
+
+// Opening moves focus into the list, per the menu-button interaction contract;
+// closing with Escape or after a spawn returns it to the trigger.
+const toggleIncidentMenu = async () => {
+  showIncidentMenu.value = !showIncidentMenu.value
+  if (!showIncidentMenu.value) return
+  await nextTick()
+  incidentItems()[0]?.focus()
+}
+
+const handleIncidentMenuKeydown = (event: KeyboardEvent) => {
+  const items = incidentItems()
+  if (items.length === 0) return
+
+  const focusAt = (index: number) => {
+    event.preventDefault()
+    items[(index + items.length) % items.length]?.focus()
+  }
+
+  const current = items.indexOf(document.activeElement as HTMLElement)
+  switch (event.key) {
+    case 'ArrowDown':
+      focusAt(current + 1)
+      break
+    case 'ArrowUp':
+      focusAt(current - 1)
+      break
+    case 'Home':
+      focusAt(0)
+      break
+    case 'End':
+      focusAt(items.length - 1)
+      break
+    case 'Escape':
+      event.preventDefault()
+      closeIncidentMenu({ restoreFocus: true })
+      break
+    case 'Tab':
+      closeIncidentMenu()
+      break
+  }
+}
+
+// Any other control in the bar dismisses the list, so it never hangs over the bar.
+const handleRootClick = (event: MouseEvent) => {
+  if (!showIncidentMenu.value) return
+  const target = event.target as Node | null
+  if (!target) return
+  if (incidentMenu.value?.contains(target) || triggerElement()?.contains(target)) return
+  closeIncidentMenu()
+}
+
+// Escape has to work from the trigger too, so it lives on the window rather than
+// only on the list.
+const handleGlobalKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && showIncidentMenu.value) closeIncidentMenu({ restoreFocus: true })
+}
+
+onClickOutside(incidentMenuRoot, () => closeIncidentMenu())
+
 onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown)
   void initializeGameState()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown)
 })
 </script>
 
 <template>
   <div
-    class="fixed bottom-4 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-nowrap items-center gap-2 overflow-x-auto rounded border border-theme-primary/30 bg-surface-warm/90 px-4 py-2 shadow-lg"
+    ref="incidentMenuRoot"
+    class="fixed bottom-4 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded border border-theme-primary/30 bg-surface-warm/90 shadow-lg"
+    @click="handleRootClick"
   >
-    <!-- Vault Mode -->
-    <div v-if="vault" class="flex shrink-0 items-center gap-2">
-      <Badge variant="outline" class="badge-info gap-1.5 px-2.5" :class="modeBadgeClass">
-        <Icon
-          :icon="isSurvival ? 'mdi:skull-outline' : 'mdi:shield-check-outline'"
-          class="h-3.5 w-3.5"
-        />
-        <span class="text-[0.65rem] font-bold tracking-[0.1em]">
-          {{ isSurvival ? 'SURVIVAL' : 'STANDARD' }}
+    <!-- The bar scrolls horizontally; the incident popup deliberately does not
+         live in here, or the scroller's computed vertical overflow clips it. -->
+    <div
+      class="game-control-scroller flex flex-nowrap items-center gap-2 overflow-x-auto px-4 py-2"
+    >
+      <!-- Vault Mode -->
+      <div v-if="vault" class="flex shrink-0 items-center gap-2">
+        <Badge variant="outline" class="badge-info gap-1.5 px-2.5" :class="modeBadgeClass">
+          <Icon
+            :icon="isSurvival ? 'mdi:skull-outline' : 'mdi:shield-check-outline'"
+            class="h-3.5 w-3.5"
+          />
+          <span class="text-[0.65rem] font-bold tracking-[0.1em]">
+            {{ isSurvival ? 'SURVIVAL' : 'STANDARD' }}
+          </span>
+        </Badge>
+        <span v-if="isSurvival" class="text-xs font-semibold text-danger">
+          Deaths are permanent
         </span>
-      </Badge>
-      <span v-if="isSurvival" class="text-xs font-semibold text-danger">
-        Deaths are permanent
-      </span>
-    </div>
-
-    <!-- Game Time -->
-    <div class="hidden shrink-0 items-center gap-2 text-theme-primary sm:flex">
-      <Icon icon="mdi:clock-outline" class="h-5 w-5" />
-      <span class="font-mono text-sm">{{ totalGameTime }}</span>
-    </div>
-
-    <!-- Vault Radio Hour: inline tuner, and only while the vault owns a radio room. -->
-    <RadioNewsWidget v-if="vaultHasRadioRoom" :vault-id="vaultId" inline />
-
-    <div class="game-control-actions flex min-w-max flex-nowrap items-center gap-2">
-      <div class="h-4 w-px shrink-0 bg-theme-primary/10" />
-      <!-- Pause/Resume Button -->
-      <TooltipProvider :delay-duration="200">
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <button
-              @click="togglePause"
-              :disabled="isLoading"
-              class="flex shrink-0 items-center gap-2 rounded px-3 py-1 transition-all duration-200"
-              :class="{
-                'bg-warning/20 hover:bg-warning/30': !isPaused && !isLoading,
-                'bg-success/20 hover:bg-success/30': isPaused && !isLoading,
-                'bg-surface-raised cursor-not-allowed': isLoading,
-              }"
-            >
-              <Icon v-if="!isPaused" icon="mdi:pause" class="h-4 w-4 text-white" />
-              <Icon v-else icon="mdi:play" class="h-4 w-4 text-white" />
-              <span class="text-sm font-semibold text-white">
-                {{ isPaused ? 'Resume' : 'Pause' }}
-              </span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>{{ isPaused ? 'Resume game' : 'Pause game' }}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-
-      <!-- Paused Indicator -->
-      <div
-        v-if="isPaused"
-        class="flex shrink-0 items-center gap-2 rounded border border-warning/50 bg-warning/20 px-3 py-1"
-      >
-        <div class="h-2 w-2 rounded-full bg-warning animate-pulse"></div>
-        <span class="text-xs font-semibold text-warning">PAUSED</span>
       </div>
 
-      <div
-        v-if="isSuperuser"
-        class="admin-incident-controls flex shrink-0 flex-nowrap items-center gap-1"
-      >
-        <span class="mr-1 hidden text-xs font-semibold text-danger lg:inline">TEST INCIDENTS</span>
+      <!-- Game Time -->
+      <div class="hidden shrink-0 items-center gap-2 text-theme-primary sm:flex">
+        <Icon icon="mdi:clock-outline" class="h-5 w-5" />
+        <span class="font-mono text-sm">{{ totalGameTime }}</span>
+      </div>
+
+      <!-- Vault Radio Hour: inline tuner, and only while the vault owns a radio room. -->
+      <RadioNewsWidget v-if="vaultHasRadioRoom" :vault-id="vaultId" inline />
+
+      <div class="game-control-actions flex min-w-max flex-nowrap items-center gap-2">
+        <div class="h-4 w-px shrink-0 bg-theme-primary/10" />
+        <!-- Pause/Resume Button -->
         <TooltipProvider :delay-duration="200">
-          <Tooltip v-for="incident in testIncidents" :key="incident.type">
+          <Tooltip>
             <TooltipTrigger as-child>
               <button
-                class="admin-incident-button flex shrink-0 items-center gap-1 rounded border border-danger/50 px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-50"
-                :disabled="isLoading || isSpawningIncident"
-                @click="spawnIncident(incident.type)"
+                @click="togglePause"
+                :disabled="isLoading"
+                class="flex shrink-0 items-center gap-2 rounded px-3 py-1 transition-all duration-200"
+                :class="{
+                  'bg-warning/20 hover:bg-warning/30': !isPaused && !isLoading,
+                  'bg-success/20 hover:bg-success/30': isPaused && !isLoading,
+                  'bg-surface-raised cursor-not-allowed': isLoading,
+                }"
               >
-                <Icon :icon="incident.icon" class="h-3.5 w-3.5" />
-                <span class="hidden sm:inline">{{ incident.label }}</span>
+                <Icon v-if="!isPaused" icon="mdi:pause" class="h-4 w-4 text-white" />
+                <Icon v-else icon="mdi:play" class="h-4 w-4 text-white" />
+                <span class="text-sm font-semibold text-white">
+                  {{ isPaused ? 'Resume' : 'Pause' }}
+                </span>
               </button>
             </TooltipTrigger>
-            <TooltipContent>{{ `Spawn ${incident.label} incident` }}</TooltipContent>
+            <TooltipContent>{{ isPaused ? 'Resume game' : 'Pause game' }}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
+
+        <!-- Paused Indicator -->
+        <div
+          v-if="isPaused"
+          class="flex shrink-0 items-center gap-2 rounded border border-warning/50 bg-warning/20 px-3 py-1"
+        >
+          <div class="h-2 w-2 rounded-full bg-warning animate-pulse"></div>
+          <span class="text-xs font-semibold text-warning">PAUSED</span>
+        </div>
+
+        <!-- Dev tooling stays folded: seven spawn buttons in the bar crowded out the
+           clock, the tuner and the build control. -->
+        <div v-if="isSuperuser" class="admin-incident-controls flex shrink-0 items-center">
+          <Button
+            ref="incidentTrigger"
+            variant="outline"
+            size="xs"
+            type="button"
+            class="admin-incident-trigger shrink-0 gap-1.5 border-danger/50 text-xs font-semibold text-white hover:bg-danger/20"
+            aria-label="Test incidents"
+            aria-haspopup="menu"
+            :aria-expanded="showIncidentMenu"
+            @click="toggleIncidentMenu"
+          >
+            <Icon icon="mdi:flask-outline" class="h-3.5 w-3.5" />
+            <span class="hidden lg:inline">Test incidents</span>
+            <Icon
+              :icon="showIncidentMenu ? 'mdi:chevron-down' : 'mdi:chevron-up'"
+              class="h-3.5 w-3.5"
+            />
+          </Button>
+        </div>
+
+        <!-- Right rail: the vault's own controls dock here, set apart from the
+           game controls by a divider. -->
+        <div v-if="$slots['actions-end']" class="flex shrink-0 items-center gap-2">
+          <div class="h-4 w-px shrink-0 bg-theme-primary/10" />
+          <slot name="actions-end" />
+        </div>
       </div>
+    </div>
+
+    <div
+      v-if="showIncidentMenu"
+      ref="incidentMenu"
+      role="menu"
+      aria-label="Spawn a test incident"
+      class="absolute bottom-full right-4 z-50 mb-2 w-44 rounded border border-danger/40 bg-surface-warm/95 p-1 shadow-lg backdrop-blur"
+      @keydown="handleIncidentMenuKeydown"
+    >
+      <Button
+        v-for="incident in testIncidents"
+        :key="incident.type"
+        variant="ghost"
+        size="xs"
+        type="button"
+        role="menuitem"
+        class="admin-incident-button w-full justify-start gap-2 text-xs font-semibold text-white hover:bg-danger/20"
+        :disabled="isLoading || isSpawningIncident"
+        @click="spawnIncident(incident.type)"
+      >
+        <Icon :icon="incident.icon" class="h-3.5 w-3.5" />
+        <span>{{ incident.label }}</span>
+      </Button>
     </div>
   </div>
 </template>

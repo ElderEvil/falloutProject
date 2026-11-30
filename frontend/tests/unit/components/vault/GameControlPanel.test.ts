@@ -65,8 +65,6 @@ describe('GameControlPanel', () => {
     const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
     const panel = wrapper.find('div')
 
-    expect(panel.classes()).toContain('flex-nowrap')
-    expect(panel.classes()).toContain('overflow-x-auto')
     expect(panel.classes()).toContain('max-w-[calc(100vw-2rem)]')
     expect(panel.classes()).toContain('fixed')
     expect(panel.classes()).toContain('left-1/2')
@@ -76,14 +74,94 @@ describe('GameControlPanel', () => {
     expect(wrapper.find('.game-control-actions').classes()).toContain('flex-nowrap')
   })
 
+  it('scrolls the bar without clipping the incident popup', async () => {
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    // A scroller on the bar itself computes vertical overflow to auto and would
+    // clip the upward popup, so only the inner row scrolls.
+    expect(wrapper.find('div').classes()).not.toContain('overflow-x-auto')
+    const scroller = wrapper.get('.game-control-scroller')
+    expect(scroller.classes()).toContain('overflow-x-auto')
+    expect(scroller.classes()).toContain('flex-nowrap')
+
+    await wrapper.get('.admin-incident-trigger').trigger('click')
+
+    expect(scroller.find('[role="menu"]').exists()).toBe(false)
+    expect(wrapper.find('[role="menu"]').exists()).toBe(true)
+  })
+
+  it('names the trigger for narrow widths where its label is hidden', () => {
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+    const trigger = wrapper.get('.admin-incident-trigger')
+
+    expect(trigger.attributes('aria-label')).toBe('Test incidents')
+    expect(trigger.attributes('aria-haspopup')).toBe('menu')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+  })
+
+  it('moves focus into the list and back to the trigger on Escape', async () => {
+    const wrapper = mount(GameControlPanel, {
+      props: { vaultId: 'vault-1' },
+      attachTo: document.body,
+    })
+
+    await wrapper.get('.admin-incident-trigger').trigger('click')
+    await flushPromises()
+
+    const items = wrapper.findAll('.admin-incident-button')
+    expect(items).toHaveLength(7)
+    expect(document.activeElement).toBe(items[0]?.element)
+
+    await items[0]?.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[1]?.element)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('.admin-incident-trigger').element)
+    wrapper.unmount()
+  })
+
+  it('keeps the incident spawners behind a closed dropdown', () => {
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    expect(wrapper.find('.admin-incident-trigger').exists()).toBe(true)
+    expect(wrapper.findAll('.admin-incident-button')).toHaveLength(0)
+  })
+
   it('offers each incident type to superusers for targeted UI testing', async () => {
     const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
 
-    expect(wrapper.findAll('.admin-incident-button')).toHaveLength(7)
-    expect(wrapper.find('.admin-incident-button span.hidden').exists()).toBe(true)
-    await wrapper.findAll('.admin-incident-button')[0].trigger('click')
+    await wrapper.get('.admin-incident-trigger').trigger('click')
+
+    const items = wrapper.findAll('.admin-incident-button')
+    expect(items).toHaveLength(7)
+    expect(items.map((item) => item.text())).toContain('Fire')
+
+    await items[0].trigger('click')
 
     expect(incidentStore.spawnDebugIncident).toHaveBeenCalledWith('vault-1', 'test-token', 'fire')
+    expect(wrapper.findAll('.admin-incident-button')).toHaveLength(0)
+  })
+
+  it('hides the incident dropdown from non-superusers', () => {
+    const originalUser = authStore.user
+    authStore.user = { is_superuser: false }
+
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    expect(wrapper.find('.admin-incident-trigger').exists()).toBe(false)
+    authStore.user = originalUser
+  })
+
+  it('renders the vault action slot at the right end of the bar', () => {
+    const wrapper = mount(GameControlPanel, {
+      props: { vaultId: 'vault-1' },
+      slots: { 'actions-end': '<button data-testid="docked-build">Build</button>' },
+    })
+
+    expect(wrapper.find('[data-testid="docked-build"]').exists()).toBe(true)
   })
 
   it('shows a neutral mode chip for standard vaults without the permanent-death note', () => {

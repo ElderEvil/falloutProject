@@ -15,7 +15,6 @@ TRANSACTION_SUFFIX = "_transaction"
 COMMIT_OWNERSHIP_BASELINE = frozenset(
     {
         ("admin_service.py", "_update_user"),
-        ("dweller_assignment_service.py", "_assign_room_apprentices"),
         ("exploration/expedition_scenario_service.py", "_preclear_site"),
         ("family/family_scenario_service.py", "_co_locate"),
         ("progression/objectives/assignment.py", "_refresh_category_objectives"),

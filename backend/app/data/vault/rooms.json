@@ -328,7 +328,7 @@
     "capacity_formula": "100*S*(L+1)",
     "size_min": 3,
     "size_max": 9,
-    "output_formula": "~1.3*(3*S*L+15*2^(S-1)*-8*(S-1)-9+?)"
+    "output_formula": "(8*S*(L+4))-8"
   },
   {
     "name": "Garden",
@@ -341,7 +341,8 @@
     "t3_upgrade_cost": 9000,
     "capacity_formula": "100*S*(L+1)",
     "size_min": 3,
-    "size_max": 9
+    "size_max": 9,
+    "output_formula": "(8*S*(L+4))-8"
   },
   {
     "name": "Water purification",
@@ -354,7 +355,8 @@
     "t3_upgrade_cost": 9000,
     "capacity_formula": "100*S*(L+1)",
     "size_min": 3,
-    "size_max": 9
+    "size_max": 9,
+    "output_formula": "(8*S*(L+4))-8"
   },
   {
     "name": "Nuka-Cola bottler",
@@ -367,6 +369,7 @@
     "t3_upgrade_cost": 45000,
     "capacity_formula": "50*S*(L+1)",
     "size_min": 3,
-    "size_max": 9
+    "size_max": 9,
+    "output_formula": "(4*S*(L+4))-4"
   }
 ]

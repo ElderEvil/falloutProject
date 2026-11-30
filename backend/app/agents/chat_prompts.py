@@ -152,10 +152,7 @@ def condition_line(dweller: object) -> str:
     phrases = [CONDITION_GUIDANCE[name] for name in conditions if name in CONDITION_GUIDANCE]
     if not phrases:
         return ""
-    if len(phrases) == 1:
-        joined = phrases[0]
-    else:
-        joined = f"{', '.join(phrases[:-1])} and {phrases[-1]}"
+    joined = phrases[0] if len(phrases) == 1 else f"{', '.join(phrases[:-1])} and {phrases[-1]}"
     return (
         f"You are {joined}. Let it colour what you say and choose to do; mention it only when it matters, "
         "and never recite it mechanically."

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.53.0 (2026-11-30)
+
+### Features
+
+* **chat:** tell the dweller's prompt how it feels right now ([#1635](https://github.com/ElderEvil/falloutProject/issues/1635)) 6f8038f
+
 ## 3.52.1 (2026-11-30)
 
 ### Bug Fixes

@@ -427,6 +427,54 @@ describe('DwellerFilter Store', () => {
     })
   })
 
+  describe('refreshDwellerProjections', () => {
+    it('refreshes the page and forces the roster past a read already in flight', async () => {
+      useVaultStore().activeVaultId = 'vault-1'
+      const sharedRead = deferred<{ data: unknown }>()
+      vi.mocked(axios.get)
+        .mockReturnValueOnce(sharedRead.promise as never)
+        .mockResolvedValueOnce({ data: [dweller('page', { room_id: 'room-b' })] })
+        .mockResolvedValueOnce({
+          data: [dweller('roster', { status: 'exploring', room_id: null })],
+        })
+
+      const readOnly = store.fetchAllDwellers('vault-1')
+      await store.refreshDwellerProjections('vault-1')
+      sharedRead.resolve({ data: [dweller('stale', { status: 'idle', room_id: 'room-a' })] })
+      await readOnly
+
+      // The read-only roster call and the forced one both ran: the mutation did not
+      // join a response that started before the write.
+      expect(vi.mocked(axios.get)).toHaveBeenCalledTimes(3)
+      expect(ids(store.dwellers)).toEqual(['page'])
+      expect(ids(store.allDwellers)).toEqual(['roster'])
+      expect(console.warn).not.toHaveBeenCalled()
+    })
+
+    it('never rejects when one projection fails, and the other still lands', async () => {
+      useVaultStore().activeVaultId = 'vault-1'
+      vi.mocked(axios.get)
+        .mockRejectedValueOnce(new Error('page down'))
+        .mockResolvedValueOnce({ data: [dweller('roster-only')] })
+
+      await expect(store.refreshDwellerProjections('vault-1')).resolves.toBeUndefined()
+      expect(ids(store.allDwellers)).toEqual(['roster-only'])
+
+      vi.mocked(axios.get)
+        .mockResolvedValueOnce({ data: [dweller('page-only')] })
+        .mockRejectedValueOnce(new Error('roster down'))
+
+      // A rejected projection is caught inside each fetch, so the helper settles either way.
+      await expect(store.refreshDwellerProjections('vault-1')).resolves.toBeUndefined()
+      expect(ids(store.dwellers)).toEqual(['page-only'])
+    })
+
+    it('skips both fetches when there is no vault id', async () => {
+      await store.refreshDwellerProjections('')
+      expect(vi.mocked(axios.get)).not.toHaveBeenCalled()
+    })
+  })
+
   describe('fetchDwellerDetails', () => {
     it("does not reuse a previous account's cached dweller", async () => {
       const authStore = useAuthStore()

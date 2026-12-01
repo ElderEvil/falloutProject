@@ -3,6 +3,7 @@ import type { DwellerShort } from '../models/dweller'
 import { notifyErrorOnce, getErrorMessage, handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 import { useDwellerFilterStore } from './dwellerFilter'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 import * as medicalApi from '../api/medical'
 import type { components } from '@/core/types/api.generated'
 
@@ -13,6 +14,7 @@ type MedicalDistributionResponse = components['schemas']['MedicalDistributionRes
 export const useDwellerMedicalStore = defineStore('dwellerMedical', () => {
   const toast = useToast()
   const filterStore = useDwellerFilterStore()
+  const vaultStore = useVaultStore()
 
   function applyDwellerUpdate(dwellerId: string, updated: DwellerShort): void {
     if (filterStore.detailedDwellers[dwellerId]) {
@@ -36,6 +38,9 @@ export const useDwellerMedicalStore = defineStore('dwellerMedical', () => {
     try {
       const updated = await medicalApi.useSupply(supply, dwellerId)
       applyDwellerUpdate(dwellerId, updated)
+      // Health and radiation are roster fields; refresh what rooms and the grid render.
+      const vaultId = vaultStore.activeVaultId
+      if (vaultId) await filterStore.refreshDwellerProjections(vaultId)
       toast.success(
         supply === 'stimpack'
           ? 'Stimpack used! Dweller healed.'
@@ -73,8 +78,7 @@ export const useDwellerMedicalStore = defineStore('dwellerMedical', () => {
     try {
       const data = await medicalApi.distributeRecoverySupplies(vaultId)
 
-      await filterStore.fetchDwellersByVault(vaultId)
-      await filterStore.fetchAllDwellers(vaultId, false, true)
+      await filterStore.refreshDwellerProjections(vaultId)
 
       const { dwellers_treated: treated, radaways_used: radaways, stimpaks_used: stimpaks } = data
       if (treated > 0) {

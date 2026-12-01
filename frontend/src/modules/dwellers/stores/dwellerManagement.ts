@@ -148,6 +148,9 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
   }
 
   async function softDeleteDweller(dwellerId: string): Promise<Dweller> {
+    // `DwellerRead` (the soft-delete response) carries no vault id, so take the vault the
+    // roster belongs to from the store instead of reading a field the wire shape lacks.
+    const vaultId = useVaultStore().activeVaultId
     try {
       const data = await managementApi.softDelete(dwellerId)
 
@@ -157,12 +160,13 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       delete filterStore.detailedDwellers[dwellerId]
 
       // The delete is reversible server-side, so offer the way back where the promise is made.
-      toast.success('Dweller moved to the Trading Post pool', 10000, {
-        label: 'Undo',
-        run: () => {
-          void restoreDeletedDweller(dwellerId, data.vault_id)
-        },
-      })
+      toast.success(
+        'Dweller moved to the Trading Post pool',
+        10000,
+        vaultId
+          ? { label: 'Undo', run: () => void restoreDeletedDweller(dwellerId, vaultId) }
+          : undefined
+      )
       return data
     } catch (error: unknown) {
       handleStoreError(error, `Failed to soft-delete dweller ${dwellerId}`)

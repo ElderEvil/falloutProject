@@ -50,14 +50,15 @@ export function useToast() {
 
     const groupKey = getGroupKey(variant, message)
 
-    const existingIndex = toasts.value.findIndex(
-      (t) => getGroupKey(t.variant, t.message) === groupKey
-    )
+    // Grouping rewrites the toast in place, so an actionable toast can never share a slot:
+    // a second action would overwrite the first action's Undo target. Only actionless toasts merge.
+    const existingIndex = action
+      ? -1
+      : toasts.value.findIndex((t) => !t.action && getGroupKey(t.variant, t.message) === groupKey)
 
     if (existingIndex !== -1) {
       const existingToast = toasts.value[existingIndex]
       existingToast.count = (existingToast.count ?? 1) + 1
-      if (action) existingToast.action = action
 
       clearTimeout(existingToast.id)
 
@@ -72,7 +73,10 @@ export function useToast() {
     }
 
     if (variant === 'error') {
-      toasts.value.filter((toast) => toast.variant === 'error').forEach((toast) => remove(toast.id))
+      // Evicting a sibling error would drop its Undo, so actionable errors keep their slot.
+      toasts.value
+        .filter((toast) => toast.variant === 'error' && !toast.action)
+        .forEach((toast) => remove(toast.id))
     }
 
     const id = `toast-${toastId++}`

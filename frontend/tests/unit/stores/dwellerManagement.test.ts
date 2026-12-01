@@ -346,13 +346,14 @@ describe('useDwellerManagementStore', () => {
     expect(filter.allDwellers).toEqual([])
   })
 
-  it('offers an undo that restores the dweller and refreshes the roster', async () => {
+  it('offers an undo that restores the dweller and refreshes the real vault', async () => {
     const filter = useDwellerFilterStore()
     const management = useDwellerManagementStore()
     useVaultStore().activeVaultId = 'vault-1'
     filter.dwellers = [{ id: 'd1', room_id: null, status: 'idle' }] as never
     filter.allDwellers = [{ id: 'd1', room_id: null, status: 'idle' }] as never
-    vi.mocked(axios.post).mockResolvedValueOnce({ data: { id: 'd1', vault_id: 'vault-1' } })
+    // `DwellerRead` has no vault_id: the store must not depend on one in the response.
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { id: 'd1' } })
 
     await management.softDeleteDweller('d1')
 

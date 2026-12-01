@@ -23,19 +23,34 @@ const departed = ref<DwellerShort[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const restoringId = ref<string | null>(null)
+// Only the latest load may write state: a superseded response must not replace a newer list.
+let loadSeq = 0
+
+/** Drop the current rows and invalidate any in-flight load for the previous vault. */
+function resetList(): void {
+  loadSeq += 1
+  departed.value = []
+  loading.value = false
+  error.value = null
+}
 
 async function loadDeparted(): Promise<void> {
-  if (!props.vaultId) return
+  const vaultId = props.vaultId
+  if (!vaultId) return
+  const seq = ++loadSeq
   loading.value = true
   error.value = null
   try {
-    departed.value = await getDeletedDwellers(props.vaultId)
+    const rows = await getDeletedDwellers(vaultId)
+    if (seq !== loadSeq) return
+    departed.value = rows
   } catch {
+    if (seq !== loadSeq) return
     departed.value = []
     error.value =
       'Recently departed dwellers could not be loaded. Check your connection and try again.'
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -58,6 +73,16 @@ watch(
     if (open) void loadDeparted()
   },
   { immediate: true }
+)
+
+// A vault switch can happen while the dialog stays mounted; never keep the previous vault's
+// rows (their ids would be sent to the new vault) — clear, then reload only while open.
+watch(
+  () => props.vaultId,
+  () => {
+    resetList()
+    if (props.open) void loadDeparted()
+  }
 )
 </script>
 

@@ -244,11 +244,15 @@ async def sell_incident_overflow_item(
 @router.post("/vaults/{vault_id}/incidents/spawn", response_model=IncidentSpawnResponse, status_code=201)
 async def spawn_debug_incident(
     *,
+    _: CurrentSuperuser,
     vault: Annotated[Vault, Depends(get_user_vault_or_403)],
     db_session: DBSession,
     incident_type: IncidentType | None = None,
 ) -> IncidentSpawnResponse:
-    """[DEBUG] Manually spawn an incident for testing purposes.
+    """Manually spawn an incident for testing purposes.
+
+    Superuser only: a spawned incident yields loot, XP and objective progress, so
+    it is a debugging hook rather than a player action.
 
     If incident_type is not provided, a radscorpion incident will be spawned.
     """

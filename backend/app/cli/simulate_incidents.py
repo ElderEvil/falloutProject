@@ -770,12 +770,17 @@ def print_matchup_report(
 
 def _load_roster(vault_id: uuid.UUID) -> list[DefenderProfile]:
     """Load a vault's healthy adults as the simulator's base roster."""
-    from app.db.session import async_session_maker
+    from app.db.session import async_engine, async_session_maker
     from app.services.combat.incident_sim_roster import snapshot_vault_defenders
 
     async def _load() -> list[DefenderProfile]:
-        async with async_session_maker() as session:
-            return await snapshot_vault_defenders(session, vault_id)
+        # The engine's pool is shared across these one-shot loops; dispose it in the loop that used it,
+        # or asyncpg hands the next loop a connection bound to the previous one.
+        try:
+            async with async_session_maker() as session:
+                return await snapshot_vault_defenders(session, vault_id)
+        finally:
+            await async_engine.dispose()
 
     return asyncio.run(_load())
 
@@ -783,12 +788,15 @@ def _load_roster(vault_id: uuid.UUID) -> list[DefenderProfile]:
 def _load_vault_mode(vault_id: uuid.UUID) -> str | None:
     """The vault's stored difficulty mode, so a --vault-id simulation gates spawns like production."""
     from app.crud.vault import vault as vault_crud
-    from app.db.session import async_session_maker
+    from app.db.session import async_engine, async_session_maker
 
     async def _load() -> str | None:
-        async with async_session_maker() as session:
-            vault = await vault_crud.get_or_none(session, vault_id)
-            return vault.vault_mode if vault is not None else None
+        try:
+            async with async_session_maker() as session:
+                vault = await vault_crud.get_or_none(session, vault_id)
+                return vault.vault_mode if vault is not None else None
+        finally:
+            await async_engine.dispose()
 
     return asyncio.run(_load())
 

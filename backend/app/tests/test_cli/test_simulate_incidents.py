@@ -104,23 +104,36 @@ def test_cli_runs_and_prints_report():
 
 
 def test_spawn_roll_uses_the_configured_vault_mode(monkeypatch):
-    """The sim must hand the vault's mode to the gate; omitting it silently applied the 60-dweller standard floor."""
-    seen: list[tuple[int | None, str]] = []
+    """The sim must hand the vault's mode to the gate; omitting it silently applied the 60-dweller standard floor.
 
-    def fake_weights(population: int | None = None, mode: str = VaultModeEnum.STANDARD.value) -> dict:
-        seen.append((population, mode))
-        return {IncidentType.FIRE: 1}
+    The spy delegates to the real ``get_spawn_weights`` so the genuine 60/35 thresholds are what decides
+    whether deathclaw is in the roll, and only the observation is stubbed.
+    """
+    seen: list[tuple[int | None, str, bool]] = []
+    real_config = sim_cli.game_config.incident
+    real_weights = real_config.get_spawn_weights
 
-    real = sim_cli.game_config.incident
-    fake_incident = SimpleNamespace(get_spawn_weights=fake_weights, get_difficulty_range=real.get_difficulty_range)
-    monkeypatch.setattr(sim_cli, "game_config", SimpleNamespace(incident=fake_incident))
+    def spy_weights(population: int | None = None, mode: str = VaultModeEnum.STANDARD.value) -> dict:
+        weights = real_weights(population, mode)
+        seen.append((population, mode, IncidentType.DEATHCLAW_ATTACK in weights))
+        return weights
+
+    class _IncidentConfigProxy(SimpleNamespace):
+        def __getattr__(self, name: str):
+            return getattr(real_config, name)
+
+    proxy = _IncidentConfigProxy(get_spawn_weights=spy_weights)
+    monkeypatch.setattr(sim_cli, "game_config", SimpleNamespace(incident=proxy))
 
     for mode in (VaultModeEnum.SURVIVAL.value, VaultModeEnum.STANDARD.value):
         sim = IncidentSimulator(IncidentConfig(spawn_chance_per_hour=3600, vault_mode=mode))
         vault = sim_cli.VaultState(population=40, adults=40, children=0)
         sim._spawn_incidents(vault, now=3600, last_spawn_time=0, rng=random.Random(0))
 
-    assert seen == [(40, VaultModeEnum.SURVIVAL.value), (40, VaultModeEnum.STANDARD.value)]
+    assert seen == [
+        (40, VaultModeEnum.SURVIVAL.value, True),
+        (40, VaultModeEnum.STANDARD.value, False),
+    ]
 
 
 def test_cli_accepts_a_vault_mode_flag():

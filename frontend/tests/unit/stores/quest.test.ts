@@ -3,6 +3,9 @@ import { setActivePinia, createPinia } from 'pinia'
 import { groupQuestsByType } from '@/modules/progression/models/quest'
 import { useQuestStore } from '@/modules/progression/stores/quest'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useVaultStore } from '@/modules/vault/stores/vault'
+import { useToast } from '@/core/composables/useToast'
 import axios from '@/core/plugins/axios'
 
 vi.mock('@/core/plugins/axios')
@@ -259,6 +262,220 @@ describe('Quest Store', () => {
       await expect(store.claimQuestRewards('vault-123', 'quest-1')).rejects.toThrow(
         'Quest not found'
       )
+    })
+  })
+
+  describe('rushQuest', () => {
+    const rushResponse = (overrides: Record<string, unknown> = {}) => ({
+      data: {
+        quest: vaultQuest({
+          started_at: null,
+          duration_minutes: null,
+          is_reward_ready: true,
+          ...overrides,
+        }),
+        bottles_spent: 2,
+        bottles_remaining: 3,
+      },
+    })
+
+    /** Storage and dweller refreshes ride along; answer each with its own shape. */
+    const stubBackgroundReads = () =>
+      vi.mocked(axios.get).mockImplementation((async (url: string) => ({
+        data: url.includes('/storage/') ? { items: [] } : [],
+      })) as never)
+
+    const toasts = () => useToast().toasts.value
+
+    beforeEach(() => {
+      useToast().toasts.value = []
+    })
+
+    it('replaces the quest with the server copy and points at the claim', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = [vaultQuest({ title: 'Quest 1' })]
+      vi.mocked(axios.post).mockResolvedValueOnce(rushResponse() as never)
+      stubBackgroundReads()
+
+      await expect(store.rushQuest('vault-1', '1')).resolves.toBe('claimable')
+
+      // The seeded quest carries no quote: the server prices the rush.
+      expect(axios.post).toHaveBeenCalledWith('/api/v1/quests/vault-1/1/rush', {
+        expected_price: null,
+      })
+      expect(store.vaultQuests).toMatchObject([{ id: '1', is_reward_ready: true }])
+      expect(store.questCategories.readyToClaim.map((quest) => quest.id)).toEqual(['1'])
+      expect(toasts()).toEqual([
+        expect.objectContaining({
+          variant: 'success',
+          message: expect.stringContaining('Claim the rewards'),
+        }),
+      ])
+      // Bottles and dweller vitals both changed server-side.
+      expect(vi.mocked(axios.get).mock.calls.map(([url]) => url)).toEqual(
+        expect.arrayContaining(['/api/v1/storage/vault/vault-1/items'])
+      )
+      expect(
+        vi.mocked(axios.get).mock.calls.some(([url]) => String(url).includes('/dwellers'))
+      ).toBe(true)
+    })
+
+    it('says plainly that a repelled party still spent the bottles', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = [vaultQuest({ title: 'Quest 1' })]
+      store.questPartyMap = { '1': [{ id: 'party-1', quest_id: '1' } as never] }
+      vi.mocked(axios.post).mockResolvedValueOnce(
+        rushResponse({ is_reward_ready: false, started_at: null, duration_minutes: null }) as never
+      )
+      stubBackgroundReads()
+
+      await expect(store.rushQuest('vault-1', '1')).resolves.toBe('repelled')
+
+      expect(store.questCategories.available.map((quest) => quest.id)).toEqual(['1'])
+      expect(store.questPartyMap).toEqual({})
+      const [toast] = toasts()
+      expect(toast.variant).toBe('warning')
+      expect(toast.message).toContain('repelled')
+      expect(toast.message).toContain('2 Nuka-Cola spent')
+      expect(toasts().some((entry) => entry.variant === 'success')).toBe(false)
+    })
+
+    it('refreshes instead of erroring when the quest moved on (409)', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = [vaultQuest({ title: 'Quest 1' })]
+      vi.mocked(axios.post).mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { detail: 'Quest party is already home; claim the rewards instead' },
+        },
+      })
+      vi.mocked(axios.get).mockResolvedValueOnce({
+        data: [vaultQuest({ is_reward_ready: true })],
+      })
+
+      await expect(store.rushQuest('vault-1', '1')).resolves.toBeNull()
+
+      expect(axios.get).toHaveBeenCalledWith('/api/v1/quests/vault-1/', { params: { limit: 1000 } })
+      expect(store.vaultQuests).toMatchObject([{ id: '1', is_reward_ready: true }])
+      expect(toasts()).toEqual([expect.objectContaining({ variant: 'info' })])
+      expect(toasts().some((entry) => entry.variant === 'error')).toBe(false)
+    })
+
+    it('reports a refused rush with the backend detail', async () => {
+      const store = useQuestStore()
+      vi.mocked(axios.post).mockRejectedValueOnce({
+        response: { status: 400, data: { detail: 'Not enough Nuka-Cola: 2' } },
+      })
+
+      await expect(store.rushQuest('vault-1', '1')).rejects.toBeDefined()
+      expect(toasts()).toEqual([
+        expect.objectContaining({ variant: 'error', message: 'Not enough Nuka-Cola: 2' }),
+      ])
+    })
+
+    it('sends the quote the player confirmed as the rush guard', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = [vaultQuest({ title: 'Quest 1', rush_price_bottles: 4 })]
+      vi.mocked(axios.post).mockResolvedValueOnce(rushResponse({ rush_price_bottles: 4 }) as never)
+      stubBackgroundReads()
+
+      await expect(store.rushQuest('vault-1', '1')).resolves.toBe('claimable')
+
+      expect(axios.post).toHaveBeenCalledWith('/api/v1/quests/vault-1/1/rush', {
+        expected_price: 4,
+      })
+    })
+
+    it('names the new price when the server reports a repriced rush (409 price_changed)', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = [vaultQuest({ title: 'Quest 1', rush_price_bottles: 2 })]
+      vi.mocked(axios.post).mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { detail: { code: 'price_changed', expected: 2, actual: 5 } },
+        },
+      })
+      vi.mocked(axios.get).mockResolvedValueOnce({
+        data: [vaultQuest({ title: 'Quest 1', rush_price_bottles: 5 })],
+      })
+
+      await expect(store.rushQuest('vault-1', '1')).resolves.toBeNull()
+
+      expect(axios.post).toHaveBeenCalledWith('/api/v1/quests/vault-1/1/rush', {
+        expected_price: 2,
+      })
+      // The requote refreshes the list so the dialog can show the server's number.
+      expect(axios.get).toHaveBeenCalledWith('/api/v1/quests/vault-1/', {
+        params: { limit: 1000 },
+      })
+      expect(store.vaultQuests[0]?.rush_price_bottles).toBe(5)
+      expect(toasts()).toEqual([
+        expect.objectContaining({
+          variant: 'info',
+          message: 'Rush price changed to 5 bottles — check it and confirm again',
+        }),
+      ])
+      expect(toasts().some((entry) => entry.variant === 'error')).toBe(false)
+    })
+
+    it('publishes nothing when the rush settles after the vault changed', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = [vaultQuest({ title: 'Quest 1' })]
+      const pending = deferred()
+      vi.mocked(axios.post).mockReturnValueOnce(pending.promise as never)
+      const dwellers = vi
+        .spyOn(useDwellerStore().filter, 'fetchDwellersByVault')
+        .mockResolvedValue()
+      stubBackgroundReads()
+
+      const rush = store.rushQuest('vault-1', '1')
+      // The player switched vault while the rush was still in flight.
+      useVaultStore().activeVaultId = 'vault-2'
+      store.vaultQuests = [vaultQuest({ id: '2', title: 'Vault 2 Quest' })]
+      pending.resolve(rushResponse() as never)
+
+      await expect(rush).resolves.toBeNull()
+
+      expect(store.vaultQuests).toMatchObject([{ id: '2', title: 'Vault 2 Quest' }])
+      expect(toasts()).toEqual([])
+      // No reward toast, no bottle refresh, no dweller re-read for the old vault.
+      expect(dwellers).not.toHaveBeenCalled()
+    })
+
+    it('keeps a settled rush when a list read that predates it resolves later', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = [
+        vaultQuest({
+          title: 'Quest 1',
+          started_at: '2025-01-02T00:00:00Z',
+          is_reward_ready: false,
+        }),
+      ]
+      const staleRead = deferred<{ data: unknown }>()
+      vi.mocked(axios.get).mockReturnValueOnce(staleRead.promise as never)
+      stubBackgroundReads()
+      const list = store.fetchVaultQuests('vault-1')
+
+      vi.mocked(axios.post).mockResolvedValueOnce(rushResponse() as never)
+      await expect(store.rushQuest('vault-1', '1')).resolves.toBe('claimable')
+      expect(store.questCategories.readyToClaim.map((quest) => quest.id)).toEqual(['1'])
+
+      // The pre-rush snapshot lands after the settlement and must be discarded.
+      staleRead.resolve({
+        data: [
+          vaultQuest({
+            title: 'Quest 1',
+            started_at: '2025-01-02T00:00:00Z',
+            is_reward_ready: false,
+          }),
+        ],
+      })
+      await list
+
+      expect(store.vaultQuests).toMatchObject([
+        { id: '1', is_reward_ready: true, started_at: null },
+      ])
+      expect(store.questCategories.readyToClaim.map((quest) => quest.id)).toEqual(['1'])
     })
   })
 

@@ -3210,6 +3210,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quests/{vault_id}/{quest_id}/rush": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rush Quest
+         * @description Spend stored Nuka-Cola to bring a quest party home and make its rewards claimable.
+         */
+        post: operations["rush_quest_api_v1_quests__vault_id___quest_id__rush_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quests/{vault_id}/{quest_id}/party": {
         parameters: {
             query?: never;
@@ -3644,8 +3664,7 @@ export interface paths {
          * Get Vault Radio News
          * @description Return today's broadcast, generating it once if none exists for the UTC day.
          *
-         *     Every vault airs on every UTC day, including the day it was founded, so this never
-         *     returns `null` for an existing vault.
+         *     Requires a radio room; a vault without one returns 404.
          */
         get: operations["get_vault_radio_news_api_v1_vaults__vault_id__radio_news_get"];
         put?: never;
@@ -3667,7 +3686,9 @@ export interface paths {
         put?: never;
         /**
          * Regenerate Vault Radio News
-         * @description Render a new manual broadcast, rate-limited to three per UTC day.
+         * @description Render a new manual broadcast for a vault with a radio room, rate-limited to three per UTC day.
+         *
+         *     A vault without a radio room returns 404.
          */
         post: operations["regenerate_vault_radio_news_api_v1_vaults__vault_id__radio_news_regenerate_post"];
         delete?: never;
@@ -5092,6 +5113,8 @@ export interface paths {
          *     2. Med/Science rooms (Intelligence) - medical and research services
          *     3. Radio rooms (Charisma) - recruitment and happiness
          *     4. Training rooms (all 7 SPECIAL stats) - for development
+         *     5. Response station (Endurance) and storage (Endurance) - hazards and weapon maintenance
+         *     6. Crafting rooms (no ability) - ranked by total SPECIAL
          *
          *     Within each tier, dwellers are distributed proportionally to room capacities.
          *     Dwellers are matched to rooms based on their relevant SPECIAL stat (highest stat dwellers assigned first).
@@ -11404,6 +11427,11 @@ export interface components {
             quest_requirements?: components["schemas"]["QuestRequirementRead"][] | null;
             /** Quest Rewards */
             quest_rewards?: components["schemas"]["QuestRewardRead"][] | null;
+            /**
+             * Rush Price Bottles
+             * @description The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. None means it is not rushable (feature off, no live leg, or a window outside the NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price.
+             */
+            rush_price_bottles?: number | null;
         };
         /** QuestRequirementRead */
         QuestRequirementRead: {
@@ -11442,6 +11470,17 @@ export interface components {
             item_data?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * QuestRushResponse
+         * @description A Nuka-Cola rush: the rushed quest, bottles spent and bottles left in storage.
+         */
+        QuestRushResponse: {
+            quest: components["schemas"]["QuestRead"];
+            /** Bottles Spent */
+            bottles_spent: number;
+            /** Bottles Remaining */
+            bottles_remaining: number;
         };
         /**
          * QuestType
@@ -11555,7 +11594,11 @@ export interface components {
              * @default 0
              */
             radio_happiness_bonus: number;
-            /** Raid Risk Per Hour */
+            /**
+             * Raid Risk Per Hour
+             * @description Raider-attack chance per hour from a staffed recruitment broadcast; 0 otherwise
+             * @default 0
+             */
             raid_risk_per_hour: number;
         };
         /**
@@ -18658,6 +18701,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuestCompleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rush_quest_api_v1_quests__vault_id___quest_id__rush_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+                quest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestRushResponse"];
                 };
             };
             /** @description Validation Error */

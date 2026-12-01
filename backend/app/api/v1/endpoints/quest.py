@@ -16,6 +16,8 @@ from app.schemas.quest import (
     QuestPartyAssign,
     QuestPartyMemberRead,
     QuestRead,
+    QuestRushRequest,
+    QuestRushResponse,
     QuestUpdate,
 )
 from app.schemas.rewards import granted_reward_adapter
@@ -169,6 +171,27 @@ async def claim_quest_rewards(
         is_completed=True,
         granted_rewards=[granted_reward_adapter.validate_python(reward) for reward in granted_rewards],
     )
+
+
+@router.post("/{vault_id}/{quest_id}/rush", response_model=QuestRushResponse, status_code=200)
+async def rush_quest(
+    vault_id: UUID,
+    quest_id: UUID,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+    payload: QuestRushRequest | None = None,
+) -> QuestRushResponse:
+    """Spend stored Nuka-Cola to bring a quest party home and make its rewards claimable.
+
+    The optional body carries the quote the player confirmed. It is a guard, not a
+    charge: the service still prices the rush, and refuses with 409 ``price_changed``
+    when the live price differs. A bodyless call keeps the old behaviour.
+    """
+    await get_user_vault_or_403(vault_id, user, db_session)
+    quest, bottles_spent, bottles_remaining = await quest_service.rush_quest(
+        db_session, vault_id, quest_id, expected_price=payload.expected_price if payload else None
+    )
+    return QuestRushResponse(quest=quest, bottles_spent=bottles_spent, bottles_remaining=bottles_remaining)
 
 
 @router.get("/{vault_id}/{quest_id}/party", response_model=list[QuestPartyMemberRead])

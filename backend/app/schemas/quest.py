@@ -1,7 +1,7 @@
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import AliasChoices, BaseModel, Field, model_validator
 from sqlmodel import SQLModel
 
 from app.models.quest import QuestBase
@@ -50,6 +50,14 @@ class QuestRead(QuestBase):
     granted_rewards: list[GrantedReward] | None = None
     quest_requirements: list[QuestRequirementRead] | None = None
     quest_rewards: list[QuestRewardRead] | None = None
+    rush_price_bottles: int | None = Field(
+        default=None,
+        description=(
+            "The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. "
+            "None means it is not rushable (feature off, no live leg, or a window outside the "
+            "NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price."
+        ),
+    )
 
 
 class QuestCompleteResponse(SQLModel):
@@ -59,6 +67,26 @@ class QuestCompleteResponse(SQLModel):
     quest_title: str
     is_completed: bool = True
     granted_rewards: list[GrantedReward] = []
+
+
+class QuestRushRequest(BaseModel):
+    """The rush price the player confirmed in the dialog; a guard, never a charge.
+
+    Optional and advisory: the server always prices the rush itself. When supplied,
+    the service refuses (409 ``price_changed``) instead of charging a different price
+    than the one the player agreed to, so a leg flip between the read and the POST
+    can never cost more than the quote.
+    """
+
+    expected_price: int | None = None
+
+
+class QuestRushResponse(SQLModel):
+    """A Nuka-Cola rush: the rushed quest, bottles spent and bottles left in storage."""
+
+    quest: QuestRead
+    bottles_spent: int
+    bottles_remaining: int
 
 
 class QuestReadShort(SQLModel):

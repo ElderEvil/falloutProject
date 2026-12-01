@@ -39,12 +39,21 @@ function newCache(): Map<string, Ref<number | null>> {
 }
 
 describe('countNukaColaBottles', () => {
-  it('counts every item whose name references Nuka-Cola', () => {
-    expect(countNukaColaBottles([{ name: 'Nuka-Cola Quantum' }, { name: 'nuka-cola' }])).toBe(2)
+  const bottle = (name: string, item_type: string | null = 'consumable') => ({ name, item_type })
+
+  it('counts stored consumables named like Nuka-Cola', () => {
+    expect(countNukaColaBottles([bottle('Nuka-Cola Quantum'), bottle('nuka-cola')])).toBe(2)
+  })
+
+  it('ignores a Nuka-Cola named item the game refuses to spend', () => {
+    // The server predicate (storage_policy.is_nuka_cola_consumable) only spends consumables.
+    expect(countNukaColaBottles([bottle('Nuka-Cola sign', 'junk'), bottle('Nuka-Cola')])).toBe(1)
+    expect(countNukaColaBottles([bottle('Nuka-Cola fabric', 'outfit')])).toBe(0)
+    expect(countNukaColaBottles([{ name: 'Nuka-Cola' }])).toBe(0)
   })
 
   it('ignores items unrelated to Nuka-Cola', () => {
-    expect(countNukaColaBottles([{ name: 'Stimpak' }, { name: 'RadAway' }])).toBe(0)
+    expect(countNukaColaBottles([bottle('Stimpak'), bottle('RadAway')])).toBe(0)
   })
 
   it('returns zero for an empty list', () => {

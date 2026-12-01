@@ -14,10 +14,12 @@ const routerPushMock = vi.hoisted(() => vi.fn())
 
 // Reactive query for claim reward links.
 const routeQuery = reactive<Record<string, string | undefined>>({})
+// Reactive params so a test can switch vaults on the same mounted view.
+const routeParams = reactive<{ id: string }>({ id: 'vault-123' })
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({
-    params: { id: 'vault-123' },
+    params: routeParams,
     query: routeQuery,
   }),
   useRouter: () => ({
@@ -90,6 +92,12 @@ const rewardsModal = (template: string) => ({
   emits: ['close', 'confirm'],
 })
 
+const rushDialog = (template: string) => ({
+  template,
+  props: ['show', 'quest', 'nukaColaCount', 'isSubmitting'],
+  emits: ['close', 'confirm'],
+})
+
 describe('QuestsView', () => {
   let wrapper: VueWrapper
   let questStore: ReturnType<typeof useQuestStore>
@@ -126,6 +134,7 @@ describe('QuestsView', () => {
 
     vi.clearAllMocks()
     routeQuery.claimQuest = undefined
+    routeParams.id = 'vault-123'
 
     // Tooltip content is teleported to <body>; drop leftovers between tests.
     document.querySelectorAll('[role="tooltip"]').forEach((element) => element.remove())
@@ -498,6 +507,32 @@ describe('QuestsView', () => {
       questStore.vaultQuests = [{ ...questStore.vaultQuests[0]!, is_reward_ready: true }]
       await flushPromises()
       expect(wrapper.find('.claim-modal').exists()).toBe(true)
+    })
+  })
+
+  describe('Rush dialog', () => {
+    it('closes a pending rush when the route switches vault', async () => {
+      const rushSpy = vi.spyOn(questStore, 'rushQuest').mockResolvedValue(null)
+      await mountWithQuests(
+        [travelling({ id: 'quest-1', title: 'Rushable', rush_price_bottles: 3 })],
+        {
+          QuestCard: questCard(
+            '<button class="rush-btn" @click="$emit(\'rush\', quest.id)">Rush</button>',
+            ['rush']
+          ),
+          QuestRushDialog: rushDialog('<div v-if="show" class="rush-dialog">Rush?</div>'),
+        }
+      )
+
+      await wrapper.find('.rush-btn').trigger('click')
+      expect(wrapper.find('.rush-dialog').exists()).toBe(true)
+
+      // The quote belonged to vault-123; vault-456 must not inherit it.
+      routeParams.id = 'vault-456'
+      await flushPromises()
+
+      expect(wrapper.find('.rush-dialog').exists()).toBe(false)
+      expect(rushSpy).not.toHaveBeenCalled()
     })
   })
 

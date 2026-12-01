@@ -15,7 +15,12 @@ import {
   linearProgress,
   parseStartTimeMs,
 } from '@/modules/exploration/composables/useExplorationProgress'
-import { QUEST_TYPE_COLORS, isStateQuestCategory, questTypeLabel } from '../models/quest'
+import {
+  QUEST_TYPE_COLORS,
+  isStateQuestCategory,
+  questTypeLabel,
+  rushBottlesLabel,
+} from '../models/quest'
 import type { QuestPartyMember, QuestRequirement, VaultQuest } from '../models/quest'
 import QuestRewardList from './QuestRewardList.vue'
 import QuestRequirementList from './QuestRequirementList.vue'
@@ -29,14 +34,24 @@ interface Props {
   status: 'available' | 'active' | 'returning' | 'ready' | 'completed' | 'locked'
   partyMembers?: DwellerShort[]
   isLocked?: boolean
+  /** Bottles in storage; `null` means the count has not loaded yet (not "none"). */
+  nukaColaCount?: number | null
 }
 
-const { partyMembers, isLocked = false, quest, status, vaultId } = defineProps<Props>()
+const {
+  partyMembers,
+  isLocked = false,
+  nukaColaCount = null,
+  quest,
+  status,
+  vaultId,
+} = defineProps<Props>()
 
 const emit = defineEmits<{
   start: [questId: string]
   claim: [questId: string]
   assignParty: [questId: string]
+  rush: [questId: string]
 }>()
 
 const now = useNow(1000)
@@ -199,6 +214,28 @@ const isButtonDisabled = computed(() => {
   return isLocked || timedQuestLimitReached.value || status === 'active' || status === 'returning'
 })
 
+// Rush is offered only when the server quoted a price on this quest: the quote is the
+// price rule, owned by the backend, and the rush response reports what it really charged.
+const rushPrice = computed(() => quest.rush_price_bottles ?? null)
+
+/** An unloaded count (`null`) never reads as "none stored" — only a real 0 disables. */
+const canAffordRush = computed(
+  () => nukaColaCount === null || (rushPrice.value !== null && nukaColaCount >= rushPrice.value)
+)
+
+const rushButtonText = computed(() => {
+  const price = rushPrice.value
+  if (price === null) return ''
+  if (canAffordRush.value) return `Rush for ${rushBottlesLabel(price)}`
+  return nukaColaCount === 0 ? 'No Nuka-Cola stored' : `Need ${rushBottlesLabel(price)}`
+})
+
+const rushTooltip = computed(() =>
+  canAffordRush.value
+    ? `Spend ${rushBottlesLabel(rushPrice.value ?? 0)} to finish this leg now. A repelled party still spends them.`
+    : 'Collect Nuka-Cola from storage before you can rush this quest.'
+)
+
 const handleAction = () => {
   if (isButtonDisabled.value) return
   switch (status) {
@@ -355,6 +392,17 @@ const handleAction = () => {
         />
         {{ actionButtonText }}
       </Button>
+      <Button
+        v-if="rushPrice !== null"
+        class="quest-rush-btn"
+        variant="secondary"
+        :disabled="!canAffordRush"
+        :title="rushTooltip"
+        @click="emit('rush', quest.id)"
+      >
+        <Icon icon="mdi:bottle-tonic-outline" class="btn-icon" />
+        {{ rushButtonText }}
+      </Button>
     </template>
   </ProgressionCard>
 </template>
@@ -378,6 +426,11 @@ const handleAction = () => {
 
 .quest-action-btn {
   width: 100%;
+}
+
+.quest-rush-btn {
+  width: 100%;
+  margin-top: 8px;
 }
 
 .inline-icon {

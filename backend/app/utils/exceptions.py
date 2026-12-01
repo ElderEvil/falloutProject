@@ -18,8 +18,8 @@ class DomainError(Exception):
     status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR
     default_detail: str = "An unexpected error occurred."
 
-    def __init__(self, detail: str | None = None, headers: dict[str, Any] | None = None) -> None:
-        self.detail = detail if detail is not None else self.default_detail
+    def __init__(self, detail: str | dict[str, Any] | None = None, headers: dict[str, Any] | None = None) -> None:
+        self.detail: str | dict[str, Any] = detail if detail is not None else self.default_detail
         self.headers = headers
         super().__init__(self.detail)
 
@@ -86,6 +86,20 @@ class ResourceConflictException(DomainError):
 
     status_code = status.HTTP_409_CONFLICT
     default_detail = "Resource conflict encountered."
+
+
+class QuestRushPriceChangedException(ResourceConflictException):
+    """The rush quote the player confirmed is stale; nothing is charged.
+
+    The structured detail lets the client re-quote without re-deriving the price:
+    ``{"code": "price_changed", "expected": <confirmed>, "actual": <server price now>}``.
+    """
+
+    def __init__(self, *, expected: int, actual: int, headers: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            detail={"code": "price_changed", "expected": expected, "actual": actual},
+            headers=headers,
+        )
 
 
 class ContentNoChangeException(DomainError):

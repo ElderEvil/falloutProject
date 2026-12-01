@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from sqlmodel import func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import QuestType, RequirementType
+from app.core.game_config import game_config
 from app.crud.base import CRUDBase
 from app.crud.mixins import CompletionMixin
 from app.crud.vault_mixin import VaultActionsMixin
@@ -20,6 +22,7 @@ from app.models.vault_quest import VaultQuestCompletionLink
 from app.schemas.quest import QuestCreate, QuestRead, QuestRequirementRead, QuestRewardRead, QuestUpdate
 from app.utils.dweller_availability import DwellerAction, available_dweller_conditions, purposeful_action_error
 from app.utils.quest_duration import STATE_QUEST_CATEGORIES, effective_quest_duration_minutes
+from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
 from app.utils.time import utcnow
 
 # Scheduler-owned quests: rotation owns daily/weekly visibility, and event questlines stay
@@ -78,6 +81,91 @@ def _build_quest_read(
     )
 
 
+def _rush_price_for_read(
+    quest: Quest, link: VaultQuestCompletionLink | None, *, now: datetime | None = None
+) -> int | None:
+    """The server's quote for rushing this quest now, or None when a rush would be refused.
+
+    This mirrors ``QuestService._reject_unrushable`` and the price it computes in
+    ``rush_quest`` (same duration source, same helpers), so the number a client labels
+    the button with is the number the rush actually charges. None when the feature is
+    off, the link is missing or its leg is over, there is no timed window, or the
+    effective duration is outside the rushable band.
+    """
+    config = game_config.nuka_rush
+    if not config.enabled or link is None:
+        return None
+    if link.is_completed or link.is_reward_ready or link.started_at is None:
+        return None
+    duration = link.duration_minutes if link.duration_minutes is not None else quest.duration_minutes
+    if not duration or duration <= 0 or duration > config.max_duration_minutes:
+        return None
+    remaining = remaining_rush_minutes(
+        now=now or utcnow(),
+        started_at=link.started_at,
+        duration_minutes=duration,
+        return_completes_at=link.return_completes_at,
+    )
+    return rush_price_bottles(remaining, config)
+
+
+def _build_vault_quest_read(
+    quest: Quest,
+    link: VaultQuestCompletionLink | None,
+    requirements: Sequence[QuestRequirement],
+    rewards: Sequence[QuestReward],
+    office_tier: int | None,
+) -> QuestRead:
+    """Vault-scoped quest read: the global template plus this vault's link state."""
+    return QuestRead(
+        id=quest.id,
+        title=quest.title,
+        short_description=quest.short_description,
+        long_description=quest.long_description,
+        requirements=quest.requirements,
+        rewards=quest.rewards,
+        quest_type=quest.quest_type,
+        quest_category=quest.quest_category,
+        chain_id=quest.chain_id,
+        chain_order=quest.chain_order,
+        previous_quest_id=_previous_quest_id(quest, list(requirements)),
+        next_quest_id=quest.next_quest_id,
+        created_at=quest.created_at,
+        updated_at=quest.updated_at,
+        is_visible=link.is_visible if link else False,
+        is_completed=link.is_completed if link else False,
+        is_reward_ready=link.is_reward_ready if link else False,
+        started_at=link.started_at if link else None,
+        return_started_at=link.return_started_at if link else None,
+        return_completes_at=link.return_completes_at if link else None,
+        completed_at=link.completed_at if link else None,
+        granted_rewards=link.granted_rewards if link else None,
+        rush_price_bottles=_rush_price_for_read(quest, link),
+        duration_minutes=link.duration_minutes
+        if link and link.duration_minutes is not None
+        else effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier),
+        quest_requirements=[
+            QuestRequirementRead(
+                id=req.id,
+                requirement_type=req.requirement_type,
+                requirement_data=req.requirement_data,
+                is_mandatory=req.is_mandatory,
+            )
+            for req in requirements
+        ],
+        quest_rewards=[
+            QuestRewardRead(
+                id=rew.id,
+                reward_type=rew.reward_type,
+                reward_data=rew.reward_data,
+                reward_chance=rew.reward_chance,
+                item_data=rew.item_data,
+            )
+            for rew in rewards
+        ],
+    )
+
+
 class CRUDQuest(
     CRUDBase[Quest, QuestCreate, QuestUpdate], VaultActionsMixin[Vault], CompletionMixin[VaultQuestCompletionLink]
 ):
@@ -112,6 +200,19 @@ class CRUDQuest(
         """One global quest with its requirements and rewards for the read schema."""
         return await self.build_read(db_session, await self.get(db_session, quest_id))
 
+    async def get_read_for_vault(
+        self, db_session: AsyncSession, *, quest_id: UUID, vault_id: UUID, office_tier: int | None = None
+    ) -> QuestRead | None:
+        """One quest read with this vault's link state; None when the vault has no link."""
+        link = await self.get_link(db_session, quest_id=quest_id, vault_id=vault_id)
+        if link is None:
+            return None
+        quest = await self.get(db_session, quest_id)
+        reqs_by_quest, rewards_by_quest = await _batch_load_quest_details(db_session, [quest.id])
+        return _build_vault_quest_read(
+            quest, link, reqs_by_quest.get(quest.id, []), rewards_by_quest.get(quest.id, []), office_tier
+        )
+
     async def get_multi_for_vault(
         self, *, db_session: AsyncSession, skip: int, limit: int, vault_id: UUID, office_tier: int | None = None
     ) -> Sequence[QuestRead]:
@@ -144,63 +245,16 @@ class CRUDQuest(
             link_result = await db_session.execute(link_stmt)
             links_by_quest = {link.quest_id: link for link in link_result.scalars().all()}
 
-        result_items = []
-        for quest in quests:
-            link = links_by_quest.get(quest.id)
-            reqs = reqs_by_quest.get(quest.id, [])
-            rewards = rewards_by_quest.get(quest.id, [])
-            previous_quest_id = _previous_quest_id(quest, reqs)
-
-            result_items.append(
-                QuestRead(
-                    id=quest.id,
-                    title=quest.title,
-                    short_description=quest.short_description,
-                    long_description=quest.long_description,
-                    requirements=quest.requirements,
-                    rewards=quest.rewards,
-                    quest_type=quest.quest_type,
-                    quest_category=quest.quest_category,
-                    chain_id=quest.chain_id,
-                    chain_order=quest.chain_order,
-                    previous_quest_id=previous_quest_id,
-                    next_quest_id=quest.next_quest_id,
-                    created_at=quest.created_at,
-                    updated_at=quest.updated_at,
-                    is_visible=link.is_visible if link else False,
-                    is_completed=link.is_completed if link else False,
-                    is_reward_ready=link.is_reward_ready if link else False,
-                    started_at=link.started_at if link else None,
-                    return_started_at=link.return_started_at if link else None,
-                    return_completes_at=link.return_completes_at if link else None,
-                    completed_at=link.completed_at if link else None,
-                    granted_rewards=link.granted_rewards if link else None,
-                    duration_minutes=link.duration_minutes
-                    if link and link.duration_minutes is not None
-                    else effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier),
-                    quest_requirements=[
-                        QuestRequirementRead(
-                            id=req.id,
-                            requirement_type=req.requirement_type,
-                            requirement_data=req.requirement_data,
-                            is_mandatory=req.is_mandatory,
-                        )
-                        for req in reqs
-                    ],
-                    quest_rewards=[
-                        QuestRewardRead(
-                            id=rew.id,
-                            reward_type=rew.reward_type,
-                            reward_data=rew.reward_data,
-                            reward_chance=rew.reward_chance,
-                            item_data=rew.item_data,
-                        )
-                        for rew in rewards
-                    ],
-                )
+        return [
+            _build_vault_quest_read(
+                quest,
+                links_by_quest.get(quest.id),
+                reqs_by_quest.get(quest.id, []),
+                rewards_by_quest.get(quest.id, []),
+                office_tier,
             )
-
-        return result_items
+            for quest in quests
+        ]
 
     @staticmethod
     async def create_quest(db_session: AsyncSession, quest_data: QuestCreate) -> Quest:

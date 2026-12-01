@@ -1475,6 +1475,28 @@ class RushConfig(BaseSettings):
     difficulty_per_segment: int = Field(default=1, ge=0)
 
 
+class NukaRushConfig(BaseSettings):
+    """Nuka-Cola rush: spend stored bottles to bring a quest party home now."""
+
+    model_config = SettingsConfigDict(env_prefix="NUKA_RUSH_")
+
+    enabled: bool = Field(default=True, description="Master switch for buying quest time with Nuka-Cola")
+    minutes_per_bottle: int = Field(default=20, ge=1, description="Quest minutes one bottle buys")
+    min_bottles: int = Field(default=1, ge=1, description="Floor price of any rush")
+    max_bottles: int = Field(default=4, ge=1, description="Ceiling price of any rush")
+    max_duration_minutes: int = Field(
+        default=240,
+        ge=1,
+        description="Longest quest window a rush may finish; longer quests must run their course",
+    )
+
+    @model_validator(mode="after")
+    def _require_ordered_price_band(self) -> "NukaRushConfig":
+        if self.max_bottles < self.min_bottles:
+            raise ValueError("NUKA_RUSH_MAX_BOTTLES must be at least NUKA_RUSH_MIN_BOTTLES")
+        return self
+
+
 class ChatConfig(BaseSettings):
     """Conversation continuity, summary and memory bounds."""
 
@@ -1518,6 +1540,7 @@ class GameConfig(BaseSettings):
     storage: StorageConfig = Field(default_factory=StorageConfig)
     container: ContainerConfig = Field(default_factory=ContainerConfig)
     rush: RushConfig = Field(default_factory=RushConfig)
+    nuka_rush: NukaRushConfig = Field(default_factory=NukaRushConfig)
     chat: ChatConfig = Field(default_factory=ChatConfig)
 
 

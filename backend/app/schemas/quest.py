@@ -50,6 +50,14 @@ class QuestRead(QuestBase):
     granted_rewards: list[GrantedReward] | None = None
     quest_requirements: list[QuestRequirementRead] | None = None
     quest_rewards: list[QuestRewardRead] | None = None
+    rush_price_bottles: int | None = Field(
+        default=None,
+        description=(
+            "The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. "
+            "None means it is not rushable (feature off, no live leg, or a window outside the "
+            "NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price."
+        ),
+    )
 
 
 class QuestCompleteResponse(SQLModel):

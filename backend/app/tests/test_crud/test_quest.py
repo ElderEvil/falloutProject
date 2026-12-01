@@ -9,6 +9,7 @@ from sqlmodel import select
 from app import crud
 from app.core.enums import AgeGroupEnum, DwellerStatusEnum, RequirementType, RewardType
 from app.core.event_bus import GameEvent, event_bus
+from app.core.game_config import game_config
 from app.models.dweller import Dweller
 from app.models.quest import Quest
 from app.models.quest_requirement import QuestRequirement
@@ -491,3 +492,76 @@ async def test_get_quests_for_vault_paginates_beyond_the_first_page(async_sessio
     assert states[offer.id].started_at is None
     assert states[party.id].started_at is not None
     assert states[ready.id].is_reward_ready
+
+
+async def _started_quest_for_rush(async_session: AsyncSession, *, duration_minutes: int = 60):
+    """An offered quest with a started party, ready to be priced for a rush."""
+    vault, quest = await _offered_quest(
+        async_session,
+        "Rushable Quest",
+        office=True,
+        requirements="One dweller",
+        rewards="10 caps",
+        duration_minutes=duration_minutes,
+    )
+    await _party(async_session, vault, quest)
+    link = await quest_service.start_quest(async_session, quest.id, vault.id)
+    return vault, quest, link
+
+
+async def _vault_read(async_session: AsyncSession, vault, quest):
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest.id, vault_id=vault.id)
+    assert read is not None
+    return read
+
+
+async def test_vault_read_quotes_the_server_price_for_a_live_leg(async_session: AsyncSession) -> None:
+    vault, quest, link = await _started_quest_for_rush(async_session, duration_minutes=60)
+    link.started_at = utcnow() - timedelta(minutes=25)
+    await async_session.commit()
+
+    read = await _vault_read(async_session, vault, quest)
+
+    # 35 minutes left at one bottle per 20 rounds up to 2: the read carries the server's price.
+    assert read.rush_price_bottles == 2
+
+
+async def test_vault_read_quotes_none_whenever_a_rush_would_be_refused(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault, quest = await _offered_quest(
+        async_session,
+        "Refused Rush",
+        office=True,
+        requirements="One dweller",
+        rewards="10 caps",
+        duration_minutes=60,
+    )
+    assert (await _vault_read(async_session, vault, quest)).rush_price_bottles is None  # never started
+
+    await _party(async_session, vault, quest)
+    link = await quest_service.start_quest(async_session, quest.id, vault.id)
+    assert (await _vault_read(async_session, vault, quest)).rush_price_bottles == 3
+
+    link.duration_minutes = 0
+    await async_session.commit()
+    assert (await _vault_read(async_session, vault, quest)).rush_price_bottles is None  # no timed window
+
+    link.duration_minutes = 241
+    await async_session.commit()
+    assert (await _vault_read(async_session, vault, quest)).rush_price_bottles is None  # outside the band
+
+    link.duration_minutes = 60
+    link.is_reward_ready = True
+    await async_session.commit()
+    assert (await _vault_read(async_session, vault, quest)).rush_price_bottles is None  # party is home
+
+    link.is_reward_ready = False
+    link.is_completed = True
+    await async_session.commit()
+    assert (await _vault_read(async_session, vault, quest)).rush_price_bottles is None  # already done
+
+    link.is_completed = False
+    await async_session.commit()
+    monkeypatch.setattr(game_config.nuka_rush, "enabled", False)
+    assert (await _vault_read(async_session, vault, quest)).rush_price_bottles is None  # feature off

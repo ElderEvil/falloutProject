@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from sqlmodel import func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import QuestType, RequirementType
+from app.core.game_config import game_config
 from app.crud.base import CRUDBase
 from app.crud.mixins import CompletionMixin
 from app.crud.vault_mixin import VaultActionsMixin
@@ -20,6 +22,7 @@ from app.models.vault_quest import VaultQuestCompletionLink
 from app.schemas.quest import QuestCreate, QuestRead, QuestRequirementRead, QuestRewardRead, QuestUpdate
 from app.utils.dweller_availability import DwellerAction, available_dweller_conditions, purposeful_action_error
 from app.utils.quest_duration import STATE_QUEST_CATEGORIES, effective_quest_duration_minutes
+from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
 from app.utils.time import utcnow
 
 # Scheduler-owned quests: rotation owns daily/weekly visibility, and event questlines stay
@@ -78,6 +81,34 @@ def _build_quest_read(
     )
 
 
+def _rush_price_for_read(
+    quest: Quest, link: VaultQuestCompletionLink | None, *, now: datetime | None = None
+) -> int | None:
+    """The server's quote for rushing this quest now, or None when a rush would be refused.
+
+    This mirrors ``QuestService._reject_unrushable`` and the price it computes in
+    ``rush_quest`` (same duration source, same helpers), so the number a client labels
+    the button with is the number the rush actually charges. None when the feature is
+    off, the link is missing or its leg is over, there is no timed window, or the
+    effective duration is outside the rushable band.
+    """
+    config = game_config.nuka_rush
+    if not config.enabled or link is None:
+        return None
+    if link.is_completed or link.is_reward_ready or link.started_at is None:
+        return None
+    duration = link.duration_minutes if link.duration_minutes is not None else quest.duration_minutes
+    if not duration or duration <= 0 or duration > config.max_duration_minutes:
+        return None
+    remaining = remaining_rush_minutes(
+        now=now or utcnow(),
+        started_at=link.started_at,
+        duration_minutes=duration,
+        return_completes_at=link.return_completes_at,
+    )
+    return rush_price_bottles(remaining, config)
+
+
 def _build_vault_quest_read(
     quest: Quest,
     link: VaultQuestCompletionLink | None,
@@ -109,6 +140,7 @@ def _build_vault_quest_read(
         return_completes_at=link.return_completes_at if link else None,
         completed_at=link.completed_at if link else None,
         granted_rewards=link.granted_rewards if link else None,
+        rush_price_bottles=_rush_price_for_read(quest, link),
         duration_minutes=link.duration_minutes
         if link and link.duration_minutes is not None
         else effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier),

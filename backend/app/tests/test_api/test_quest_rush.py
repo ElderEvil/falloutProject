@@ -144,3 +144,18 @@ async def test_rush_prices_the_return_leg_through_the_api(async_client, async_se
     # Already-due party: the floor price still applies, and the party comes home claimable.
     assert departed.status_code == 200, departed.text
     assert departed.json()["bottles_spent"] == 1
+
+
+async def test_the_quest_payload_quotes_the_price_the_rush_charges(async_client, async_session: AsyncSession) -> None:
+    """The list the player sees carries the quote; the POST takes exactly that many bottles."""
+    vault_id, quest_id, _dweller_id, headers = await _rushable_vault(async_session, async_client)
+
+    listed = await async_client.get(f"/quests/{vault_id}/", headers=headers)
+    assert listed.status_code == 200, listed.text
+    quote = next(q["rush_price_bottles"] for q in listed.json() if q["id"] == str(quest_id))
+    assert quote == 3
+
+    response = await async_client.post(f"/quests/{vault_id}/{quest_id}/rush", headers=headers)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["bottles_spent"] == quote

@@ -333,3 +333,56 @@ async def test_commit_false_stages_for_the_caller(
     link = await crud.quest_crud.get_link_for_update(async_session, quest_id=quest_id, vault_id=vault_id)
     assert link is not None
     assert (link.return_completes_at is not None, link.is_reward_ready) == (True, True)
+
+
+async def test_the_read_quote_is_exactly_what_the_rush_charges(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One owner for the price: the number the read advertises is the number the rush takes."""
+    vault_id = vault.id
+    quest_id, _dweller_id = await _started_quest(async_session, vault, duration_minutes=60)
+    await _add_bottles(async_session, vault_id, 5)
+    frozen = utcnow()
+    monkeypatch.setattr("app.services.progression.quests.service.utcnow", lambda: frozen)
+    monkeypatch.setattr("app.crud.quest.utcnow", lambda: frozen)
+    link = await _link(async_session, quest_id, vault_id)
+    link.started_at = frozen - timedelta(minutes=25)
+    await async_session.commit()
+
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest_id, vault_id=vault_id)
+    assert read is not None
+    # 35 minutes left at one bottle per 20 rounds up to 2.
+    assert read.rush_price_bottles == 2
+
+    _rushed, bottles_spent, bottles_remaining = await quest_service.rush_quest(async_session, vault_id, quest_id)
+
+    # Same instant, same inputs: the quote and the receipt are the same number.
+    assert read.rush_price_bottles == bottles_spent
+    assert bottles_remaining == 3
+
+
+async def test_the_read_quote_prices_the_return_leg_the_same_way(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Travelling home, the quote is the trip left — not the expedition the party already served."""
+    vault_id = vault.id
+    quest_id, _dweller_id = await _started_quest(async_session, vault, duration_minutes=240)
+    await _add_bottles(async_session, vault_id, 5)
+    frozen = utcnow()
+    monkeypatch.setattr("app.services.progression.quests.service.utcnow", lambda: frozen)
+    monkeypatch.setattr("app.crud.quest.utcnow", lambda: frozen)
+    link = await _link(async_session, quest_id, vault_id)
+    link.started_at = frozen - timedelta(minutes=250)
+    link.return_started_at = frozen - timedelta(minutes=10)
+    link.return_completes_at = frozen + timedelta(minutes=10)
+    await async_session.commit()
+
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest_id, vault_id=vault_id)
+    assert read is not None
+    # 10 minutes home costs one bottle; the 240-minute questing leg would have cost the ceiling.
+    assert read.rush_price_bottles == 1
+
+    _rushed, bottles_spent, bottles_remaining = await quest_service.rush_quest(async_session, vault_id, quest_id)
+
+    assert read.rush_price_bottles == bottles_spent
+    assert bottles_remaining == 4

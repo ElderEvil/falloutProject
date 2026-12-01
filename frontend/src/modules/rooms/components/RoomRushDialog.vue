@@ -22,6 +22,11 @@ const { rushHappinessDelta, rushXpPerWorker } = useGameBalance()
 
 const failureChance = computed(() => Math.round(props.quote?.fail_chance ?? 0))
 const successChance = computed(() => Math.round(props.quote?.success_chance ?? 0))
+const stacks = computed(() => props.quote?.stacks ?? 0)
+const maxStacks = computed(() => props.quote?.max_stacks ?? 0)
+// Points of extra failure the next rush adds; zero once the stack cap is spent.
+const nextStackPenalty = computed(() => Math.round(props.quote?.next_stack_penalty ?? 0))
+const capsChance = computed(() => Math.round(props.quote?.caps_chance ?? 0))
 const incidentTags = computed(() => rushConsequenceTags(props.quote?.eligible_incidents ?? []))
 const successReward = computed(() => {
   const quote = props.quote
@@ -89,6 +94,14 @@ const confirmLabel = computed(() => (props.rushing ? 'Activating...' : 'Activate
           <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
             <dt class="text-theme-primary/60">Success chance</dt>
             <dd class="text-right">{{ successChance }}%</dd>
+            <dt class="text-theme-primary/60">Stacks</dt>
+            <dd class="text-right">{{ stacks }} / {{ maxStacks }}</dd>
+            <dt class="text-theme-primary/60">Next rush</dt>
+            <dd class="text-right">
+              {{ nextStackPenalty > 0 ? `+${nextStackPenalty}% failure` : 'at the cap' }}
+            </dd>
+            <dt class="text-theme-primary/60">Caps find chance</dt>
+            <dd class="text-right">{{ capsChance }}%</dd>
             <dt class="text-theme-primary/60">SPECIAL (gear)</dt>
             <dd class="text-right">{{ quote.avg_ability.toFixed(1) }}</dd>
             <dt class="text-theme-primary/60">Luck (gear)</dt>

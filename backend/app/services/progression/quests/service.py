@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Callable, Sequence
 from contextlib import suppress
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -18,9 +18,13 @@ from app.core.enums import (
     RequirementType,
 )
 from app.core.event_bus import GameEvent, event_bus
+from app.core.game_config import game_config
 from app.crud.game_state import game_state_crud
 from app.crud.quest import SCHEDULED_QUEST_TYPES
+from app.crud.storage import storage as storage_crud
+from app.models.item import Item
 from app.models.quest import Quest
+from app.models.storage import Storage
 from app.models.team import TeamMember
 from app.models.vault_quest import VaultQuestCompletionLink
 from app.schemas.quest import EligibleDwellerRead, QuestCreate, QuestRead, QuestUpdate
@@ -41,6 +45,8 @@ from app.utils.dweller_availability import DwellerAction, availability_error
 from app.utils.encounter import band_damage, quest_profile
 from app.utils.exceptions import (
     AccessDeniedException,
+    FeatureDisabledException,
+    InsufficientResourcesException,
     ResourceConflictException,
     ValidationException,
     ensure_found,
@@ -50,6 +56,7 @@ from app.utils.quest_duration import (
     effective_quest_duration_minutes,
     quest_return_leg_minutes,
 )
+from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
 from app.utils.reward_delivery import defer_reward_delivery
 from app.utils.time import utcnow
 
@@ -146,9 +153,20 @@ class QuestService:
         return completed_count
 
     async def start_quest_return(
-        self, db_session: AsyncSession, quest_id: UUID, vault_id: UUID
+        self,
+        db_session: AsyncSession,
+        quest_id: UUID,
+        vault_id: UUID,
+        *,
+        commit: bool = True,
+        allow_early: bool = False,
+        now: datetime | None = None,
     ) -> VaultQuestCompletionLink:
-        """Send a finished quest party home; rewards wait until they arrive."""
+        """Send a finished quest party home; rewards wait until they arrive.
+
+        ``commit=False`` stages the leg for a caller that owns the transaction (a rush);
+        ``allow_early`` skips the elapsed-time guard for that same caller.
+        """
         from app.utils.exceptions import ValidationException, ensure_found
 
         link = await crud.quest_crud.get_link_for_update(db_session, quest_id=quest_id, vault_id=vault_id)
@@ -163,12 +181,15 @@ class QuestService:
         quest = await crud.quest_crud.get_or_none(db_session, quest_id)
         quest = ensure_found(quest, Quest, identifier=quest_id)
         duration = link.duration_minutes if link.duration_minutes is not None else quest.duration_minutes
-        if utcnow() < link.started_at + timedelta(minutes=duration):
+        if not allow_early and (now or utcnow()) < link.started_at + timedelta(minutes=duration):
             raise ValidationException("Quest is still in progress")
 
         link.start_return(quest_return_leg_minutes(duration))
-        await db_session.commit()
-        await db_session.refresh(link)
+        if commit:
+            await db_session.commit()
+            await db_session.refresh(link)
+        else:
+            await db_session.flush()
 
         logger.info(f"Quest {quest_id} party started travelling home for vault {vault_id}")
         return link
@@ -382,8 +403,23 @@ class QuestService:
         """Party members assigned to a quest for a vault."""
         return await crud.team_crud.get_quest_team(db_session, quest_id, vault_id)
 
-    async def mark_quest_ready_to_claim(self, db_session: AsyncSession, quest_id: UUID, vault_id: UUID) -> Quest:
-        """Return a finished party and make its rewards available to claim."""
+    async def mark_quest_ready_to_claim(
+        self,
+        db_session: AsyncSession,
+        quest_id: UUID,
+        vault_id: UUID,
+        *,
+        commit: bool = True,
+        allow_early: bool = False,
+        now: datetime | None = None,
+    ) -> Quest:
+        """Return a finished party and make its rewards available to claim.
+
+        This is the only path that resolves the encounter snapshot, applies its damage
+        and releases the party. ``commit=False`` stages all of that for the caller
+        (a rush) and leaves the arrival notification to it; ``allow_early`` skips the
+        arrival wait.
+        """
         from app.utils.exceptions import ValidationException, ensure_found
 
         link = await crud.quest_crud.get_link_for_update(db_session, quest_id=quest_id, vault_id=vault_id)
@@ -396,11 +432,12 @@ class QuestService:
         if link.is_reward_ready:
             # Another worker already made it claimable; end the transaction so the
             # link lock cannot deadlock a vault-first writer in the same request.
-            await db_session.commit()
+            if commit:
+                await db_session.commit()
             return quest
         if link.return_completes_at is None:
             raise ValidationException("Party has not been sent home")
-        if utcnow() < link.return_completes_at:
+        if not allow_early and (now or utcnow()) < link.return_completes_at:
             raise ValidationException("Party is still travelling home")
 
         members = await crud.team_crud.get_quest_team(db_session, quest_id, vault_id)
@@ -420,15 +457,96 @@ class QuestService:
                 link.return_completes_at = None
                 link.encounter_snapshot = None
                 link.is_reward_ready = False
-                await db_session.commit()
-                await self._announce_quest_failure(db_session, quest, vault_id)
+                if commit:
+                    await db_session.commit()
+                    await self._announce_arrival_outcome(db_session, quest, vault_id, claimable=False)
+                else:
+                    await db_session.flush()
                 return quest
         self._release_dwellers(dwellers)
         link.is_reward_ready = True
-        await db_session.commit()
+        if commit:
+            await db_session.commit()
+            await self._announce_arrival_outcome(db_session, quest, vault_id, claimable=True)
+        else:
+            await db_session.flush()
 
-        await self._announce_quest_arrival(db_session, quest, vault_id)
         return quest
+
+    @staticmethod
+    def _reject_unrushable(link: VaultQuestCompletionLink, quest: Quest, *, max_duration_minutes: int) -> None:
+        """Every refusal is specific and none of them may consume a bottle."""
+        if link.is_completed:
+            raise ResourceConflictException("Quest is already completed")
+        if link.is_reward_ready:
+            raise ResourceConflictException("Quest party is already home; claim the rewards instead")
+        if link.started_at is None:
+            raise ValidationException("Quest is not in progress")
+        duration = link.duration_minutes if link.duration_minutes is not None else quest.duration_minutes
+        if duration is None or duration <= 0:
+            raise ValidationException("Quest has no timed window to rush")
+        if duration > max_duration_minutes:
+            raise ValidationException(f"Quests longer than {max_duration_minutes} minutes must run their course")
+
+    @staticmethod
+    async def _consume_rush_bottles(db_session: AsyncSession, vault_id: UUID, price: int) -> list[Item]:
+        """Take exactly ``price`` stored bottles; a short inventory deletes nothing."""
+        bottles = await storage_crud.get_nuka_cola_for_update(db_session, vault_id)
+        if len(bottles) < price:
+            raise InsufficientResourcesException(resource_name="Nuka-Cola", resource_amount=price - len(bottles))
+        await storage_crud.delete_items(db_session, bottles[:price])
+        return bottles
+
+    async def rush_quest(self, db_session: AsyncSession, vault_id: UUID, quest_id: UUID) -> tuple[QuestRead, int, int]:
+        """Spend stored Nuka-Cola to bring a quest party home now.
+
+        Locks storage before the quest link (the tick's vault-first order), consumes the
+        priced bottles, then runs the real transitions — start the return leg and arrive —
+        before one commit. A failure anywhere charges nothing; a second call sees the
+        reward-ready link and conflicts before touching the inventory. A repelled band
+        still costs the bottles — the rush bought the encounter's resolution, not a win.
+        """
+        config = game_config.nuka_rush
+        if not config.enabled:
+            raise FeatureDisabledException("Nuka-Cola rushes are disabled.")
+
+        price = 0
+        bottles: list[Item] = []
+        try:
+            storage_obj = await storage_crud.get_by_vault_for_update(db_session, vault_id)
+            ensure_found(storage_obj, Storage, vault_id, identifier_type="vault_id")
+            link = await crud.quest_crud.get_link_for_update(db_session, quest_id=quest_id, vault_id=vault_id)
+            link = ensure_found(link, VaultQuestCompletionLink, identifier=f"quest {quest_id} for vault {vault_id}")
+            quest = await crud.quest_crud.get_or_none(db_session, quest_id)
+            quest = ensure_found(quest, Quest, identifier=quest_id)
+
+            self._reject_unrushable(link, quest, max_duration_minutes=config.max_duration_minutes)
+
+            now = utcnow()
+            duration = link.duration_minutes if link.duration_minutes is not None else quest.duration_minutes
+            remaining = remaining_rush_minutes(
+                now=now,
+                started_at=link.started_at,
+                duration_minutes=duration,
+                return_completes_at=link.return_completes_at,
+            )
+            price = rush_price_bottles(remaining, config)
+            bottles = await self._consume_rush_bottles(db_session, vault_id, price)
+            if link.return_completes_at is None:
+                await self.start_quest_return(db_session, quest_id, vault_id, commit=False, allow_early=True, now=now)
+            await self.mark_quest_ready_to_claim(
+                db_session, quest_id, vault_id, commit=False, allow_early=True, now=now
+            )
+            await db_session.commit()
+        except Exception:
+            await db_session.rollback()
+            raise
+
+        logger.info(f"Rushed quest {quest_id} for vault {vault_id} with {price} Nuka-Cola")
+        await self._announce_arrival_outcome(db_session, quest, vault_id, claimable=link.is_reward_ready)
+        read = await crud.quest_crud.get_read_for_vault(db_session, quest_id=quest_id, vault_id=vault_id)
+        read = ensure_found(read, QuestRead, identifier=f"quest {quest_id} for vault {vault_id}")
+        return read, price, len(bottles) - price
 
     async def _announce_quest_arrival(self, db_session: AsyncSession, quest: Quest, vault_id: UUID) -> None:
         """Best-effort arrival notification when a quest party returns home."""
@@ -467,6 +585,15 @@ class QuestService:
                 )
         except Exception:
             logger.exception("Failed to announce quest failure")
+
+    async def _announce_arrival_outcome(
+        self, db_session: AsyncSession, quest: Quest, vault_id: UUID, *, claimable: bool
+    ) -> None:
+        """Arrival feedback after the transaction closed: claimable, or repelled and retryable."""
+        if claimable:
+            await self._announce_quest_arrival(db_session, quest, vault_id)
+        else:
+            await self._announce_quest_failure(db_session, quest, vault_id)
 
     async def claim_quest_rewards(
         self, db_session: AsyncSession, quest_id: UUID, vault_id: UUID

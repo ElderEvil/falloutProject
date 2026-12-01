@@ -61,6 +61,14 @@ class QuestCompleteResponse(SQLModel):
     granted_rewards: list[GrantedReward] = []
 
 
+class QuestRushResponse(SQLModel):
+    """A Nuka-Cola rush: the rushed quest, bottles spent and bottles left in storage."""
+
+    quest: QuestRead
+    bottles_spent: int
+    bottles_remaining: int
+
+
 class QuestReadShort(SQLModel):
     id: UUID
     title: str

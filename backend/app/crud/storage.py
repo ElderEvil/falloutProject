@@ -1,6 +1,7 @@
 """Storage CRUD operations for managing vault storage space."""
 
 import logging
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import or_
@@ -16,7 +17,7 @@ from app.models.pet import Pet
 from app.models.storage import Storage, StorageBase
 from app.models.weapon import Weapon
 from app.utils.exceptions import ResourceNotFoundException, ensure_found
-from app.utils.storage_policy import NUKA_COLA_LIKE
+from app.utils.storage_policy import NUKA_COLA_LIKE, is_nuka_cola_consumable
 
 logger = logging.getLogger(__name__)
 
@@ -258,6 +259,27 @@ class CRUDStorage(CRUDBase[Storage, StorageBase, StorageBase]):
             .with_for_update()
         )
         return result.scalars().first()
+
+    async def get_nuka_cola_for_update(self, db_session: AsyncSession, vault_id: UUID) -> list[Item]:
+        """A vault's stored Nuka-Cola items, locked FOR UPDATE in a stable order.
+
+        The space-free policy predicate decides what counts as a bottle, so consuming and
+        the storage count can never disagree about a row.
+        """
+        result = await db_session.execute(
+            select(Item)
+            .join(Storage)
+            .where(Storage.vault_id == vault_id, Item.item_type == ItemTypeEnum.CONSUMABLE.value)
+            .order_by(col(Item.name), col(Item.id))
+            .with_for_update()
+        )
+        return [item for item in result.scalars().all() if is_nuka_cola_consumable(item.item_type, item.name)]
+
+    async def delete_items(self, db_session: AsyncSession, items: Sequence[Item]) -> None:
+        """Delete Item rows without committing; the caller owns the transaction."""
+        for item in items:
+            await db_session.delete(item)
+        await db_session.flush()
 
 
 storage = CRUDStorage(Storage)

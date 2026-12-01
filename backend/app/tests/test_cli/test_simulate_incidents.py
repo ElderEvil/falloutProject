@@ -1,6 +1,7 @@
 """Incident balance simulator CLI: determinism, responder-cap regression, and smoke."""
 
 import random
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -10,7 +11,7 @@ from typer.testing import CliRunner
 from app.cli import simulate_incidents as sim_cli
 from app.cli.main import cli
 from app.cli.simulate_incidents import IncidentConfig, IncidentSimulator
-from app.core.enums import HazardTeam, IncidentType
+from app.core.enums import HazardTeam, IncidentType, VaultModeEnum
 from app.services.combat.incident_sim import DefenderProfile, IncidentOutcome, SimDefender
 from app.utils.damage_reductions import DamageReductions
 
@@ -100,6 +101,31 @@ def test_cli_runs_and_prints_report():
     assert result.exit_code == 0, result.output
     assert "Incident Simulation" in result.output
     assert "Balance assessment" in result.output
+
+
+def test_spawn_roll_uses_the_configured_vault_mode(monkeypatch):
+    """The sim must hand the vault's mode to the gate; omitting it silently applied the 60-dweller standard floor."""
+    seen: list[tuple[int | None, str]] = []
+
+    def fake_weights(population: int | None = None, mode: str = VaultModeEnum.STANDARD.value) -> dict:
+        seen.append((population, mode))
+        return {IncidentType.FIRE: 1}
+
+    real = sim_cli.game_config.incident
+    fake_incident = SimpleNamespace(get_spawn_weights=fake_weights, get_difficulty_range=real.get_difficulty_range)
+    monkeypatch.setattr(sim_cli, "game_config", SimpleNamespace(incident=fake_incident))
+
+    for mode in (VaultModeEnum.SURVIVAL.value, VaultModeEnum.STANDARD.value):
+        sim = IncidentSimulator(IncidentConfig(spawn_chance_per_hour=3600, vault_mode=mode))
+        vault = sim_cli.VaultState(population=40, adults=40, children=0)
+        sim._spawn_incidents(vault, now=3600, last_spawn_time=0, rng=random.Random(0))
+
+    assert seen == [(40, VaultModeEnum.SURVIVAL.value), (40, VaultModeEnum.STANDARD.value)]
+
+
+def test_cli_accepts_a_vault_mode_flag():
+    result = _invoke("--days", "1", "--runs", "2", "--vault-mode", VaultModeEnum.SURVIVAL.value)
+    assert result.exit_code == 0, result.output
 
 
 def test_empty_real_roster_stays_empty():

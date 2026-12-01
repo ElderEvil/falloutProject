@@ -33,7 +33,7 @@ from app.cli.simulate_common import (
 from app.cli.simulate_common import (
     stats as _stats,
 )
-from app.core.enums import HazardTeam, IncidentType
+from app.core.enums import HazardTeam, IncidentType, VaultModeEnum
 from app.core.game_config import game_config
 from app.services.combat.incident_sim import DefenderProfile, IncidentOutcome, SimDefender, resolve_incident
 from app.services.combat.incident_sim_roster import synthetic_defenders
@@ -56,6 +56,8 @@ DEFAULT_TICK_INTERVAL = game_config.game_loop.tick_interval
 DEFAULT_INCIDENT_DT = game_config.game_loop.incident_tick_seconds
 DEFAULT_SPAWN_CHANCE_PER_HOUR = game_config.incident.get_spawn_rate(0)
 DEFAULT_MIN_VAULT_POPULATION = game_config.incident.min_vault_population
+# Production gates deathclaw attacks on the vault's difficulty mode; the simulator must follow the same rule.
+DEFAULT_VAULT_MODE = VaultModeEnum.STANDARD.value
 DEFAULT_MAX_ACTIVE_INCIDENTS = game_config.incident.max_active_incidents
 DEFAULT_SPAWN_COOLDOWN_SECONDS = game_config.incident.spawn_cooldown_seconds
 DEFAULT_SPREAD_DURATION = game_config.incident.spread_duration
@@ -85,6 +87,7 @@ class IncidentConfig:
     incident_dt: int = DEFAULT_INCIDENT_DT
     spawn_chance_per_hour: float = DEFAULT_SPAWN_CHANCE_PER_HOUR
     min_vault_population: int = DEFAULT_MIN_VAULT_POPULATION
+    vault_mode: str = DEFAULT_VAULT_MODE
     max_active_incidents: int = DEFAULT_MAX_ACTIVE_INCIDENTS
     spawn_cooldown_seconds: int = DEFAULT_SPAWN_COOLDOWN_SECONDS
     spread_duration: int = DEFAULT_SPREAD_DURATION
@@ -355,7 +358,7 @@ class IncidentSimulator:
         if active:
             incident_type = active[0].incident_type
         else:
-            weights = game_config.incident.get_spawn_weights(vault.population)
+            weights = game_config.incident.get_spawn_weights(vault.population, self.cfg.vault_mode)
             incident_type = rng.choices(list(weights), weights=list(weights.values()), k=1)[0]
         difficulty = self.cfg.roll_difficulty(incident_type, rng)
 
@@ -777,6 +780,19 @@ def _load_roster(vault_id: uuid.UUID) -> list[DefenderProfile]:
     return asyncio.run(_load())
 
 
+def _load_vault_mode(vault_id: uuid.UUID) -> str | None:
+    """The vault's stored difficulty mode, so a --vault-id simulation gates spawns like production."""
+    from app.crud.vault import vault as vault_crud
+    from app.db.session import async_session_maker
+
+    async def _load() -> str | None:
+        async with async_session_maker() as session:
+            vault = await vault_crud.get_or_none(session, vault_id)
+            return vault.vault_mode if vault is not None else None
+
+    return asyncio.run(_load())
+
+
 app = typer.Typer(help="Simulate incident balance for the Fallout Shelter game.")
 
 
@@ -803,6 +819,10 @@ def simulate(
     happiness_penalty: Annotated[float, typer.Option()] = DEFAULT_HAPPINESS_PENALTY_ACTIVE,
     vault_id: Annotated[
         uuid.UUID | None, typer.Option(help="Seed the roster from a real vault's healthy adults")
+    ] = None,
+    vault_mode: Annotated[
+        VaultModeEnum | None,
+        typer.Option(help="Vault difficulty mode used for spawn gating; defaults to --vault-id's mode, else standard"),
     ] = None,
     resample: Annotated[
         bool, typer.Option("--resample/--no-resample", help="Re-load the vault roster each run")
@@ -855,6 +875,14 @@ def simulate(
             run_matchup(baseline, incident_type, level, runs, seed=seed), baseline, incident_type, level
         )
         return
+
+    # Production gates deathclaw attacks per vault mode (60 standard / 35 survival). An explicit flag wins;
+    # otherwise a --vault-id run inherits that vault's mode so balance numbers match the live gate.
+    # Resolved after the matchup return so the synthetic path never opens a database session.
+    resolved_mode = (
+        vault_mode.value if vault_mode is not None else (_load_vault_mode(vault_id) if vault_id is not None else None)
+    )
+    baseline = dataclasses.replace(baseline, vault_mode=resolved_mode or DEFAULT_VAULT_MODE)
 
     base_roster: list[DefenderProfile] | None = None
     roster_loader: Callable[[], list[DefenderProfile]] | None = None

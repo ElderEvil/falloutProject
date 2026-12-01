@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.56.0 (2026-12-01)
+
+### Features
+
+* **quests:** finish a quest with stored Nuka-Cola ([#1645](https://github.com/ElderEvil/falloutProject/issues/1645)) acff856
+
 ## 3.55.0 (2026-12-01)
 
 ### Features

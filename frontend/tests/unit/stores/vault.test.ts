@@ -153,6 +153,35 @@ describe('Vault Store', () => {
     })
   })
 
+  describe('pauseVault Action', () => {
+    it('mirrors the runtime state into the selection list, not just the active vault', async () => {
+      const store = useVaultStore()
+      store.vaults = [vault({ id: 'vault-1' })]
+      store.loadedVaults = { 'vault-1': vault({ id: 'vault-1' }) }
+      store.activeVaultId = 'some-other-vault'
+      vi.mocked(axios.post).mockResolvedValueOnce({ data: { paused_at: '2026-12-01T10:00:00Z' } })
+
+      await store.pauseVault('vault-1')
+
+      expect(store.vaults[0]?.runtime_state).toBe('paused')
+      expect(store.vaults[0]?.paused_at).toBe('2026-12-01T10:00:00Z')
+      expect(store.loadedVaults['vault-1']?.runtime_state).toBe('paused')
+    })
+
+    it('clears paused_at when the vault resumes', async () => {
+      const store = useVaultStore()
+      store.vaults = [
+        vault({ id: 'vault-1', runtime_state: 'paused', paused_at: '2026-12-01T10:00:00Z' }),
+      ]
+      vi.mocked(axios.post).mockResolvedValueOnce({ data: { resumed_at: '2026-12-01T12:00:00Z' } })
+
+      await store.resumeVault('vault-1')
+
+      expect(store.vaults[0]?.runtime_state).toBe('online')
+      expect(store.vaults[0]?.paused_at).toBeNull()
+    })
+  })
+
   describe('fetchVaults Action', () => {
     it('should fetch vaults successfully', async () => {
       const store = useVaultStore()

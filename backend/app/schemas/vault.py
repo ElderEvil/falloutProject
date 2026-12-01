@@ -144,7 +144,9 @@ class VaultReadWithUser(VaultRead):
 
 
 class VaultReadWithNumbers(VaultRead):
-    runtime_state: Literal["online", "paused"] = "online"
+    # Required on purpose: a default of "online" would let a future read path that
+    # forgets to populate it silently claim a paused vault is producing.
+    runtime_state: Literal["online", "paused"]
     paused_at: UTCDateTimeJSON | None = None
     room_count: int
     dweller_count: int

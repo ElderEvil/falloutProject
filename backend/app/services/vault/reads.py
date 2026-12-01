@@ -25,7 +25,8 @@ def vault_with_numbers(
         **vault_obj.model_dump(),
         scenario_key=vault_obj.scenario_key,
         runtime_state="paused" if is_paused else "online",
-        paused_at=paused_at,
+        # GameState keeps its last paused_at after resume; only expose it while paused.
+        paused_at=paused_at if is_paused else None,
         room_count=room_count,
         dweller_count=dweller_count,
         stimpack=stimpack,

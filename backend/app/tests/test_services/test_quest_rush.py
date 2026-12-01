@@ -21,6 +21,7 @@ from app.tests.factory.rooms import create_overseers_office
 from app.utils.exceptions import (
     FeatureDisabledException,
     InsufficientResourcesException,
+    QuestRushPriceChangedException,
     ResourceConflictException,
     ResourceNotFoundException,
     ValidationException,
@@ -386,3 +387,104 @@ async def test_the_read_quote_prices_the_return_leg_the_same_way(
 
     assert read.rush_price_bottles == bottles_spent
     assert bottles_remaining == 4
+
+
+async def _quote(async_session: AsyncSession, quest_id: UUID, vault_id: UUID) -> int | None:
+    """The number the player would see on the rush button right now."""
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest_id, vault_id=vault_id)
+    assert read is not None
+    return read.rush_price_bottles
+
+
+async def _flip_to_the_trip_home(
+    async_session: AsyncSession, quest_id: UUID, vault_id: UUID, *, now, minutes_home: int
+) -> None:
+    """Play the worker: the expedition is over and the party is on its way home."""
+    link = await _link(async_session, quest_id, vault_id)
+    link.started_at = now - timedelta(minutes=61)
+    link.return_started_at = now - timedelta(minutes=5)
+    link.return_completes_at = now + timedelta(minutes=minutes_home)
+    await async_session.commit()
+
+
+async def test_a_stale_quote_is_refused_before_a_single_bottle_is_taken(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The dialog's quote becomes stale when the party flips legs; the guard refuses, not reprices."""
+    vault_id = vault.id
+    quest_id, dweller_id = await _started_quest(async_session, vault, duration_minutes=60)
+    await _add_bottles(async_session, vault_id, 5)
+    frozen = utcnow()
+    monkeypatch.setattr("app.services.progression.quests.service.utcnow", lambda: frozen)
+    monkeypatch.setattr("app.crud.quest.utcnow", lambda: frozen)
+    link = await _link(async_session, quest_id, vault_id)
+    link.started_at = frozen - timedelta(minutes=59)
+    await async_session.commit()
+
+    quote = await _quote(async_session, quest_id, vault_id)
+    assert quote == 1  # one minute of expedition left
+
+    await _flip_to_the_trip_home(async_session, quest_id, vault_id, now=frozen, minutes_home=25)
+
+    with pytest.raises(QuestRushPriceChangedException) as caught:
+        await quest_service.rush_quest(async_session, vault_id, quest_id, expected_price=quote)
+
+    assert caught.value.status_code == 409
+    assert caught.value.detail == {"code": "price_changed", "expected": 1, "actual": 2}
+    link = await _link(async_session, quest_id, vault_id)
+    dweller = await crud.dweller.get(async_session, dweller_id)
+    # Nothing was charged and the party stayed on the leg the worker put it on.
+    assert (link.is_reward_ready, link.return_completes_at is not None) == (False, True)
+    assert dweller.status == DwellerStatusEnum.QUESTING
+    assert len(await _stored_items(async_session, vault_id)) == 5
+
+
+async def test_a_confirmed_quote_spends_exactly_that_many_bottles(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A guard that matches the live price changes nothing about the charge."""
+    vault_id = vault.id
+    quest_id, _dweller_id = await _started_quest(async_session, vault, duration_minutes=60)
+    await _add_bottles(async_session, vault_id, 5)
+    frozen = utcnow()
+    monkeypatch.setattr("app.services.progression.quests.service.utcnow", lambda: frozen)
+    await _flip_to_the_trip_home(async_session, quest_id, vault_id, now=frozen, minutes_home=25)
+
+    _read, bottles_spent, bottles_remaining = await quest_service.rush_quest(
+        async_session, vault_id, quest_id, expected_price=2
+    )
+
+    assert (bottles_spent, bottles_remaining) == (2, 3)
+    assert (await _link(async_session, quest_id, vault_id)).is_reward_ready is True
+
+
+async def test_a_late_failure_restores_the_bottles_and_the_party(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bottles are taken before the transitions; a failure after that must undo the charge."""
+    vault_id = vault.id
+    quest_id, dweller_id = await _started_quest(async_session, vault, duration_minutes=60)
+    await _add_bottles(async_session, vault_id, 5)
+    before = await _link(async_session, quest_id, vault_id)
+    started_at, duration_minutes = before.started_at, before.duration_minutes
+    announcements: list[str] = []
+
+    async def fail_after_the_charge(*_args, **_kwargs):
+        raise RuntimeError("late failure after the bottles were taken")
+
+    async def record_arrival(*_args, **_kwargs) -> None:
+        announcements.append("arrival")
+
+    monkeypatch.setattr(quest_service, "mark_quest_ready_to_claim", fail_after_the_charge)
+    monkeypatch.setattr(quest_service, "_announce_arrival_outcome", record_arrival)
+
+    with pytest.raises(RuntimeError, match="late failure"):
+        await quest_service.rush_quest(async_session, vault_id, quest_id)
+
+    link = await _link(async_session, quest_id, vault_id)
+    dweller = await crud.dweller.get(async_session, dweller_id)
+    # Same leg, same remaining time, still questing: the rollback undid the staged return.
+    assert (link.started_at, link.duration_minutes) == (started_at, duration_minutes)
+    assert (link.return_started_at, link.return_completes_at, link.is_reward_ready) == (None, None, False)
+    assert (dweller.status, len(await _stored_items(async_session, vault_id))) == (DwellerStatusEnum.QUESTING, 5)
+    assert announcements == []

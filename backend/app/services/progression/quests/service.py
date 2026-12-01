@@ -47,6 +47,7 @@ from app.utils.exceptions import (
     AccessDeniedException,
     FeatureDisabledException,
     InsufficientResourcesException,
+    QuestRushPriceChangedException,
     ResourceConflictException,
     ValidationException,
     ensure_found,
@@ -489,6 +490,12 @@ class QuestService:
             raise ValidationException(f"Quests longer than {max_duration_minutes} minutes must run their course")
 
     @staticmethod
+    def _ensure_quoted_price(expected_price: int | None, price: int) -> None:
+        """Refuse a stale quote before any bottle is taken; the quote is a guard, never a charge."""
+        if expected_price is not None and expected_price != price:
+            raise QuestRushPriceChangedException(expected=expected_price, actual=price)
+
+    @staticmethod
     async def _consume_rush_bottles(db_session: AsyncSession, vault_id: UUID, price: int) -> list[Item]:
         """Take exactly ``price`` stored bottles; a short inventory deletes nothing."""
         bottles = await storage_crud.get_nuka_cola_for_update(db_session, vault_id)
@@ -497,14 +504,27 @@ class QuestService:
         await storage_crud.delete_items(db_session, bottles[:price])
         return bottles
 
-    async def rush_quest(self, db_session: AsyncSession, vault_id: UUID, quest_id: UUID) -> tuple[QuestRead, int, int]:
+    async def rush_quest(
+        self,
+        db_session: AsyncSession,
+        vault_id: UUID,
+        quest_id: UUID,
+        *,
+        expected_price: int | None = None,
+    ) -> tuple[QuestRead, int, int]:
         """Spend stored Nuka-Cola to bring a quest party home now.
 
-        Locks storage before the quest link (the tick's vault-first order), consumes the
-        priced bottles, then runs the real transitions — start the return leg and arrive —
-        before one commit. A failure anywhere charges nothing; a second call sees the
-        reward-ready link and conflicts before touching the inventory. A repelled band
-        still costs the bottles — the rush bought the encounter's resolution, not a win.
+        Locks storage before the quest link (the tick's vault-first order), prices the
+        live leg once, then consumes the priced bottles and runs the real transitions —
+        start the return leg and arrive — before one commit. A failure anywhere charges
+        nothing; a second call sees the reward-ready link and conflicts before touching
+        the inventory. A repelled band still costs the bottles — the rush bought the
+        encounter's resolution, not a win.
+
+        ``expected_price`` is the quote the player confirmed, never a charge: the price
+        is always computed here, and a stale quote refuses before any bottle is taken
+        (the party can flip from the expedition to the pricier trip home between the
+        read and this call).
         """
         config = game_config.nuka_rush
         if not config.enabled:
@@ -531,6 +551,8 @@ class QuestService:
                 return_completes_at=link.return_completes_at,
             )
             price = rush_price_bottles(remaining, config)
+            # The one priced moment: refuse a stale quote before the only storage write.
+            self._ensure_quoted_price(expected_price, price)
             bottles = await self._consume_rush_bottles(db_session, vault_id, price)
             if link.return_completes_at is None:
                 await self.start_quest_return(db_session, quest_id, vault_id, commit=False, allow_early=True, now=now)

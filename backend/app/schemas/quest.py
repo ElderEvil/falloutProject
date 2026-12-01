@@ -1,7 +1,7 @@
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import AliasChoices, BaseModel, Field, model_validator
 from sqlmodel import SQLModel
 
 from app.models.quest import QuestBase
@@ -67,6 +67,18 @@ class QuestCompleteResponse(SQLModel):
     quest_title: str
     is_completed: bool = True
     granted_rewards: list[GrantedReward] = []
+
+
+class QuestRushRequest(BaseModel):
+    """The rush price the player confirmed in the dialog; a guard, never a charge.
+
+    Optional and advisory: the server always prices the rush itself. When supplied,
+    the service refuses (409 ``price_changed``) instead of charging a different price
+    than the one the player agreed to, so a leg flip between the read and the POST
+    can never cost more than the quote.
+    """
+
+    expected_price: int | None = None
 
 
 class QuestRushResponse(SQLModel):

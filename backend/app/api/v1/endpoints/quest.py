@@ -16,6 +16,7 @@ from app.schemas.quest import (
     QuestPartyAssign,
     QuestPartyMemberRead,
     QuestRead,
+    QuestRushRequest,
     QuestRushResponse,
     QuestUpdate,
 )
@@ -178,10 +179,18 @@ async def rush_quest(
     quest_id: UUID,
     user: CurrentActiveUser,
     db_session: DBSession,
+    payload: QuestRushRequest | None = None,
 ) -> QuestRushResponse:
-    """Spend stored Nuka-Cola to bring a quest party home and make its rewards claimable."""
+    """Spend stored Nuka-Cola to bring a quest party home and make its rewards claimable.
+
+    The optional body carries the quote the player confirmed. It is a guard, not a
+    charge: the service still prices the rush, and refuses with 409 ``price_changed``
+    when the live price differs. A bodyless call keeps the old behaviour.
+    """
     await get_user_vault_or_403(vault_id, user, db_session)
-    quest, bottles_spent, bottles_remaining = await quest_service.rush_quest(db_session, vault_id, quest_id)
+    quest, bottles_spent, bottles_remaining = await quest_service.rush_quest(
+        db_session, vault_id, quest_id, expected_price=payload.expected_price if payload else None
+    )
     return QuestRushResponse(quest=quest, bottles_spent=bottles_spent, bottles_remaining=bottles_remaining)
 
 

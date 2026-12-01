@@ -7,7 +7,7 @@ export const aiSettingsRoutes: RouteRecordRaw[] = [
     path: '/admin/ai-settings',
     name: 'ai-settings',
     component: AISettingsView,
-    meta: { requiresAuth: true, requiresSuperuser: true, hideFromNav: true },
+    meta: { requiresSuperuser: true, hideFromNav: true },
   },
 ]
 

@@ -7,7 +7,7 @@ export const contaminationTeamRoutes: RouteRecordRaw[] = [
     path: '/vault/:id/response-teams',
     name: 'response-teams',
     component: ResponseTeamsView,
-    meta: { requiresAuth: true, hideFromNav: true, parentRoute: '/vault/:id' },
+    meta: { hideFromNav: true, parentRoute: '/vault/:id' },
   },
 ]
 

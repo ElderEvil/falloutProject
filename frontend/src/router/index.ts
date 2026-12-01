@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 // Module routes
@@ -57,12 +57,15 @@ const router = createRouter({
           {
             path: '/dev',
             name: 'dev-tools',
+            // Dev-only build: no session to check against, never shipped.
+            meta: { public: true },
             component: () => import('@/core/views/DevToolsView.vue'),
           },
           {
             path: '/dev/ui-catalog',
             name: 'ui-catalog',
             meta: {
+              public: true,
               devTitle: 'UI catalog',
               devDescription: 'Inspect components, theme tokens, and interaction states.',
             },
@@ -72,6 +75,7 @@ const router = createRouter({
             path: '/dev/animation-gallery',
             name: 'animation-gallery',
             meta: {
+              public: true,
               devTitle: 'Animation gallery',
               devDescription: 'Play character animations, step through poses, and test overlays.',
             },
@@ -81,6 +85,7 @@ const router = createRouter({
             path: '/dev/wasteland-scenes',
             name: 'wasteland-scenes-preview',
             meta: {
+              public: true,
               devTitle: 'Wasteland scenes',
               devDescription: 'Compare expedition artwork and explorer framing.',
             },
@@ -91,6 +96,7 @@ const router = createRouter({
             alias: '/dev/assets',
             name: 'asset-gallery',
             meta: {
+              public: true,
               devTitle: 'Asset gallery',
               devDescription: 'Browse creature, raider, pet, item, and dweller artwork.',
             },
@@ -101,6 +107,8 @@ const router = createRouter({
     {
       path: '/about',
       name: 'about',
+      // Public: the one page a signed-out visitor may read.
+      meta: { public: true },
       // Lazy-load the AboutView component
       component: () => import('@/modules/profile/views/AboutView.vue'),
     },
@@ -115,16 +123,22 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to) => {
+/**
+ * Default-deny: every route needs a session unless it opts out with `meta.public`.
+ * A new route is therefore protected before anyone remembers to protect it.
+ */
+export async function authGuard(to: RouteLocationNormalized): Promise<true | string> {
   const authStore = useAuthStore()
   await authStore.initialization
-  if (to.meta.requiresAuth && !authStore.isAuthenticated) {
+  if (!to.meta.public && !authStore.isAuthenticated) {
     return '/login'
   }
   if (to.meta.requiresSuperuser && !authStore.isSuperuser) {
     return '/profile'
   }
   return true
-})
+}
+
+router.beforeEach(authGuard)
 
 export default router

@@ -116,6 +116,10 @@ These commands map to their corresponding tools. For example, `vp dev --port 300
 
 ## Application ownership
 
+- Routes are protected by default: `router.beforeEach(authGuard)` sends an anonymous visitor to
+  `/login` unless the route opts out with `meta.public`. A new route is therefore guarded before anyone
+  remembers to guard it. The public set is pinned in `tests/unit/router/defaultDeny.test.ts`; extend that
+  list to open a route, and never reintroduce a per-route `requiresAuth` flag.
 - Components own presentation and local interaction state. HTTP calls belong in the existing module
   service/API layer; search for that operation before adding another implementation.
 - Sizing: the parent reserves frame geometry (width, height or `aspect-ratio`) and shared children fill

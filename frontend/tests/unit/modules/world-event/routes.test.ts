@@ -14,7 +14,7 @@ function buildRouter() {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/vault/:id', name: 'vault', component: stub, meta: { requiresAuth: true } },
+      { path: '/vault/:id', name: 'vault', component: stub },
       ...worldEventRoutes,
     ],
   })
@@ -26,10 +26,10 @@ describe('world event route', () => {
     vi.clearAllMocks()
   })
 
-  it('declares requiresAuth and the vault parent', () => {
+  it('is protected by default and keeps the vault parent', () => {
     const resolved = buildRouter().resolve('/vault/abc/world-event')
     expect(resolved.name).toBe('world-event')
-    expect(resolved.meta.requiresAuth).toBe(true)
+    expect(resolved.meta.public).toBeUndefined()
     expect(resolved.meta.parentRoute).toBe('/vault/:id')
   })
 

@@ -66,6 +66,10 @@ patch` needs a `rollout restart` to take effect.
 
 ## Frontend
 
+- Router protection is **default-deny**: `authGuard` sends an anonymous visitor to `/login` unless the
+  route sets `meta.public`. There is no `requiresAuth` flag — re-adding one is a regression, and the
+  public set is pinned in `frontend/tests/unit/router/defaultDeny.test.ts`, so opening a route is a list
+  edit. Route tests assert `meta.public` is undefined, never the retired flag.
 - `node scripts/check-boundaries.mjs` hard-fails on `core/` importing `modules/`. A store used by a core
   component (feature flags, side panel) belongs in `core/stores/` and fetches via `@/core/utils/api`.
   `modules/` importing `core/` is fine. Ownership rules are in `frontend/AGENTS.md`.

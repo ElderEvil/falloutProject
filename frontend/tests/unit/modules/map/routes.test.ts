@@ -40,10 +40,10 @@ describe('Map route', () => {
   })
 
   describe('route resolution', () => {
-    it('resolves /vault/abc/map to vault-map with requiresAuth', () => {
+    it('resolves /vault/abc/map to vault-map, protected by default', () => {
       const resolved = router.resolve('/vault/abc/map')
       expect(resolved.name).toBe('vault-map')
-      expect(resolved.meta.requiresAuth).toBe(true)
+      expect(resolved.meta.public).toBeUndefined()
     })
   })
 

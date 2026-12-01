@@ -6,7 +6,7 @@ export const envoyRoutes: RouteRecordRaw[] = [
     path: '/vault/:id/envoy',
     name: 'envoyTerminal',
     component: () => import('../views/EnvoyView.vue'),
-    meta: { requiresAuth: true, parentRoute: '/vault/:id' },
+    meta: { parentRoute: '/vault/:id' },
     beforeEnter: async (to) => {
       const flags = useFeatureFlagsStore()
       if (!flags.loaded) await flags.fetchFlags()

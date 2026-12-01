@@ -10,25 +10,25 @@ export const profileRoutes: RouteRecordRaw[] = [
     path: '/profile',
     name: 'profile',
     component: ProfileView,
-    meta: { requiresAuth: true, hideFromNav: true },
+    meta: { hideFromNav: true },
   },
   {
     path: '/settings',
     name: 'settings',
     component: SettingsView,
-    meta: { requiresAuth: true, hideFromNav: false },
+    meta: { hideFromNav: false },
   },
   {
     path: '/preferences',
     name: 'preferences',
     component: PreferencesView,
-    meta: { requiresAuth: true, hideFromNav: false },
+    meta: { hideFromNav: false },
   },
   {
     path: '/changelog',
     name: 'Changelog',
     component: ChangelogView,
-    meta: { requiresAuth: true, hideFromNav: false },
+    meta: { hideFromNav: false },
   },
 ]
 

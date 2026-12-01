@@ -165,6 +165,12 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
 
     def _vault_count_select(self):
         """Aggregate select shared by the per-user and per-vault count rows."""
+
+        def _scalar_per_vault(column):
+            # One GameState row per vault; a scalar subquery keeps it out of the
+            # GROUP BY and cannot multiply the room/dweller aggregates.
+            return select(column).where(GameState.vault_id == self.model.id).limit(1).scalar_subquery()
+
         return (
             select(
                 self.model,
@@ -172,6 +178,8 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
                 func.count(Dweller.id.distinct()).label("dweller_count"),
                 func.coalesce(func.max(Storage.stimpack), 0).label("stimpack"),
                 func.coalesce(func.max(Storage.radaway), 0).label("radaway"),
+                _scalar_per_vault(GameState.is_paused).label("is_paused"),
+                _scalar_per_vault(GameState.paused_at).label("paused_at"),
             )
             .select_from(Vault)
             .join(Room, Room.vault_id == self.model.id, isouter=True)

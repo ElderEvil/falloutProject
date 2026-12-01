@@ -104,6 +104,7 @@ const briefingPaths = computed(() => {
 })
 const overseerBriefing = computed(() => ({
   vaultNumber: currentVault.value?.number ?? 0,
+  isPaused: vaultStore.gameState?.is_paused ?? false,
   activeIncidentCount: activeIncidents.value.length,
   activeExplorationCount: activeExplorationCount.value,
   trainingCount: trainingCount.value,

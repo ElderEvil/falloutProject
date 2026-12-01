@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.57.0 (2026-12-01)
+
+### Features
+
+* **vaults:** report runtime state on the selection screen aac9861
+* **vaults:** report runtime state on the selection screen ([#1647](https://github.com/ElderEvil/falloutProject/issues/1647)) 8c51ac3
+
+### Bug Fixes
+
+* **vault:** make the paused contract honest at both ends 68e337e
+
 ## 3.56.0 (2026-12-01)
 
 ### Features

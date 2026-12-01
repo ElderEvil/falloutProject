@@ -1,11 +1,18 @@
 import { ref } from 'vue'
 
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
 export interface Toast {
   id: string
   message: string
   variant: 'success' | 'error' | 'warning' | 'info'
   duration?: number
   count?: number
+  /** Optional inline action (e.g. Undo after a destructive write); closes the toast when run. */
+  action?: ToastAction
 }
 
 const toasts = ref<Toast[]>([])
@@ -33,7 +40,12 @@ function clearTimeout(id: string): void {
 }
 
 export function useToast() {
-  const show = (message: string, variant: Toast['variant'] = 'info', duration?: number) => {
+  const show = (
+    message: string,
+    variant: Toast['variant'] = 'info',
+    duration?: number,
+    action?: ToastAction
+  ) => {
     const finalDuration = duration !== undefined ? duration : DEFAULT_DURATIONS[variant]
 
     const groupKey = getGroupKey(variant, message)
@@ -45,6 +57,7 @@ export function useToast() {
     if (existingIndex !== -1) {
       const existingToast = toasts.value[existingIndex]
       existingToast.count = (existingToast.count ?? 1) + 1
+      if (action) existingToast.action = action
 
       clearTimeout(existingToast.id)
 
@@ -64,6 +77,7 @@ export function useToast() {
 
     const id = `toast-${toastId++}`
     const toast: Toast = { id, message, variant, duration: finalDuration, count: 1 }
+    if (action) toast.action = action
 
     if (toasts.value.length >= MAX_TOASTS) {
       const oldestToast = toasts.value.shift()
@@ -92,10 +106,14 @@ export function useToast() {
     }
   }
 
-  const success = (message: string, duration?: number) => show(message, 'success', duration)
-  const error = (message: string, duration?: number) => show(message, 'error', duration)
-  const warning = (message: string, duration?: number) => show(message, 'warning', duration)
-  const info = (message: string, duration?: number) => show(message, 'info', duration)
+  const success = (message: string, duration?: number, action?: ToastAction) =>
+    show(message, 'success', duration, action)
+  const error = (message: string, duration?: number, action?: ToastAction) =>
+    show(message, 'error', duration, action)
+  const warning = (message: string, duration?: number, action?: ToastAction) =>
+    show(message, 'warning', duration, action)
+  const info = (message: string, duration?: number, action?: ToastAction) =>
+    show(message, 'info', duration, action)
 
   return {
     toasts,

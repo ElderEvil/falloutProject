@@ -35,6 +35,11 @@ const variantConfig = {
 }
 
 const config = variantConfig[props.toast.variant]
+
+function runAction(): void {
+  props.toast.action?.run()
+  emit('close', props.toast.id)
+}
 </script>
 
 <template>
@@ -58,6 +63,13 @@ const config = variantConfig[props.toast.variant]
     >
       ×{{ toast.count }}
     </span>
+    <button
+      v-if="toast.action"
+      @click="runAction"
+      class="shrink-0 rounded-sm border border-theme-primary/40 px-2 py-1 text-xs font-bold uppercase tracking-wider text-theme-primary transition-colors hover:bg-theme-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary"
+    >
+      {{ toast.action.label }}
+    </button>
     <button
       @click="emit('close', toast.id)"
       class="text-theme-primary/60 transition-colors hover:text-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary"

@@ -425,4 +425,77 @@ describe('QuestCard', () => {
 
     expect(wrapper.find('.quest-card').attributes('style')).toContain(`border-color: ${border}`)
   })
+
+  describe('Nuka-Cola rush', () => {
+    // The price is the server's quote on the payload; the card never derives it from timestamps.
+    const inProgress = {
+      started_at: '2026-01-01T00:00:00Z',
+      duration_minutes: 30,
+      rush_price_bottles: 2,
+    }
+
+    it('offers the server-priced rush on an in-progress quest and emits for the confirm step', async () => {
+      const wrapper = mountCard(inProgress, { status: 'active', nukaColaCount: 5 })
+      const rush = wrapper.get('.quest-rush-btn')
+
+      expect(rush.text()).toContain('Rush for 2 Nuka-Cola bottles')
+      expect(rush.attributes('disabled')).toBeUndefined()
+
+      await rush.trigger('click')
+      expect(wrapper.emitted('rush')).toEqual([['quest-1']])
+    })
+
+    it('prices the trip home from the return-leg quote', () => {
+      const wrapper = mountCard(
+        {
+          started_at: '2026-01-01T00:00:00Z',
+          duration_minutes: 60,
+          return_started_at: '2026-01-02T00:00:00Z',
+          return_completes_at: '2026-01-02T00:10:00Z',
+          rush_price_bottles: 1,
+        },
+        { status: 'returning', nukaColaCount: 4 }
+      )
+
+      expect(wrapper.get('.quest-rush-btn').text()).toContain('Rush for 1 Nuka-Cola bottle')
+    })
+
+    it('disables the rush when nothing is stored and says why', () => {
+      const wrapper = mountCard(inProgress, { status: 'active', nukaColaCount: 0 })
+      const rush = wrapper.get('.quest-rush-btn')
+
+      expect(rush.attributes('disabled')).toBeDefined()
+      expect(rush.text()).toContain('No Nuka-Cola stored')
+    })
+
+    it('keeps the rush enabled while the count is unknown', () => {
+      // null is "not loaded", not "none": the server is the authority on the spend.
+      const wrapper = mountCard(inProgress, { status: 'active', nukaColaCount: null })
+
+      expect(wrapper.get('.quest-rush-btn').attributes('disabled')).toBeUndefined()
+      expect(wrapper.get('.quest-rush-btn').text()).toContain('Rush for 2 Nuka-Cola bottles')
+    })
+
+    it('names the shortfall when the vault cannot cover the price', () => {
+      const wrapper = mountCard(inProgress, { status: 'active', nukaColaCount: 1 })
+
+      expect(wrapper.get('.quest-rush-btn').attributes('disabled')).toBeDefined()
+      expect(wrapper.get('.quest-rush-btn').text()).toContain('Need 2 Nuka-Cola bottles')
+    })
+
+    it.each([
+      // Not started: the server quotes nothing.
+      [{}, { status: 'available' as const }],
+      // The server refuses (no live leg, or a window outside the rush band) with a null quote.
+      [{ ...inProgress, rush_price_bottles: null }, { status: 'active' as const }],
+      [
+        { ...inProgress, is_completed: true, rush_price_bottles: null },
+        { status: 'completed' as const },
+      ],
+    ])('does not offer a rush without a server quote (%o)', (patch, props) => {
+      const wrapper = mountCard(patch, { ...props, nukaColaCount: 5 })
+
+      expect(wrapper.find('.quest-rush-btn').exists()).toBe(false)
+    })
+  })
 })

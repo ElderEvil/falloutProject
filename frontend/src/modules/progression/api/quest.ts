@@ -1,8 +1,10 @@
-import type { components } from '@/core/types/api.generated'
+import type { components, operations } from '@/core/types/api.generated'
 import { apiGet, apiPost } from '@/core/utils/api'
 import type { QuestPartyMember, QuestRequirement, QuestReward, VaultQuest } from '../models/quest'
 
 type QuestCompleteResponse = components['schemas']['QuestCompleteResponse']
+type RushQuestPayload =
+  operations['rush_quest_api_v1_quests__vault_id___quest_id__rush_post']['responses'][200]['content']['application/json']
 type EligibleDwellerRead = components['schemas']['EligibleDwellerRead']
 type QuestPartyMemberRead = components['schemas']['QuestPartyMemberRead']
 type QuestRead = components['schemas']['QuestRead']
@@ -93,6 +95,22 @@ export function assignQuest(vaultId: string, questId: string, isVisible = true):
 
 export function claimRewards(vaultId: string, questId: string): Promise<QuestCompleteResponse> {
   return apiPost<QuestCompleteResponse>(`/api/v1/quests/${vaultId}/${questId}/claim-rewards`)
+}
+
+/** A settled rush: the quest as the server left it, plus what the bottles bought. */
+export interface QuestRushResult {
+  quest: VaultQuest
+  bottles_spent: number
+  bottles_remaining: number
+}
+
+/**
+ * Spend stored Nuka-Cola to finish a quest's live leg now. The server prices the
+ * rush and settles it, so the response — not any client estimate — is the receipt.
+ */
+export async function rushQuest(vaultId: string, questId: string): Promise<QuestRushResult> {
+  const data = await apiPost<RushQuestPayload>(`/api/v1/quests/${vaultId}/${questId}/rush`)
+  return { ...data, quest: toVaultQuest(data.quest) }
 }
 
 export async function getParty(vaultId: string, questId: string): Promise<QuestPartyMember[]> {

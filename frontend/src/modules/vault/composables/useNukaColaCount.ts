@@ -8,9 +8,12 @@ export interface NukaColaCountState {
   nukaColaTooltip: ComputedRef<string>
 }
 
-// Nuka-Cola is not a vault field: rewards land as generic storage items, so the
-// count is a case-insensitive name match over the vault's stored item list.
+// Nuka-Cola is not a vault field: bottles land as generic storage items, so the
+// count mirrors the server's spend rule (app/utils/storage_policy.py) — a
+// consumable whose name references Nuka-Cola. Anything else (a named junk row, a
+// weapon) can be stored but never spent by a rush, so it must not be counted.
 const NUKA_COLA_NAME_PATTERN = /nuka/i
+const NUKA_COLA_ITEM_TYPE = 'consumable'
 
 // One reactive owner per vault id: every mounted header shares the same Ref, so
 // a refresh updates them all in place. Injectable for test isolation.
@@ -18,10 +21,20 @@ const sharedCounts = new Map<string, Ref<number | null>>()
 // Concurrent activations of the same vault share one in-flight request.
 const inFlightCounts = new Map<string, Promise<number>>()
 
-/** Count the vault's stored items whose name references Nuka-Cola. */
-export function countNukaColaBottles(items: ReadonlyArray<{ name: string }>): number {
+/**
+ * Count the bottles the game will actually spend: consumable items named like
+ * Nuka-Cola. `item_type` is optional so a caller holding a bare name list still
+ * typechecks, but a missing type is not a bottle.
+ */
+export function countNukaColaBottles(
+  items: ReadonlyArray<{ name: string; item_type?: string | null }>
+): number {
   return items.reduce(
-    (total, item) => (NUKA_COLA_NAME_PATTERN.test(item.name) ? total + 1 : total),
+    (total, item) =>
+      item.item_type?.toLowerCase() === NUKA_COLA_ITEM_TYPE &&
+      NUKA_COLA_NAME_PATTERN.test(item.name)
+        ? total + 1
+        : total,
     0
   )
 }

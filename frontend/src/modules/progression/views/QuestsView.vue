@@ -33,6 +33,8 @@ import {
 import { QuestCard, PartySelectionModal } from '../components'
 import { Badge } from '@/core/components/ui/badge'
 import QuestRewardsModal from '../components/QuestRewardsModal.vue'
+import QuestRushDialog from '../components/QuestRushDialog.vue'
+import { useNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
 import {
   compareQuestsByAvailableSort,
   groupQuestsByType,
@@ -112,6 +114,9 @@ const claimQuest = ref<VaultQuest | null>(null)
 const claimModalOpenedFromQuery = ref(false)
 
 const vaultId = computed(() => route.params.id as string)
+
+// One count for the whole page: the cards only gate the rush button on it.
+const { nukaColaCount } = useNukaColaCount(vaultId)
 
 const claimQuestId = computed(() => (route.query.claimQuest as string) || '')
 
@@ -276,6 +281,35 @@ watch(readyToClaimQuests, (quests, previousQuests) => {
     handleClaimRewards(questId, true)
   }
 })
+
+/** Rush confirm flow: the card asks, the dialog states the price, the store settles it. */
+const rushTarget = ref<VaultQuest | null>(null)
+const isRushing = ref(false)
+
+const handleRush = (questId: string) => {
+  rushTarget.value = questStore.vaultQuests.find((quest) => quest.id === questId) ?? null
+}
+
+const closeRushDialog = () => {
+  if (isRushing.value) return
+  rushTarget.value = null
+}
+
+const confirmRush = async () => {
+  const target = rushTarget.value
+  if (!vaultId.value || !target || isRushing.value) return
+  isRushing.value = true
+  try {
+    // The store announces claimable/repelled and a 409 refresh; only a real
+    // failure (network, 400, 403) keeps the dialog open for another attempt.
+    await questStore.rushQuest(vaultId.value, target.id)
+    rushTarget.value = null
+  } catch {
+    // Already reported by the store's error toast.
+  } finally {
+    isRushing.value = false
+  }
+}
 
 const isClaiming = ref(false)
 const confirmClaimRewards = async () => {
@@ -530,7 +564,9 @@ watch(vaultId, async (id) => {
                           ? undefined
                           : questPartyMembersMap[entry.quest.id] || []
                       "
+                      :nuka-cola-count="nukaColaCount"
                       @claim="handleClaimRewards"
+                      @rush="handleRush"
                       @assign-party="handleAssignParty"
                     />
                   </div>
@@ -624,6 +660,15 @@ watch(vaultId, async (id) => {
             :is-submitting="isClaiming"
             @close="closeClaimModal"
             @confirm="confirmClaimRewards"
+          />
+
+          <QuestRushDialog
+            :show="rushTarget !== null"
+            :quest="rushTarget"
+            :nuka-cola-count="nukaColaCount"
+            :is-submitting="isRushing"
+            @close="closeRushDialog"
+            @confirm="confirmRush"
           />
         </PageContentRail>
       </div>

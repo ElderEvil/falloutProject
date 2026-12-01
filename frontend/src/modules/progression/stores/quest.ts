@@ -6,8 +6,9 @@ import type { QuestPartyMember, VaultQuest } from '../models/quest'
 import { formatGrantedReward, isQuestReturning, isStateQuestCategory } from '../models/quest'
 import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
-import { notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
+import { getErrorMessage, notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
 
 type QuestCompleteResponse = components['schemas']['QuestCompleteResponse']
 type QuestRead = components['schemas']['QuestRead']
@@ -16,6 +17,9 @@ import type { EligibleDweller } from '../api/quest'
 
 export type { EligibleDweller } from '../api/quest'
 
+/** How a settled rush resolved; null when it did not run (a 409 refresh). */
+export type RushOutcome = 'claimable' | 'repelled'
+
 /** Prefer the backend's detail; a transport failure keeps the caller's fixed context. */
 function apiErrorDetail(error: unknown, fallback: string): string {
   const detail = (error as { detail?: unknown } | null)?.detail
@@ -23,6 +27,13 @@ function apiErrorDetail(error: unknown, fallback: string): string {
   const responseDetail = (error as { response?: { data?: { detail?: unknown } } } | null)?.response
     ?.data?.detail
   return typeof responseDetail === 'string' && responseDetail ? responseDetail : fallback
+}
+
+function httpStatus(error: unknown): number | undefined {
+  const direct = (error as { status?: unknown } | null)?.status
+  if (typeof direct === 'number') return direct
+  const status = (error as { response?: { status?: unknown } } | null)?.response?.status
+  return typeof status === 'number' ? status : undefined
 }
 
 export const useQuestStore = defineStore('quest', () => {
@@ -221,6 +232,49 @@ export const useQuestStore = defineStore('quest', () => {
     }
   }
 
+  /** A rush either brings the rewards home ('claimable') or loses the party ('repelled'). */
+  async function rushQuest(vaultId: string, questId: string): Promise<RushOutcome | null> {
+    let result: questApi.QuestRushResult
+    try {
+      result = await questApi.rushQuest(vaultId, questId)
+    } catch (error: unknown) {
+      // 409 means the quest moved on under us (already claimable or completed):
+      // show the refreshed truth instead of an error the player cannot act on.
+      if (httpStatus(error) === 409) {
+        toast.info('That quest has already moved on — the quest list is refreshed.')
+        await fetchVaultQuests(vaultId, { silent: true }).catch(() => undefined)
+        return null
+      }
+      notifyErrorOnce(error, apiErrorDetail(error, 'Failed to rush the quest'))
+      throw error
+    }
+
+    const rushed = result.quest
+    vaultQuests.value = vaultQuests.value.map((quest) => (quest.id === rushed.id ? rushed : quest))
+    void refreshNukaColaCount(vaultId)
+    // Encounter damage lands on the party and a repelled party is released.
+    if (!rushed.is_reward_ready) {
+      const { [rushed.id]: _cancelled, ...remainingParties } = questPartyMap.value
+      questPartyMap.value = remainingParties
+    }
+    void useDwellerStore()
+      .filter.fetchDwellersByVault(vaultId)
+      .catch((error: unknown) => {
+        console.warn(`Dwellers stay stale after a rush: ${getErrorMessage(error)}`)
+      })
+
+    if (rushed.is_reward_ready) {
+      toast.success(
+        `Rushed for ${result.bottles_spent} Nuka-Cola — "${rushed.title}" is home. Claim the rewards.`
+      )
+      return 'claimable'
+    }
+    toast.warning(
+      `"${rushed.title}" was repelled: ${result.bottles_spent} Nuka-Cola spent and the party came home empty-handed. Retry the quest when you are ready.`
+    )
+    return 'repelled'
+  }
+
   return {
     quests,
     vaultQuests,
@@ -238,5 +292,6 @@ export const useQuestStore = defineStore('quest', () => {
     getParty,
     getEligibleDwellers,
     startQuest,
+    rushQuest,
   }
 })

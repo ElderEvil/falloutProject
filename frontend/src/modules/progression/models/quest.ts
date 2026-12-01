@@ -101,6 +101,8 @@ export interface VaultQuest extends Quest {
   return_completes_at: string | null
   completed_at: string | null
   granted_rewards?: GrantedReward[] | null
+  /** Server quote for a rush right now, in bottles; `null`/absent means not rushable. */
+  rush_price_bottles?: number | null
   quest_requirements?: QuestRequirement[]
   quest_rewards?: QuestReward[]
 }
@@ -108,6 +110,11 @@ export interface VaultQuest extends Quest {
 /** True while a quest party is travelling home and rewards are not yet claimable. */
 export function isQuestReturning(quest: VaultQuest): boolean {
   return quest.return_completes_at != null && !quest.is_reward_ready && !quest.is_completed
+}
+
+/** Read a rush cost as copy: "1 bottle" / "3 bottles". */
+export function rushBottlesLabel(bottles: number): string {
+  return `${bottles} Nuka-Cola bottle${bottles === 1 ? '' : 's'}`
 }
 
 /** Timed-quest slots for a vault, read from its Overseer's Office tier. */

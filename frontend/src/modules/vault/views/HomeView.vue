@@ -51,7 +51,10 @@ const sortedVaults = computed(() =>
 )
 
 /** The server decides runtime state; the card only renders it. */
-const vaultRuntimeLabel = (vault: { runtime_state?: string; paused_at?: string | null }): string => {
+const vaultRuntimeLabel = (vault: {
+  runtime_state?: string
+  paused_at?: string | null
+}): string => {
   if (vault.runtime_state !== 'paused') return 'SYSTEMS ONLINE'
   return vault.paused_at ? `PAUSED ${formatRelativeTime(vault.paused_at).toUpperCase()}` : 'PAUSED'
 }
@@ -215,10 +218,14 @@ onMounted(async () => {
                   </div>
                   <p
                     class="flex items-center gap-1.5 text-[0.65rem] font-bold tracking-[0.08em]"
-                    :class="vault.runtime_state === 'paused' ? 'text-warning' : 'text-theme-primary'"
+                    :class="
+                      vault.runtime_state === 'paused' ? 'text-warning' : 'text-theme-primary'
+                    "
                   >
                     <Icon
-                      :icon="vault.runtime_state === 'paused' ? 'mdi:pause-circle' : 'mdi:check-circle'"
+                      :icon="
+                        vault.runtime_state === 'paused' ? 'mdi:pause-circle' : 'mdi:check-circle'
+                      "
                     />
                     {{ vaultRuntimeLabel(vault) }}
                   </p>

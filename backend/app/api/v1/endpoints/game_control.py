@@ -173,10 +173,15 @@ async def get_incident(
 )
 async def manual_tick(
     *,
+    _: CurrentSuperuser,
     vault: Annotated[Vault, Depends(get_user_vault_or_403)],
     db_session: DBSession,
 ) -> dict[str, Any]:
-    """Manually trigger a game tick for a vault (for testing/debugging)."""
+    """Manually trigger a game tick for a vault.
+
+    Superuser only: this runs the full production tick, so a vault owner must not
+    be able to accelerate their own vault by calling it.
+    """
     result = await game_loop_service.process_vault_tick(db_session, vault.id)
 
     return {

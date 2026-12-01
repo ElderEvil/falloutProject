@@ -6,7 +6,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import CurrentActiveUser, DBSession, get_user_vault_or_403, verify_exploration_access
+from app.api.deps import (
+    CurrentActiveUser,
+    CurrentSuperuser,
+    DBSession,
+    get_user_vault_or_403,
+    verify_exploration_access,
+)
 from app.models.exploration import Exploration
 from app.schemas.expedition import (
     AvailableSiteView,
@@ -255,9 +261,13 @@ async def sell_overflow_item(
 async def generate_event(
     exploration_id: UUID,
     user: CurrentActiveUser,
+    _: CurrentSuperuser,
     db_session: DBSession,
 ) -> Exploration:
-    """Manually trigger event generation for an exploration (for testing/debugging).
+    """Manually trigger event generation for an exploration.
+
+    Superuser only: this forces an event roll the player would otherwise wait for,
+    so it is a debugging hook rather than a player action.
 
     Returns:
         ExplorationRead: Updated exploration with generated event.

@@ -71,11 +71,14 @@ async def test_resume_vault(async_client, async_session, normal_user_token_heade
 
 
 @pytest.mark.smoke
-async def test_manual_tick(async_client, async_session, normal_user_token_headers):
-    vault = await _vault(async_session, 996)
+async def test_manual_tick(async_client, async_session, superuser_token_headers, superuser):
+    # A starter vault owned by the superuser: production exists, so the tick has work to do.
+    vault = await vault_service.initiate_vault(
+        db_session=async_session, obj_in=VaultNumber(number=996), user_id=superuser.id
+    )
     initial_food, initial_water = vault.food, vault.water
 
-    response = await async_client.post(f"/game/vaults/{vault.id}/tick", headers=normal_user_token_headers)
+    response = await async_client.post(f"/game/vaults/{vault.id}/tick", headers=superuser_token_headers)
     assert response.status_code == 200
     data = response.json()
     assert "vault_id" in data
@@ -86,6 +89,17 @@ async def test_manual_tick(async_client, async_session, normal_user_token_header
     await async_session.refresh(vault)
     # Dwellers produce; food or water must rise even if power is consumed.
     assert vault.food > initial_food or vault.water > initial_water
+
+
+async def test_manual_tick_denies_a_vault_owner(async_client, async_session, normal_user_token_headers):
+    """The endpoint runs the full production tick; owning the vault is not enough."""
+    vault = await _vault(async_session, 994)
+
+    response = await async_client.post(f"/game/vaults/{vault.id}/tick", headers=normal_user_token_headers)
+
+    assert response.status_code == 403
+    # Proves the superuser gate fired, not merely the vault-access check.
+    assert "privileges" in str(response.json()).lower()
 
 
 async def test_get_incidents(async_client, async_session, normal_user_token_headers):

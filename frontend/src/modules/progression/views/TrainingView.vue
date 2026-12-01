@@ -67,6 +67,19 @@ const totalCapacity = computed(() => {
 
 const roomsError = ref<string | null>(null)
 const isRetrying = ref(false)
+const LOAD_ERROR = 'The training center could not be loaded. Check your connection and try again.'
+
+/** The vault read can reject; that is a page failure, not an empty training center. */
+async function vaultLoaded(): Promise<boolean> {
+  try {
+    // Ensure vault is loaded - the shared action is idempotent, so this is
+    // safe to call alongside the shell's own hydration on every route entry
+    await vaultStore.ensureVaultLoaded(vaultId)
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** A failed room read must say so: an empty grid here means "nothing built", not "nothing loaded". */
 async function loadTrainingRooms(): Promise<void> {
@@ -74,21 +87,21 @@ async function loadTrainingRooms(): Promise<void> {
   isRetrying.value = true
   roomsError.value = null
   try {
-    // Ensure vault is loaded - the shared action is idempotent, so this is
-    // safe to call alongside the shell's own hydration on every route entry
-    await vaultStore.ensureVaultLoaded(vaultId)
+    if (!(await vaultLoaded())) {
+      roomsError.value = LOAD_ERROR
+      return
+    }
     const roomsStatus = await roomStore.fetchRooms(vaultId)
     await trainingStore.fetchVaultTrainings(vaultId)
-    roomsError.value =
-      roomsStatus === 'failed' || trainingStore.error
-        ? 'The training center could not be loaded. Check your connection and try again.'
-        : null
+    roomsError.value = roomsStatus === 'failed' || trainingStore.error ? LOAD_ERROR : null
   } finally {
     isRetrying.value = false
   }
 }
 
-onMounted(loadTrainingRooms)
+onMounted(() => {
+  void loadTrainingRooms()
+})
 </script>
 
 <template>

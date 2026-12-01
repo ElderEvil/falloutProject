@@ -116,11 +116,15 @@ onUnmounted(() => {
             variant="outline"
             size="sm"
             :disabled="isRetrying"
+            v-bind="{ 'aria-busy': isRetrying ? 'true' : 'false' }"
             aria-label="Retry loading buildable rooms"
             @click="retryLoad"
-            >Retry</Button
+            >{{ isRetrying ? 'Retrying…' : 'Retry' }}</Button
           >
         </div>
+        <p v-else-if="isRetrying" class="text-center text-sm text-theme-primary/70" role="status">
+          Loading buildable rooms…
+        </p>
         <p
           v-else-if="!filteredRooms.length"
           class="text-center text-sm text-theme-primary/70"

@@ -24,9 +24,12 @@ describe('TrainingView', () => {
     setActivePinia(createPinia())
   })
 
-  async function mountView(stubs: Record<string, unknown> = {}) {
+  async function mountView(
+    stubs: Record<string, unknown> = {},
+    ensureVaultLoaded: () => Promise<void> = async () => {}
+  ) {
     useAuthStore().token = 'test-token'
-    vi.spyOn(useVaultStore(), 'ensureVaultLoaded').mockResolvedValue()
+    vi.spyOn(useVaultStore(), 'ensureVaultLoaded').mockImplementation(ensureVaultLoaded)
 
     const router = createRouter({
       history: createMemoryHistory(),
@@ -129,5 +132,25 @@ describe('TrainingView', () => {
 
     expect(wrapper.text()).toContain('No training rooms built yet')
     expect(wrapper.text()).not.toContain('Training rooms unavailable')
+  })
+
+  it('offers the retry panel when the vault read fails instead of an empty training center', async () => {
+    const fetchRooms = vi.spyOn(useRoomStore(), 'fetchRooms').mockResolvedValue('loaded')
+
+    const wrapper = await mountView({ TrainingQueuePanel: true }, () =>
+      Promise.reject(new Error('vault offline'))
+    )
+
+    expect(wrapper.text()).toContain('Training rooms unavailable')
+    expect(wrapper.text()).not.toContain('No training rooms built yet')
+    expect(fetchRooms).not.toHaveBeenCalled()
+
+    vi.mocked(useVaultStore().ensureVaultLoaded).mockResolvedValue()
+    await wrapper.get('button[aria-label="Retry loading training rooms"]').trigger('click')
+    await flushPromises()
+
+    expect(fetchRooms).toHaveBeenCalledWith('vault-1')
+    expect(wrapper.text()).not.toContain('Training rooms unavailable')
+    wrapper.unmount()
   })
 })

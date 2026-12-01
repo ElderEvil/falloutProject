@@ -49,7 +49,10 @@ describe('ChangePasswordCard', () => {
       new_password: 'new-password-1',
     })
     expect(wrapper.text()).toContain('Password changed successfully')
-    expect(wrapper.text()).toContain('Other sessions were signed out')
+    expect(wrapper.text()).toContain(
+      'Every device, this one included, signs out when its session next refreshes'
+    )
+    expect(wrapper.text()).not.toContain('Other sessions were signed out')
     expect((wrapper.get('#current-password').element as HTMLInputElement).value).toBe('')
   })
 

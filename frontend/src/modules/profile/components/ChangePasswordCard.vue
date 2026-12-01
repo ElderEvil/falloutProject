@@ -58,7 +58,7 @@ async function submit(): Promise<void> {
       new_password: newPassword.value,
     })
     reset()
-    success.value = `${result.msg}. Other sessions were signed out.`
+    success.value = `${result.msg}. Every device, this one included, signs out when its session next refreshes.`
   } catch (submitError) {
     error.value = getErrorMessage(submitError, 'Password change failed.')
   } finally {

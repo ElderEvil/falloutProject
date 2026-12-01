@@ -88,6 +88,17 @@ describe('RoomRushDialog', () => {
     expect(wrapper.text()).not.toContain('+0% failure')
   })
 
+  it('shows the next-rush penalty below the cap, even a zero or sub-1% value', () => {
+    const zero = mountDialog({ quote: { ...quote, stacks: 2, next_stack_penalty: 0 } })
+    expect(zero.text()).toContain('2 / 6')
+    expect(zero.text()).not.toContain('at the cap')
+    expect(zero.text()).toContain('+0% failure')
+
+    const small = mountDialog({ quote: { ...quote, stacks: 2, next_stack_penalty: 0.4 } })
+    expect(small.text()).not.toContain('at the cap')
+    expect(small.text()).toContain('+0.4% failure')
+  })
+
   it('shows the XP reward instead of a misleading empty resource payout', () => {
     const wrapper = mountDialog({
       quote: {

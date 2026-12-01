@@ -131,19 +131,28 @@ export const useRoomStore = defineStore('room', () => {
 
   async function fetchBuildableRooms(vaultId: string): Promise<void> {
     const requestSequence = ++fetchBuildableRoomsRequestSequence
-    buildableRoomsFailed.value = false
+    // Order alone is not enough: a request for the previous vault can settle after
+    // the route moved on, and its failure must not flag the new vault's build menu.
+    const isCurrent = () => {
+      const activeVaultId = useVaultStore().activeVaultId
+      return (
+        requestSequence === fetchBuildableRoomsRequestSequence &&
+        (activeVaultId === null || activeVaultId === vaultId)
+      )
+    }
 
     try {
       const fetched = await roomApi.getBuildable(vaultId)
-      if (requestSequence === fetchBuildableRoomsRequestSequence) {
-        availableRooms.value = fetched
-      }
+      if (!isCurrent()) return
+      availableRooms.value = fetched
+      // Clear the failure only once a read actually lands, so a retry keeps
+      // its error state visible while the request is in flight.
+      buildableRoomsFailed.value = false
     } catch (error) {
+      if (!isCurrent()) return
       handleStoreError(error, 'Failed to fetch rooms data')
-      if (requestSequence === fetchBuildableRoomsRequestSequence) {
-        availableRooms.value = []
-        buildableRoomsFailed.value = true
-      }
+      availableRooms.value = []
+      buildableRoomsFailed.value = true
     }
   }
 

@@ -40,9 +40,16 @@ const winnerName = computed(() => {
     : duel.defender_party?.vault_name
 })
 
+const LOAD_ERROR = 'The duel board could not be loaded. Check your connection and try again.'
+let loadSequence = 0
+
 async function load(): Promise<void> {
   const id = vaultId.value
   const requestedDuel = route.query.duel
+  // A duel/vault switch starts a new load; the superseded one must not publish
+  // its failure over the newer board.
+  const sequence = ++loadSequence
+  const isCurrent = () => sequence === loadSequence && id === vaultId.value
   isRetrying.value = true
   loadError.value = null
   try {
@@ -50,9 +57,9 @@ async function load(): Promise<void> {
       pvpStore.load(id, typeof requestedDuel === 'string' ? requestedDuel : undefined),
       dwellerFilter.fetchAllDwellers(id),
     ])
-    if (id !== vaultId.value) return
+    if (!isCurrent()) return
     if (!loaded) {
-      loadError.value = 'The duel board could not be loaded. Check your connection and try again.'
+      loadError.value = LOAD_ERROR
       return
     }
     const rosterIds = new Set(roster.value.map((dweller) => dweller.id))
@@ -61,10 +68,10 @@ async function load(): Promise<void> {
       ? retained
       : roster.value.slice(0, 3).map((dweller) => dweller.id)
   } catch {
-    if (id !== vaultId.value) return
-    loadError.value = 'The duel board could not be loaded. Check your connection and try again.'
+    if (!isCurrent()) return
+    loadError.value = LOAD_ERROR
   } finally {
-    isRetrying.value = false
+    if (isCurrent()) isRetrying.value = false
   }
 }
 

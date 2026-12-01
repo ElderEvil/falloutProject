@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import OverseerBriefing from '@/modules/vault/components/shell/OverseerBriefing.vue'
 
 const defaultProps = {
@@ -13,11 +14,30 @@ const defaultProps = {
   happiness: 82,
   resourceWarnings: [],
   dwellersPath: '/vault/vault-1/dwellers',
+  happinessPath: '/vault/vault-1/happiness',
+  explorationPath: '/vault/vault-1/exploration',
+  trainingPath: '/vault/vault-1/training',
+  questsPath: '/vault/vault-1/quests',
+}
+
+/** The briefing links its metrics, so every mount needs a resolvable router. */
+async function mountBriefing(overrides: Partial<typeof defaultProps> = {}) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }],
+  })
+  await router.push('/vault/vault-1')
+  await router.isReady()
+
+  return mount(OverseerBriefing, {
+    props: { ...defaultProps, ...overrides },
+    global: { plugins: [router] },
+  })
 }
 
 describe('OverseerBriefing', () => {
-  it('summarizes a stable vault and active operations', () => {
-    const wrapper = mount(OverseerBriefing, { props: defaultProps })
+  it('summarizes a stable vault and active operations', async () => {
+    const wrapper = await mountBriefing()
 
     expect(wrapper.text()).toContain('VAULT STATUS')
     expect(wrapper.text()).toContain('VAULT 42')
@@ -33,13 +53,26 @@ describe('OverseerBriefing', () => {
     expect(wrapper.classes()).not.toContain('bg-surface-warm')
   })
 
+  it('links each metric to the page that owns it', async () => {
+    const wrapper = await mountBriefing()
+
+    const hrefs = wrapper.findAll('.briefing-metric').map((metric) => metric.attributes('href'))
+
+    // CAPACITY has no destination page, so it stays a plain card.
+    expect(hrefs).toEqual([
+      '/vault/vault-1/exploration',
+      '/vault/vault-1/training',
+      '/vault/vault-1/quests',
+      '/vault/vault-1/dwellers',
+      undefined,
+      '/vault/vault-1/happiness',
+    ])
+  })
+
   it('prioritizes incidents and emits a response action', async () => {
-    const wrapper = mount(OverseerBriefing, {
-      props: {
-        ...defaultProps,
-        activeIncidentCount: 2,
-        resourceWarnings: [{ type: 'critical_water', message: 'Water reserves are critical' }],
-      },
+    const wrapper = await mountBriefing({
+      activeIncidentCount: 2,
+      resourceWarnings: [{ type: 'critical_water', message: 'Water reserves are critical' }],
     })
 
     expect(wrapper.text()).toContain('2 INCIDENTS REQUIRE RESPONSE')
@@ -50,13 +83,22 @@ describe('OverseerBriefing', () => {
     expect(wrapper.emitted('reviewIncidents')).toHaveLength(1)
   })
 
-  it('links unassigned dwellers to the dweller roster', () => {
-    const wrapper = mount(OverseerBriefing, {
-      props: { ...defaultProps, unassignedCount: 3 },
-      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
-    })
+  it('links unassigned dwellers to the dweller roster', async () => {
+    const wrapper = await mountBriefing({ unassignedCount: 3 })
 
     expect(wrapper.text()).toContain('3 DWELLERS AWAIT ASSIGNMENT')
-    expect(wrapper.find('a').exists()).toBe(true)
+    const review = wrapper.findAll('a').find((link) => link.text() === 'REVIEW')
+    expect(review?.attributes('href')).toBe('/vault/vault-1/dwellers')
+  })
+
+  it('sends a low-morale warning to the happiness page', async () => {
+    const wrapper = await mountBriefing({ happiness: 40, populationUtilization: 95 })
+
+    expect(wrapper.text()).toContain('DWELLER MORALE NEEDS ATTENTION (40%)')
+    const reviews = wrapper.findAll('a').filter((link) => link.text() === 'REVIEW')
+
+    // Only the morale row is reviewable: the capacity warning has no page to open.
+    expect(reviews).toHaveLength(1)
+    expect(reviews[0].attributes('href')).toBe('/vault/vault-1/happiness')
   })
 })

@@ -92,7 +92,16 @@ const questingCount = computed(
 const unassignedCount = computed(
   () => dwellerStore.dwellers.filter((dweller) => isAvailableUnassignedDweller(dweller)).length
 )
-const dwellersPath = computed(() => `/vault/${vaultId.value}/dwellers`)
+const briefingPaths = computed(() => {
+  const vaultPath = `/vault/${vaultId.value}`
+  return {
+    dwellersPath: `${vaultPath}/dwellers`,
+    happinessPath: `${vaultPath}/happiness`,
+    explorationPath: `${vaultPath}/exploration`,
+    trainingPath: `${vaultPath}/training`,
+    questsPath: `${vaultPath}/quests`,
+  }
+})
 const overseerBriefing = computed(() => ({
   vaultNumber: currentVault.value?.number ?? 0,
   activeIncidentCount: activeIncidents.value.length,
@@ -103,7 +112,7 @@ const overseerBriefing = computed(() => ({
   populationUtilization: populationUtilization.value,
   happiness: happiness.value,
   resourceWarnings: resourceWarnings.value,
-  dwellersPath: dwellersPath.value,
+  ...briefingPaths.value,
 }))
 const overseerAttentionCount = computed(() => getOverseerAttentionCount(overseerBriefing.value))
 
@@ -299,6 +308,12 @@ const reviewActiveIncidents = () => {
   const incident = activeIncidents.value[0]
   if (incident) handleIncidentClicked(incident.id)
 }
+
+// loadVaultData is idempotent; clearing the message first swaps the error card for the loading state.
+const retryLoad = () => {
+  errorMessage.value = null
+  void loadVaultData(vaultId.value)
+}
 </script>
 
 <template>
@@ -312,12 +327,15 @@ const reviewActiveIncidents = () => {
         <div class="mb-4 text-6xl">⚠️</div>
         <h2 class="mb-4 text-2xl font-bold text-danger">Error Loading Vault</h2>
         <p class="mb-6 text-terminal-green">{{ errorMessage }}</p>
-        <router-link
-          to="/"
-          class="rounded bg-terminal-green px-6 py-2 font-bold text-black hover:bg-success"
-        >
-          Go to Vault List
-        </router-link>
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <Button variant="secondary" @click="retryLoad">Retry</Button>
+          <router-link
+            to="/"
+            class="rounded bg-terminal-green px-6 py-2 font-bold text-black hover:bg-success"
+          >
+            Go to Vault List
+          </router-link>
+        </div>
       </div>
     </div>
 

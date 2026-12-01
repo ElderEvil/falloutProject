@@ -5,7 +5,7 @@ import { Button } from '@/core/components/ui/button'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import type { OverseerBriefingData } from '@/modules/vault/models/overseerBriefing'
 
-type BriefingAction = 'incidents' | 'dwellers' | null
+type BriefingAction = 'incidents' | 'dwellers' | 'happiness' | null
 
 interface BriefingItem {
   id: string
@@ -13,12 +13,15 @@ interface BriefingItem {
   label: string
   tone: 'critical' | 'warning'
   action: BriefingAction
+  /** Review destination; absent when the warning has no page to open. */
+  to?: string
 }
 
 interface BriefingMetric {
   icon: string
   label: string
   value: string | number
+  to?: string
 }
 
 const props = defineProps<OverseerBriefingData>()
@@ -31,16 +34,31 @@ const activeOperationCount = computed(
   () => props.activeExplorationCount + props.trainingCount + props.questingCount
 )
 const metrics = computed<BriefingMetric[]>(() => [
-  { icon: 'mdi:compass', label: 'EXPEDITIONS', value: props.activeExplorationCount },
-  { icon: 'mdi:dumbbell', label: 'TRAINING', value: props.trainingCount },
-  { icon: 'mdi:sword-cross', label: 'QUESTS', value: props.questingCount },
-  { icon: 'mdi:account-alert', label: 'UNASSIGNED', value: props.unassignedCount },
+  {
+    icon: 'mdi:compass',
+    label: 'EXPEDITIONS',
+    value: props.activeExplorationCount,
+    to: props.explorationPath,
+  },
+  { icon: 'mdi:dumbbell', label: 'TRAINING', value: props.trainingCount, to: props.trainingPath },
+  { icon: 'mdi:sword-cross', label: 'QUESTS', value: props.questingCount, to: props.questsPath },
+  {
+    icon: 'mdi:account-alert',
+    label: 'UNASSIGNED',
+    value: props.unassignedCount,
+    to: props.dwellersPath,
+  },
   {
     icon: 'mdi:home-city-outline',
     label: 'CAPACITY',
     value: `${Math.round(props.populationUtilization)}%`,
   },
-  { icon: 'mdi:emoticon-outline', label: 'MORALE', value: `${Math.round(props.happiness)}%` },
+  {
+    icon: 'mdi:emoticon-outline',
+    label: 'MORALE',
+    value: `${Math.round(props.happiness)}%`,
+    to: props.happinessPath,
+  },
 ])
 
 const attentionItems = computed<BriefingItem[]>(() => {
@@ -66,6 +84,7 @@ const attentionItems = computed<BriefingItem[]>(() => {
       label: warning.message,
       tone: 'warning',
       action: 'dwellers',
+      to: props.dwellersPath,
     })
   }
 
@@ -79,6 +98,7 @@ const attentionItems = computed<BriefingItem[]>(() => {
           : `${props.unassignedCount} DWELLERS AWAIT ASSIGNMENT`,
       tone: 'warning',
       action: 'dwellers',
+      to: props.dwellersPath,
     })
   }
 
@@ -98,7 +118,8 @@ const attentionItems = computed<BriefingItem[]>(() => {
       icon: 'mdi:emoticon-sad-outline',
       label: `DWELLER MORALE NEEDS ATTENTION (${Math.round(props.happiness)}%)`,
       tone: 'warning',
-      action: null,
+      action: 'happiness',
+      to: props.happinessPath,
     })
   }
 
@@ -153,6 +174,7 @@ const attentionIconClass = (tone: BriefingItem['tone']) =>
         :icon="metric.icon"
         :label="metric.label"
         :value="metric.value"
+        :to="metric.to"
         tone="accent"
         compact
       />
@@ -181,8 +203,8 @@ const attentionIconClass = (tone: BriefingItem['tone']) =>
           </Button>
         </span>
         <router-link
-          v-else-if="item.action === 'dwellers'"
-          :to="dwellersPath"
+          v-else-if="item.action && item.to"
+          :to="item.to"
           class="shrink-0 rounded border border-warning/50 px-2 py-1 text-[0.65rem] font-bold hover:bg-warning/10"
         >
           REVIEW

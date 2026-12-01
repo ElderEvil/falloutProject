@@ -215,6 +215,31 @@ describe('VaultView', () => {
     expect(wrapper.text()).toContain('Go to Vault List')
   })
 
+  it('retries a failed vault load from the error state', async () => {
+    const { vaultStore } = seedStoreReads()
+    vi.mocked(vaultStore.revalidateVault).mockRejectedValueOnce(new Error('Network down'))
+
+    const router = await createVaultRouter()
+    const wrapper = mountVault(router)
+    await flushPromises()
+
+    expect(wrapper.find('h2').text()).toContain('Error Loading Vault')
+    expect(wrapper.text()).toContain('Network down')
+
+    const retry = wrapper.findAll('button').find((button) => button.text() === 'Retry')
+    expect(retry).toBeDefined()
+    await retry!.trigger('click')
+
+    // The error clears first, so the same frame that retries shows the loading state.
+    expect(wrapper.text()).toContain('Loading vault data...')
+
+    await flushPromises()
+
+    expect(vaultStore.revalidateVault).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('Error Loading Vault')
+    expect(wrapper.find('[data-testid="room-grid"]').exists()).toBe(true)
+  })
+
   describe('Build control', () => {
     it('enters build mode from the control and cancels again', async () => {
       const { wrapper, roomStore } = await mountLoadedVault()

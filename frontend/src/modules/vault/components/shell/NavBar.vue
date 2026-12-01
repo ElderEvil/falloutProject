@@ -80,6 +80,14 @@ watch(
 // Params of the currently open vault; a critical resource warning deep-links to the room that fixes it.
 const activeVaultId = computed(() => (typeof route.params.id === 'string' ? route.params.id : null))
 
+const happinessPath = computed(() =>
+  activeVaultId.value ? `/vault/${activeVaultId.value}/happiness` : undefined
+)
+
+const reviewHappiness = () => {
+  if (happinessPath.value) void router.push(happinessPath.value)
+}
+
 // The rooms module is heavy, so it stays out of the FCP/LCP critical path and is loaded
 // behind a dynamic import once a vault header is ready — the point at which a critical
 // resource warning can deep-link to the production room that fixes it.
@@ -279,8 +287,10 @@ onUnmounted(() => {
                 icon="mdi:emoticon-happy"
                 :value="`${happiness}%`"
                 label="Happiness"
+                hover-text="Review morale"
                 :tooltip="happinessTooltip"
                 :value-class="happinessColor"
+                @click="reviewHappiness"
               />
             </div>
           </div>

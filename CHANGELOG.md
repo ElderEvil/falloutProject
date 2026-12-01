@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.55.0 (2026-12-01)
+
+### Features
+
+* **frontend:** close eight integration dead ends (Tier 1) ([#1644](https://github.com/ElderEvil/falloutProject/issues/1644)) d0db8ba
+
 ## 3.54.2 (2026-12-01)
 
 ### Bug Fixes

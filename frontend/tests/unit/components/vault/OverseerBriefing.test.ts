@@ -5,6 +5,7 @@ import OverseerBriefing from '@/modules/vault/components/shell/OverseerBriefing.
 
 const defaultProps = {
   vaultNumber: 42,
+  isPaused: false,
   activeIncidentCount: 0,
   activeExplorationCount: 2,
   trainingCount: 1,
@@ -51,6 +52,13 @@ describe('OverseerBriefing', () => {
     expect(wrapper.text()).toContain('64%')
     expect(wrapper.text()).toContain('82%')
     expect(wrapper.classes()).not.toContain('bg-surface-warm')
+  })
+
+  it('reports a paused vault instead of claiming systems are nominal', async () => {
+    const wrapper = await mountBriefing({ isPaused: true })
+
+    expect(wrapper.text()).toContain('PAUSED — NO PRODUCTION')
+    expect(wrapper.text()).not.toContain('SYSTEMS NOMINAL')
   })
 
   it('links each metric to the page that owns it', async () => {

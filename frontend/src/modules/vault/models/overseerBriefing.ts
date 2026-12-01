@@ -5,6 +5,8 @@ export interface OverseerResourceWarning {
 
 export interface OverseerBriefingData {
   vaultNumber: number
+  // Required: an omitted flag would render "systems nominal" for a paused vault.
+  isPaused: boolean
   activeIncidentCount: number
   activeExplorationCount: number
   trainingCount: number

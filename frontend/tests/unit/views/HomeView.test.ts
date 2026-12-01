@@ -194,6 +194,17 @@ describe('HomeView', () => {
       expect(wrapper.get('button[type="submit"]').text()).toBe('Continue')
     })
 
+    it('shows a paused vault as paused instead of online', async () => {
+      const pausedAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+      vaultStore.vaults = [vault({ runtime_state: 'paused', paused_at: pausedAt })] as never
+
+      const wrapper = mountView({ teleportStub: true })
+      await settleView()
+
+      expect(wrapper.text()).toContain('PAUSED 2D AGO')
+      expect(wrapper.text()).not.toContain('SYSTEMS ONLINE')
+    })
+
     it('opens vault commissioning when no vaults exist', async () => {
       vaultStore.vaults = []
 

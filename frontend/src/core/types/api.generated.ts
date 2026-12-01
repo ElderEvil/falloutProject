@@ -3222,6 +3222,10 @@ export interface paths {
         /**
          * Rush Quest
          * @description Spend stored Nuka-Cola to bring a quest party home and make its rewards claimable.
+         *
+         *     The optional body carries the quote the player confirmed. It is a guard, not a
+         *     charge: the service still prices the rush, and refuses with 409 ``price_changed``
+         *     when the live price differs. A bodyless call keeps the old behaviour.
          */
         post: operations["rush_quest_api_v1_quests__vault_id___quest_id__rush_post"];
         delete?: never;
@@ -11472,6 +11476,19 @@ export interface components {
             } | null;
         };
         /**
+         * QuestRushRequest
+         * @description The rush price the player confirmed in the dialog; a guard, never a charge.
+         *
+         *     Optional and advisory: the server always prices the rush itself. When supplied,
+         *     the service refuses (409 ``price_changed``) instead of charging a different price
+         *     than the one the player agreed to, so a leg flip between the read and the POST
+         *     can never cost more than the quote.
+         */
+        QuestRushRequest: {
+            /** Expected Price */
+            expected_price?: number | null;
+        };
+        /**
          * QuestRushResponse
          * @description A Nuka-Cola rush: the rushed quest, bottles spent and bottles left in storage.
          */
@@ -13257,6 +13274,14 @@ export interface components {
             resource_warnings?: components["schemas"]["ResourceLevelWarning"][];
             /** Scenario Key */
             scenario_key?: string | null;
+            /**
+             * Runtime State
+             * @default online
+             * @enum {string}
+             */
+            runtime_state: "online" | "paused";
+            /** Paused At */
+            paused_at?: string | null;
             /** Room Count */
             room_count: number;
             /** Dweller Count */
@@ -18724,7 +18749,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["QuestRushRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

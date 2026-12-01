@@ -245,6 +245,17 @@ export const useVaultStore = defineStore('vault', () => {
     loadedVaults.value[id] = { ...vault, bottle_caps: caps }
   }
 
+  /** Mirror a pause/resume into every cached copy of the vault row. */
+  function patchVaultRuntimeState(
+    id: string,
+    patch: Pick<VaultWithNumbers, 'runtime_state' | 'paused_at'>
+  ): void {
+    const listed = vaults.value.find((candidate) => candidate.id === id)
+    if (listed) Object.assign(listed, patch)
+    const loaded = loadedVaults.value[id]
+    if (loaded) loadedVaults.value[id] = { ...loaded, ...patch }
+  }
+
   async function refreshVault(id: string) {
     const requestGeneration = sessionGeneration
     try {
@@ -319,6 +330,12 @@ export const useVaultStore = defineStore('vault', () => {
   async function pauseVault(vaultId: string) {
     try {
       const data = await vaultApi.pauseVault(vaultId)
+      // The selection list renders runtime_state per vault; a pause issued from the
+      // vault card must not leave that card claiming production.
+      patchVaultRuntimeState(vaultId, {
+        runtime_state: 'paused',
+        paused_at: data.paused_at ?? null,
+      })
       if (activeVaultId.value === vaultId) {
         gameState.value = {
           ...gameState.value,
@@ -337,6 +354,7 @@ export const useVaultStore = defineStore('vault', () => {
   async function resumeVault(vaultId: string) {
     try {
       const data = await vaultApi.resumeVault(vaultId)
+      patchVaultRuntimeState(vaultId, { runtime_state: 'online', paused_at: null })
       if (activeVaultId.value === vaultId) {
         gameState.value = {
           ...gameState.value,

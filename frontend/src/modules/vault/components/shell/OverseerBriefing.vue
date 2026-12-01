@@ -128,12 +128,14 @@ const attentionItems = computed<BriefingItem[]>(() => {
 
 const statusLabel = computed(() => {
   if (props.activeIncidentCount > 0) return 'RESPONSE REQUIRED'
+  if (props.isPaused) return 'PAUSED — NO PRODUCTION'
   if (attentionItems.value.length > 0) return 'WATCH LIST ACTIVE'
   return 'SYSTEMS NOMINAL'
 })
 
 const statusClass = computed(() => {
   if (props.activeIncidentCount > 0) return 'border-danger/60 bg-danger/10 text-foreground'
+  if (props.isPaused) return 'border-warning/60 bg-warning/10 text-foreground'
   if (attentionItems.value.length > 0) return 'border-warning/60 bg-warning/10 text-foreground'
   return 'border-terminal-green/50 bg-terminal-green/10 text-terminal-green'
 })

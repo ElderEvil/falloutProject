@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.54.2 (2026-12-01)
+
+### Bug Fixes
+
+* **frontend:** deny unauthenticated routes by default ([#1499](https://github.com/ElderEvil/falloutProject/issues/1499)) 00d7b79
+* **frontend:** deny unauthenticated routes by default ([#1499](https://github.com/ElderEvil/falloutProject/issues/1499)) ([#1642](https://github.com/ElderEvil/falloutProject/issues/1642)) a874cc1
+
+### Continuous Integration
+
+* **backend:** keep only the durations pytest-split needs, split with least_duration b5c3030, closes #1632
+* **backend:** shard the test suite by recorded durations ([#1632](https://github.com/ElderEvil/falloutProject/issues/1632)) 3687770
+* **backend:** trim the recorded durations to what balances the shards ([#1641](https://github.com/ElderEvil/falloutProject/issues/1641)) 2cb1c7c, closes #1632 #1632
+
 ## 3.54.1 (2026-12-01)
 
 ### Bug Fixes

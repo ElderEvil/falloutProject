@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.14.*"
 
 [options]
@@ -663,8 +663,9 @@ lua = [
 
 [[package]]
 name = "fallout-shelter-fast-api"
-version = "3.54.1"
+version = "3.54.2"
 source = { editable = "." }
+default-groups = ["lint", "test"]
 dependencies = [
     { name = "aiosmtplib" },
     { name = "alembic" },

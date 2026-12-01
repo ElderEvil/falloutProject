@@ -8,6 +8,7 @@ import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 import { getErrorMessage, notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
 
 type QuestCompleteResponse = components['schemas']['QuestCompleteResponse']
@@ -17,16 +18,48 @@ import type { EligibleDweller } from '../api/quest'
 
 export type { EligibleDweller } from '../api/quest'
 
-/** How a settled rush resolved; null when it did not run (a 409 refresh). */
+/** How a settled rush resolved; null when it did not run (refused, or the vault moved on). */
 export type RushOutcome = 'claimable' | 'repelled'
+
+/** The raw backend detail, whichever shape the transport left it in. */
+function errorDetail(error: unknown): unknown {
+  const direct = (error as { detail?: unknown } | null)?.detail
+  if (direct !== undefined && direct !== null) return direct
+  return (error as { response?: { data?: { detail?: unknown } } } | null)?.response?.data?.detail
+}
 
 /** Prefer the backend's detail; a transport failure keeps the caller's fixed context. */
 function apiErrorDetail(error: unknown, fallback: string): string {
-  const detail = (error as { detail?: unknown } | null)?.detail
+  const detail = errorDetail(error)
   if (typeof detail === 'string' && detail) return detail
-  const responseDetail = (error as { response?: { data?: { detail?: unknown } } } | null)?.response
-    ?.data?.detail
-  return typeof responseDetail === 'string' && responseDetail ? responseDetail : fallback
+  // Structured details (e.g. `{ code, expected, actual }`) still read as copy.
+  if (detail && typeof detail === 'object') {
+    const message = (detail as { message?: unknown }).message
+    if (typeof message === 'string' && message) return message
+    const code = (detail as { code?: unknown }).code
+    if (typeof code === 'string' && code) return code.replace(/_/g, ' ')
+  }
+  return fallback
+}
+
+/** The rush guard's structured refusal: the server's price no longer matches the quote. */
+interface RushPriceChange {
+  code: 'price_changed'
+  expected: number
+  actual: number
+}
+
+/** A 409 `price_changed` detail, or null for the plain string refusals. */
+function rushPriceChange(error: unknown): RushPriceChange | null {
+  const detail = errorDetail(error)
+  if (!detail || typeof detail !== 'object') return null
+  const { code, expected, actual } = detail as {
+    code?: unknown
+    expected?: unknown
+    actual?: unknown
+  }
+  if (code !== 'price_changed') return null
+  return { code, expected: Number(expected), actual: Number(actual) }
 }
 
 function httpStatus(error: unknown): number | undefined {
@@ -91,6 +124,21 @@ export const useQuestStore = defineStore('quest', () => {
 
   let vaultRequest = 0
   let partyRequest = 0
+
+  /**
+   * Retire every vault-quest read in flight: their payloads were requested before
+   * the mutation, so publishing them would roll the list back.
+   */
+  function invalidateVaultReads(): void {
+    vaultRequest += 1
+  }
+
+  /** True while the list still belongs to the vault whose read published it. */
+  function isCurrentVault(vaultId: string): boolean {
+    const activeVaultId = useVaultStore().activeVaultId
+    // A store with no adopted vault cannot contradict the caller's.
+    return activeVaultId === null || activeVaultId === vaultId
+  }
 
   // Actions
   async function fetchAllQuests(): Promise<void> {
@@ -232,15 +280,38 @@ export const useQuestStore = defineStore('quest', () => {
     }
   }
 
-  /** A rush either brings the rewards home ('claimable') or loses the party ('repelled'). */
+  /**
+   * A rush either brings the rewards home ('claimable') or loses the party
+   * ('repelled'). Null means nothing ran: the server refused (409) or the player
+   * changed vault while it was in flight.
+   */
   async function rushQuest(vaultId: string, questId: string): Promise<RushOutcome | null> {
+    // The quote the player confirmed is the guard: the server refuses rather than
+    // charging a price that was never on screen.
+    const expectedPrice =
+      vaultQuests.value.find((quest) => quest.id === questId)?.rush_price_bottles ?? null
+    // Everything this rush publishes belongs to the vault and session that started
+    // it; a completion that lands in another vault must not touch its list.
+    const session = authStore.sessionGeneration
+    const superseded = () => session !== authStore.sessionGeneration || !isCurrentVault(vaultId)
+
     let result: questApi.QuestRushResult
     try {
-      result = await questApi.rushQuest(vaultId, questId)
+      result = await questApi.rushQuest(vaultId, questId, expectedPrice)
     } catch (error: unknown) {
-      // 409 means the quest moved on under us (already claimable or completed):
-      // show the refreshed truth instead of an error the player cannot act on.
+      if (superseded()) return null
+      // 409 means the quest moved on under us (already claimable or completed) or
+      // was repriced: show the refreshed truth instead of an error the player
+      // cannot act on.
       if (httpStatus(error) === 409) {
+        const repriced = rushPriceChange(error)
+        if (repriced) {
+          toast.info(
+            `Rush price changed to ${repriced.actual} bottles — check it and confirm again`
+          )
+          await fetchVaultQuests(vaultId, { silent: true }).catch(() => undefined)
+          return null
+        }
         toast.info('That quest has already moved on — the quest list is refreshed.')
         await fetchVaultQuests(vaultId, { silent: true }).catch(() => undefined)
         return null
@@ -248,6 +319,11 @@ export const useQuestStore = defineStore('quest', () => {
       notifyErrorOnce(error, apiErrorDetail(error, 'Failed to rush the quest'))
       throw error
     }
+
+    if (superseded()) return null
+    // A list read that started before this rush carries the pre-rush quest; retire
+    // it so its stale copy cannot overwrite the settled one below.
+    invalidateVaultReads()
 
     const rushed = result.quest
     vaultQuests.value = vaultQuests.value.map((quest) => (quest.id === rushed.id ? rushed : quest))

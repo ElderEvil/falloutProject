@@ -396,6 +396,9 @@ onMounted(async () => {
 })
 
 watch(vaultId, async (id) => {
+  // A pending rush is priced for the vault that quoted it; switching vaults must
+  // not let its confirm spend the new vault's bottles.
+  rushTarget.value = null
   if (!id) return
   await loadVault(id)
   selectAvailableIfEmpty()

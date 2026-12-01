@@ -107,9 +107,17 @@ export interface QuestRushResult {
 /**
  * Spend stored Nuka-Cola to finish a quest's live leg now. The server prices the
  * rush and settles it, so the response — not any client estimate — is the receipt.
+ * `expectedPrice` is the quote the player confirmed: a mismatch is refused (409
+ * `price_changed`) instead of silently charging a price they never saw.
  */
-export async function rushQuest(vaultId: string, questId: string): Promise<QuestRushResult> {
-  const data = await apiPost<RushQuestPayload>(`/api/v1/quests/${vaultId}/${questId}/rush`)
+export async function rushQuest(
+  vaultId: string,
+  questId: string,
+  expectedPrice: number | null = null
+): Promise<QuestRushResult> {
+  const data = await apiPost<RushQuestPayload>(`/api/v1/quests/${vaultId}/${questId}/rush`, {
+    expected_price: expectedPrice,
+  })
   return { ...data, quest: toVaultQuest(data.quest) }
 }
 

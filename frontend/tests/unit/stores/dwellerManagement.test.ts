@@ -346,6 +346,32 @@ describe('useDwellerManagementStore', () => {
     expect(filter.allDwellers).toEqual([])
   })
 
+  it('offers an undo that restores the dweller and refreshes the roster', async () => {
+    const filter = useDwellerFilterStore()
+    const management = useDwellerManagementStore()
+    useVaultStore().activeVaultId = 'vault-1'
+    filter.dwellers = [{ id: 'd1', room_id: null, status: 'idle' }] as never
+    filter.allDwellers = [{ id: 'd1', room_id: null, status: 'idle' }] as never
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { id: 'd1', vault_id: 'vault-1' } })
+
+    await management.softDeleteDweller('d1')
+
+    const [message, , action] = vi.mocked(mockToast.success).mock.calls[0]!
+    expect(message).toBe('Dweller moved to the Trading Post pool')
+    expect(action).toMatchObject({ label: 'Undo' })
+
+    const pageSpy = vi.spyOn(filter, 'fetchWithCurrentFilters').mockResolvedValue()
+    const rosterSpy = vi.spyOn(filter, 'fetchAllDwellers').mockResolvedValue()
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { id: 'd1' } })
+
+    action!.run()
+    await vi.waitFor(() => expect(pageSpy).toHaveBeenCalledWith('vault-1'))
+
+    expect(axios.post).toHaveBeenLastCalledWith('/api/v1/dwellers/d1/restore')
+    expect(rosterSpy).toHaveBeenCalledWith('vault-1', false, true)
+    expect(mockToast.success).toHaveBeenCalledWith('Dweller restored to the vault')
+  })
+
   it.each([
     [
       'rename',

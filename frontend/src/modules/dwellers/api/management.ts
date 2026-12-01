@@ -1,9 +1,13 @@
-import { api, apiPost, apiPut } from '@/core/utils/api'
-import type { components } from '@/core/types/api.generated'
+import { api, apiGet, apiPost, apiPut } from '@/core/utils/api'
+import type { components, operations } from '@/core/types/api.generated'
 import type { Dweller } from '../models/dweller'
 
 type AutoAssignResponse = components['schemas']['AutoAssignResponse']
 type DwellerWithRoom = Dweller & { room_id: string | null }
+type DeletedDwellers =
+  operations['read_deleted_dwellers_by_vault_api_v1_dwellers_vault__vault_id__deleted_get']['responses'][200]['content']['application/json']
+type RestoredDweller =
+  operations['restore_dweller_api_v1_dwellers__dweller_id__restore_post']['responses'][200]['content']['application/json']
 
 export function moveToRoom(dwellerId: string, roomId: string): Promise<DwellerWithRoom> {
   return apiPost<DwellerWithRoom>(`/api/v1/dwellers/${dwellerId}/move_to/${roomId}`)
@@ -11,6 +15,15 @@ export function moveToRoom(dwellerId: string, roomId: string): Promise<DwellerWi
 
 export function softDelete(dwellerId: string): Promise<Dweller> {
   return apiPost<Dweller>(`/api/v1/dwellers/${dwellerId}/soft-delete`)
+}
+
+/** Soft-deleted dwellers still trading at the post; restoring one returns them to the vault. */
+export function getDeletedDwellers(vaultId: string): Promise<DeletedDwellers> {
+  return apiGet<DeletedDwellers>(`/api/v1/dwellers/vault/${vaultId}/deleted`)
+}
+
+export function restoreDweller(dwellerId: string): Promise<RestoredDweller> {
+  return apiPost<RestoredDweller>(`/api/v1/dwellers/${dwellerId}/restore`)
 }
 
 export function updateDweller(

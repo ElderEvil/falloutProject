@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import {
@@ -8,6 +8,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/core/components/ui/tooltip'
+import { Button } from '@/core/components/ui/button'
+import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import TrainingQueuePanel from '@/modules/progression/components/training/TrainingQueuePanel.vue'
 import TrainingRoomCard from '@/modules/progression/components/training/TrainingRoomCard.vue'
 import ApprenticeSection from '@/modules/progression/components/training/ApprenticeSection.vue'
@@ -63,15 +65,30 @@ const totalCapacity = computed(() => {
   return trainingRooms.value.reduce((sum, room) => sum + getTrainingRoomCapacity(room), 0)
 })
 
-onMounted(async () => {
-  if (authStore.token && vaultId) {
+const roomsError = ref<string | null>(null)
+const isRetrying = ref(false)
+
+/** A failed room read must say so: an empty grid here means "nothing built", not "nothing loaded". */
+async function loadTrainingRooms(): Promise<void> {
+  if (!authStore.token || !vaultId) return
+  isRetrying.value = true
+  roomsError.value = null
+  try {
     // Ensure vault is loaded - the shared action is idempotent, so this is
     // safe to call alongside the shell's own hydration on every route entry
     await vaultStore.ensureVaultLoaded(vaultId)
-    await roomStore.fetchRooms(vaultId)
+    const roomsStatus = await roomStore.fetchRooms(vaultId)
     await trainingStore.fetchVaultTrainings(vaultId)
+    roomsError.value =
+      roomsStatus === 'failed' || trainingStore.error
+        ? 'The training center could not be loaded. Check your connection and try again.'
+        : null
+  } finally {
+    isRetrying.value = false
   }
-})
+}
+
+onMounted(loadTrainingRooms)
 </script>
 
 <template>
@@ -154,8 +171,33 @@ onMounted(async () => {
             </div>
           </div>
 
+          <TerminalEmptyState
+            v-if="roomsError"
+            icon="mdi:alert-octagon"
+            title="Training rooms unavailable"
+            :description="roomsError"
+          >
+            <template #actions>
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="isRetrying"
+                aria-label="Retry loading training rooms"
+                @click="loadTrainingRooms"
+              >
+                <Icon
+                  :icon="isRetrying ? 'mdi:loading' : 'mdi:refresh'"
+                  class="size-4"
+                  :class="{ 'animate-spin': isRetrying }"
+                  :ariaHidden="true"
+                />
+                Retry
+              </Button>
+            </template>
+          </TerminalEmptyState>
+
           <div
-            v-if="trainingRooms.length === 0"
+            v-else-if="trainingRooms.length === 0"
             class="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-theme-glow p-8 text-center"
           >
             <Icon icon="mdi:hammer-wrench" class="text-5xl text-theme-primary opacity-30" />

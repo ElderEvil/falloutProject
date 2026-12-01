@@ -239,4 +239,20 @@ describe('VaultRaidsView', () => {
     expect(wrapper.text()).toContain('Xena')
     expect(wrapper.text()).not.toContain('Bram')
   })
+
+  it('offers a retry instead of the empty-board copy when the load fails', async () => {
+    api.list.mockRejectedValueOnce(new Error('boom'))
+    const wrapper = await mountLoaded()
+
+    expect(wrapper.text()).toContain('The duel board could not be loaded')
+    expect(wrapper.text()).not.toContain('No challenges are waiting')
+
+    const callsBeforeRetry = api.list.mock.calls.length
+    await wrapper.get('button[aria-label="Retry loading the duel board"]').trigger('click')
+    await flushPromises()
+
+    expect(api.list.mock.calls.length).toBeGreaterThan(callsBeforeRetry)
+    expect(wrapper.text()).toContain('Vault 7')
+    expect(wrapper.text()).not.toContain('The duel board could not be loaded')
+  })
 })

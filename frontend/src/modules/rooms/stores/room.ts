@@ -39,6 +39,8 @@ export const useRoomStore = defineStore('room', () => {
   const roomsLoadedVaultId = ref<string | null>(null)
   const gridConfig = ref<GridConfig | null>(null)
   const availableRooms = ref<RoomTemplate[]>([])
+  // The build menu reads this: a failed buildable fetch must not look like "nothing to build".
+  const buildableRoomsFailed = ref(false)
   const selectedRoom = ref<RoomTemplate | null>(null)
   const isPlacingRoom = ref(false)
   // Survivor room id briefly highlighted after an upgrade absorbs a neighbour.
@@ -129,6 +131,7 @@ export const useRoomStore = defineStore('room', () => {
 
   async function fetchBuildableRooms(vaultId: string): Promise<void> {
     const requestSequence = ++fetchBuildableRoomsRequestSequence
+    buildableRoomsFailed.value = false
 
     try {
       const fetched = await roomApi.getBuildable(vaultId)
@@ -139,6 +142,7 @@ export const useRoomStore = defineStore('room', () => {
       handleStoreError(error, 'Failed to fetch rooms data')
       if (requestSequence === fetchBuildableRoomsRequestSequence) {
         availableRooms.value = []
+        buildableRoomsFailed.value = true
       }
     }
   }
@@ -390,6 +394,7 @@ export const useRoomStore = defineStore('room', () => {
     roomsLoadedVaultId,
     gridConfig,
     availableRooms,
+    buildableRoomsFailed,
     selectedRoom,
     isPlacingRoom,
     mergedRoomId,

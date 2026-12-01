@@ -47,6 +47,7 @@ import DwellerDisplayControls from '../components/DwellerDisplayControls.vue'
 import DwellerBulkActions from '../components/DwellerBulkActions.vue'
 import DwellersList from '../components/DwellersList.vue'
 import DeadDwellersPanel from '../components/DeadDwellersPanel.vue'
+import RecentlyDepartedDialog from '../components/RecentlyDepartedDialog.vue'
 
 // Lazy load room modal
 const RoomDetailModal = defineAsyncComponent({
@@ -74,6 +75,7 @@ const isFlickeringEnabled = inject('isFlickering', ref(false))
 const router = useRouter()
 const route = useRoute()
 const happinessOverviewOpen = ref(false)
+const recentlyDepartedOpen = ref(false)
 
 // Room detail modal state
 const showDetailModal = ref(false)
@@ -720,7 +722,18 @@ const handleTreatIrradiated = async () => {
 
           <div class="list-toolbar">
             <DwellerDisplayControls :show-view="true" />
-            <span class="list-toolbar-count">{{ shownCount }} dwellers</span>
+            <div class="flex items-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Open recently departed dwellers"
+                @click="recentlyDepartedOpen = true"
+              >
+                <Icon icon="mdi:door-open" :ariaHidden="true" />
+                Recently departed
+              </Button>
+              <span class="list-toolbar-count">{{ shownCount }} dwellers</span>
+            </div>
           </div>
 
           <!-- Bulk Actions - Separate Section -->
@@ -765,6 +778,8 @@ const handleTreatIrradiated = async () => {
       v-model="showDetailModal"
       @close="closeRoomModal"
     />
+
+    <RecentlyDepartedDialog v-model:open="recentlyDepartedOpen" :vault-id="vaultId" />
   </div>
 </template>
 

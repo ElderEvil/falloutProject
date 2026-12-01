@@ -550,6 +550,26 @@ describe('ExplorationDetailView', () => {
       wrapper.unmount()
     })
 
+    it('re-opens a reported site after the picker is closed', async () => {
+      await router.push('/vault/test-vault/exploration/expl-1?siteId=red_rocket')
+      await mountView()
+      expect(siteModal().props('show')).toBe(true)
+
+      siteModal().vm.$emit('close')
+      await flushPromises()
+
+      expect(siteModal().props('show')).toBe(false)
+      // Closing drops the query link so the same journal click can open it again.
+      expect(router.currentRoute.value.query.siteId).toBeUndefined()
+
+      await router.push('/vault/test-vault/exploration/expl-1?siteId=red_rocket')
+      await flushPromises()
+
+      expect(siteModal().props('show')).toBe(true)
+      expect(siteModal().props('reportedSiteId')).toBe('red_rocket')
+      wrapper.unmount()
+    })
+
     it('keeps notification entry open across explorers with the same reported site', async () => {
       await router.push('/vault/test-vault/exploration/expl-1?siteId=red_rocket')
       explorationStore.activeExplorations['expl-2'] = makeExploration({ id: 'expl-2' }) as never

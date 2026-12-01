@@ -22,6 +22,19 @@ const { rushHappinessDelta, rushXpPerWorker } = useGameBalance()
 
 const failureChance = computed(() => Math.round(props.quote?.fail_chance ?? 0))
 const successChance = computed(() => Math.round(props.quote?.success_chance ?? 0))
+const stacks = computed(() => props.quote?.stacks ?? 0)
+const maxStacks = computed(() => props.quote?.max_stacks ?? 0)
+// Points of extra failure the next rush adds. Only the stack position decides
+// whether the cap is spent; a sub-1% penalty is still a real penalty.
+const nextStackPenalty = computed(() => props.quote?.next_stack_penalty ?? 0)
+const atStackCap = computed(() => maxStacks.value > 0 && stacks.value >= maxStacks.value)
+const nextPenaltyLabel = computed(() => {
+  if (atStackCap.value) return 'at the cap'
+  const penalty = nextStackPenalty.value
+  const amount = Number.isInteger(penalty) ? String(penalty) : penalty.toFixed(1)
+  return `+${amount}% failure`
+})
+const capsChance = computed(() => Math.round(props.quote?.caps_chance ?? 0))
 const incidentTags = computed(() => rushConsequenceTags(props.quote?.eligible_incidents ?? []))
 const successReward = computed(() => {
   const quote = props.quote
@@ -89,6 +102,12 @@ const confirmLabel = computed(() => (props.rushing ? 'Activating...' : 'Activate
           <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
             <dt class="text-theme-primary/60">Success chance</dt>
             <dd class="text-right">{{ successChance }}%</dd>
+            <dt class="text-theme-primary/60">Stacks</dt>
+            <dd class="text-right">{{ stacks }} / {{ maxStacks }}</dd>
+            <dt class="text-theme-primary/60">Next rush</dt>
+            <dd class="text-right">{{ nextPenaltyLabel }}</dd>
+            <dt class="text-theme-primary/60">Caps find chance</dt>
+            <dd class="text-right">{{ capsChance }}%</dd>
             <dt class="text-theme-primary/60">SPECIAL (gear)</dt>
             <dd class="text-right">{{ quote.avg_ability.toFixed(1) }}</dd>
             <dt class="text-theme-primary/60">Luck (gear)</dt>

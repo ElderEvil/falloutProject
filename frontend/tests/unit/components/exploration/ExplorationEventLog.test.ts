@@ -5,6 +5,13 @@ import ExplorationEventLog from '@/modules/exploration/components/ExplorationEve
 
 vi.mock('@iconify/vue', () => createIconifyMock())
 
+const routerMock = vi.hoisted(() => ({ push: vi.fn() }))
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: routerMock.push }),
+  useRoute: () => ({ params: { id: 'vault-1' }, query: {} }),
+}))
+
 const makeEvent = (
   overrides: Partial<{ type: string; description: string; time_elapsed_hours: number }> = {}
 ) => ({
@@ -91,5 +98,31 @@ describe('ExplorationEventLog', () => {
         .find('.loot-line')
         .exists()
     ).toBe(false)
+  })
+
+  it('offers a View site action for a discovered site and re-opens it in place', async () => {
+    routerMock.push.mockClear()
+    const wrapper = mountLog({
+      events: [
+        {
+          ...makeEvent({ type: 'discovery', description: 'You spotted a ruin.' }),
+          event: 'site_found',
+          site_id: 'site-42',
+        },
+      ],
+    })
+
+    const button = wrapper.findAll('button').find((b) => b.text().includes('View site'))
+    expect(button).toBeTruthy()
+
+    await button!.trigger('click')
+
+    expect(routerMock.push).toHaveBeenCalledWith({ query: { siteId: 'site-42' } })
+  })
+
+  it('does not offer View site for events without a site id', () => {
+    const wrapper = mountLog({ events: [makeEvent({ type: 'discovery' })] })
+
+    expect(wrapper.findAll('button').some((b) => b.text().includes('View site'))).toBe(false)
   })
 })

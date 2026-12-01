@@ -275,6 +275,15 @@ watch([reportedSiteId, siteContextId], ([siteId, contextId]) => {
   if (siteId && contextId === explorationId.value) showSiteModal.value = true
 })
 
+// Closing the picker drops its query link: a leftover `siteId` would make the
+// same journal click a no-op and leave a stale site link in the URL.
+const closeSiteModal = (): void => {
+  showSiteModal.value = false
+  if (!reportedSiteId.value) return
+  const { siteId: _siteId, ...query } = route.query
+  void router.replace({ query })
+}
+
 // Surface rewards when the game loop auto-completes an exploration server-side
 watch(
   () => explorationStore.pendingSseRewards,
@@ -426,7 +435,7 @@ watch(isReady, (ready) => {
             :dweller-image-url="dwellerImageUrl"
             :dweller-thumbnail-url="dwellerThumbnailUrl"
             :exploration-active="isInProgressExploration"
-            @close="showSiteModal = false"
+            @close="closeSiteModal"
             @updated="handleSiteUpdated"
           />
         </PageContentRail>

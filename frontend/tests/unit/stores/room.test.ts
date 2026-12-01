@@ -293,6 +293,43 @@ describe('Room Store', () => {
       await staleError
       expect(store.availableRooms).toEqual(freshRooms)
     })
+
+    it('discards a successful buildable read for a vault that is no longer active', async () => {
+      const vaultStore = useVaultStore()
+      vaultStore.activeVaultId = 'vault-1'
+      let resolveStale!: (value: unknown) => void
+      vi.mocked(axios.get).mockImplementationOnce(
+        () => new Promise((resolve) => (resolveStale = resolve))
+      )
+
+      const store = useRoomStore()
+      const pending = store.fetchBuildableRooms('vault-1')
+      vaultStore.activeVaultId = 'vault-2'
+      resolveStale({ data: [{ id: 'stale', name: 'Old Gym' }] })
+      await pending
+
+      expect(store.availableRooms).toEqual([])
+      expect(store.buildableRoomsFailed).toBe(false)
+    })
+
+    it('does not flag a buildable failure from a vault that is no longer active', async () => {
+      const vaultStore = useVaultStore()
+      vaultStore.activeVaultId = 'vault-1'
+      let rejectStale!: (reason: unknown) => void
+      vi.mocked(axios.get).mockImplementationOnce(
+        () => new Promise((_, reject) => (rejectStale = reject))
+      )
+
+      const store = useRoomStore()
+      const pending = store.fetchBuildableRooms('vault-1')
+      vaultStore.activeVaultId = 'vault-2'
+      rejectStale(new Error('Network error'))
+      await pending
+
+      expect(store.availableRooms).toEqual([])
+      expect(store.buildableRoomsFailed).toBe(false)
+      expect(mockToast.error).not.toHaveBeenCalled()
+    })
   })
 
   describe('buildRoom', () => {

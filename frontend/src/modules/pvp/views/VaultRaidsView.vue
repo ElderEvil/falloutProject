@@ -25,6 +25,8 @@ const { filter: dwellerFilter } = useDwellerStore()
 const toast = useToast()
 const vaultId = computed(() => route.params.id as string)
 const selectedIds = ref<string[]>([])
+const loadError = ref<string | null>(null)
+const isRetrying = ref(false)
 const roster = computed(() =>
   dwellerFilter.allDwellers.filter((dweller) => dweller.status !== 'dead')
 )
@@ -38,19 +40,39 @@ const winnerName = computed(() => {
     : duel.defender_party?.vault_name
 })
 
+const LOAD_ERROR = 'The duel board could not be loaded. Check your connection and try again.'
+let loadSequence = 0
+
 async function load(): Promise<void> {
   const id = vaultId.value
   const requestedDuel = route.query.duel
-  const [loaded] = await Promise.all([
-    pvpStore.load(id, typeof requestedDuel === 'string' ? requestedDuel : undefined),
-    dwellerFilter.fetchAllDwellers(id),
-  ])
-  if (!loaded || id !== vaultId.value) return
-  const rosterIds = new Set(roster.value.map((dweller) => dweller.id))
-  const retained = selectedIds.value.filter((selected) => rosterIds.has(selected))
-  selectedIds.value = retained.length
-    ? retained
-    : roster.value.slice(0, 3).map((dweller) => dweller.id)
+  // A duel/vault switch starts a new load; the superseded one must not publish
+  // its failure over the newer board.
+  const sequence = ++loadSequence
+  const isCurrent = () => sequence === loadSequence && id === vaultId.value
+  isRetrying.value = true
+  loadError.value = null
+  try {
+    const [loaded] = await Promise.all([
+      pvpStore.load(id, typeof requestedDuel === 'string' ? requestedDuel : undefined),
+      dwellerFilter.fetchAllDwellers(id),
+    ])
+    if (!isCurrent()) return
+    if (!loaded) {
+      loadError.value = LOAD_ERROR
+      return
+    }
+    const rosterIds = new Set(roster.value.map((dweller) => dweller.id))
+    const retained = selectedIds.value.filter((selected) => rosterIds.has(selected))
+    selectedIds.value = retained.length
+      ? retained
+      : roster.value.slice(0, 3).map((dweller) => dweller.id)
+  } catch {
+    if (!isCurrent()) return
+    loadError.value = LOAD_ERROR
+  } finally {
+    if (isCurrent()) isRetrying.value = false
+  }
 }
 
 async function postChallenge(): Promise<void> {
@@ -145,6 +167,32 @@ watch([vaultId, () => route.query.duel], load, { immediate: true })
           <p v-if="pvpStore.loading" class="text-sm text-muted-foreground">
             Loading the duel board…
           </p>
+          <div
+            v-else-if="loadError"
+            role="alert"
+            class="flex flex-wrap items-center gap-3 rounded border-2 border-danger/60 bg-danger/10 px-3 py-2"
+          >
+            <Icon
+              icon="mdi:alert-octagon"
+              class="h-5 w-5 shrink-0 text-danger"
+              :ariaHidden="true"
+            />
+            <p class="min-w-0 flex-1 text-sm text-danger/90">{{ loadError }}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="isRetrying"
+              aria-label="Retry loading the duel board"
+              @click="load"
+            >
+              <Icon
+                :icon="isRetrying ? 'mdi:loading' : 'mdi:refresh'"
+                :class="{ 'animate-spin': isRetrying }"
+                :ariaHidden="true"
+              />
+              Retry
+            </Button>
+          </div>
           <p v-else-if="!pvpStore.board.length" class="text-sm text-muted-foreground">
             No challenges are waiting. Post yours for another vault to answer.
           </p>

@@ -133,6 +133,43 @@ describe('useToast', () => {
       expect(toasts.value).toHaveLength(1)
       expect(toasts.value[0].count).toBe(3)
     })
+
+    it('keeps two Undo actions for the same message separately actionable', () => {
+      const { success, toasts } = useToast()
+      const undoFirst = vi.fn()
+      const undoSecond = vi.fn()
+
+      success('Dweller moved to the Trading Post pool', 10000, {
+        label: 'Undo',
+        run: undoFirst,
+      })
+      success('Dweller moved to the Trading Post pool', 10000, {
+        label: 'Undo',
+        run: undoSecond,
+      })
+
+      expect(toasts.value).toHaveLength(2)
+      expect(toasts.value.map((toast) => toast.count)).toEqual([1, 1])
+
+      toasts.value[0]!.action?.run()
+      expect(undoFirst).toHaveBeenCalledTimes(1)
+      expect(undoSecond).not.toHaveBeenCalled()
+
+      toasts.value[1]!.action?.run()
+      expect(undoSecond).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not fold an actionless duplicate into an actionable toast', () => {
+      const { success, toasts } = useToast()
+      const undo = vi.fn()
+
+      success('Dweller moved to the Trading Post pool', 10000, { label: 'Undo', run: undo })
+      success('Dweller moved to the Trading Post pool')
+
+      expect(toasts.value).toHaveLength(2)
+      expect(toasts.value[0]!.action?.run).toBe(undo)
+      expect(toasts.value[1]!.action).toBeUndefined()
+    })
   })
 
   describe('timeout refresh on duplicate', () => {

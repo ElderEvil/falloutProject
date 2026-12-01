@@ -148,6 +148,9 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
   }
 
   async function softDeleteDweller(dwellerId: string): Promise<Dweller> {
+    // `DwellerRead` (the soft-delete response) carries no vault id, so take the vault the
+    // roster belongs to from the store instead of reading a field the wire shape lacks.
+    const vaultId = useVaultStore().activeVaultId
     try {
       const data = await managementApi.softDelete(dwellerId)
 
@@ -156,11 +159,34 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       filterStore.allDwellers = filterStore.allDwellers.filter((d) => d.id !== dwellerId)
       delete filterStore.detailedDwellers[dwellerId]
 
-      toast.success('Dweller moved to the Trading Post pool')
+      // The delete is reversible server-side, so offer the way back where the promise is made.
+      toast.success(
+        'Dweller moved to the Trading Post pool',
+        10000,
+        vaultId
+          ? { label: 'Undo', run: () => void restoreDeletedDweller(dwellerId, vaultId) }
+          : undefined
+      )
       return data
     } catch (error: unknown) {
       handleStoreError(error, `Failed to soft-delete dweller ${dwellerId}`)
       throw error
+    }
+  }
+
+  /** Reverse a soft delete and refresh the roster so the dweller reappears everywhere. */
+  async function restoreDeletedDweller(dwellerId: string, vaultId: string): Promise<boolean> {
+    try {
+      await managementApi.restoreDweller(dwellerId)
+      await Promise.all([
+        filterStore.fetchWithCurrentFilters(vaultId),
+        filterStore.fetchAllDwellers(vaultId, false, true),
+      ])
+      toast.success('Dweller restored to the vault')
+      return true
+    } catch (error: unknown) {
+      handleStoreError(error, `Failed to restore dweller ${dwellerId}`)
+      return false
     }
   }
 
@@ -481,6 +507,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     assignDwellerToRoom,
     unassignDwellerFromRoom,
     softDeleteDweller,
+    restoreDeletedDweller,
     autoAssignToRoom,
     assignApprenticeToRoom,
     renameDweller,

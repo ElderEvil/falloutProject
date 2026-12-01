@@ -39,6 +39,8 @@ export const useRoomStore = defineStore('room', () => {
   const roomsLoadedVaultId = ref<string | null>(null)
   const gridConfig = ref<GridConfig | null>(null)
   const availableRooms = ref<RoomTemplate[]>([])
+  // The build menu reads this: a failed buildable fetch must not look like "nothing to build".
+  const buildableRoomsFailed = ref(false)
   const selectedRoom = ref<RoomTemplate | null>(null)
   const isPlacingRoom = ref(false)
   // Survivor room id briefly highlighted after an upgrade absorbs a neighbour.
@@ -129,17 +131,28 @@ export const useRoomStore = defineStore('room', () => {
 
   async function fetchBuildableRooms(vaultId: string): Promise<void> {
     const requestSequence = ++fetchBuildableRoomsRequestSequence
+    // Order alone is not enough: a request for the previous vault can settle after
+    // the route moved on, and its failure must not flag the new vault's build menu.
+    const isCurrent = () => {
+      const activeVaultId = useVaultStore().activeVaultId
+      return (
+        requestSequence === fetchBuildableRoomsRequestSequence &&
+        (activeVaultId === null || activeVaultId === vaultId)
+      )
+    }
 
     try {
       const fetched = await roomApi.getBuildable(vaultId)
-      if (requestSequence === fetchBuildableRoomsRequestSequence) {
-        availableRooms.value = fetched
-      }
+      if (!isCurrent()) return
+      availableRooms.value = fetched
+      // Clear the failure only once a read actually lands, so a retry keeps
+      // its error state visible while the request is in flight.
+      buildableRoomsFailed.value = false
     } catch (error) {
+      if (!isCurrent()) return
       handleStoreError(error, 'Failed to fetch rooms data')
-      if (requestSequence === fetchBuildableRoomsRequestSequence) {
-        availableRooms.value = []
-      }
+      availableRooms.value = []
+      buildableRoomsFailed.value = true
     }
   }
 
@@ -390,6 +403,7 @@ export const useRoomStore = defineStore('room', () => {
     roomsLoadedVaultId,
     gridConfig,
     availableRooms,
+    buildableRoomsFailed,
     selectedRoom,
     isPlacingRoom,
     mergedRoomId,

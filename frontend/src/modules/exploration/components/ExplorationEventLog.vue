@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import { Button } from '@/core/components/ui/button'
 import { getEventIcon, getEventColor } from '@/modules/exploration/models/exploration'
 import { getRarityBorderClass, getRarityTextClass } from '@/core/models/items'
 import { formatClock } from '@/core/utils/format'
@@ -23,6 +24,12 @@ const route = useRoute()
 
 const goToLocation = (locationId: string) => {
   router.push(`/vault/${route.params.id}/map?place=${locationId}`)
+}
+
+// A discovered site is only useful if the player can get back to it: the detail view opens
+// the site modal whenever `siteId` is in the query, so the journal can re-open it in place.
+const goToSite = (siteId: string) => {
+  void router.push({ query: { ...route.query, siteId } })
 }
 
 const orderedEvents = computed(() => {
@@ -118,6 +125,16 @@ const getLootClasses = (event: ExplorationEvent): string[] => {
               <Icon icon="mdi:map-marker" class="h-3.5 w-3.5" />
               View on map
             </button>
+            <Button
+              v-if="event.event === 'site_found' && event.site_id"
+              variant="outline"
+              size="sm"
+              class="h-auto gap-1 self-start px-1.5 py-0.5 text-[0.75rem] font-semibold"
+              @click="goToSite(event.site_id)"
+            >
+              <Icon icon="mdi:map-marker-radius" class="h-3.5 w-3.5" />
+              View site
+            </Button>
             <div
               v-if="showLoot && hasLoot(event)"
               class="loot-line inline-flex items-center gap-1 self-start rounded-[3px] border bg-terminal-background px-1.5 py-0.5 text-[0.75rem] font-semibold"

@@ -20,6 +20,7 @@ import { useProfileStore } from '../stores/profile'
 import { formatLongDateTime } from '@/core/utils/format'
 import ProfileEditor from '../components/ProfileEditor.vue'
 import ConnectedAccountsCard from '../components/ConnectedAccountsCard.vue'
+import ChangePasswordCard from '../components/ChangePasswordCard.vue'
 import AIUsageCard from '../components/AIUsageCard.vue'
 import VaultOperationsCard from '../components/VaultOperationsCard.vue'
 import { useEmailVerificationResend } from '@/modules/auth/composables/useEmailVerificationResend'
@@ -321,6 +322,8 @@ watch(
           </Card>
 
           <ConnectedAccountsCard />
+
+          <ChangePasswordCard />
 
           <div>
             <h2 class="mb-3 text-sm font-semibold text-theme-primary/75">Quick access</h2>

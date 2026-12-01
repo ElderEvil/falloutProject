@@ -118,10 +118,10 @@ const productionRoom: Room = {
 } as Room
 
 /** Mounts the bar on `path`; every route the bar links to exists so no push warns. */
-async function mountNavBar(path = '/vault/vault-1'): Promise<VueWrapper> {
+async function mountNavBarWithRouter(path = '/vault/vault-1') {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/login', '/profile', '/vault/:id'].map((route) => ({
+    routes: ['/', '/login', '/profile', '/vault/:id', '/vault/:id/happiness'].map((route) => ({
       path: route,
       component: { template: '<div />' },
     })),
@@ -129,9 +129,15 @@ async function mountNavBar(path = '/vault/vault-1'): Promise<VueWrapper> {
   await router.push(path)
   await router.isReady()
 
-  return mount(NavBar, {
+  const wrapper = mount(NavBar, {
     global: { plugins: [router], stubs: { Icon: true, NotificationBell: true } },
   })
+  await flushPromises()
+  return { wrapper, router }
+}
+
+async function mountNavBar(path = '/vault/vault-1'): Promise<VueWrapper> {
+  return (await mountNavBarWithRouter(path)).wrapper
 }
 
 function metric(wrapper: VueWrapper, label: string) {
@@ -247,6 +253,23 @@ describe('NavBar', () => {
     expect(metric(wrapper, 'Nuka bottles').props('value')).toBe('42')
     expect(account.find('notification-bell-stub').exists()).toBe(true)
     expect(currency.element.textContent).toContain('500')
+  })
+
+  it('opens the happiness page from the morale metric', async () => {
+    signIn()
+    vaultHeader.isVaultRoute!.value = true
+
+    const { wrapper, router } = await mountNavBarWithRouter()
+    const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
+
+    const happinessMetric = metric(wrapper, 'Happiness')
+    expect(happinessMetric.props('hoverText')).toBe('Review morale')
+
+    happinessMetric.vm.$emit('click')
+    await flushPromises()
+
+    expect(push).toHaveBeenCalledWith('/vault/vault-1/happiness')
+    wrapper.unmount()
   })
 
   it('centers the resource group in the row between population and the currency', async () => {

@@ -14,6 +14,10 @@ export interface OverseerBriefingData {
   happiness: number
   resourceWarnings: OverseerResourceWarning[]
   dwellersPath: string
+  happinessPath: string
+  explorationPath: string
+  trainingPath: string
+  questsPath: string
 }
 
 export const getOverseerAttentionCount = (briefing: OverseerBriefingData): number =>

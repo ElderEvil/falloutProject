@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useBlockingOverlay } from '@/core/composables/useBlockingOverlay'
 import { useRoomStore } from '../stores/room'
 import RoomMenuItem from './RoomMenuItem.vue'
@@ -7,10 +8,31 @@ import type { RoomTemplate } from '../models/room'
 import { Input } from '@/core/components/ui/input'
 import { Button } from '@/core/components/ui/button'
 
+const route = useRoute()
 const roomStore = useRoomStore()
 const availableRooms = computed(() =>
   Array.isArray(roomStore.availableRooms) ? roomStore.availableRooms : []
 )
+
+// The buildable read fails into an empty list, so the menu tracks its own error state
+// to keep "could not load" separate from "you already built everything you can".
+const loadError = computed(() =>
+  roomStore.buildableRoomsFailed
+    ? 'Buildable rooms could not be loaded. Check your connection and try again.'
+    : null
+)
+const isRetrying = ref(false)
+
+async function retryLoad(): Promise<void> {
+  const vaultId = route.params.id
+  if (typeof vaultId !== 'string' || !vaultId || isRetrying.value) return
+  isRetrying.value = true
+  try {
+    await roomStore.fetchBuildableRooms(vaultId)
+  } finally {
+    isRetrying.value = false
+  }
+}
 
 const search = ref('')
 const filteredRooms = computed(() => {
@@ -84,8 +106,27 @@ onUnmounted(() => {
         >
       </div>
       <div class="rooms-scroll-container">
+        <div
+          v-if="loadError"
+          role="alert"
+          class="flex flex-wrap items-center justify-center gap-3 rounded border-2 border-danger/60 bg-danger/10 px-3 py-2 text-sm text-danger/90"
+        >
+          <span class="min-w-0 flex-1">{{ loadError }}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="isRetrying"
+            v-bind="{ 'aria-busy': isRetrying ? 'true' : 'false' }"
+            aria-label="Retry loading buildable rooms"
+            @click="retryLoad"
+            >{{ isRetrying ? 'Retrying…' : 'Retry' }}</Button
+          >
+        </div>
+        <p v-else-if="isRetrying" class="text-center text-sm text-theme-primary/70" role="status">
+          Loading buildable rooms…
+        </p>
         <p
-          v-if="!filteredRooms.length"
+          v-else-if="!filteredRooms.length"
           class="text-center text-sm text-theme-primary/70"
           role="status"
         >

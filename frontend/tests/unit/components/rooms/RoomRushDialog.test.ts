@@ -69,8 +69,34 @@ describe('RoomRushDialog', () => {
     expect(wrapper.text()).toContain('Failure cost: −10 Happiness')
     expect(wrapper.text()).toContain('Odds breakdown')
     expect(wrapper.text()).not.toContain('Incident chance')
-    expect(wrapper.text()).not.toContain('Rush stacks')
-    expect(wrapper.text()).not.toContain('2 / 6')
+  })
+
+  it('shows the stack counter and the next-rush penalty the warning refers to', () => {
+    const wrapper = mountDialog()
+
+    expect(wrapper.text()).toContain('Stacks')
+    expect(wrapper.text()).toContain('2 / 6')
+    expect(wrapper.text()).toContain('+10% failure')
+    expect(wrapper.text()).toContain('Repeated rushes add risk until stacks decay.')
+  })
+
+  it('says the stack cap is spent instead of promising a penalty that will not apply', () => {
+    const wrapper = mountDialog({ quote: { ...quote, stacks: 6, next_stack_penalty: 0 } })
+
+    expect(wrapper.text()).toContain('6 / 6')
+    expect(wrapper.text()).toContain('at the cap')
+    expect(wrapper.text()).not.toContain('+0% failure')
+  })
+
+  it('shows the next-rush penalty below the cap, even a zero or sub-1% value', () => {
+    const zero = mountDialog({ quote: { ...quote, stacks: 2, next_stack_penalty: 0 } })
+    expect(zero.text()).toContain('2 / 6')
+    expect(zero.text()).not.toContain('at the cap')
+    expect(zero.text()).toContain('+0% failure')
+
+    const small = mountDialog({ quote: { ...quote, stacks: 2, next_stack_penalty: 0.4 } })
+    expect(small.text()).not.toContain('at the cap')
+    expect(small.text()).toContain('+0.4% failure')
   })
 
   it('shows the XP reward instead of a misleading empty resource payout', () => {

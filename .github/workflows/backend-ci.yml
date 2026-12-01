@@ -84,11 +84,14 @@ jobs:
 
       - name: Run tests
         working-directory: backend
-        # Group assignment comes from backend/.test_durations, recorded by a full run.
-        # scripts/check_shard_coverage.py proves the groups partition the suite.
+        # Shards are balanced from backend/ci/test_durations.json (tests >= 0.5s only) with
+        # least_duration; unrecorded tests are spread by count. duration_based_chunks cannot be
+        # used with a partial file — it dumps every unrecorded test into the trailing chunk.
+        # scripts/check_shard_coverage.py proves the groups partition the suite and stay balanced.
         run: >-
           uv run pytest app/tests -n auto -v --tb=short --timeout=180 --timeout-method=thread
           --splits 3 --group ${{ matrix.shard }}
+          --durations-path ci/test_durations.json --splitting-algorithm least_duration
 
   shard-coverage:
     name: Shard coverage and balance

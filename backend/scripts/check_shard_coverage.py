@@ -39,16 +39,33 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--splits", type=int, default=3)
     ap.add_argument("--tolerance", type=float, default=0.10, help="max spread between shard loads")
-    ap.add_argument("--durations", type=Path, default=Path(".test_durations"))
+    ap.add_argument(
+        "--durations",
+        type=Path,
+        default=Path("ci/test_durations.json"),
+        help="recorded durations for tests >= 0.5s (see ci/README.md)",
+    )
     args = ap.parse_args()
+
+    if not args.durations.exists():
+        # CI always passes this path; without it pytest-split silently splits by count and the
+        # balance this check certifies no longer exists.
+        sys.exit(f"missing {args.durations}: the shards cannot be balanced without it (see ci/README.md)")
 
     full = collect([])
     full_set = set(full)
     print(f"full collection: {len(full)} node ids ({len(full_set)} unique)")
 
-    # Assign the groups from the same durations file the balance check reads below, otherwise
-    # pytest-split falls back to its default .test_durations and we validate the wrong split.
-    split_args = ["--splits", str(args.splits), "--durations-path", str(args.durations)]
+    # Assign the groups exactly as CI does — least_duration over the recorded slow tests — so the
+    # split validated here is the split the workflow will produce.
+    split_args = [
+        "--splits",
+        str(args.splits),
+        "--splitting-algorithm",
+        "least_duration",
+        "--durations-path",
+        str(args.durations),
+    ]
     groups: dict[int, list[str]] = {}
     for g in range(1, args.splits + 1):
         groups[g] = collect([*split_args, "--group", str(g)])
@@ -67,33 +84,25 @@ def main() -> int:
     if extra:
         failures.append(f"{len(extra)} node ids collected only under a shard, e.g. {sorted(extra)[:3]}")
 
-    durations: dict[str, float] = {}
-    if args.durations.exists():
-        durations = json.loads(args.durations.read_text())
-    else:
-        print(f"warning: {args.durations} missing, balance not checked", file=sys.stderr)
+    durations: dict[str, float] = json.loads(args.durations.read_text())
 
-    if durations:
-        # Match pytest-split: durations are restricted to the collected tests, and any test
-        # without a recorded duration is weighted at that set's mean, not zero.
-        recorded = {nid: durations[nid] for nid in full_set if nid in durations}
-        fallback = sum(recorded.values()) / len(recorded) if recorded else 1.0
-        loads = {g: sum(recorded.get(nid, fallback) for nid in ids) for g, ids in groups.items()}
-        total = sum(loads.values()) or 1.0
-        spread = (max(loads.values()) - min(loads.values())) / total
-        for g, load in loads.items():
-            print(f"  group {g} load: {load:7.1f}s  ({100 * load / total:4.1f}% of total load)")
-        print(f"  spread: {100 * spread:.1f}% (tolerance {100 * args.tolerance:.0f}%)")
-        if spread > args.tolerance:
-            failures.append(f"shard loads spread {100 * spread:.1f}% > {100 * args.tolerance:.0f}%")
-        unknown = [nid for nid in full_set if nid not in recorded]
-        if unknown:
-            print(
-                f"  note: {len(unknown)} node ids absent from {args.durations.name} "
-                f"(estimated at the {fallback:.2f}s recorded mean, as pytest-split does)"
-            )
-    else:
-        print("  balance: skipped (no durations file)")
+    # Match least_duration: unrecorded tests carry no weight, so only the recorded slow tests
+    # move the load and everything else is spread by count.
+    recorded = {nid: durations[nid] for nid in full_set if nid in durations}
+    loads = {g: sum(recorded.get(nid, 0.0) for nid in ids) for g, ids in groups.items()}
+    total = sum(loads.values()) or 1.0
+    spread = (max(loads.values()) - min(loads.values())) / total
+    for g, load in loads.items():
+        print(f"  group {g} load: {load:7.1f}s  ({100 * load / total:4.1f}% of total load)")
+    print(f"  spread: {100 * spread:.1f}% (tolerance {100 * args.tolerance:.0f}%)")
+    if spread > args.tolerance:
+        failures.append(f"shard loads spread {100 * spread:.1f}% > {100 * args.tolerance:.0f}%")
+    unknown = [nid for nid in full_set if nid not in recorded]
+    if unknown:
+        print(
+            f"  note: {len(unknown)} node ids absent from {args.durations.name} "
+            "(below the recording threshold, weighted 0 and spread by count)"
+        )
 
     if failures:
         for f in failures:

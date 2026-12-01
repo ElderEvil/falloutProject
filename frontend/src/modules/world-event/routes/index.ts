@@ -6,7 +6,7 @@ export const worldEventRoutes: RouteRecordRaw[] = [
     path: '/vault/:id/world-event',
     name: 'world-event',
     component: () => import('../views/WorldEventView.vue'),
-    meta: { requiresAuth: true, hideFromNav: true, parentRoute: '/vault/:id' },
+    meta: { hideFromNav: true, parentRoute: '/vault/:id' },
     beforeEnter: async (to) => {
       const flags = useFeatureFlagsStore()
       if (!flags.loaded) await flags.fetchFlags()

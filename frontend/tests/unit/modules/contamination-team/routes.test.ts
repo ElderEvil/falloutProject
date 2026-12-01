@@ -34,10 +34,10 @@ describe('Response teams route', () => {
   })
 
   describe('route resolution', () => {
-    it('resolves /vault/abc/response-teams to response-teams with requiresAuth', () => {
+    it('resolves /vault/abc/response-teams to response-teams, protected by default', () => {
       const resolved = router.resolve('/vault/abc/response-teams')
       expect(resolved.name).toBe('response-teams')
-      expect(resolved.meta.requiresAuth).toBe(true)
+      expect(resolved.meta.public).toBeUndefined()
     })
   })
 

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.54.1 (2026-12-01)
+
+### Bug Fixes
+
+* **cli:** gate simulated deathclaw spawns by the vault mode ([#1640](https://github.com/ElderEvil/falloutProject/issues/1640)) c9a2dd3
+
+### Documentation
+
+* **ops:** record the executed dweller bloat reclaim ([#1638](https://github.com/ElderEvil/falloutProject/issues/1638)) fe2dfcf
+
 ## 3.54.0 (2026-11-30)
 
 ### Features

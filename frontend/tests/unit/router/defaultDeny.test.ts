@@ -9,8 +9,12 @@ vi.mock('@/modules/auth/stores/auth', () => ({ useAuthStore: () => session }))
 
 import router, { authGuard } from '@/router'
 
-/** Every route a signed-out visitor may reach. Adding to this list is the review gate. */
-const PUBLIC_ROUTE_NAMES = [
+/**
+ * Every non-dev route a signed-out visitor may reach. Adding to this list is the review gate.
+ * Dev-only routes are checked separately, so a production-mode build (where the router omits
+ * them) cannot make this assertion drift.
+ */
+const REVIEWED_PUBLIC_ROUTES = [
   // auth entry points
   'login',
   'register',
@@ -21,13 +25,7 @@ const PUBLIC_ROUTE_NAMES = [
   // unsigned-in content and the unknown-address catch-all
   'about',
   'not-found',
-  // dev-only builds, compiled out of production
-  'dev-tools',
-  'ui-catalog',
-  'animation-gallery',
-  'wasteland-scenes-preview',
-  'asset-gallery',
-].filter((name) => name !== 'dev-tools' || import.meta.env.DEV)
+]
 
 /** The guard only reads `path` and `meta`; the rest of the normalized shape is noise. */
 function normalized(meta: Record<string, unknown>, path = '/vault/1'): RouteLocationNormalized {
@@ -72,13 +70,24 @@ describe('default-deny auth guard', () => {
 })
 
 describe('public route inventory', () => {
+  const isDevRoute = (path: string) => path === '/dev' || path.startsWith('/dev/')
+
   it('matches the reviewed list, so a new public route cannot slip in', () => {
     const declared = router
       .getRoutes()
-      .filter((route) => route.meta.public === true)
+      .filter((route) => route.meta.public === true && !isDevRoute(String(route.path)))
       .map((route) => route.name)
 
-    expect(new Set(declared)).toEqual(new Set(PUBLIC_ROUTE_NAMES))
+    expect(new Set(declared)).toEqual(new Set(REVIEWED_PUBLIC_ROUTES))
+  })
+
+  it('keeps every dev-only route public, since a dev build has no session to check', () => {
+    const closed = router
+      .getRoutes()
+      .filter((route) => isDevRoute(String(route.path)) && route.meta.public !== true)
+      .map((route) => route.name)
+
+    expect(closed).toEqual([])
   })
 
   it('keeps no route on the retired opt-in flag', () => {

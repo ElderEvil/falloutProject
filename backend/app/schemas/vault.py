@@ -1,4 +1,4 @@
-from typing import Self
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -144,6 +144,8 @@ class VaultReadWithUser(VaultRead):
 
 
 class VaultReadWithNumbers(VaultRead):
+    runtime_state: Literal["online", "paused"] = "online"
+    paused_at: UTCDateTimeJSON | None = None
     room_count: int
     dweller_count: int
     stimpack: int

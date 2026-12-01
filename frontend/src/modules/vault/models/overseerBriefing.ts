@@ -5,6 +5,7 @@ export interface OverseerResourceWarning {
 
 export interface OverseerBriefingData {
   vaultNumber: number
+  isPaused?: boolean
   activeIncidentCount: number
   activeExplorationCount: number
   trainingCount: number

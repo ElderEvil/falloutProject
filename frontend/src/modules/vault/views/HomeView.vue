@@ -14,7 +14,7 @@ import PageHeader from '@/core/components/common/PageHeader.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import type { VaultNumberData } from '../schemas/vault'
 import { formatDateTime } from '@/core/utils/format'
-import { parseUtcMs } from '@/core/utils/time'
+import { formatRelativeTime, parseUtcMs } from '@/core/utils/time'
 import { useOnboardingState } from '@/core/composables/useOnboardingState'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { isSetupComplete } from '@/modules/profile/models/setup'
@@ -49,6 +49,12 @@ const vaultsReady = ref(false)
 const sortedVaults = computed(() =>
   [...vaultStore.vaults].sort((a, b) => parseUtcMs(b.updated_at) - parseUtcMs(a.updated_at))
 )
+
+/** The server decides runtime state; the card only renders it. */
+const vaultRuntimeLabel = (vault: { runtime_state?: string; paused_at?: string | null }): string => {
+  if (vault.runtime_state !== 'paused') return 'SYSTEMS ONLINE'
+  return vault.paused_at ? `PAUSED ${formatRelativeTime(vault.paused_at).toUpperCase()}` : 'PAUSED'
+}
 const canCreateVault = computed(
   () => vaultsReady.value && sortedVaults.value.length < MAX_USER_VAULTS
 )
@@ -208,9 +214,13 @@ onMounted(async () => {
                     ><span class="h-1 w-5/6 bg-theme-primary shadow-glow-sm"></span>
                   </div>
                   <p
-                    class="flex items-center gap-1.5 text-[0.65rem] font-bold tracking-[0.08em] text-theme-primary"
+                    class="flex items-center gap-1.5 text-[0.65rem] font-bold tracking-[0.08em]"
+                    :class="vault.runtime_state === 'paused' ? 'text-warning' : 'text-theme-primary'"
                   >
-                    <Icon icon="mdi:check-circle" /> SYSTEMS ONLINE
+                    <Icon
+                      :icon="vault.runtime_state === 'paused' ? 'mdi:pause-circle' : 'mdi:check-circle'"
+                    />
+                    {{ vaultRuntimeLabel(vault) }}
                   </p>
                 </section>
 

@@ -20,6 +20,9 @@ const VaultVitalsDialog = defineAsyncComponent(
 const PopulationWidget = defineAsyncComponent(
   () => import('@/modules/vault/components/widgets/PopulationWidget.vue')
 )
+const CapsWidget = defineAsyncComponent(
+  () => import('@/modules/vault/components/widgets/CapsWidget.vue')
+)
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
@@ -93,7 +96,14 @@ const vitalsOpen = ref(false)
 const populationOpen = ref(false)
 // Mounted on first open only: a lazy chunk must not load for a dialog nobody asked for.
 const populationMounted = ref(false)
+const capsOpen = ref(false)
+const capsMounted = ref(false)
 const vitalsMetric = ref<VitalsMetric>('power')
+
+const openCaps = () => {
+  capsMounted.value = true
+  capsOpen.value = true
+}
 
 const openPopulation = () => {
   populationMounted.value = true
@@ -384,7 +394,9 @@ onUnmounted(() => {
             icon="mdi:coins"
             :value="bottleCaps.toLocaleString('en-US')"
             label="Caps"
+            hover-text="Show caps history"
             :tooltip="capsTooltip"
+            @click="openCaps"
           />
           <!-- Secondary currency yields before caps: the scrolled row clips whatever sits last. -->
           <div class="hidden items-center 2xl:flex">
@@ -566,6 +578,11 @@ onUnmounted(() => {
     <PopulationWidget
       v-if="activeVaultId && populationMounted"
       v-model:open="populationOpen"
+      :vault-id="activeVaultId"
+    />
+    <CapsWidget
+      v-if="activeVaultId && capsMounted"
+      v-model:open="capsOpen"
       :vault-id="activeVaultId"
     />
     <VaultVitalsDialog

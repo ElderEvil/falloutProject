@@ -135,12 +135,36 @@ describe('PopulationWidget', () => {
 
     // The old roster must not sit there looking like the new vault's.
     expect(wrapper.text()).not.toContain('/ 10 dwellers')
-    expect(wrapper.find('.population-skeleton').exists()).toBe(true)
+    expect(wrapper.find('.vault-widget-skeleton').exists()).toBe(true)
 
     resolveSecond(summary({ total: 3, capacity: 5 }))
     await flushPromises()
 
     expect(wrapper.text()).toContain('/ 5 dwellers')
+  })
+
+  it('never shows the previous vault roster after switching', async () => {
+    mockedGetVaultPopulation.mockResolvedValueOnce(summary({ total: 6, capacity: 10 }))
+    const wrapper = mountWidget()
+    await flushPromises()
+    expect(wrapper.text()).toContain('/ 10 dwellers')
+
+    let resolveNew: (value: VaultPopulation) => void = () => {}
+    const newAnswer = new Promise<VaultPopulation>((resolve) => {
+      resolveNew = resolve
+    })
+    mockedGetVaultPopulation.mockImplementationOnce(() => newAnswer)
+
+    await wrapper.setProps({ vaultId: 'vault-2' })
+    await flushPromises()
+
+    // Skeleton, not the previous vault's roster dressed as this one's.
+    expect(wrapper.find('.vault-widget-skeleton').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('/ 10 dwellers')
+
+    resolveNew(summary({ total: 3, capacity: 7 }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('/ 7 dwellers')
   })
 
   it('reports a failed load and retries on demand', async () => {

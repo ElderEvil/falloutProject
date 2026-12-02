@@ -1,8 +1,9 @@
 import type { components } from '@/core/types/api.generated'
 
 export type VaultVitalsSample = components['schemas']['VaultVitalsSample']
-export type VitalsMetric = 'power' | 'food' | 'water' | 'happiness'
-export type VitalsResourceMetric = Exclude<VitalsMetric, 'happiness'>
+export type VitalsMetric = 'power' | 'food' | 'water' | 'happiness' | 'caps'
+export type VitalsResourceMetric = 'power' | 'food' | 'water'
+export type VitalsCountMetric = 'caps'
 
 /** Small multiples render in this fixed viewBox; the caller stretches it with CSS. */
 export const CHART_WIDTH = 100
@@ -20,13 +21,16 @@ const DEFAULT_BUCKET_SECONDS = 300
 /** Sliver above capacity so the rule and a full bar are not clipped at the top edge. */
 const CAPACITY_HEADROOM = 1.08
 
+/** Breathing room around a stock with no ceiling, as a share of its observed range. */
+const COUNT_HEADROOM = 0.15
+
 export interface VitalsMetricDescriptor {
   key: VitalsMetric
   label: string
   icon: string
 }
 
-/** Display order of the four small multiples. Caps are sampled but out of scope. */
+/** Display order of the four small multiples. Caps have their own panel, not a row. */
 export const VITALS_METRICS: readonly VitalsMetricDescriptor[] = [
   { key: 'power', label: 'Power', icon: 'mdi:lightning-bolt' },
   { key: 'food', label: 'Food', icon: 'mdi:silverware' },
@@ -41,7 +45,12 @@ const RESOURCE_MAX_KEY = {
 } as const satisfies Record<VitalsResourceMetric, keyof VaultVitalsSample>
 
 export function isResourceMetric(metric: VitalsMetric): metric is VitalsResourceMetric {
-  return metric !== 'happiness'
+  return metric === 'power' || metric === 'food' || metric === 'water'
+}
+
+/** A stock with no ceiling (caps): scales to its own observed band, draws no rule. */
+export function isCountMetric(metric: VitalsMetric): metric is VitalsCountMetric {
+  return metric === 'caps'
 }
 
 export interface VitalsChartPoint {
@@ -68,8 +77,12 @@ export interface VitalsChartGeometry {
   areaPaths: string[]
   /** Readings alone in their segment: no path exists, so the template draws dots. */
   dots: VitalsChartPoint[]
-  /** y of the capacity rule, or null for happiness (fixed 0..100 domain). */
+  /** y of the capacity rule, or null when the metric has no ceiling. */
   capacityY: number | null
+  /** Bottom of the value domain: 0 for every metric except caps. */
+  domainMin: number
+  /** Top of the value domain: capacity, 100, or the padded caps band. */
+  domainMax: number
   /** How many sample-to-sample pauses broke the line. */
   gapCount: number
   /** True when the response carried no samples at all. */
@@ -93,7 +106,8 @@ function round(value: number): number {
 }
 
 function capacityOf(sample: VaultVitalsSample, metric: VitalsMetric): number | null {
-  if (!isResourceMetric(metric)) return 100
+  if (metric === 'happiness') return 100
+  if (!isResourceMetric(metric)) return null
   return finite(sample[RESOURCE_MAX_KEY[metric]], 0)
 }
 
@@ -138,6 +152,8 @@ export function buildVitalsChart(
       areaPaths: [],
       dots: [],
       capacityY: null,
+      domainMin: 0,
+      domainMax: 0,
       gapCount: 0,
       isEmpty: true,
       latestValue: null,
@@ -149,17 +165,27 @@ export function buildVitalsChart(
   const capacities = samples.map((sample) => capacityOf(sample, metric))
 
   // Resources fit readings and capacity; happiness ignores stored maxima.
+  let domainMin = 0
   let domainMax = 100
   if (isResourceMetric(metric)) {
     const observedCapacity = Math.max(0, ...capacities.map((value) => value ?? 0))
     const observedValue = Math.max(0, ...values)
     domainMax = Math.max(observedValue, observedCapacity) * CAPACITY_HEADROOM
+  } else if (isCountMetric(metric)) {
+    // Caps have no ceiling, so a zero baseline would squash 12k→15k into the top
+    // two pixels. Fit the observed band instead — the widget prints its bounds.
+    const low = Math.min(...values)
+    const high = Math.max(...values)
+    const padding = Math.max((high - low) * COUNT_HEADROOM, Math.abs(high) * 0.005, 1)
+    domainMin = Math.max(0, low - padding)
+    domainMax = high + padding
   }
 
+  const domainSpan = domainMax - domainMin
   const yOf = (value: number): number => {
-    if (!(domainMax > 0)) return round(CHART_HEIGHT / 2)
-    const clamped = Math.min(Math.max(value, 0), domainMax)
-    return round(CHART_HEIGHT - (clamped / domainMax) * CHART_HEIGHT)
+    if (!(domainSpan > 0)) return round(CHART_HEIGHT / 2)
+    const clamped = Math.min(Math.max(value, domainMin), domainMax)
+    return round(CHART_HEIGHT - ((clamped - domainMin) / domainSpan) * CHART_HEIGHT)
   }
 
   const times = samples.map((sample) => finite(sample.sampled_at, 0))
@@ -211,6 +237,8 @@ export function buildVitalsChart(
       .filter((segment) => segment.points.length === 1)
       .flatMap((segment) => segment.points),
     capacityY,
+    domainMin,
+    domainMax,
     gapCount,
     isEmpty: false,
     latestValue: values[values.length - 1]!,

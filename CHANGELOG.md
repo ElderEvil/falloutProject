@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.57.3 (2026-12-02)
+
+### Bug Fixes
+
+* **vault:** keep a post-mutation refresh from being undone bab5c2b
+* **vault:** refresh every caps/item projection a mutation stales a13f3b7
+* **vault:** refresh every caps/item projection a mutation stales ([#1652](https://github.com/ElderEvil/falloutProject/issues/1652)) 7b6525d
+
 ## 3.57.2 (2026-12-02)
 
 ### Bug Fixes

@@ -427,6 +427,16 @@ describe('DwellerFilter Store', () => {
     })
   })
 
+  it('patches the page and the roster, leaving other dwellers alone', () => {
+    store.dwellers = [dweller('a', { room_id: 'old' }), dweller('b', { room_id: 'keep' })]
+    store.allDwellers = [...store.dwellers, dweller('c', { room_id: 'old' })]
+
+    store.patchDwellerProjections((d) => (d.room_id === 'old' ? { ...d, room_id: 'new' } : d))
+
+    expect(store.dwellers.map((d) => d.room_id)).toEqual(['new', 'keep'])
+    expect(store.allDwellers.map((d) => d.room_id)).toEqual(['new', 'keep', 'new'])
+  })
+
   describe('refreshDwellerProjections', () => {
     it('refreshes the page and forces the roster past a read already in flight', async () => {
       useVaultStore().activeVaultId = 'vault-1'

@@ -498,6 +498,27 @@ describe('Vault Store', () => {
       expect(store.selectedVaultId).toBe('vault-2')
       expect(sseMock.start).toHaveBeenCalledTimes(2)
     })
+    it('does not let a read issued before a mutation overwrite the newer caps', async () => {
+      const store = useVaultStore()
+      const staleRead = deferred<unknown>()
+      const freshRead = deferred<unknown>()
+      vi.mocked(axios.get)
+        .mockReturnValueOnce(staleRead.promise as never)
+        .mockReturnValueOnce(freshRead.promise as never)
+
+      // A revalidate is in flight when the mutation's refresh is issued.
+      const revalidating = store.revalidateVault('vault-1')
+      const refreshing = store.refreshVault('vault-1')
+
+      freshRead.resolve({ data: vault({ id: 'vault-1', bottle_caps: 900 }) })
+      await refreshing
+      expect(store.loadedVaults['vault-1'].bottle_caps).toBe(900)
+
+      // The pre-mutation read lands last and must be discarded, not applied.
+      staleRead.resolve({ data: vault({ id: 'vault-1', bottle_caps: 100 }) })
+      await revalidating
+      expect(store.loadedVaults['vault-1'].bottle_caps).toBe(900)
+    })
   })
 
   describe('resource polling', () => {

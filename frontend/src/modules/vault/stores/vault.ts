@@ -3,11 +3,12 @@ import { useLocalStorage } from '@vueuse/core'
 import { usePolling } from '@/core/composables/usePolling'
 import { ref, computed, watch } from 'vue'
 import * as vaultApi from '../api/vault'
-import { handleStoreError } from '@/core/utils/errorHandler'
+import { handleStoreError, getErrorMessage } from '@/core/utils/errorHandler'
 import { useSse } from '@/core/composables/useEventStream'
 import { getAuthToken } from '@/core/utils/authToken'
 import { useToast } from '@/core/composables/useToast'
 import { useStorageStore } from '@/modules/storage/stores/storage'
+import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
 import type { DwellerTickSnapshot } from '@/modules/dwellers/models/dweller'
 import type { components } from '@/core/types/api.generated'
 
@@ -70,6 +71,19 @@ export const useVaultStore = defineStore('vault', () => {
   let mostRecentlyRequestedVaultId: string | null = null
   // Deduplicates concurrent loads for the same vault id.
   const inFlightLoads = new Map<string, Promise<void>>()
+  // Monotonic per-vault read epoch. A read that started before a mutation must not
+  // land on top of the post-mutation refresh, so the newest *issued* read wins.
+  const readEpochs = new Map<string, number>()
+
+  function beginVaultRead(id: string): number {
+    const epoch = (readEpochs.get(id) ?? 0) + 1
+    readEpochs.set(id, epoch)
+    return epoch
+  }
+
+  function isCurrentVaultRead(id: string, epoch: number): boolean {
+    return readEpochs.get(id) === epoch
+  }
 
   // Polling control
   const {
@@ -203,11 +217,12 @@ export const useVaultStore = defineStore('vault', () => {
     }
 
     const requestGeneration = sessionGeneration
+    const readEpoch = beginVaultRead(id)
     isLoading.value = true
     const loadPromise = (async () => {
       try {
         const data = await vaultApi.getVault(id)
-        if (requestGeneration !== sessionGeneration) return
+        if (requestGeneration !== sessionGeneration || !isCurrentVaultRead(id, readEpoch)) return
         loadedVaults.value[id] = data
         if (mostRecentlyRequestedVaultId === id) {
           adoptVault(id)
@@ -258,9 +273,10 @@ export const useVaultStore = defineStore('vault', () => {
 
   async function refreshVault(id: string) {
     const requestGeneration = sessionGeneration
+    const readEpoch = beginVaultRead(id)
     try {
       const data = await vaultApi.getVault(id)
-      if (requestGeneration !== sessionGeneration) return
+      if (requestGeneration !== sessionGeneration || !isCurrentVaultRead(id, readEpoch)) return
       loadedVaults.value[id] = data
       if (
         (activeVaultId.value === id || activeVaultId.value === null) &&
@@ -518,3 +534,77 @@ export const useVaultStore = defineStore('vault', () => {
     stopGameTickSse,
   }
 })
+
+/**
+ * Which projections a mutation can make stale. Each flag names a cache a
+ * caller knows it touched; passing no flags (the default) refreshes all of
+ * them, because a narrower guess is what let derived totals go stale.
+ */
+export interface VaultProjections {
+  /** Vault payload: `bottle_caps`, `stimpack`, `radaway`, `resource_warnings`. */
+  caps?: boolean
+  /** Vault payload resources (power/food/water) — same read as `caps`. */
+  resources?: boolean
+  /** Storage payload: item lists, `used_space`, `utilization_pct`, maintenance. */
+  items?: boolean
+  /** Stored supplies (`stimpack`/`radaway`) and the Nuka-Cola bottle count. */
+  supplies?: boolean
+}
+
+interface ProjectionRefresh {
+  source: string
+  run: () => Promise<unknown>
+}
+
+/**
+ * Re-read every cache a caps/items/supplies mutation can make stale: the vault
+ * payload, the storage cache (items, used space, maintenance) and the shared
+ * Nuka-Cola bottle count. Mutating actions call this after a successful write;
+ * polling and read paths must not.
+ *
+ * Never rejects: every source settles independently and a failure is logged
+ * only, so a mutation that succeeded is never reported as failed.
+ */
+export async function invalidateVaultProjections(
+  vaultId: string,
+  opts: VaultProjections = {}
+): Promise<void> {
+  if (!vaultId) return
+
+  // A selective call runs only the sources its flags name; the default
+  // (no flags) runs all three.
+  const selective = Object.keys(opts).length > 0
+  const wants = (...keys: (keyof VaultProjections)[]): boolean =>
+    !selective || keys.some((key) => opts[key] === true)
+
+  const refreshes: ProjectionRefresh[] = []
+  if (wants('caps', 'resources')) {
+    refreshes.push({ source: 'vault', run: () => useVaultStore().refreshVault(vaultId) })
+  }
+  if (wants('items', 'supplies')) {
+    // `refresh` retargets the storage store and blanks its cache when the id
+    // differs, so completing a mutation for a vault the user has navigated away
+    // from would empty the live storage view. Refresh only the vault the store
+    // already owns; a later visit reloads on mount.
+    refreshes.push({
+      source: 'storage',
+      run: () => {
+        const storage = useStorageStore()
+        if (storage.vaultId && storage.vaultId !== vaultId) return Promise.resolve()
+        return storage.refresh(vaultId)
+      },
+    })
+    refreshes.push({ source: 'nuka-cola', run: () => refreshNukaColaCount(vaultId) })
+  }
+
+  // The async wrapper turns a synchronous throw inside a source into a
+  // rejection, so one bad source cannot abort the batch.
+  const settled = await Promise.allSettled(refreshes.map(async ({ run }) => run()))
+  settled.forEach((result, index) => {
+    if (result.status === 'rejected') {
+      console.warn(
+        `Vault ${vaultId}: ${refreshes[index].source} projections stayed stale: ${getErrorMessage(result.reason)}`
+      )
+    }
+  })
+}

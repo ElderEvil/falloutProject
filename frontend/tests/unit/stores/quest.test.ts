@@ -8,6 +8,15 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useToast } from '@/core/composables/useToast'
 import axios from '@/core/plugins/axios'
 
+const invalidateVaultProjections = vi.hoisted(() => vi.fn())
+
+// Keep the real store; stub only the projection refresh so reward claims do not
+// fire extra reads into these axios fixtures.
+vi.mock('@/modules/vault/stores/vault', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/vault/stores/vault')>()
+  return { ...actual, invalidateVaultProjections }
+})
+
 vi.mock('@/core/plugins/axios')
 
 type VaultQuest = ReturnType<typeof useQuestStore>['vaultQuests'][number]
@@ -258,6 +267,7 @@ describe('Quest Store', () => {
       const store = useQuestStore()
       await store.claimQuestRewards('vault-123', 'quest-1')
       expect(axios.post).toHaveBeenCalledWith('/api/v1/quests/vault-123/quest-1/claim-rewards')
+      expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-123')
       expect(store.vaultQuests).toMatchObject([{ id: 'quest-1', is_completed: true }])
     })
 
@@ -317,9 +327,7 @@ describe('Quest Store', () => {
         }),
       ])
       // Bottles and dweller vitals both changed server-side.
-      expect(vi.mocked(axios.get).mock.calls.map(([url]) => url)).toEqual(
-        expect.arrayContaining(['/api/v1/storage/vault/vault-1/items'])
-      )
+      expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
       expect(
         vi.mocked(axios.get).mock.calls.some(([url]) => String(url).includes('/dwellers'))
       ).toBe(true)

@@ -16,7 +16,7 @@ import { useToast } from '@/core/composables/useToast'
 import { audioManager } from '@/core/audio/audioManager'
 import { useSse } from '@/core/composables/useEventStream'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
-import { useVaultStore } from '@/modules/vault/stores/vault'
+import { useVaultStore, invalidateVaultProjections } from '@/modules/vault/stores/vault'
 import { usePolling } from '@/core/composables/usePolling'
 
 export const useIncidentStore = defineStore('incident', () => {
@@ -154,6 +154,8 @@ export const useIncidentStore = defineStore('incident', () => {
     try {
       const response = await incidentApi.takeOverflow(vaultId, incidentId, index)
       applyOverflow(incidentId, response.unclaimed_loot)
+      // The loot lands in storage: its item list, used space and supplies moved.
+      void invalidateVaultProjections(vaultId)
       showSuccess('Held loot stored.')
     } catch (error) {
       handleStoreError(error, 'Failed to store held incident loot', false)
@@ -171,6 +173,8 @@ export const useIncidentStore = defineStore('incident', () => {
     try {
       const response = await incidentApi.sellOverflow(vaultId, incidentId, index)
       applyOverflow(incidentId, response.unclaimed_loot)
+      // Caps and the storage slot both changed; the vault card and /storage agree.
+      void invalidateVaultProjections(vaultId)
       showSuccess(`Sold for ${response.caps_granted} caps.`)
     } catch (error) {
       handleStoreError(error, 'Failed to sell held incident loot')

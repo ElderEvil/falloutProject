@@ -14,6 +14,15 @@ import type {
 } from '@/modules/combat/models/incident'
 import { IncidentType, IncidentStatus } from '@/modules/combat/models/incident'
 
+const invalidateVaultProjections = vi.hoisted(() => vi.fn())
+
+// Keep the real store (the incident store reads activeVaultId) but stub the
+// projection refresh so a claim's network reads never land in these fixtures.
+vi.mock('@/modules/vault/stores/vault', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/vault/stores/vault')>()
+  return { ...actual, invalidateVaultProjections }
+})
+
 vi.mock('@/modules/combat/api/incident')
 vi.mock('@/core/plugins/axios')
 const sseMock = vi.hoisted(() => ({
@@ -1250,6 +1259,7 @@ describe('Incident Store', () => {
       await store.takeOverflow('vault-1', 'incident-1', 0, 'token')
 
       expect(incidentApi.takeOverflow).toHaveBeenCalledWith('vault-1', 'incident-1', 0)
+      expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
       expect(store.aftermathForRoom('room-1')?.unclaimed).toEqual([])
       store.stopPolling()
     })
@@ -1264,6 +1274,7 @@ describe('Incident Store', () => {
       await store.sellOverflow('vault-1', 'incident-1', 0, 'token')
 
       expect(incidentApi.sellOverflow).toHaveBeenCalledWith('vault-1', 'incident-1', 0)
+      expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
       expect(sseMock.toast.success).toHaveBeenCalledWith('Sold for 12 caps.')
       store.stopPolling()
     })

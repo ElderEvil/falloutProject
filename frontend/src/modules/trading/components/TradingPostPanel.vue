@@ -9,6 +9,7 @@ import DwellerPlacesBadge from '@/modules/dwellers/components/DwellerPlacesBadge
 import { useToast } from '@/core/composables/useToast'
 import { notifyErrorOnce, getErrorMessage } from '@/core/utils/errorHandler'
 import { tradingService } from '../services/tradingService'
+import { invalidateVaultProjections } from '@/modules/vault/stores/vault'
 import type { TradeOffer } from '../models/trading'
 
 const props = defineProps<{ vaultId: string }>()
@@ -42,10 +43,13 @@ function lockedReason(offer: TradeOffer): string | null {
 
 async function sell(offer: TradeOffer) {
   busyDwellerId.value = offer.dweller.id
+  const vaultId = props.vaultId
   try {
-    const result = await tradingService.sellDweller(props.vaultId, offer.dweller.id)
+    const result = await tradingService.sellDweller(vaultId, offer.dweller.id)
     toast.success(`Sold for ${result.price} caps!`)
     await refreshMarket()
+    // Caps rose and the vault lost a dweller.
+    void invalidateVaultProjections(vaultId)
   } catch (error) {
     notifyErrorOnce(error, getErrorMessage(error, 'Failed to sell dweller'))
   } finally {
@@ -55,10 +59,13 @@ async function sell(offer: TradeOffer) {
 
 async function buy(offer: TradeOffer) {
   busyDwellerId.value = offer.dweller.id
+  const vaultId = props.vaultId
   try {
-    const result = await tradingService.buyDweller(props.vaultId, offer.dweller.id)
+    const result = await tradingService.buyDweller(vaultId, offer.dweller.id)
     toast.success(`${offer.dweller.first_name} joined the vault for ${result.price} caps!`)
     await refreshMarket()
+    // Caps fell and the vault gained a dweller.
+    void invalidateVaultProjections(vaultId)
   } catch (error) {
     notifyErrorOnce(error, getErrorMessage(error, 'Failed to buy dweller'))
   } finally {

@@ -3,7 +3,7 @@ import type { DwellerShort } from '../models/dweller'
 import { notifyErrorOnce, getErrorMessage, handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 import { useDwellerFilterStore } from './dwellerFilter'
-import { useVaultStore } from '@/modules/vault/stores/vault'
+import { invalidateVaultProjections, useVaultStore } from '@/modules/vault/stores/vault'
 import * as medicalApi from '../api/medical'
 import type { components } from '@/core/types/api.generated'
 
@@ -79,6 +79,8 @@ export const useDwellerMedicalStore = defineStore('dwellerMedical', () => {
       const data = await medicalApi.distributeRecoverySupplies(vaultId)
 
       await filterStore.refreshDwellerProjections(vaultId)
+      // Stimpacks and RadAway came out of storage, not the vault payload alone.
+      void invalidateVaultProjections(vaultId)
 
       const { dwellers_treated: treated, radaways_used: radaways, stimpaks_used: stimpaks } = data
       if (treated > 0) {

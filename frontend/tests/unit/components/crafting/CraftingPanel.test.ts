@@ -8,6 +8,13 @@ import type { CraftingOrder, CraftingRecipe } from '@/modules/crafting/models/cr
 const mockToast = createToastMock()
 const mockPlaySound = vi.fn()
 
+const invalidateVaultProjections = vi.hoisted(() => vi.fn())
+
+vi.mock('@/modules/vault/stores/vault', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/vault/stores/vault')>()
+  return { ...actual, invalidateVaultProjections }
+})
+
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
 vi.mock('@/core/composables/useSound', () => ({
   useSound: () => ({ playSound: mockPlaySound }),
@@ -179,6 +186,7 @@ describe('CraftingPanel', () => {
     expect(craftingService.startOrder).toHaveBeenCalledWith('vault-1', 'Pipe pistol', 'weapon')
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('Pipe pistol'))
     expect(mockPlaySound).toHaveBeenCalledWith('craftStart', 'sfx')
+    expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(wrapper.emitted('crafted')).toHaveLength(1)
   })
 
@@ -191,6 +199,7 @@ describe('CraftingPanel', () => {
 
     expect(mockToast.error).toHaveBeenCalled()
     expect(mockPlaySound).not.toHaveBeenCalled()
+    expect(invalidateVaultProjections).not.toHaveBeenCalled()
     expect(wrapper.emitted('crafted')).toBeUndefined()
   })
 
@@ -271,6 +280,7 @@ describe('CraftingPanel', () => {
     await flushPromises()
     expect(craftingService.cancelOrder).toHaveBeenCalledWith('vault-1', 'order-1')
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('refunded'))
+    expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(craftingService.listOrders).toHaveBeenCalledTimes(2)
     confirmSpy.mockRestore()
   })
@@ -286,6 +296,7 @@ describe('CraftingPanel', () => {
 
     expect(craftingService.collectOrder).toHaveBeenCalledWith('vault-1', 'order-1')
     expect(mockPlaySound).toHaveBeenCalledWith('success', 'ui')
+    expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(wrapper.emitted('crafted')).toHaveLength(1)
   })
 
@@ -301,6 +312,7 @@ describe('CraftingPanel', () => {
 
     expect(mockToast.error).toHaveBeenCalled()
     expect(mockPlaySound).not.toHaveBeenCalled()
+    expect(invalidateVaultProjections).not.toHaveBeenCalled()
   })
 
   it('shows the empty state when nothing is craftable', async () => {

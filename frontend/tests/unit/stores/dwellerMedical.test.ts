@@ -8,6 +8,13 @@ import { useDwellerMedicalStore } from '@/modules/dwellers/stores/dwellerMedical
 
 const toastMock = createToastMock()
 
+const invalidateVaultProjections = vi.hoisted(() => vi.fn())
+
+vi.mock('@/modules/vault/stores/vault', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/vault/stores/vault')>()
+  return { ...actual, invalidateVaultProjections }
+})
+
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
 vi.mock('@/core/composables/useToast', () => ({
@@ -48,6 +55,7 @@ describe('useDwellerMedicalStore', () => {
     expect(result).toEqual(payload)
     expect(filterStore.dwellers).toEqual([{ id: 'd1', radiation: 0 }])
     expect(filterStore.allDwellers).toEqual([{ id: 'd1', radiation: 0 }])
+    expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(toastMock.success).toHaveBeenCalledWith(
       'Treated 3 dwellers with 3 RadAway and 3 Stimpack'
     )
@@ -138,6 +146,7 @@ describe('useDwellerMedicalStore', () => {
     const result = await medicalStore.distributeRecoverySupplies('vault-1')
     expect(result).toBeNull()
     expect(axios.get).not.toHaveBeenCalled()
+    expect(invalidateVaultProjections).not.toHaveBeenCalled()
     expect(filterStore.dwellers).toEqual([{ id: 'd1', radiation: 50 }])
   })
 

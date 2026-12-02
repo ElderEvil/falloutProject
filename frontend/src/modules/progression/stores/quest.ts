@@ -7,8 +7,7 @@ import { formatGrantedReward, isQuestReturning, isStateQuestCategory } from '../
 import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
-import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
-import { useVaultStore } from '@/modules/vault/stores/vault'
+import { invalidateVaultProjections, useVaultStore } from '@/modules/vault/stores/vault'
 import { notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
 
 type QuestCompleteResponse = components['schemas']['QuestCompleteResponse']
@@ -228,7 +227,7 @@ export const useQuestStore = defineStore('quest', () => {
       } else {
         toast.success('Quest rewards claimed!')
       }
-      void refreshNukaColaCount(vaultId)
+      void invalidateVaultProjections(vaultId)
     } catch (error: unknown) {
       const errorMessage = apiErrorDetail(error, 'Failed to claim quest rewards')
       notifyErrorOnce(error, errorMessage)
@@ -331,7 +330,8 @@ export const useQuestStore = defineStore('quest', () => {
 
     const rushed = result.quest
     vaultQuests.value = vaultQuests.value.map((quest) => (quest.id === rushed.id ? rushed : quest))
-    void refreshNukaColaCount(vaultId)
+    // Bottles were spent from storage; the count and the item list both moved.
+    void invalidateVaultProjections(vaultId)
     // Encounter damage lands on the party and a repelled party is released.
     if (!rushed.is_reward_ready) {
       const { [rushed.id]: _cancelled, ...remainingParties } = questPartyMap.value

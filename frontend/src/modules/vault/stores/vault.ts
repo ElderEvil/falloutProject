@@ -3,11 +3,12 @@ import { useLocalStorage } from '@vueuse/core'
 import { usePolling } from '@/core/composables/usePolling'
 import { ref, computed, watch } from 'vue'
 import * as vaultApi from '../api/vault'
-import { handleStoreError } from '@/core/utils/errorHandler'
+import { handleStoreError, getErrorMessage } from '@/core/utils/errorHandler'
 import { useSse } from '@/core/composables/useEventStream'
 import { getAuthToken } from '@/core/utils/authToken'
 import { useToast } from '@/core/composables/useToast'
 import { useStorageStore } from '@/modules/storage/stores/storage'
+import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
 import type { DwellerTickSnapshot } from '@/modules/dwellers/models/dweller'
 import type { components } from '@/core/types/api.generated'
 
@@ -518,3 +519,68 @@ export const useVaultStore = defineStore('vault', () => {
     stopGameTickSse,
   }
 })
+
+/**
+ * Which projections a mutation can make stale. Each flag names a cache a
+ * caller knows it touched; passing no flags (the default) refreshes all of
+ * them, because a narrower guess is what let derived totals go stale.
+ */
+export interface VaultProjections {
+  /** Vault payload: `bottle_caps`, `stimpack`, `radaway`, `resource_warnings`. */
+  caps?: boolean
+  /** Vault payload resources (power/food/water) — same read as `caps`. */
+  resources?: boolean
+  /** Storage payload: item lists, `used_space`, `utilization_pct`, maintenance. */
+  items?: boolean
+  /** Stored supplies (`stimpack`/`radaway`) and the Nuka-Cola bottle count. */
+  supplies?: boolean
+}
+
+interface ProjectionRefresh {
+  source: string
+  run: () => Promise<unknown>
+}
+
+/**
+ * Re-read every cache a caps/items/supplies mutation can make stale: the vault
+ * payload, the storage cache (items, used space, maintenance) and the shared
+ * Nuka-Cola bottle count. Mutating actions call this after a successful write;
+ * polling and read paths must not.
+ *
+ * Never rejects: every source settles independently and a failure is logged
+ * only, so a mutation that succeeded is never reported as failed.
+ */
+export async function invalidateVaultProjections(
+  vaultId: string,
+  opts: VaultProjections = {}
+): Promise<void> {
+  if (!vaultId) return
+
+  // A selective call runs only the sources its flags name; the default
+  // (no flags) runs all three.
+  const selective = Object.keys(opts).length > 0
+  const wants = (...keys: (keyof VaultProjections)[]): boolean =>
+    !selective || keys.some((key) => opts[key] === true)
+
+  const refreshes: ProjectionRefresh[] = []
+  if (wants('caps', 'resources')) {
+    refreshes.push({ source: 'vault', run: () => useVaultStore().refreshVault(vaultId) })
+  }
+  if (wants('items', 'supplies')) {
+    // `refreshIfActive` is gated on mounted consumers; a mutation can land
+    // while the storage view is closed, so the unconditional read is required.
+    refreshes.push({ source: 'storage', run: () => useStorageStore().refresh(vaultId) })
+    refreshes.push({ source: 'nuka-cola', run: () => refreshNukaColaCount(vaultId) })
+  }
+
+  // The async wrapper turns a synchronous throw inside a source into a
+  // rejection, so one bad source cannot abort the batch.
+  const settled = await Promise.allSettled(refreshes.map(async ({ run }) => run()))
+  settled.forEach((result, index) => {
+    if (result.status === 'rejected') {
+      console.warn(
+        `Vault ${vaultId}: ${refreshes[index].source} projections stayed stale: ${getErrorMessage(result.reason)}`
+      )
+    }
+  })
+}

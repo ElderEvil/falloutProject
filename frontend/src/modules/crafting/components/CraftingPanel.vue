@@ -30,6 +30,7 @@ import { useNow } from '@/core/composables/useNow'
 import { computeRemainingSeconds, formatDuration, parseUtcMs } from '@/core/utils/time'
 import { notifyErrorOnce, getErrorMessage } from '@/core/utils/errorHandler'
 import { craftingService } from '../services/craftingService'
+import { invalidateVaultProjections } from '@/modules/vault/stores/vault'
 import type { CraftableItemType, CraftingOrder, CraftingRecipe } from '../models/crafting'
 
 interface Props {
@@ -181,14 +182,17 @@ async function loadAll() {
 
 async function handleStart(recipe: CraftingRecipe) {
   if (!props.vaultId || busyKey.value) return
+  const vaultId = props.vaultId
   busyKey.value = recipe.name
   try {
-    const order = await craftingService.startOrder(props.vaultId, recipe.name, props.itemType)
+    const order = await craftingService.startOrder(vaultId, recipe.name, props.itemType)
     playSound('craftStart', 'sfx')
     toast.success(
       `Queued ${order.item_name} (${order.junk_spent} materials, ${order.caps_spent} caps)`
     )
     await loadAll()
+    // Junk, caps and the materials summary moved; the panel may have no listener.
+    void invalidateVaultProjections(vaultId)
     emit('crafted')
   } catch (error) {
     notifyErrorOnce(error, getErrorMessage(error) || `Failed to queue ${recipe.name}`)
@@ -221,6 +225,8 @@ async function handleCancel(order: CraftingOrder) {
     await craftingService.cancelOrder(vaultId, order.id)
     toast.success(`Cancelled ${order.item_name}; materials refunded.`)
     await loadAll()
+    // Cancelling emits nothing to a parent, so the refund is re-read here.
+    void invalidateVaultProjections(vaultId)
   } catch (error) {
     notifyErrorOnce(error, getErrorMessage(error) || `Failed to cancel ${order.item_name}`)
   } finally {
@@ -230,12 +236,15 @@ async function handleCancel(order: CraftingOrder) {
 
 async function handleCollect(order: CraftingOrder) {
   if (!props.vaultId || busyKey.value) return
+  const vaultId = props.vaultId
   busyKey.value = order.id
   try {
-    const result = await craftingService.collectOrder(props.vaultId, order.id)
+    const result = await craftingService.collectOrder(vaultId, order.id)
     playSound('success', 'ui')
     toast.success(`Crafted ${result.name}`)
     await loadAll()
+    // The finished item landed in storage; used space and the item list changed.
+    void invalidateVaultProjections(vaultId)
     emit('crafted')
   } catch (error) {
     notifyErrorOnce(error, getErrorMessage(error) || `Failed to collect ${order.item_name}`)

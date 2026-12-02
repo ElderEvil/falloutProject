@@ -13,6 +13,13 @@ import type {
 
 const mockToast = createToastMock()
 
+const invalidateVaultProjections = vi.hoisted(() => vi.fn())
+
+vi.mock('@/modules/vault/stores/vault', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/vault/stores/vault')>()
+  return { ...actual, invalidateVaultProjections }
+})
+
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
 // The auth store auto-fetches the user when a token exists; resolve it so the
 // store keeps the token instead of logging out on the real (unavailable) API.
@@ -122,6 +129,7 @@ describe('TradingPostPanel', () => {
 
     expect(tradingService.sellDweller).toHaveBeenCalledWith('vault-1', 'dweller-1')
     expect(mockToast.success).toHaveBeenCalledWith('Sold for 100 caps!')
+    expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(tradingService.getMarket).toHaveBeenCalledTimes(2)
   })
 
@@ -135,6 +143,7 @@ describe('TradingPostPanel', () => {
 
     expect(tradingService.buyDweller).toHaveBeenCalledWith('vault-1', 'dweller-1')
     expect(mockToast.success).toHaveBeenCalledWith('Nora joined the vault for 100 caps!')
+    expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(tradingService.getMarket).toHaveBeenCalledTimes(2)
   })
 

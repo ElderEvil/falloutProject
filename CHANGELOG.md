@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.58.1 (2026-12-02)
+
+### Code Refactoring
+
+* **dwellers:** patch both cached dweller projections in one call f64f6fe
+* **dwellers:** patch every cached projection with one call ([#1654](https://github.com/ElderEvil/falloutProject/issues/1654)) 5dda14c
+
 ## 3.58.0 (2026-12-02)
 
 ### Features

@@ -252,6 +252,10 @@ class GameLoopService:
         # After happiness so the recruitment rate reads the freshest value.
         with tick_phase("radio"):
             results["updates"]["radio"] = await self._process_radio(db_session, vault_id, seconds_passed)
+            # The radio stages recruitment and its caps withdrawal without committing, and
+            # the payload above already reports them. Commit here so the best-effort
+            # sampler below can fail and roll back without making that report a lie.
+            await db_session.commit()
 
         # Best-effort sampling: a vitals failure must never abort the tick or reach its SSE payload.
         try:

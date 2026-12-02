@@ -33,6 +33,17 @@ function assertSanePaths(paths: string[]): void {
 }
 
 describe('buildVitalsChart', () => {
+  it('draws a dot for each reading that stands alone in its segment', () => {
+    const gap = BUCKET * (GAP_BUCKET_FACTOR + 1)
+    const chart = buildVitalsChart([sample({ sampled_at: 0 }), sample({ sampled_at: gap })], 'power', {
+      bucketSeconds: BUCKET,
+    })
+
+    expect(chart.gapCount).toBe(1)
+    expect(chart.linePaths).toEqual([])
+    expect(chart.dots.map((dot) => dot.sampledAt)).toEqual([0, gap])
+  })
+
   it('reports an empty series without inventing geometry', () => {
     const chart = buildVitalsChart([], 'power', { bucketSeconds: BUCKET })
 

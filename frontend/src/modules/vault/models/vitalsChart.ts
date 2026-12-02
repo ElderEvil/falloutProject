@@ -73,6 +73,8 @@ export interface VitalsChartGeometry {
   /** Convenience mirrors of the non-empty segment paths for template `v-for`. */
   linePaths: string[]
   areaPaths: string[]
+  /** Readings alone in their segment: no path exists, so the template draws dots. */
+  dots: VitalsChartPoint[]
   /** y of the capacity rule, or null for happiness (fixed 0..100 domain). */
   capacityY: number | null
   /** Value the y-axis was normalised against (0 when the series is empty). */
@@ -146,6 +148,7 @@ export function buildVitalsChart(
       points: [],
       linePaths: [],
       areaPaths: [],
+      dots: [],
       capacityY: null,
       domainMax: 0,
       gapCount: 0,
@@ -220,6 +223,9 @@ export function buildVitalsChart(
     points,
     linePaths: segments.map((segment) => segment.linePath).filter(Boolean),
     areaPaths: segments.map((segment) => segment.areaPath).filter(Boolean),
+    dots: segments
+      .filter((segment) => segment.points.length === 1)
+      .flatMap((segment) => segment.points),
     capacityY,
     domainMax: round(domainMax),
     gapCount,

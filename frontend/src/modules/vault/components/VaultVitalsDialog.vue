@@ -264,9 +264,10 @@ watch(
                   vector-effect="non-scaling-stroke"
                 />
                 <circle
-                  v-if="row.chart.points.length === 1"
-                  :cx="row.chart.points[0]!.x"
-                  :cy="row.chart.points[0]!.y"
+                  v-for="dot in row.chart.dots"
+                  :key="`dot-${dot.sampledAt}`"
+                  :cx="dot.x"
+                  :cy="dot.y"
                   r="1.5"
                   class="vitals-dot fill-theme-primary"
                 />

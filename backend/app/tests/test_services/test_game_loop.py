@@ -263,6 +263,34 @@ class TestProcessVaultTick:
         assert "vitals" not in result["updates"]
         assert any("Vitals sampling failed" in record.getMessage() for record in caplog.records)
 
+    async def test_a_sampling_failure_cannot_roll_back_what_the_radio_reported(self, async_session, vault):
+        """The radio stages recruitment without committing and reports it in the payload.
+
+        The tick commits that phase before the best-effort sampler runs; otherwise a
+        sampling failure rolls back recruits the results and SSE payload still claim.
+        """
+        original = vault.happiness
+        vault.happiness = original - 1 if original > 0 else original + 1
+        expected = vault.happiness
+
+        async def radio_that_stages_a_recruit(db_session, vault_id, seconds_passed):
+            db_session.add(vault)
+            return {"recruited": 1, "raids": 0}
+
+        error = SQLAlchemyError("vitals write failed")
+        with (
+            patch.object(
+                game_loop_service, "_process_radio", new_callable=AsyncMock, side_effect=radio_that_stages_a_recruit
+            ),
+            patch("app.services.game_loop_service.record_sample", new_callable=AsyncMock, side_effect=error),
+        ):
+            result = await self._patched_tick(async_session, vault)
+
+        updates = result.get("updates") or {}
+        assert updates.get("radio", {}).get("recruited") == 1
+        await async_session.refresh(vault)
+        assert vault.happiness == expected
+
     async def test_paused_vault_records_no_vitals_sample(self, async_session, vault):
         await game_loop_service.pause_vault(async_session, vault.id)
 

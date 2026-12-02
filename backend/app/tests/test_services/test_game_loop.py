@@ -239,6 +239,67 @@ class TestProcessVaultTick:
         result = await self._patched_tick(async_session, vault, resource_error=error)
         assert "error" in result["updates"]["resources"]
 
+    async def test_records_a_vitals_sample_without_touching_the_payload(self, async_session, vault):
+        result = await self._patched_tick(async_session, vault)
+
+        assert result["updates"]["resources"]["power"] == 100
+        assert "vitals" not in result["updates"]
+
+        game_state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+        assert len(game_state.vitals_samples) == 1
+        sample = game_state.vitals_samples[0]
+        assert sample["game_time"] == game_state.total_game_time
+        assert sample["power"] == vault.power
+
+    async def test_vitals_failure_does_not_abort_the_tick(self, async_session, vault, caplog):
+        error = SQLAlchemyError("vitals write failed")
+        with (
+            caplog.at_level(logging.ERROR, logger="app.services.game_loop_service"),
+            patch("app.services.game_loop_service.record_sample", new_callable=AsyncMock, side_effect=error),
+        ):
+            result = await self._patched_tick(async_session, vault)
+
+        assert result["updates"]["resources"]["power"] == 100
+        assert "vitals" not in result["updates"]
+        assert any("Vitals sampling failed" in record.getMessage() for record in caplog.records)
+
+    async def test_a_sampling_failure_cannot_roll_back_what_the_radio_reported(self, async_session, vault):
+        """The radio stages recruitment without committing and reports it in the payload.
+
+        The tick commits that phase before the best-effort sampler runs; otherwise a
+        sampling failure rolls back recruits the results and SSE payload still claim.
+        """
+        original = vault.happiness
+        vault.happiness = original - 1 if original > 0 else original + 1
+        expected = vault.happiness
+
+        async def radio_that_stages_a_recruit(db_session, vault_id, seconds_passed):
+            db_session.add(vault)
+            return {"recruited": 1, "raids": 0}
+
+        error = SQLAlchemyError("vitals write failed")
+        with (
+            patch.object(
+                game_loop_service, "_process_radio", new_callable=AsyncMock, side_effect=radio_that_stages_a_recruit
+            ),
+            patch("app.services.game_loop_service.record_sample", new_callable=AsyncMock, side_effect=error),
+        ):
+            result = await self._patched_tick(async_session, vault)
+
+        updates = result.get("updates") or {}
+        assert updates.get("radio", {}).get("recruited") == 1
+        await async_session.refresh(vault)
+        assert vault.happiness == expected
+
+    async def test_paused_vault_records_no_vitals_sample(self, async_session, vault):
+        await game_loop_service.pause_vault(async_session, vault.id)
+
+        result = await game_loop_service.process_vault_tick(async_session, vault.id)
+
+        assert result["status"] == "paused"
+        game_state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+        assert game_state.vitals_samples == []
+
 
 class TestProcessDwellers:
     @pytest.mark.parametrize(("dead", "expected"), [(True, 0), (False, 1)], ids=["already_dead", "health_zero"])

@@ -3,7 +3,7 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import CurrentActiveUser, CurrentSuperuser, DBSession, get_user_vault_or_403
 from app.core.enums import IncidentType
@@ -21,9 +21,16 @@ from app.schemas.incident import (
     PendingIncidentOverflowRead,
 )
 from app.schemas.overflow import OverflowActionRequest, OverflowActionResponse
-from app.schemas.system import GameBalanceResponse, GameStateResponse, PresenceResponse, VaultTickResponse
+from app.schemas.system import (
+    GameBalanceResponse,
+    GameStateResponse,
+    PresenceResponse,
+    VaultTickResponse,
+    VaultVitalsHistoryResponse,
+)
 from app.services.combat.incident_service import incident_service
 from app.services.game_loop_service import game_loop_service
+from app.services.vault.vitals import get_history
 from app.utils.serialize import serialize_optional_utc_datetime
 
 router = APIRouter(prefix="/game", tags=["Game"])
@@ -131,6 +138,17 @@ async def get_game_state(
 ) -> dict[str, Any]:
     """Get current game state for a vault."""
     return await game_loop_service.get_vault_status(db_session, vault.id)
+
+
+@router.get("/vaults/{vault_id}/vitals", response_model=VaultVitalsHistoryResponse, status_code=200)
+async def get_vault_vitals_history(
+    *,
+    vault: Annotated[Vault, Depends(get_user_vault_or_403)],
+    db_session: DBSession,
+    window_hours: Annotated[int, Query(ge=1, le=24)] = 6,
+) -> VaultVitalsHistoryResponse:
+    """Return the bounded vitals series for a vault, oldest sample first."""
+    return await get_history(db_session, vault.id, window_hours)
 
 
 @router.get("/vaults/{vault_id}/incidents", response_model=IncidentListResponse, status_code=200)

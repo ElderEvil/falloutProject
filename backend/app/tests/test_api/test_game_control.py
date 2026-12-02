@@ -10,6 +10,8 @@ from app.models.storage import Storage
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.schemas.vault import VaultNumber
+from app.services.game_loop_service import game_loop_service
+from app.services.vault import vitals
 from app.services.vault_service import vault_service
 from app.tests.factory.rooms import create_fake_room
 from app.utils.static_data import game_data_store
@@ -303,3 +305,52 @@ async def test_incident_overflow_is_discoverable_sellable_and_takeable(
     assert sold.status_code == 200
     assert sold.json()["caps_granted"] > 0
     assert sold.json()["unclaimed_loot"] == []
+
+
+async def test_vault_vitals_history_for_the_owner(async_client, async_session, normal_user_token_headers):
+    vault = await _vault(async_session, 986)
+    game_state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    game_state.vitals_samples = [vitals.build_sample(vault, 900), vitals.build_sample(vault, 600)]
+    async_session.add(game_state)
+    await async_session.commit()
+
+    response = await async_client.get(
+        f"/game/vaults/{vault.id}/vitals", headers=normal_user_token_headers, params={"window_hours": 1}
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["bucket_seconds"] == vitals.SAMPLE_BUCKET_SECONDS
+    assert data["window_seconds"] == 3600
+    assert [sample["game_time"] for sample in data["samples"]] == [600, 900]
+    assert set(data["samples"][0]) == {
+        "game_time",
+        "sampled_at",
+        "power",
+        "power_max",
+        "food",
+        "food_max",
+        "water",
+        "water_max",
+        "happiness",
+        "caps",
+    }
+
+
+async def test_vault_vitals_history_rejects_a_foreign_vault(async_client, vault, normal_user_token_headers):
+    response = await async_client.get(f"/game/vaults/{vault.id}/vitals", headers=normal_user_token_headers)
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("window_hours", [0, 25])
+async def test_vault_vitals_history_rejects_an_out_of_range_window(
+    async_client, async_session, normal_user_token_headers, window_hours
+):
+    vault = await _vault(async_session, 985)
+
+    response = await async_client.get(
+        f"/game/vaults/{vault.id}/vitals", headers=normal_user_token_headers, params={"window_hours": window_hours}
+    )
+
+    assert response.status_code == 422

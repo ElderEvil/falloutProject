@@ -58,6 +58,10 @@ class GameState(BaseUUIDModel, GameStateBase, TimeStampMixin, table=True):
     recent_tick_ids: list[str] = Field(
         default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]")
     )
+    # One bucketed vitals reading per entry; the empty list is correct for vaults that predate sampling.
+    vitals_samples: list[dict] = Field(
+        default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]")
+    )
 
     vault_id: UUID = Field(foreign_key="vault.id", unique=True, index=True, ondelete="CASCADE")
 

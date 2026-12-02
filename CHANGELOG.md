@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.57.2 (2026-12-02)
+
+### Bug Fixes
+
+* **game:** gate the debug endpoints to superusers 10dea2d
+* **game:** gate the debug endpoints to superusers ([#1646](https://github.com/ElderEvil/falloutProject/issues/1646)) f6e004b
+* **game:** gate the incident spawn hook to superusers e7a28a2
+
+### Continuous Integration
+
+* **desktop:** make the Tauri build opt-in e74741e
+* **desktop:** make the Tauri build opt-in ([#1651](https://github.com/ElderEvil/falloutProject/issues/1651)) be034b1, closes #1650
+
 ## 3.57.1 (2026-12-02)
 
 ### Bug Fixes

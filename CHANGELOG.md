@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.58.0 (2026-12-02)
+
+### Features
+
+* **storage:** stack identical weapons and outfits like junk 77d05a5
+* **storage:** stack identical weapons and outfits like junk ([#1653](https://github.com/ElderEvil/falloutProject/issues/1653)) daac4a0
+
 ## 3.57.3 (2026-12-02)
 
 ### Bug Fixes

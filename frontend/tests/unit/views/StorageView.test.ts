@@ -320,6 +320,31 @@ describe('StorageView', () => {
     }
   )
 
+  it('stacks identical weapons and sells the whole stack at once', async () => {
+    const items = {
+      ...noItems(),
+      weapons: [
+        { id: 'w1', name: 'Pipe rifle', rarity: 'common', value: 10 },
+        { id: 'w2', name: 'Pipe rifle', rarity: 'common', value: 10 },
+        { id: 'w3', name: 'Pipe rifle', rarity: 'rare', value: 40 },
+      ],
+    }
+    const wrapper = await mountWith(items)
+
+    const cards = wrapper.findAllComponents({ name: 'StorageItemCard' })
+    // Two commons stack; the rare one is a different item and stays alone.
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!.props('count')).toBe(2)
+    expect(cards[1]!.props('count')).toBe(1)
+
+    vi.mocked(axios.post).mockResolvedValue({ data: {} })
+    cards[0]!.vm.$emit('sellAll')
+    await flushPromises()
+
+    expect(axios.post).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it('does not show a load error when a tick supersedes a sell refresh', async () => {
     const items = {
       ...noItems(),

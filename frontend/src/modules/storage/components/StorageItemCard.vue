@@ -29,11 +29,12 @@ const emit = defineEmits<{
 
 const rarityBorderClass = computed(() => getRarityBorderClass((item as any).rarity))
 
-const showSellAll = computed(() => count > 1 && itemType === 'junk')
-
 const isActionable = computed(
   () => itemType === 'weapon' || itemType === 'outfit' || itemType === 'junk'
 )
+
+// Junk, weapons and outfits can be identical in bulk, so a stack offers "Sell all".
+const showSellAll = computed(() => count > 1 && isActionable.value)
 
 const isOpenable = computed(() => itemType === 'lunchbox' || itemType === 'pet_carrier')
 </script>

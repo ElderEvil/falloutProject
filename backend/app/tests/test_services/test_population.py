@@ -72,7 +72,7 @@ class TestSummarize:
         assert all(bucket.count >= 0 for bucket in summary.by_rarity)
 
     async def test_excludes_dead_and_soft_deleted(self, async_session: AsyncSession, vault, dweller_data: dict):
-        await _add(async_session, vault, dweller_data, first_name="Alive")
+        await _add(async_session, vault, dweller_data, first_name="Alive", gender=GenderEnum.MALE)
         dead = await _add(async_session, vault, dweller_data, first_name="Dead")
         gone = await _add(async_session, vault, dweller_data, first_name="Gone")
         dead.is_dead = True

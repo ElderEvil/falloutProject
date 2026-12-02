@@ -252,6 +252,9 @@ export const useExplorationStore = defineStore('exploration', () => {
               rewards,
             })
           }
+          // The tick auto-completed the run: the dweller is back home, so the room
+          // that rendered them as exploring has to be told without waiting for a poll.
+          void dwellerFilter.refreshDwellerProjections(currentVaultId)
           return
         }
 
@@ -389,6 +392,8 @@ export const useExplorationStore = defineStore('exploration', () => {
 
       explorations.value.push(exploration)
       activeExplorations.value[exploration.id] = exploration
+      // The dweller left their room: both projections must follow before the caller moves on.
+      await dwellerFilter.refreshDwellerProjections(vaultId)
 
       return exploration
     } catch (err) {
@@ -421,6 +426,7 @@ export const useExplorationStore = defineStore('exploration', () => {
         purpose,
       })) as unknown as Exploration
       upsertExploration(exploration)
+      await dwellerFilter.refreshDwellerProjections(vaultId)
       return exploration
     } catch (err) {
       handleStoreError(err, 'Failed to dispatch dweller')
@@ -542,6 +548,7 @@ export const useExplorationStore = defineStore('exploration', () => {
         lastRewards.value = response.rewards_summary as unknown as RewardsSummary
 
       upsertExploration(response.exploration as unknown as Exploration)
+      await dwellerFilter.refreshDwellerProjections(response.exploration.vault_id)
 
       toast.success('Dweller recalled — heading home')
       return response
@@ -564,6 +571,7 @@ export const useExplorationStore = defineStore('exploration', () => {
         lastRewards.value = response.rewards_summary as unknown as RewardsSummary
 
       upsertExploration(response.exploration as unknown as Exploration)
+      await dwellerFilter.refreshDwellerProjections(response.exploration.vault_id)
 
       if (response.rewards_summary) toast.success('Exploration completed successfully!')
       return response

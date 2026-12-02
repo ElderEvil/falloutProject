@@ -114,17 +114,17 @@ export function useSendToWasteland(vaultId: () => string | null) {
     suggestedHeading.value = null
   }
 
-  const confirm = async (
-    payload: { duration: number; stimpaks: number; radaways: number },
-    refresh?: () => Promise<void>
-  ): Promise<boolean> => {
+  const confirm = async (payload: {
+    duration: number
+    stimpaks: number
+    radaways: number
+  }): Promise<boolean> => {
     const vId = vaultId()
     if (!pendingDweller.value || !vId || !authStore.token || isSending.value) return false
 
     isSending.value = true
     const { dwellerId, firstName, lastName } = pendingDweller.value
     const heading = pendingDweller.value.headingDegrees ?? suggestedHeading.value
-    let dispatched = false
     try {
       await explorationStore.sendDwellerToWasteland(
         vId,
@@ -141,23 +141,14 @@ export function useSendToWasteland(vaultId: () => string | null) {
       pendingDweller.value = null
       pendingPrefill.value = null
       suggestedHeading.value = null
-      dispatched = true
+      // The store refreshes both dweller projections itself; callers own no refresh.
+      return true
     } catch (error) {
       notifyErrorOnce(error, 'Failed to send dweller to wasteland')
       return false
     } finally {
       isSending.value = false
     }
-
-    // Refresh is best-effort: a refresh failure must not mask a successful dispatch.
-    if (dispatched && refresh) {
-      try {
-        await refresh()
-      } catch {
-        // dispatch already succeeded; ignore refresh errors
-      }
-    }
-    return dispatched
   }
 
   return {

@@ -64,6 +64,11 @@ describe('Quest Store', () => {
     expect(axios.post).toHaveBeenCalledExactlyOnceWith('/api/v1/quests/vault-1/quest-1/start', {
       dweller_ids: ['dweller-1', 'dweller-2'],
     })
+    // Both dweller projections are re-read: rooms must stop drawing the party.
+    const dwellerReads = vi
+      .mocked(axios.get)
+      .mock.calls.filter(([url]) => String(url).includes('/dwellers/vault/vault-1/'))
+    expect(dwellerReads).toHaveLength(2)
   })
 
   describe('Computed Properties', () => {

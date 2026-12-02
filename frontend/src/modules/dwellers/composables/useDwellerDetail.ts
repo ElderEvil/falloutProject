@@ -290,19 +290,20 @@ export function useDwellerDetail(
       dweller.value
     )
   }
-  const handleSendWastelandConfirm = (payload: {
+  const handleSendWastelandConfirm = async (payload: {
     duration: number
     stimpaks: number
     radaways: number
   }) => {
-    const pendingDwellerId = sendWasteland.pendingDweller.value?.dwellerId
-    if (!pendingDwellerId) return Promise.resolve(false)
-    return sendWasteland.confirm(payload, async () => {
-      await Promise.all([
-        dwellerStore.fetchDwellerDetails(pendingDwellerId, true),
-        vaultStore.refreshVault(vaultId.value),
-      ])
-    })
+    const sent = await sendWasteland.confirm(payload)
+    // Dispatch spends stimpaks/RadAway; the store refreshes both dweller projections,
+    // including this dweller's cached detail.
+    if (sent) {
+      void vaultStore.refreshVault(vaultId.value).catch((error: unknown) => {
+        console.warn('Vault supplies stay stale after a dispatch', error)
+      })
+    }
+    return sent
   }
 
   const generateDwellerInfo = () =>

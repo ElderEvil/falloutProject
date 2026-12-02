@@ -4,11 +4,14 @@ import { getExitRequests, grantExit, refuseExit } from '../api/exitRequests'
 import type { components } from '@/core/types/api.generated'
 import { notifyErrorOnce, getErrorMessage } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
+import { useVaultStore } from '@/modules/vault/stores/vault'
+import { useDwellerFilterStore } from './dwellerFilter'
 
 type ExitRequest = components['schemas']['ExitRequestRead']
 
 export const useExitRequestStore = defineStore('exitRequests', () => {
   const toast = useToast()
+  const vaultStore = useVaultStore()
 
   const requests = ref<ExitRequest[]>([])
   const isLoading = ref(false)
@@ -31,6 +34,11 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
     try {
       const decision = await grantExit(dwellerId)
       requests.value = requests.value.filter((request) => request.dweller_id !== dwellerId)
+      // The dweller left the vault entirely: the room must stop drawing them.
+      const vaultId = vaultStore.activeVaultId
+      // Resolved on demand: this store is created by a modal that only reads until a
+      // decision is made, and the filter store drags in the whole dweller graph.
+      if (vaultId) await useDwellerFilterStore().refreshDwellerProjections(vaultId)
       toast.warning(`${decision.dweller_name} walked out and did not look back.`)
       return true
     } catch (error) {

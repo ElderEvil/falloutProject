@@ -154,17 +154,20 @@ const handleDropError = (message: string) => {
   toast.error(message)
 }
 
-const handleSendWastelandConfirm = (payload: {
+const handleSendWastelandConfirm = async (payload: {
   duration: number
   stimpaks: number
   radaways: number
-}) =>
-  sendWasteland.confirm(payload, () =>
-    Promise.all([
-      vaultStore.refreshVault(vaultId.value),
-      dwellerStore.fetchDwellersByVault(vaultId.value),
-    ]).then(() => undefined)
-  )
+}) => {
+  const sent = await sendWasteland.confirm(payload)
+  // Dispatch spends stimpaks/RadAway; the dweller projections refresh inside the store.
+  if (sent) {
+    void vaultStore.refreshVault(vaultId.value).catch((error: unknown) => {
+      console.warn('Vault supplies stay stale after a dispatch', error)
+    })
+  }
+  return sent
+}
 
 // --- Explorer actions ---
 

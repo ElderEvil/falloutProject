@@ -82,11 +82,10 @@ export function useExplorationFinish(vaultId?: MaybeRefOrGetter<string | undefin
 
       options.onFinished?.(exploration.dweller_id)
 
+      // The completing action refreshes both dweller projections itself; only the
+      // vault (caps, supplies, loot) is left for this caller.
       const vault = toValue(vaultId)
-      if (vault) {
-        await vaultStore.refreshVault(vault)
-        await dwellerStore.fetchDwellersByVault(vault)
-      }
+      if (vault) await vaultStore.refreshVault(vault)
     } catch (error) {
       notifyErrorOnce(error, errorMessage)
     }

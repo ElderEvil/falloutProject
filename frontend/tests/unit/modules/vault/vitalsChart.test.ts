@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vite-plus/test'
+import {
+  buildVitalsChart,
+  CHART_HEIGHT,
+  CHART_WIDTH,
+  GAP_BUCKET_FACTOR,
+  type VaultVitalsSample,
+} from '@/modules/vault/models/vitalsChart'
+
+const BUCKET = 300
+
+function sample(overrides: Partial<VaultVitalsSample> = {}): VaultVitalsSample {
+  return {
+    game_time: 0,
+    sampled_at: 0,
+    power: 50,
+    power_max: 100,
+    food: 50,
+    food_max: 100,
+    water: 50,
+    water_max: 100,
+    happiness: 50,
+    caps: 100,
+    ...overrides,
+  }
+}
+
+/** Every number in a path string must be finite; SVG drops the whole path otherwise. */
+function assertSanePaths(paths: string[]): void {
+  for (const path of paths) {
+    expect(path).not.toMatch(/NaN|Infinity|undefined/)
+  }
+}
+
+describe('buildVitalsChart', () => {
+  it('reports an empty series without inventing geometry', () => {
+    const chart = buildVitalsChart([], 'power', { bucketSeconds: BUCKET })
+
+    expect(chart.isEmpty).toBe(true)
+    expect(chart.segments).toEqual([])
+    expect(chart.points).toEqual([])
+    expect(chart.linePaths).toEqual([])
+    expect(chart.areaPaths).toEqual([])
+    expect(chart.capacityY).toBeNull()
+    expect(chart.latestValue).toBeNull()
+  })
+
+  it('draws a flat series as one straight segment', () => {
+    const samples = [0, 1, 2, 3].map((index) =>
+      sample({ sampled_at: index * BUCKET, power: 40, power_max: 100 })
+    )
+
+    const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
+
+    expect(chart.segments).toHaveLength(1)
+    expect(chart.linePaths).toHaveLength(1)
+    expect(chart.areaPaths).toHaveLength(1)
+    const ys = new Set(chart.points.map((point) => point.y))
+    expect(ys.size).toBe(1)
+    expect(chart.points[0]!.x).toBe(0)
+    expect(chart.points[3]!.x).toBe(CHART_WIDTH)
+    assertSanePaths(chart.linePaths)
+    assertSanePaths(chart.areaPaths)
+  })
+
+  it('collapses an all-zero series to mid-height instead of dividing by zero', () => {
+    const samples = [0, 1, 2].map((index) =>
+      sample({ sampled_at: index * BUCKET, power: 0, power_max: 0 })
+    )
+
+    const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
+
+    expect(chart.domainMax).toBe(0)
+    expect(chart.points.map((point) => point.y)).toEqual([
+      CHART_HEIGHT / 2,
+      CHART_HEIGHT / 2,
+      CHART_HEIGHT / 2,
+    ])
+    assertSanePaths(chart.linePaths)
+    assertSanePaths(chart.areaPaths)
+  })
+
+  it('renders a single sample as a dot with no line', () => {
+    const chart = buildVitalsChart([sample({ sampled_at: 900, power: 25 })], 'power', {
+      bucketSeconds: BUCKET,
+    })
+
+    expect(chart.segments).toHaveLength(1)
+    expect(chart.points).toHaveLength(1)
+    expect(chart.points[0]!.x).toBe(CHART_WIDTH / 2)
+    expect(chart.linePaths).toEqual([])
+    expect(chart.areaPaths).toEqual([])
+  })
+
+  it('breaks the path when samples are more than two buckets apart', () => {
+    const samples = [
+      sample({ sampled_at: 0 }),
+      sample({ sampled_at: BUCKET }),
+      // Paused vault: the next sample lands long after the pause.
+      sample({ sampled_at: BUCKET * (GAP_BUCKET_FACTOR + 3) }),
+      sample({ sampled_at: BUCKET * (GAP_BUCKET_FACTOR + 4) }),
+    ]
+
+    const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
+
+    expect(chart.gapCount).toBe(1)
+    expect(chart.segments).toHaveLength(2)
+    expect(chart.segments[0]!.points).toHaveLength(2)
+    expect(chart.segments[1]!.points).toHaveLength(2)
+    expect(chart.linePaths).toHaveLength(2)
+    expect(chart.areaPaths).toHaveLength(2)
+    assertSanePaths(chart.linePaths)
+    assertSanePaths(chart.areaPaths)
+  })
+
+  it('keeps the line whole at exactly one bucket-length of drift', () => {
+    const samples = [sample({ sampled_at: 0 }), sample({ sampled_at: BUCKET * GAP_BUCKET_FACTOR })]
+
+    const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
+
+    expect(chart.gapCount).toBe(0)
+    expect(chart.segments).toHaveLength(1)
+  })
+
+  it('normalises resources against capacity and returns the capacity rule', () => {
+    const samples = [
+      sample({ sampled_at: 0, power: 20, power_max: 100 }),
+      sample({ sampled_at: BUCKET, power: 40, power_max: 100 }),
+    ]
+
+    const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
+
+    // Domain covers the stored maximum (plus headroom), not just the readings.
+    expect(chart.domainMax).toBeGreaterThan(100)
+    expect(chart.capacityY).not.toBeNull()
+    // Full capacity sits just below the top edge, above every reading.
+    expect(chart.capacityY!).toBeGreaterThan(0)
+    expect(chart.points.every((point) => point.y > chart.capacityY!)).toBe(true)
+    // Lower reading is plotted lower (larger y).
+    expect(chart.points[0]!.y).toBeGreaterThan(chart.points[1]!.y)
+  })
+
+  it('fits the capacity rule when a reading exceeds the stored maximum', () => {
+    const samples = [sample({ sampled_at: 0, power: 140, power_max: 100 })]
+
+    const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
+
+    expect(chart.domainMax).toBeGreaterThan(140)
+    expect(chart.capacityY!).toBeGreaterThan(0)
+    // Anything above capacity plots above the rule (smaller y).
+    expect(chart.points[0]!.y).toBeLessThan(chart.capacityY!)
+  })
+
+  it('keeps happiness on a fixed 0..100 scale without a capacity rule', () => {
+    const samples = [
+      sample({ sampled_at: 0, happiness: 0 }),
+      sample({ sampled_at: BUCKET, happiness: 100 }),
+    ]
+
+    const chart = buildVitalsChart(samples, 'happiness', { bucketSeconds: BUCKET })
+
+    expect(chart.capacityY).toBeNull()
+    expect(chart.domainMax).toBe(100)
+    expect(chart.points[0]!.y).toBe(CHART_HEIGHT)
+    expect(chart.points[1]!.y).toBe(0)
+  })
+
+  it('never emits NaN or Infinity for degenerate timestamps', () => {
+    const samples = [
+      sample({ sampled_at: 500 }),
+      sample({ sampled_at: 500 }),
+      sample({ sampled_at: 500 }),
+    ]
+
+    const chart = buildVitalsChart(samples, 'food', { bucketSeconds: BUCKET })
+
+    expect(chart.segments).toHaveLength(1)
+    assertSanePaths(chart.linePaths)
+    assertSanePaths(chart.areaPaths)
+    expect(chart.points.every((point) => Number.isFinite(point.x))).toBe(true)
+  })
+})

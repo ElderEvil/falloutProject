@@ -4,6 +4,10 @@ import { api, apiGet, apiPost } from '@/core/utils/api'
 type VaultReadWithNumbers = components['schemas']['VaultReadWithNumbers']
 type VaultScenarioRead = components['schemas']['VaultScenarioRead']
 export type VaultMode = components['schemas']['VaultModeEnum']
+export type VaultVitalsHistory = components['schemas']['VaultVitalsHistoryResponse']
+export type VaultVitalsSample = components['schemas']['VaultVitalsSample']
+/** Windows the vitals endpoint accepts; the backend clamps to 1..24 hours. */
+export type VitalsWindowHours = 1 | 6 | 24
 
 /** Game state is not yet in the generated API schemas. */
 export interface GameState {
@@ -40,6 +44,16 @@ export function getVault(id: string): Promise<VaultReadWithNumbers> {
 
 export function getGameState(vaultId: string): Promise<GameState> {
   return apiGet<GameState>(`/api/v1/game/vaults/${vaultId}/game-state`)
+}
+
+/** Sampled vitals history, oldest sample first; pauses appear as time gaps. */
+export function getVaultVitals(
+  vaultId: string,
+  windowHours: VitalsWindowHours = 6
+): Promise<VaultVitalsHistory> {
+  return apiGet<VaultVitalsHistory>(`/api/v1/game/vaults/${vaultId}/vitals`, {
+    params: { window_hours: windowHours },
+  })
 }
 
 export function pauseVault(vaultId: string): Promise<GameState> {

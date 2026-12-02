@@ -14,6 +14,7 @@ import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useRouter, useRoute } from 'vue-router'
 const NotificationBell = defineAsyncComponent(() => import('./NotificationBell.vue'))
 import ResourceBar from './ResourceBar.vue'
+import VaultVitalsDialog from '@/modules/vault/components/VaultVitalsDialog.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
@@ -21,6 +22,7 @@ import { audioManager } from '@/core/audio/audioManager'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import type { ResourceName } from '@/modules/rooms/models/roomParts'
 import { useVaultHeaderContext } from '@/modules/vault/composables/useVaultHeaderContext'
+import type { VitalsMetric } from '@/modules/vault/models/vitalsChart'
 
 defineProps<{
   isFlickering?: boolean
@@ -80,12 +82,14 @@ watch(
 // Params of the currently open vault; a critical resource warning deep-links to the room that fixes it.
 const activeVaultId = computed(() => (typeof route.params.id === 'string' ? route.params.id : null))
 
-const happinessPath = computed(() =>
-  activeVaultId.value ? `/vault/${activeVaultId.value}/happiness` : undefined
-)
+// Vitals history opens over the current vault from any of the four metrics; the
+// metric it was opened from is highlighted inside the dialog.
+const vitalsOpen = ref(false)
+const vitalsMetric = ref<VitalsMetric>('power')
 
-const reviewHappiness = () => {
-  if (happinessPath.value) void router.push(happinessPath.value)
+const openVitals = (metric: VitalsMetric) => {
+  vitalsMetric.value = metric
+  vitalsOpen.value = true
 }
 
 // The rooms module is heavy, so it stays out of the FCP/LCP critical path and is loaded
@@ -287,10 +291,10 @@ onUnmounted(() => {
                 icon="mdi:emoticon-happy"
                 :value="`${happiness}%`"
                 label="Happiness"
-                hover-text="Review morale"
+                hover-text="Show happiness history"
                 :tooltip="happinessTooltip"
                 :value-class="happinessColor"
-                @click="reviewHappiness"
+                @click="openVitals('happiness')"
               />
             </div>
           </div>
@@ -323,8 +327,10 @@ onUnmounted(() => {
                   :max="energy.max"
                   icon="mdi:lightning-bolt"
                   label="Power"
+                  hover-text="Show power history"
                   :production-rate="resourceRates?.power"
                   :critical-to="productionRoomRoute('power')"
+                  @click="openVitals('power')"
                 />
               </span>
               <ResourceBar
@@ -333,8 +339,10 @@ onUnmounted(() => {
                 :max="food.max"
                 icon="mdi:silverware"
                 label="Food"
+                hover-text="Show food history"
                 :production-rate="resourceRates?.food"
                 :critical-to="productionRoomRoute('food')"
+                @click="openVitals('food')"
               />
               <ResourceBar
                 navbar
@@ -342,8 +350,10 @@ onUnmounted(() => {
                 :max="water.max"
                 icon="mdi:water"
                 label="Water"
+                hover-text="Show water history"
                 :production-rate="resourceRates?.water"
                 :critical-to="productionRoomRoute('water')"
+                @click="openVitals('water')"
               />
             </div>
           </div>
@@ -536,6 +546,14 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Teleports to body; only the metrics above own the trigger. -->
+    <VaultVitalsDialog
+      v-if="activeVaultId"
+      v-model:open="vitalsOpen"
+      :vault-id="activeVaultId"
+      :initial-metric="vitalsMetric"
+    />
   </nav>
 </template>
 

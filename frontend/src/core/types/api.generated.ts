@@ -1878,7 +1878,10 @@ export interface paths {
         put?: never;
         /**
          * Generate Event
-         * @description Manually trigger event generation for an exploration (for testing/debugging).
+         * @description Manually trigger event generation for an exploration.
+         *
+         *     Superuser only: this forces an event roll the player would otherwise wait for,
+         *     so it is a debugging hook rather than a player action.
          *
          *     Returns:
          *         ExplorationRead: Updated exploration with generated event.
@@ -2102,6 +2105,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/game/vaults/{vault_id}/vitals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Vault Vitals History
+         * @description Return the bounded vitals series for a vault, oldest sample first.
+         */
+        get: operations["get_vault_vitals_history_api_v1_game_vaults__vault_id__vitals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/game/vaults/{vault_id}/incidents": {
         parameters: {
             query?: never;
@@ -2181,7 +2204,10 @@ export interface paths {
         put?: never;
         /**
          * Manual Tick
-         * @description Manually trigger a game tick for a vault (for testing/debugging).
+         * @description Manually trigger a game tick for a vault.
+         *
+         *     Superuser only: this runs the full production tick, so a vault owner must not
+         *     be able to accelerate their own vault by calling it.
          */
         post: operations["manual_tick_api_v1_game_vaults__vault_id__tick_post"];
         delete?: never;
@@ -2281,7 +2307,10 @@ export interface paths {
         put?: never;
         /**
          * Spawn Debug Incident
-         * @description [DEBUG] Manually spawn an incident for testing purposes.
+         * @description Manually spawn an incident for testing purposes.
+         *
+         *     Superuser only: a spawned incident yields loot, XP and objective progress, so
+         *     it is a debugging hook rather than a player action.
          *
          *     If incident_type is not provided, a radscorpion incident will be spawned.
          */
@@ -13276,7 +13305,6 @@ export interface components {
             scenario_key?: string | null;
             /**
              * Runtime State
-             * @default online
              * @enum {string}
              */
             runtime_state: "online" | "paused";
@@ -13525,6 +13553,44 @@ export interface components {
              * @description Repeat training rounds until each dweller reaches their training goal (default 10)
              */
             continuous_training?: boolean | null;
+        };
+        /**
+         * VaultVitalsHistoryResponse
+         * @description Bounded vitals series for one vault, oldest sample first.
+         */
+        VaultVitalsHistoryResponse: {
+            /** Bucket Seconds */
+            bucket_seconds: number;
+            /** Window Seconds */
+            window_seconds: number;
+            /** Samples */
+            samples: components["schemas"]["VaultVitalsSample"][];
+        };
+        /**
+         * VaultVitalsSample
+         * @description One bucketed vault resource/happiness reading, in game-time seconds.
+         */
+        VaultVitalsSample: {
+            /** Game Time */
+            game_time: number;
+            /** Sampled At */
+            sampled_at: number;
+            /** Power */
+            power: number;
+            /** Power Max */
+            power_max: number;
+            /** Food */
+            food: number;
+            /** Food Max */
+            food_max: number;
+            /** Water */
+            water: number;
+            /** Water Max */
+            water_max: number;
+            /** Happiness */
+            happiness: number;
+            /** Caps */
+            caps: number;
         };
         /**
          * WastelandLocationWithDwellers
@@ -16801,6 +16867,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GameStateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vault_vitals_history_api_v1_game_vaults__vault_id__vitals_get: {
+        parameters: {
+            query?: {
+                window_hours?: number;
+            };
+            header?: never;
+            path: {
+                vault_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultVitalsHistoryResponse"];
                 };
             };
             /** @description Validation Error */

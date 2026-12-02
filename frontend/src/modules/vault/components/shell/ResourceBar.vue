@@ -19,9 +19,20 @@ interface Props {
   navbar?: boolean
   /** Route to the room that fixes this resource; makes the critical warning actionable. */
   criticalTo?: RouteLocationRaw
+  /**
+   * Turns the meter into a button, mirroring PageHeaderMetric: the label swaps
+   * to this action for screen readers/hover and a click is emitted. Left empty,
+   * the meter keeps its read-only role.
+   */
+  hoverText?: string
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { hoverText: '' })
+
+const emit = defineEmits<{ click: [] }>()
+
+// Opt-in interaction; PageHeaderMetric uses the same hoverText + click contract.
+const isInteractive = computed(() => Boolean(props.hoverText))
 
 const previousValue = ref(props.current)
 const trend = ref<'up' | 'down' | 'stable'>('stable')
@@ -144,6 +155,10 @@ const tooltipText = computed(() => {
     text += '\n↓ Depleting - resource will run out!'
   }
 
+  if (isInteractive.value) {
+    text += '\nClick for history'
+  }
+
   return text
 })
 
@@ -152,6 +167,39 @@ const ariaLabel = computed(
   () =>
     `${props.label || 'Resource'}: ${props.current} out of ${props.max}, ${percentage.value.toFixed(1)}% full, status: ${status.value}`
 )
+
+// Meter and button semantics cannot share one node: a role="button" carrying
+// aria-valuenow is invalid, so the interactive branch names the action instead.
+const rootAttrs = computed(() =>
+  isInteractive.value
+    ? {
+        role: 'button',
+        tabindex: '0',
+        'aria-label': `${props.hoverText}: ${props.current} of ${props.max}`,
+        onClick: handleClick,
+        onKeydown: handleKeydown,
+      }
+    : {
+        role: 'meter',
+        tabindex: '0',
+        'aria-label': ariaLabel.value,
+        'aria-valuenow': props.current,
+        'aria-valuemin': 0,
+        'aria-valuemax': props.max,
+      }
+)
+
+function handleClick(): void {
+  if (!isInteractive.value) return
+  emit('click')
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (!isInteractive.value) return
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  handleClick()
+}
 </script>
 
 <template>
@@ -160,13 +208,12 @@ const ariaLabel = computed(
       <Tooltip>
         <TooltipTrigger as-child>
           <div
-            class="relative flex items-center space-x-2"
-            role="meter"
-            :aria-label="ariaLabel"
-            :aria-valuenow="props.current"
-            :aria-valuemin="0"
-            :aria-valuemax="props.max"
-            tabindex="0"
+            class="relative flex items-center space-x-2 rounded-md"
+            :class="
+              isInteractive &&
+              'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary'
+            "
+            v-bind="rootAttrs"
           >
             <Icon
               :icon="props.icon"

@@ -5,6 +5,7 @@ import { nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import NavBar from '@/modules/vault/components/shell/NavBar.vue'
+import VaultVitalsDialog from '@/modules/vault/components/VaultVitalsDialog.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import ResourceBar from '@/modules/vault/components/shell/ResourceBar.vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -16,6 +17,20 @@ import type { Room } from '@/modules/rooms/models/room'
 import type { IncidentTeamMember } from '@/modules/combat/models/incident'
 import { audioManager } from '@/core/audio/audioManager'
 import type { User } from '@/modules/auth/types/user'
+
+// Opening the vitals dialog must not reach the network in a component test; the
+// dialog's own suite covers what it renders.
+vi.mock('@/modules/vault/api/vault', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/vault/api/vault')>()
+  return {
+    ...actual,
+    getVaultVitals: vi.fn().mockResolvedValue({
+      bucket_seconds: 300,
+      window_seconds: 6 * 3600,
+      samples: [],
+    }),
+  }
+})
 
 vi.mock('@/core/composables/useVersionDetection', () => ({
   useVersionDetection: () => ({
@@ -255,20 +270,46 @@ describe('NavBar', () => {
     expect(currency.element.textContent).toContain('500')
   })
 
-  it('opens the happiness page from the morale metric', async () => {
+  it('opens vitals history with the metric it was launched from', async () => {
     signIn()
     vaultHeader.isVaultRoute!.value = true
 
-    const { wrapper, router } = await mountNavBarWithRouter()
-    const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
+    const wrapper = await mountNavBar()
 
-    const happinessMetric = metric(wrapper, 'Happiness')
-    expect(happinessMetric.props('hoverText')).toBe('Review morale')
-
-    happinessMetric.vm.$emit('click')
+    await resourceBar(wrapper, 'Power').find('[role="button"]').trigger('click')
     await flushPromises()
 
-    expect(push).toHaveBeenCalledWith('/vault/vault-1/happiness')
+    const dialog = wrapper.findComponent(VaultVitalsDialog)
+    expect(dialog.props('open')).toBe(true)
+    expect(dialog.props('initialMetric')).toBe('power')
+    expect(dialog.props('vaultId')).toBe('vault-1')
+
+    await metric(wrapper, 'Happiness').find('[role="button"]').trigger('click')
+    await flushPromises()
+    expect(dialog.props('initialMetric')).toBe('happiness')
+    wrapper.unmount()
+  })
+
+  it('gives every vitals entry point a distinct accessible name', async () => {
+    signIn()
+    vaultHeader.isVaultRoute!.value = true
+
+    const wrapper = await mountNavBar()
+
+    const labels = [
+      ...['Power', 'Food', 'Water'].map((label) =>
+        resourceBar(wrapper, label).find('[role="button"]').attributes('aria-label')
+      ),
+      metric(wrapper, 'Happiness').find('[role="button"]').attributes('aria-label'),
+    ]
+
+    expect(labels).toEqual([
+      expect.stringContaining('Show power history'),
+      expect.stringContaining('Show food history'),
+      expect.stringContaining('Show water history'),
+      expect.stringContaining('Show happiness history'),
+    ])
+    expect(new Set(labels).size).toBe(4)
     wrapper.unmount()
   })
 

@@ -135,7 +135,7 @@ describe('PopulationWidget', () => {
 
     // The old roster must not sit there looking like the new vault's.
     expect(wrapper.text()).not.toContain('/ 10 dwellers')
-    expect(wrapper.find('.population-skeleton').exists()).toBe(true)
+    expect(wrapper.find('.vault-widget-skeleton').exists()).toBe(true)
 
     resolveSecond(summary({ total: 3, capacity: 5 }))
     await flushPromises()

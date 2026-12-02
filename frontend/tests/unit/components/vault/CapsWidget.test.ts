@@ -154,7 +154,7 @@ describe('CapsWidget', () => {
     await flushPromises()
 
     expect(wrapper.text()).not.toContain('15,000')
-    expect(wrapper.find('.caps-skeleton').exists()).toBe(false)
+    expect(wrapper.find('.vault-widget-skeleton').exists()).toBe(false)
   })
 
   it('names the window that is loaded, not the one still loading', async () => {

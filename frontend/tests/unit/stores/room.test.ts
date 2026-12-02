@@ -19,6 +19,10 @@ vi.mock('@/core/audio/audioManager', () => ({ audioManager: { play: vi.fn() } })
 const dwellerRefresh = vi.hoisted(() => ({
   fetchWithCurrentFilters: vi.fn().mockResolvedValue(undefined),
   fetchAllDwellers: vi.fn().mockResolvedValue(undefined),
+  patchDwellerProjections(patch: (d: unknown) => unknown) {
+    this.dwellers = this.dwellers.map(patch)
+    this.allDwellers = this.allDwellers.map(patch)
+  },
   dwellers: [] as unknown[],
   allDwellers: [] as unknown[],
   detailedDwellers: {} as Record<string, unknown>,

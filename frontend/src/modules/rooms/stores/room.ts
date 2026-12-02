@@ -204,8 +204,7 @@ export const useRoomStore = defineStore('room', () => {
         dweller.room_id && absorbedIds.has(dweller.room_id)
           ? { ...dweller, room_id: built.id }
           : dweller
-      filter.dwellers = filter.dwellers.map(repoint)
-      filter.allDwellers = filter.allDwellers.map(repoint)
+      filter.patchDwellerProjections(repoint)
       for (const [id, detailed] of Object.entries(filter.detailedDwellers)) {
         if (detailed?.room && absorbedIds.has(detailed.room.id)) {
           filter.detailedDwellers[id] = { ...detailed, room: built }

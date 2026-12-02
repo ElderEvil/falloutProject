@@ -318,7 +318,7 @@ export const CROSS_STORE_WRITE_BASELINE = new Map<string, number>([
   ['src/modules/chat/composables/useChatActions.ts -> useDwellerStore', 1],
   ['src/modules/progression/stores/training.ts -> useVaultStore', 1],
   ['src/modules/rooms/components/BarbershopPanel.vue -> useDwellerStore', 2],
-  ['src/modules/rooms/stores/room.ts -> useDwellerStore', 4],
+  ['src/modules/rooms/stores/room.ts -> useDwellerStore', 2],
 ])
 
 const FRONTEND_ROOT = process.cwd()

@@ -662,6 +662,12 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     }
   }
 
+  // Page and roster hold different datasets (server-filtered vs full), so patch both.
+  function patchDwellerProjections(patch: (dweller: DwellerShort) => DwellerShort): void {
+    dwellers.value = dwellers.value.map(patch)
+    allDwellers.value = allDwellers.value.map(patch)
+  }
+
   async function fetchDwellerDetails(id: string, forceRefresh = false): Promise<Dweller | null> {
     // Guard against invalid IDs (e.g. undefined before route resolves)
     if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
@@ -849,6 +855,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     fetchWithCurrentFilters,
     fetchAllDwellers,
     refreshDwellerProjections,
+    patchDwellerProjections,
     fetchDwellerDetails,
     resetFilters,
     setFilterFocus,

@@ -11,7 +11,7 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
 import { useDwellerMedicalStore } from '@/modules/dwellers/stores/dwellerMedical'
-import { startTraining } from '@/modules/progression/services/trainingService'
+import { useTrainingStore } from '@/modules/progression/stores/training'
 import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useMapStore } from '@/modules/map/stores/map'
@@ -44,6 +44,7 @@ export function useChatActions(options: UseChatActionsOptions) {
   const roomStore = useRoomStore()
   const explorationStore = useExplorationStore()
   const dwellerMedicalStore = useDwellerMedicalStore()
+  const trainingStore = useTrainingStore()
   const mapStore = useMapStore()
   const toast = useToast()
 
@@ -135,7 +136,9 @@ export function useChatActions(options: UseChatActionsOptions) {
         return false
       }
 
-      await startTraining(options.dwellerId, trainingRoomId)
+      // Through the store: it owns the post-mutation refreshes the room view needs.
+      const training = await trainingStore.startTraining(options.dwellerId, trainingRoomId)
+      if (!training) return false
       toast.success(`${options.dwellerName} started ${stat} training`)
       return true
     } catch (error) {

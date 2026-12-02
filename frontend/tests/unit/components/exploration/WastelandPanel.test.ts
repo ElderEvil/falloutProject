@@ -174,7 +174,7 @@ describe('WastelandPanel', () => {
       expect(durationModal.props('dwellerName')).toBe('Test')
     })
 
-    it('refreshes vault and dweller state after sending a dweller', async () => {
+    it('refreshes the vault supplies after sending a dweller', async () => {
       const wrapper = mountPanel()
       await drop(wrapper)
       await wrapper.findComponent({ name: 'ExplorationDurationModal' }).vm.$emit('confirm', {
@@ -184,8 +184,9 @@ describe('WastelandPanel', () => {
       })
       await flushPromises()
 
+      // The store owns the dweller projections now; the panel only refreshes the vault
+      // supplies the dispatch spent.
       expect(useVaultStore().refreshVault).toHaveBeenCalledWith('test-vault-id')
-      expect(dwellerStore.fetchDwellersByVault).toHaveBeenCalledWith('test-vault-id')
     })
 
     it('cancels a pending dispatch when the vault changes', async () => {

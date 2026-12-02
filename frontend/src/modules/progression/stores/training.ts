@@ -7,6 +7,7 @@ import { notifyErrorOnce, getErrorMessage, handleStoreError } from '@/core/utils
 import { parseUtcMs } from '@/core/utils/time'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 
 type TrainingRead = components['schemas']['TrainingRead']
 type TrainingProgress = components['schemas']['TrainingProgress']
@@ -14,6 +15,8 @@ type TrainingProgress = components['schemas']['TrainingProgress']
 export const useTrainingStore = defineStore('training', () => {
   const toast = useToast()
   const authStore = useAuthStore()
+  // Training moves the dweller's room and status; rooms render the roster slice.
+  const dwellerFilter = useDwellerFilterStore()
 
   // State
   const activeTrainings = ref<Map<string, TrainingRead | TrainingProgress>>(new Map())
@@ -115,6 +118,9 @@ export const useTrainingStore = defineStore('training', () => {
       const training = await trainingService.startTraining(dwellerId, roomId)
       if (version !== contextVersion) return null
       activeTrainings.value.set(training.id!, training)
+      // The dweller changed room and status; the refresh is best-effort and never rejects.
+      const vaultId = useVaultStore().activeVaultId
+      if (vaultId) await dwellerFilter.refreshDwellerProjections(vaultId)
       return training
     } catch (err: unknown) {
       if (version !== contextVersion) return null
@@ -130,6 +136,8 @@ export const useTrainingStore = defineStore('training', () => {
       if (version !== contextVersion) return false
       activeTrainings.value.delete(trainingId)
       trainingHistory.value.push(training)
+      const vaultId = useVaultStore().activeVaultId
+      if (vaultId) await dwellerFilter.refreshDwellerProjections(vaultId)
       toast.success('Training cancelled')
       return true
     } catch (err: unknown) {
@@ -146,6 +154,8 @@ export const useTrainingStore = defineStore('training', () => {
       if (version !== contextVersion) return false
       activeTrainings.value.delete(trainingId)
       trainingHistory.value.push(training)
+      const vaultId = useVaultStore().activeVaultId
+      if (vaultId) await dwellerFilter.refreshDwellerProjections(vaultId)
       return true
     } catch (err: unknown) {
       if (version !== contextVersion) return false

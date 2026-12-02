@@ -92,10 +92,12 @@ describe('useDwellerMedicalStore', () => {
   it('refreshes recovery results even when a pre-treatment roster is still loading', async () => {
     const filter = useDwellerFilterStore()
     const medical = useDwellerMedicalStore()
-    vi.spyOn(filter, 'fetchDwellersByVault').mockResolvedValue()
     const oldResponse = deferred<unknown>()
     vi.mocked(axios.get)
+      // The pre-treatment roster read, still in flight.
       .mockReturnValueOnce(oldResponse.promise as never)
+      // The page and the forced roster the post-treatment refresh issues.
+      .mockResolvedValueOnce({ data: [{ id: 'treated', radiation: 0 }] })
       .mockResolvedValueOnce({ data: [{ id: 'treated', radiation: 0 }] })
     const old = filter.fetchAllDwellers('vault-1')
     vi.mocked(axios.post).mockResolvedValue({
@@ -105,7 +107,8 @@ describe('useDwellerMedicalStore', () => {
     await flushPromises()
     oldResponse.resolve({ data: [{ id: 'treated', radiation: 50 }] })
     await Promise.all([old, treatment])
-    expect(axios.get).toHaveBeenCalledTimes(2)
+    // The forced refresh did not join the pre-treatment read, and that read lost the race.
+    expect(axios.get).toHaveBeenCalledTimes(3)
     expect(filter.allDwellers[0].radiation).toBe(0)
   })
 

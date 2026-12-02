@@ -49,7 +49,15 @@ vi.mock('@/core/composables/useWebSocket', () => ({
 
 const mockToast = createToastMock()
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
-vi.mock('@/modules/progression/services/trainingService', () => ({ startTraining: vi.fn() }))
+vi.mock('@/modules/progression/services/trainingService', () => ({
+  // The chat now routes through the training store, which reads the started round back.
+  startTraining: vi.fn().mockResolvedValue({
+    id: 'training-1',
+    dweller_id: 'dweller-123',
+    room_id: 'training-room-789',
+    status: 'active',
+  }),
+}))
 vi.mock('@/modules/vault/stores/vault', () => ({
   useVaultStore: () => ({
     activeVault: {},

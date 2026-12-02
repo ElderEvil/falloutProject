@@ -5,6 +5,7 @@ import pytest
 from sqlmodel import select
 
 from app import crud
+from app.core.config import settings
 from app.core.enums import DwellerLocationRelationEnum, ExplorationStatus
 from app.crud.vault_slot import vault_slot
 from app.models.dweller import Dweller
@@ -339,6 +340,27 @@ async def test_generate_event_success(async_client, superuser_token_headers, asy
     assert response.status_code == 200
     # Event generation is probabilistic; the run itself is always returned.
     assert response.json()["id"] == str(run.id)
+
+
+async def test_generate_event_denies_a_vault_owner(
+    async_client, async_session, normal_user_token_headers, vault_data
+) -> None:
+    """Forcing an event roll is a debugging hook; owning the exploration is not enough."""
+    owner = await crud.user.get_by_email(async_session, email=settings.EMAIL_TEST_USER)
+    assert owner is not None
+    own_vault = await crud.vault.create(async_session, obj_in=VaultCreateWithUserID(**vault_data, user_id=owner.id))
+    anchor = Dweller(**create_fake_dweller(), vault_id=own_vault.id)
+    async_session.add(anchor)
+    await async_session.commit()
+    run = await _make_exploration(async_session, own_vault, anchor)
+
+    response = await async_client.post(
+        f"/explorations/{run.id}/generate_event", json={}, headers=normal_user_token_headers
+    )
+
+    assert response.status_code == 403
+    # Proves the superuser gate fired, not merely the exploration-access check.
+    assert "privileges" in str(response.json()).lower()
 
 
 async def test_get_exploration_party_returns_slot_ordered_members(

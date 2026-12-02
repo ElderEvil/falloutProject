@@ -22,6 +22,7 @@ vi.mock('@/modules/rooms/stores/room', () => ({ useRoomStore: () => ({}) }))
 vi.mock('@/modules/exploration/stores/exploration', () => ({ useExplorationStore: () => ({}) }))
 vi.mock('@/modules/dwellers/stores/dwellerMedical', () => ({ useDwellerMedicalStore: () => ({}) }))
 vi.mock('@/modules/map/stores/map', () => ({ useMapStore: () => ({}) }))
+vi.mock('@/modules/progression/stores/training', () => ({ useTrainingStore: () => ({}) }))
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => ({ success: state.success }) }))
 vi.mock('@/core/utils/errorHandler', () => ({ notifyErrorOnce: state.error }))
 

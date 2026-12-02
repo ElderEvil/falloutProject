@@ -639,6 +639,29 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     return true
   }
 
+  /**
+   * Refresh both dweller projections after a mutation; the roster is what rooms
+   * render, the page is what the dweller grid renders, and neither may keep a
+   * pre-mutation status or room assignment.
+   *
+   * Never rejects: a projection that fails to refresh is logged and the other
+   * still lands, so a stale room can never fail the write that preceded this.
+   */
+  async function refreshDwellerProjections(vaultId: string): Promise<void> {
+    if (!vaultId) return
+    const results = await Promise.allSettled([
+      // The page fetch shares no in-flight request, so it always starts after the write.
+      fetchWithCurrentFilters(vaultId),
+      // The roster shares reads; a mutation must never join one that predates the write.
+      fetchAllDwellers(vaultId, false, true),
+    ])
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        console.warn(`Dweller projections stay stale for vault ${vaultId}:`, result.reason)
+      }
+    }
+  }
+
   async function fetchDwellerDetails(id: string, forceRefresh = false): Promise<Dweller | null> {
     // Guard against invalid IDs (e.g. undefined before route resolves)
     if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
@@ -825,6 +848,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     fetchDwellersByVault,
     fetchWithCurrentFilters,
     fetchAllDwellers,
+    refreshDwellerProjections,
     fetchDwellerDetails,
     resetFilters,
     setFilterFocus,

@@ -9,7 +9,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
 import { useVaultStore } from '@/modules/vault/stores/vault'
-import { getErrorMessage, notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
+import { notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
 
 type QuestCompleteResponse = components['schemas']['QuestCompleteResponse']
 type QuestRead = components['schemas']['QuestRead']
@@ -72,6 +72,8 @@ function httpStatus(error: unknown): number | undefined {
 export const useQuestStore = defineStore('quest', () => {
   const toast = useToast()
   const authStore = useAuthStore()
+  // Rooms render the roster slice; every party mutation refreshes both projections.
+  const dwellerFilter = useDwellerStore().filter
 
   // State
   const quests = ref<QuestRead[]>([])
@@ -278,6 +280,8 @@ export const useQuestStore = defineStore('quest', () => {
     } catch {
       toast.warning('Quest was started, but the quest list could not refresh')
     }
+    // The party left their rooms; the refresh is best-effort and never rejects.
+    await dwellerFilter.refreshDwellerProjections(vaultId)
   }
 
   /**
@@ -333,11 +337,8 @@ export const useQuestStore = defineStore('quest', () => {
       const { [rushed.id]: _cancelled, ...remainingParties } = questPartyMap.value
       questPartyMap.value = remainingParties
     }
-    void useDwellerStore()
-      .filter.fetchDwellersByVault(vaultId)
-      .catch((error: unknown) => {
-        console.warn(`Dwellers stay stale after a rush: ${getErrorMessage(error)}`)
-      })
+    // Encounter damage and a released party both change what rooms render.
+    void dwellerFilter.refreshDwellerProjections(vaultId)
 
     if (rushed.is_reward_ready) {
       toast.success(

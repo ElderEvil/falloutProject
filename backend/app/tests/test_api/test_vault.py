@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
@@ -14,6 +15,7 @@ from app.core.enums import (
     SPECIALEnum,
 )
 from app.crud.objective import objective_crud
+from app.models.game_state import GameState
 from app.models.room import Room
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
@@ -107,6 +109,79 @@ async def test_read_vault_list(async_client, async_session, superuser_token_head
         assert body["bottle_caps"] == expected["bottle_caps"]
         assert body["happiness"] == expected["happiness"]
         assert body["user_id"] == expected["user_id"]
+
+
+async def test_read_vault_list_reports_online_without_a_game_state_row(
+    async_client, async_session, superuser_token_headers
+) -> None:
+    """A vault with no game-state row is running, not unknown."""
+    vault_data = create_fake_vault()
+    vault_data["user_id"] = await _owner_id(async_session)
+    created = await crud.vault.create(async_session, VaultCreateWithUserID(**vault_data))
+
+    response = await async_client.get("/vaults/my", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    body = next(item for item in response.json() if item["id"] == str(created.id))
+    assert body["runtime_state"] == "online"
+    assert body["paused_at"] is None
+
+
+async def test_read_vault_list_reports_a_paused_vault(async_client, async_session, superuser_token_headers) -> None:
+    """Selection must be able to tell a player their vault is not producing."""
+    owner = await _owner_id(async_session)
+    paused_data, running_data = create_fake_vault(), create_fake_vault()
+    while running_data["number"] == paused_data["number"]:
+        running_data = create_fake_vault()
+    paused_data["user_id"] = running_data["user_id"] = owner
+    paused_vault = await crud.vault.create(async_session, VaultCreateWithUserID(**paused_data))
+    running_vault = await crud.vault.create(async_session, VaultCreateWithUserID(**running_data))
+    async_session.add(
+        GameState(vault_id=paused_vault.id, is_paused=True, paused_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC))
+    )
+    await async_session.commit()
+
+    response = await async_client.get("/vaults/my", headers=superuser_token_headers)
+    assert response.status_code == 200
+    by_id = {body["id"]: body for body in response.json()}
+    assert by_id[str(paused_vault.id)]["runtime_state"] == "paused"
+    assert by_id[str(paused_vault.id)]["paused_at"] is not None
+    assert by_id[str(running_vault.id)]["runtime_state"] == "online"
+
+
+async def test_read_vault_detail_reports_runtime_state(async_client, async_session, superuser_token_headers) -> None:
+    """The detail endpoint unpacks the aggregate separately from the list endpoint."""
+    vault_data = create_fake_vault()
+    vault_data["user_id"] = await _owner_id(async_session)
+    created = await crud.vault.create(async_session, VaultCreateWithUserID(**vault_data))
+
+    response = await async_client.get(f"/vaults/{created.id}", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["runtime_state"] == "online"
+    assert body["paused_at"] is None
+
+
+async def test_resumed_vault_reports_online_without_a_stale_paused_at(
+    async_client, async_session, superuser_token_headers
+) -> None:
+    """GameState keeps paused_at after resume; the read must not surface it."""
+    vault_data = create_fake_vault()
+    vault_data["user_id"] = await _owner_id(async_session)
+    paused_vault = await crud.vault.create(async_session, VaultCreateWithUserID(**vault_data))
+    async_session.add(
+        GameState(vault_id=paused_vault.id, is_paused=True, paused_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC))
+    )
+    await async_session.commit()
+
+    resumed = await async_client.post(f"/game/vaults/{paused_vault.id}/resume", headers=superuser_token_headers)
+    assert resumed.status_code == 200
+
+    response = await async_client.get("/vaults/my", headers=superuser_token_headers)
+    body = next(item for item in response.json() if item["id"] == str(paused_vault.id))
+    assert body["runtime_state"] == "online"
+    assert body["paused_at"] is None
 
 
 async def test_delete_vault(async_client, async_session, superuser_token_headers) -> None:

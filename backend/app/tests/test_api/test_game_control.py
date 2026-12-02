@@ -25,6 +25,13 @@ async def _vault(async_session, number: int):
     )
 
 
+async def _vault_owned_by(async_session, user, number: int):
+    """A starter vault owned by a specific user (superuser tests own what they tick)."""
+    return await vault_service.initiate_vault(
+        db_session=async_session, obj_in=VaultNumber(number=number), user_id=user.id
+    )
+
+
 async def _room(async_session, vault):
     return await crud.room.create(async_session, obj_in=RoomCreate(**create_fake_room(), vault_id=vault.id))
 
@@ -71,11 +78,14 @@ async def test_resume_vault(async_client, async_session, normal_user_token_heade
 
 
 @pytest.mark.smoke
-async def test_manual_tick(async_client, async_session, normal_user_token_headers):
-    vault = await _vault(async_session, 996)
+async def test_manual_tick(async_client, async_session, superuser_token_headers, superuser):
+    # A starter vault owned by the superuser: production exists, so the tick has work to do.
+    vault = await vault_service.initiate_vault(
+        db_session=async_session, obj_in=VaultNumber(number=996), user_id=superuser.id
+    )
     initial_food, initial_water = vault.food, vault.water
 
-    response = await async_client.post(f"/game/vaults/{vault.id}/tick", headers=normal_user_token_headers)
+    response = await async_client.post(f"/game/vaults/{vault.id}/tick", headers=superuser_token_headers)
     assert response.status_code == 200
     data = response.json()
     assert "vault_id" in data
@@ -86,6 +96,17 @@ async def test_manual_tick(async_client, async_session, normal_user_token_header
     await async_session.refresh(vault)
     # Dwellers produce; food or water must rise even if power is consumed.
     assert vault.food > initial_food or vault.water > initial_water
+
+
+async def test_manual_tick_denies_a_vault_owner(async_client, async_session, normal_user_token_headers):
+    """The endpoint runs the full production tick; owning the vault is not enough."""
+    vault = await _vault(async_session, 994)
+
+    response = await async_client.post(f"/game/vaults/{vault.id}/tick", headers=normal_user_token_headers)
+
+    assert response.status_code == 403
+    # Proves the superuser gate fired, not merely the vault-access check.
+    assert "privileges" in str(response.json()).lower()
 
 
 async def test_get_incidents(async_client, async_session, normal_user_token_headers):
@@ -124,27 +145,37 @@ async def test_vault_initialization_creates_game_state(async_client, normal_user
     assert game_state["total_game_time"] == 0
 
 
-async def test_spawn_incident_specific_type(async_client, async_session, normal_user_token_headers):
-    vault = await _vault(async_session, 992)
+async def test_spawn_incident_specific_type(async_client, async_session, superuser_token_headers, superuser):
+    vault = await _vault_owned_by(async_session, superuser, 992)
     room = await _room(async_session, vault)
     await _dweller(async_session, vault, room, first="Test", rarity="common", stat=5)
 
     response = await async_client.post(
         f"/game/vaults/{vault.id}/incidents/spawn",
-        headers=normal_user_token_headers,
+        headers=superuser_token_headers,
         params={"incident_type": "fire"},
     )
     assert response.status_code == 201
     assert response.json()["type"] == "fire"
 
 
-async def test_spawn_incident_disabled_vault_rejected(async_client, async_session, normal_user_token_headers):
-    vault = await _vault(async_session, 990)
+async def test_spawn_incident_denies_a_vault_owner(async_client, async_session, normal_user_token_headers):
+    """A spawned incident pays loot, XP and objectives; owning the vault is not enough."""
+    vault = await _vault(async_session, 991)
+
+    response = await async_client.post(f"/game/vaults/{vault.id}/incidents/spawn", headers=normal_user_token_headers)
+
+    assert response.status_code == 403
+    assert "privileges" in str(response.json()).lower()
+
+
+async def test_spawn_incident_disabled_vault_rejected(async_client, async_session, superuser_token_headers, superuser):
+    vault = await _vault_owned_by(async_session, superuser, 990)
     vault.incidents_disabled = True
     async_session.add(vault)
     await async_session.commit()
 
-    response = await async_client.post(f"/game/vaults/{vault.id}/incidents/spawn", headers=normal_user_token_headers)
+    response = await async_client.post(f"/game/vaults/{vault.id}/incidents/spawn", headers=superuser_token_headers)
     assert response.status_code == 400
     assert "disabled" in response.json()["detail"].lower()
 

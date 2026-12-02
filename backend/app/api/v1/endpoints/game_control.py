@@ -173,10 +173,15 @@ async def get_incident(
 )
 async def manual_tick(
     *,
+    _: CurrentSuperuser,
     vault: Annotated[Vault, Depends(get_user_vault_or_403)],
     db_session: DBSession,
 ) -> dict[str, Any]:
-    """Manually trigger a game tick for a vault (for testing/debugging)."""
+    """Manually trigger a game tick for a vault.
+
+    Superuser only: this runs the full production tick, so a vault owner must not
+    be able to accelerate their own vault by calling it.
+    """
     result = await game_loop_service.process_vault_tick(db_session, vault.id)
 
     return {
@@ -239,11 +244,15 @@ async def sell_incident_overflow_item(
 @router.post("/vaults/{vault_id}/incidents/spawn", response_model=IncidentSpawnResponse, status_code=201)
 async def spawn_debug_incident(
     *,
+    _: CurrentSuperuser,
     vault: Annotated[Vault, Depends(get_user_vault_or_403)],
     db_session: DBSession,
     incident_type: IncidentType | None = None,
 ) -> IncidentSpawnResponse:
-    """[DEBUG] Manually spawn an incident for testing purposes.
+    """Manually spawn an incident for testing purposes.
+
+    Superuser only: a spawned incident yields loot, XP and objective progress, so
+    it is a debugging hook rather than a player action.
 
     If incident_type is not provided, a radscorpion incident will be spawned.
     """

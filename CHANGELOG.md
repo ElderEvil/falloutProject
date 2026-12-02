@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.57.1 (2026-12-02)
+
+### Bug Fixes
+
+* **dwellers:** refresh both dweller projections after a mutation a73c67e
+* **dwellers:** refresh both dweller projections after a mutation ([#1650](https://github.com/ElderEvil/falloutProject/issues/1650)) 5cc30c5
+
 ## 3.57.0 (2026-12-01)
 
 ### Features

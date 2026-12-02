@@ -137,6 +137,53 @@ describe('CapsWidget', () => {
     expect(single.text()).toContain('a rate needs two')
   })
 
+  it('drops the old vault response when the dialog closed before the switch', async () => {
+    let resolveFirst: (value: VaultVitalsHistory) => void = () => {}
+    mockedGetVaultVitals.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+    )
+    const wrapper = mountWidget()
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ vaultId: 'vault-2' })
+
+    // The request made for vault-1 lands after the switch, with nothing replacing it.
+    resolveFirst(history())
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('15,000')
+    expect(wrapper.find('.caps-skeleton').exists()).toBe(false)
+  })
+
+  it('names the window that is loaded, not the one still loading', async () => {
+    let resolveSecond: (value: VaultVitalsHistory) => void = () => {}
+    mockedGetVaultVitals
+      .mockResolvedValueOnce(history())
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve
+          })
+      )
+    const wrapper = mountWidget()
+    await flushPromises()
+
+    const tab = wrapper.findAll('[role="tab"]').find((node) => node.text() === '24H')
+    if (!tab) throw new Error('No 24H tab')
+    await tab.trigger('mousedown')
+    await tab.trigger('click')
+    await flushPromises()
+
+    // The 6H curve is still on screen, so the label must still say 6H.
+    expect(wrapper.find('[role="img"]').attributes('aria-label')).toContain('last 6H')
+
+    resolveSecond({ ...history(), window_seconds: 24 * 3600 })
+    await flushPromises()
+    expect(wrapper.find('[role="img"]').attributes('aria-label')).toContain('last 24H')
+  })
+
   it('refetches when another window is chosen', async () => {
     const wrapper = mountWidget()
     await flushPromises()

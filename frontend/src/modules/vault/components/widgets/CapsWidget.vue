@@ -36,6 +36,14 @@ let requestToken = 0
 const capsFormat = new Intl.NumberFormat('en-US')
 
 const windowLabel = computed(() => WINDOW_OPTIONS.find((o) => o.hours === windowHours.value)!.label)
+
+/** The chart describes what is loaded; while 24H is loading the 6H curve is still on screen. */
+const loadedWindowLabel = computed(() => {
+  const seconds = history.value?.window_seconds
+  if (!seconds) return windowLabel.value
+  const hours = Math.round(seconds / 3600)
+  return WINDOW_OPTIONS.find((o) => o.hours === hours)?.label ?? `${hours}H`
+})
 const showSkeleton = computed(() => loading.value && history.value === null)
 const samples = computed(() => history.value?.samples ?? [])
 const isEmpty = computed(() => history.value !== null && samples.value.length === 0)
@@ -111,8 +119,13 @@ function selectWindow(value: string | number): void {
 watch(
   () => [open.value, props.vaultId] as const,
   ([isOpen], previous) => {
-    // Another vault's ledger must not pass for this one's while it loads.
-    if (previous && previous[1] !== props.vaultId) history.value = null
+    // Another vault's ledger must not pass for this one's while it loads — not even
+    // when the dialog is closed and nothing replaces the pending request.
+    if (previous && previous[1] !== props.vaultId) {
+      requestToken += 1
+      history.value = null
+      loading.value = false
+    }
     if (isOpen) void load()
   },
   { immediate: true }
@@ -192,7 +205,7 @@ watch(
             :viewBox="`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`"
             preserveAspectRatio="none"
             role="img"
-            :aria-label="`Caps history for the last ${windowLabel}: ${samples.length} samples`"
+            :aria-label="`Caps history for the last ${loadedWindowLabel}: ${samples.length} samples`"
           >
             <path
               v-for="(path, index) in chart.areaPaths"

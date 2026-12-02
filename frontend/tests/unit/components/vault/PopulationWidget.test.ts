@@ -143,6 +143,24 @@ describe('PopulationWidget', () => {
     expect(wrapper.text()).toContain('/ 5 dwellers')
   })
 
+  it('drops the old vault response when the dialog closed before the switch', async () => {
+    let resolveFirst: (value: VaultPopulation) => void = () => {}
+    mockedGetVaultPopulation.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+    )
+    const wrapper = mountWidget()
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ vaultId: 'vault-2' })
+
+    resolveFirst(summary())
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('/ 10 dwellers')
+  })
+
   it('reports a failed load and retries on demand', async () => {
     mockedGetVaultPopulation.mockRejectedValueOnce(new Error('backend down'))
     const wrapper = mountWidget()

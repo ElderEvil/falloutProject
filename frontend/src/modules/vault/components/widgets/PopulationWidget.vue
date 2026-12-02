@@ -110,7 +110,12 @@ watch(
   ([isOpen], previous) => {
     // Switching vaults must not leave the previous roster on screen while the
     // new one loads: the skeleton is the honest state for "not this vault yet".
-    if (previous && previous[1] !== props.vaultId) summary.value = null
+    // The token moves too, so a response for the old vault cannot land later.
+    if (previous && previous[1] !== props.vaultId) {
+      requestToken += 1
+      summary.value = null
+      loading.value = false
+    }
     if (isOpen) void load()
   },
   { immediate: true }

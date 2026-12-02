@@ -10,7 +10,7 @@ from app.services.dweller_service import dweller_service
 _RAW_FIELDS = (
     "race faction height appearance clothing_style distinguishing_features build hair_style skin_tone eye_color "
     "hair_color facial_hair makeup headgear expression accessory object_held pose background voice_line_text "
-    "voice_line_url age state_of_being"
+    "voice_line_url age state_of_being progression"
 )
 ALL_FIELDS = _RAW_FIELDS.split()
 
@@ -25,7 +25,7 @@ def test_unified_schema_has_all_fields() -> None:
     fields = DwellerVisualAttributes.model_fields
     for name in ALL_FIELDS:
         assert name in fields
-    assert len(fields) == 23
+    assert len(fields) == 24
     assert "haircut" not in fields, "haircut should be renamed to hair_style"
     assert "body_type" not in fields, "body_type should be renamed to build"
     assert DwellerVisualAttributesInput is DwellerVisualAttributes
@@ -92,6 +92,13 @@ def test_normalizes_single_item_provider_lists_for_scalar_attributes() -> None:
     assert DwellerVisualAttributes.model_validate({"distinguishing_features": ["scar"]}).distinguishing_features == [
         "scar"
     ]
+
+
+def test_progression_round_trips_and_rejects_negative() -> None:
+    attributes = DwellerVisualAttributes.model_validate({"progression": 7})
+    assert attributes.model_dump(exclude_none=True) == {"progression": 7}
+    with pytest.raises(ValidationError):
+        DwellerVisualAttributes.model_validate({"progression": -1})
 
 
 def test_none_faction_accepted_while_switch_off(monkeypatch: pytest.MonkeyPatch) -> None:

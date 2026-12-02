@@ -104,6 +104,49 @@ def state_of_being_of(entity: object) -> str | None:
     return raw if isinstance(raw, str) and raw else None
 
 
+def _coerce_progression(raw: object) -> int:
+    """Sanitise a stored progression value to a non-negative int; garbage reads as zero."""
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
+        return 0
+    return raw
+
+
+def progression_of(entity: object) -> int:
+    """Read the monotonic state-of-being exposure counter, defaulting to zero.
+
+    Args:
+        entity: Any object carrying ``visual_attributes``; missing or non-dict
+            attributes read as zero.
+
+    Returns:
+        The stored non-negative integer, or ``0`` when the key is absent or not
+        a real int (bools, floats and numeric strings are rejected).
+    """
+    attrs = getattr(entity, "visual_attributes", None)
+    return _coerce_progression(attrs.get("progression") if isinstance(attrs, dict) else None)
+
+
+def bump_progression(visual_attributes: dict[str, Any], delta: int) -> int:
+    """Add a positive exposure delta to ``visual_attributes["progression"]``.
+
+    Monotonic by construction: a zero or negative delta leaves the stored value
+    untouched, so a reversible stock (RadAway lowering radiation) can never
+    undo accumulated progression.
+
+    Args:
+        visual_attributes: The dweller's JSONB dict, updated in place.
+        delta: Exposure to add; only positive values are applied.
+
+    Returns:
+        The resulting progression value.
+    """
+    current = _coerce_progression(visual_attributes.get("progression"))
+    if delta > 0:
+        current += delta
+        visual_attributes["progression"] = current
+    return current
+
+
 #: Fallout-universe senescence rule: only humans grow old. Ghouls are
 #: radiation-scarred ageless (they wear and may go feral, but never become
 #: elders), super mutants are FEV-sterile ageless (they mutate toward behemoth

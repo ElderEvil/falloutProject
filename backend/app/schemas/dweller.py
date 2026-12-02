@@ -87,6 +87,9 @@ class DwellerVisualAttributes(BaseModel):
     state_of_being: STATE_OF_BEING_TYPE | None = Field(
         None, description="For non-humans: ghoul feralness, super mutant mutation, synth type"
     )
+    progression: int | None = Field(
+        None, ge=0, description="Monotonic state-of-being exposure toward the race ladder's next step"
+    )
 
     appearance: str | None = Field(None, description="Appearance: attractive, cute, average, unattractive")
     hair_style: str | None = Field(None, description="Hair style: short, long, curly, straight, wavy, bald")

@@ -1261,6 +1261,13 @@ class FeatureConfig(BaseSettings):
             "ghoul radiation immunity predates the flag and survives it."
         ),
     )
+    state_progression: bool = Field(
+        default=False,
+        description=(
+            "Dweller state-of-being progression along the race ladders. Ships dark until the exposure "
+            "and promotion surfaces are play-tested; nothing reads it yet."
+        ),
+    )
     faction_mechanics: bool = Field(
         default=False,
         description=(

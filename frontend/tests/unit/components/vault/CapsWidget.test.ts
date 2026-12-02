@@ -137,24 +137,30 @@ describe('CapsWidget', () => {
     expect(single.text()).toContain('a rate needs two')
   })
 
-  it('drops the old vault response when the dialog closed before the switch', async () => {
-    let resolveFirst: (value: VaultVitalsHistory) => void = () => {}
-    mockedGetVaultVitals.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveFirst = resolve
-        })
-    )
+  it('never shows the previous vault ledger after switching', async () => {
+    mockedGetVaultVitals.mockResolvedValueOnce(history([12000, 15000]))
     const wrapper = mountWidget()
-    await wrapper.setProps({ open: false })
-    await wrapper.setProps({ vaultId: 'vault-2' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('15,000')
 
-    // The request made for vault-1 lands after the switch, with nothing replacing it.
-    resolveFirst(history())
+    let resolveNew: (value: VaultVitalsHistory) => void = () => {}
+    const newAnswer = new Promise<VaultVitalsHistory>((resolve) => {
+      resolveNew = resolve
+    })
+    mockedGetVaultVitals.mockImplementationOnce(() => newAnswer)
+
+    await wrapper.setProps({ vaultId: 'vault-2' })
     await flushPromises()
 
+    // The old curve must be gone the moment the vault changes, not merely stale:
+    // abandoning it is what keeps one vault's balance off another's screen.
+    expect(wrapper.find('.vault-widget-skeleton').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('15,000')
-    expect(wrapper.find('.vault-widget-skeleton').exists()).toBe(false)
+
+    resolveNew(history([100, 200]))
+    await flushPromises()
+    expect(wrapper.text()).toContain('200')
+    expect(wrapper.text()).not.toContain('15,000')
   })
 
   it('names the window that is loaded, not the one still loading', async () => {

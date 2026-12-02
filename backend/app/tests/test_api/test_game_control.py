@@ -354,3 +354,24 @@ async def test_vault_vitals_history_rejects_an_out_of_range_window(
     )
 
     assert response.status_code == 422
+
+
+async def test_vault_population_for_the_owner(async_client, async_session, normal_user_token_headers):
+    """A starter vault answers with the dimensions a pie needs, and they add up."""
+    vault = await _vault(async_session, 984)
+
+    response = await async_client.get(f"/game/vaults/{vault.id}/population", headers=normal_user_token_headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] >= 1
+    assert data["capacity"] >= 0
+    for dimension in ("by_age_group", "by_gender", "by_race", "by_rarity", "by_status"):
+        assert sum(bucket["count"] for bucket in data[dimension]) == data["total"], dimension
+    assert {bucket["key"] for bucket in data["by_gender"]} == {"male", "female"}
+
+
+async def test_vault_population_rejects_a_foreign_vault(async_client, vault, normal_user_token_headers):
+    response = await async_client.get(f"/game/vaults/{vault.id}/population", headers=normal_user_token_headers)
+
+    assert response.status_code == 403

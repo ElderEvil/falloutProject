@@ -6,6 +6,8 @@ type VaultScenarioRead = components['schemas']['VaultScenarioRead']
 export type VaultMode = components['schemas']['VaultModeEnum']
 export type VaultVitalsHistory = components['schemas']['VaultVitalsHistoryResponse']
 export type VaultVitalsSample = components['schemas']['VaultVitalsSample']
+export type VaultPopulation = components['schemas']['PopulationSummary']
+export type PopulationBucket = components['schemas']['PopulationBucket']
 /** Windows the vitals endpoint accepts; the backend clamps to 1..24 hours. */
 export type VitalsWindowHours = 1 | 6 | 24
 
@@ -54,6 +56,11 @@ export function getVaultVitals(
   return apiGet<VaultVitalsHistory>(`/api/v1/game/vaults/${vaultId}/vitals`, {
     params: { window_hours: windowHours },
   })
+}
+
+/** Population counts per dimension; a snapshot of the roster, not a series. */
+export function getVaultPopulation(vaultId: string): Promise<VaultPopulation> {
+  return apiGet<VaultPopulation>(`/api/v1/game/vaults/${vaultId}/population`)
 }
 
 export function pauseVault(vaultId: string): Promise<GameState> {

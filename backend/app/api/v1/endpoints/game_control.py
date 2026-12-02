@@ -21,6 +21,7 @@ from app.schemas.incident import (
     PendingIncidentOverflowRead,
 )
 from app.schemas.overflow import OverflowActionRequest, OverflowActionResponse
+from app.schemas.population import PopulationSummary
 from app.schemas.system import (
     GameBalanceResponse,
     GameStateResponse,
@@ -30,6 +31,7 @@ from app.schemas.system import (
 )
 from app.services.combat.incident_service import incident_service
 from app.services.game_loop_service import game_loop_service
+from app.services.vault.population import summarize as summarize_population
 from app.services.vault.vitals import get_history
 from app.utils.serialize import serialize_optional_utc_datetime
 
@@ -149,6 +151,16 @@ async def get_vault_vitals_history(
 ) -> VaultVitalsHistoryResponse:
     """Return the bounded vitals series for a vault, oldest sample first."""
     return await get_history(db_session, vault.id, window_hours)
+
+
+@router.get("/vaults/{vault_id}/population", response_model=PopulationSummary, status_code=200)
+async def get_vault_population(
+    *,
+    vault: Annotated[Vault, Depends(get_user_vault_or_403)],
+    db_session: DBSession,
+) -> PopulationSummary:
+    """Count the vault's living dwellers by age group, gender, race, rarity and status."""
+    return await summarize_population(db_session, vault)
 
 
 @router.get("/vaults/{vault_id}/incidents", response_model=IncidentListResponse, status_code=200)

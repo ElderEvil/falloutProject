@@ -419,6 +419,16 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         rows = (await db_session.execute(query)).all()
         return {str(gender.value if hasattr(gender, "value") else gender): int(count) for gender, count in rows}
 
+    async def count_living_grouped(self, db_session: AsyncSession, vault_id: UUID, column: Any) -> dict[str, int]:
+        """Count living dwellers per distinct value of one column or JSON path.
+
+        ``column`` is an unpacked column (`Dweller.age_group`) or a JSON accessor
+        (`visual_attributes["race"].as_string()`); the caller owns which dimension.
+        """
+        query = select(column, func.count(self.model.id)).where(*self._living_conditions(vault_id)).group_by(column)
+        rows = (await db_session.execute(query)).all()
+        return {str(value.value if hasattr(value, "value") else value): int(count) for value, count in rows}
+
     async def count_wounded_and_rad_sick(self, db_session: AsyncSession, vault_id: UUID) -> tuple[int, int]:
         """(wounded, rad_sick) living dwellers; the 40% thresholds match voice_cast.conditions_for."""
         wounded = func.sum(case((self.model.health * 10 < self.model.max_health * 4, 1), else_=0))

@@ -57,6 +57,8 @@ describe('buildVitalsChart', () => {
     expect(chart.linePaths).toEqual([])
     expect(chart.areaPaths).toEqual([])
     expect(chart.capacityY).toBeNull()
+    expect(chart.domainMin).toBe(0)
+    expect(chart.domainMax).toBe(0)
     expect(chart.latestValue).toBeNull()
   })
 
@@ -172,6 +174,39 @@ describe('buildVitalsChart', () => {
     expect(chart.capacityY).toBeNull()
     expect(pointsOf(chart)[0]!.y).toBe(CHART_HEIGHT)
     expect(pointsOf(chart)[1]!.y).toBe(0)
+  })
+
+  it('fits caps to their own band instead of a ceiling they do not have', () => {
+    const samples = [
+      sample({ sampled_at: 0, caps: 12000 }),
+      sample({ sampled_at: BUCKET, caps: 15000 }),
+    ]
+
+    const chart = buildVitalsChart(samples, 'caps', { bucketSeconds: BUCKET })
+
+    expect(chart.capacityY).toBeNull()
+    // A zero baseline would squeeze this rise into the top pixels; the band pads instead.
+    expect(chart.domainMin).toBeGreaterThan(0)
+    expect(chart.domainMin).toBeLessThan(12000)
+    expect(chart.domainMax).toBeGreaterThan(15000)
+    // Low caps still mean a low y: the chart is not inverted.
+    expect(pointsOf(chart)[0]!.y).toBeGreaterThan(pointsOf(chart)[1]!.y)
+    expect(pointsOf(chart)[1]!.y).toBeLessThan(CHART_HEIGHT / 2)
+  })
+
+  it('keeps a flat caps series visible without dividing by zero', () => {
+    const samples = [
+      sample({ sampled_at: 0, caps: 800 }),
+      sample({ sampled_at: BUCKET, caps: 800 }),
+    ]
+
+    const chart = buildVitalsChart(samples, 'caps', { bucketSeconds: BUCKET })
+
+    expect(chart.domainMax).toBeGreaterThan(chart.domainMin)
+    assertSanePaths(chart.linePaths)
+    expect(pointsOf(chart)[0]!.y).toBe(pointsOf(chart)[1]!.y)
+    expect(pointsOf(chart)[0]!.y).toBeGreaterThan(0)
+    expect(pointsOf(chart)[0]!.y).toBeLessThan(CHART_HEIGHT)
   })
 
   it('never emits NaN or Infinity for degenerate timestamps', () => {

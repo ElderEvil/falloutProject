@@ -71,6 +71,19 @@ export const useVaultStore = defineStore('vault', () => {
   let mostRecentlyRequestedVaultId: string | null = null
   // Deduplicates concurrent loads for the same vault id.
   const inFlightLoads = new Map<string, Promise<void>>()
+  // Monotonic per-vault read epoch. A read that started before a mutation must not
+  // land on top of the post-mutation refresh, so the newest *issued* read wins.
+  const readEpochs = new Map<string, number>()
+
+  function beginVaultRead(id: string): number {
+    const epoch = (readEpochs.get(id) ?? 0) + 1
+    readEpochs.set(id, epoch)
+    return epoch
+  }
+
+  function isCurrentVaultRead(id: string, epoch: number): boolean {
+    return readEpochs.get(id) === epoch
+  }
 
   // Polling control
   const {
@@ -204,11 +217,12 @@ export const useVaultStore = defineStore('vault', () => {
     }
 
     const requestGeneration = sessionGeneration
+    const readEpoch = beginVaultRead(id)
     isLoading.value = true
     const loadPromise = (async () => {
       try {
         const data = await vaultApi.getVault(id)
-        if (requestGeneration !== sessionGeneration) return
+        if (requestGeneration !== sessionGeneration || !isCurrentVaultRead(id, readEpoch)) return
         loadedVaults.value[id] = data
         if (mostRecentlyRequestedVaultId === id) {
           adoptVault(id)
@@ -259,9 +273,10 @@ export const useVaultStore = defineStore('vault', () => {
 
   async function refreshVault(id: string) {
     const requestGeneration = sessionGeneration
+    const readEpoch = beginVaultRead(id)
     try {
       const data = await vaultApi.getVault(id)
-      if (requestGeneration !== sessionGeneration) return
+      if (requestGeneration !== sessionGeneration || !isCurrentVaultRead(id, readEpoch)) return
       loadedVaults.value[id] = data
       if (
         (activeVaultId.value === id || activeVaultId.value === null) &&
@@ -567,9 +582,18 @@ export async function invalidateVaultProjections(
     refreshes.push({ source: 'vault', run: () => useVaultStore().refreshVault(vaultId) })
   }
   if (wants('items', 'supplies')) {
-    // `refreshIfActive` is gated on mounted consumers; a mutation can land
-    // while the storage view is closed, so the unconditional read is required.
-    refreshes.push({ source: 'storage', run: () => useStorageStore().refresh(vaultId) })
+    // `refresh` retargets the storage store and blanks its cache when the id
+    // differs, so completing a mutation for a vault the user has navigated away
+    // from would empty the live storage view. Refresh only the vault the store
+    // already owns; a later visit reloads on mount.
+    refreshes.push({
+      source: 'storage',
+      run: () => {
+        const storage = useStorageStore()
+        if (storage.vaultId && storage.vaultId !== vaultId) return Promise.resolve()
+        return storage.refresh(vaultId)
+      },
+    })
     refreshes.push({ source: 'nuka-cola', run: () => refreshNukaColaCount(vaultId) })
   }
 

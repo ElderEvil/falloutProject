@@ -68,6 +68,20 @@ describe('invalidateVaultProjections', () => {
     expect(console.warn).toHaveBeenCalledTimes(3)
   })
 
+  it('does not retarget storage away from the vault it already owns', async () => {
+    const storage = useStorageStore()
+    storage.vaultId = 'vault-2'
+
+    await invalidateVaultProjections('vault-1')
+
+    // refresh() would have switched the store to vault-1 and blanked vault-2's items.
+    expect(sources.refreshStorage).not.toHaveBeenCalled()
+    expect(storage.vaultId).toBe('vault-2')
+    // The vault payload and the bottle count are not shared state, so they still run.
+    expect(sources.refreshVault).toHaveBeenCalledWith('vault-1')
+    expect(nukaColaRefresh).toHaveBeenCalledWith('vault-1')
+  })
+
   it('is a no-op for an empty vault id', async () => {
     await invalidateVaultProjections('')
 

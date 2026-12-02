@@ -133,6 +133,10 @@ def bump_progression(visual_attributes: dict[str, Any], delta: int) -> int:
     untouched, so a reversible stock (RadAway lowering radiation) can never
     undo accumulated progression.
 
+    The dict is mutated in place, which the ORM does not track: callers must
+    persist by passing the same dict to ``DwellerUpdate(visual_attributes=...)``
+    (the voice-line writer in ``dweller_ai_service`` sets the pattern).
+
     Args:
         visual_attributes: The dweller's JSONB dict, updated in place.
         delta: Exposure to add; only positive values are applied.

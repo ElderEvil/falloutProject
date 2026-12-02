@@ -89,12 +89,19 @@ regeneration may require recompression. Notification delivery resolves a bundled
 
 ## CI and installation
 
-[Desktop CI](../../.github/workflows/desktop-ci.yml) builds on Ubuntu 24.04 for
-frontend PRs, `master` pushes, manual runs, and reusable workflow calls. It pins
-Rust/pnpm, uses frozen/locked dependencies, and checks Rust formatting and Clippy.
-PRs build the desktop frontend and check native code. Other runs build packages,
-validate Debian metadata/desktop entries, and upload packages plus `SHA256SUMS` for 14 days.
-Only `master` saves Rust caches; linuxdeploy uses extraction instead of FUSE.
+[Desktop CI](../../.github/workflows/desktop-ci.yml) builds the Tauri app on Ubuntu
+24.04 (Linux AppImage + `.deb`) and `windows-latest`. It is **opt-in**, because
+packaging is slow and proves nothing that frontend CI does not already prove
+about correctness:
+
+- every published release, via `workflow_call` from `release.yml`;
+- a manual `workflow_dispatch` run;
+- a frontend PR **labelled `desktop`** — add the label to trigger the build, remove
+  it to skip. Plain frontend PRs and merges to `master` do not build desktop packages.
+
+It pins Rust/pnpm, uses frozen/locked dependencies, and checks Rust formatting and Clippy.
+The build jobs validate Debian metadata/desktop entries and upload packages plus
+`SHA256SUMS` for 14 days. Rust caches are saved on every non-PR run.
 Existing frontend CI owns lint, typechecking, and unit tests. Desktop CI has
 read-only permissions and does not publish releases, change versions, or use
 signing/deployment secrets. Artifacts are unsigned test packages.

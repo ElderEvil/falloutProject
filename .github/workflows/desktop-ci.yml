@@ -1,12 +1,15 @@
 name: Desktop CI
 
 on:
-  push:
-    branches: [ master ]
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/desktop-ci.yml'
+  # Desktop packaging is opt-in. Frontend CI already owns correctness on every PR;
+  # a Tauri build is a 45-minute Ubuntu job plus a 60-minute Windows job, and it only
+  # proves that the app packages. Run it for a release (workflow_call), on demand
+  # (workflow_dispatch), or on a PR that says it touches the shell: add the `desktop` label.
+  #
+  # `labeled`/`unlabeled` are in the type list so the label can be added after the PR
+  # is opened without pushing a commit to retrigger.
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - 'frontend/**'
       - '.github/workflows/desktop-ci.yml'
@@ -28,6 +31,8 @@ concurrency:
 jobs:
   linux:
     name: Linux x86_64 build
+    # Only an explicit opt-in on PRs; release and manual runs always build.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'desktop')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -94,7 +99,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: frontend/src-tauri -> target
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -149,6 +154,8 @@ jobs:
 
   windows:
     name: Windows x86_64 build
+    # Same opt-in as Linux: the Windows runner is the expensive half of the pair.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'desktop')
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -195,7 +202,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: frontend/src-tauri -> target
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile

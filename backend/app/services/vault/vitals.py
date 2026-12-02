@@ -9,9 +9,11 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.crud import game_state_crud
 from app.crud import vault as vault_crud
 from app.models.game_state import GameState
 from app.models.vault import Vault
+from app.schemas.system import VaultVitalsHistoryResponse, VaultVitalsSample
 from app.utils.time import utcnow
 
 SAMPLE_BUCKET_SECONDS = 300  # 5 game-minutes
@@ -73,6 +75,23 @@ async def record_sample(db_session: AsyncSession, vault_id: UUID, game_state: Ga
     db_session.add(game_state)
     await db_session.commit()
     return True
+
+
+async def get_history(db_session: AsyncSession, vault_id: UUID, window_hours: int) -> VaultVitalsHistoryResponse:
+    """Read the series a client asked for; a vault that never ticked reads as empty.
+
+    Deliberately a read: the endpoint must not materialise a game state row just
+    because someone opened a chart.
+    """
+    game_state = await game_state_crud.get_by_vault_id(db_session, vault_id)
+    window_seconds = window_hours * 3600
+    samples = read_history(game_state.vitals_samples or [], window_seconds) if game_state else []
+
+    return VaultVitalsHistoryResponse(
+        bucket_seconds=SAMPLE_BUCKET_SECONDS,
+        window_seconds=window_seconds,
+        samples=[VaultVitalsSample(**sample) for sample in samples],
+    )
 
 
 def _game_time(sample: dict) -> int | None:

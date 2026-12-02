@@ -14,7 +14,9 @@ import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useRouter, useRoute } from 'vue-router'
 const NotificationBell = defineAsyncComponent(() => import('./NotificationBell.vue'))
 import ResourceBar from './ResourceBar.vue'
-import VaultVitalsDialog from '@/modules/vault/components/VaultVitalsDialog.vue'
+const VaultVitalsDialog = defineAsyncComponent(
+  () => import('@/modules/vault/components/VaultVitalsDialog.vue')
+)
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'

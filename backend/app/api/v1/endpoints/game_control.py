@@ -8,7 +8,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.deps import CurrentActiveUser, CurrentSuperuser, DBSession, get_user_vault_or_403
 from app.core.enums import IncidentType
 from app.core.game_config import game_config
-from app.crud import game_state_crud
 from app.models.vault import Vault
 from app.schemas.incident import (
     DeleteIncidentsResponse,
@@ -28,11 +27,10 @@ from app.schemas.system import (
     PresenceResponse,
     VaultTickResponse,
     VaultVitalsHistoryResponse,
-    VaultVitalsSample,
 )
 from app.services.combat.incident_service import incident_service
 from app.services.game_loop_service import game_loop_service
-from app.services.vault.vitals import SAMPLE_BUCKET_SECONDS, read_history
+from app.services.vault.vitals import get_history
 from app.utils.serialize import serialize_optional_utc_datetime
 
 router = APIRouter(prefix="/game", tags=["Game"])
@@ -150,16 +148,7 @@ async def get_vault_vitals_history(
     window_hours: Annotated[int, Query(ge=1, le=24)] = 6,
 ) -> VaultVitalsHistoryResponse:
     """Return the bounded vitals series for a vault, oldest sample first."""
-    game_state = await game_state_crud.get_or_create(db_session, vault.id)
-    window_seconds = window_hours * 3600
-
-    return VaultVitalsHistoryResponse(
-        bucket_seconds=SAMPLE_BUCKET_SECONDS,
-        window_seconds=window_seconds,
-        samples=[
-            VaultVitalsSample(**sample) for sample in read_history(game_state.vitals_samples or [], window_seconds)
-        ],
-    )
+    return await get_history(db_session, vault.id, window_hours)
 
 
 @router.get("/vaults/{vault_id}/incidents", response_model=IncidentListResponse, status_code=200)

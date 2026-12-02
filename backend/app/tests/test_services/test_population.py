@@ -95,6 +95,19 @@ class TestSummarize:
         # The pie must still add up to the roster it claims to describe.
         assert sum(races.values()) == summary.total == 1
 
+    async def test_race_keys_that_normalise_together_still_sum(
+        self, async_session: AsyncSession, vault, dweller_data: dict
+    ):
+        # A missing race and an explicit "None" string are two SQL groups with one key.
+        await _add(async_session, vault, dweller_data, first_name="Missing", visual_attributes={})
+        await _add(async_session, vault, dweller_data, first_name="Literal", visual_attributes={"race": "None"})
+
+        summary = await population.summarize(async_session, vault)
+
+        races = {bucket.key: bucket.count for bucket in summary.by_race}
+        assert races["unknown"] == 2
+        assert sum(races.values()) == summary.total == 2
+
     async def test_capacity_comes_from_the_vault_ceiling(self, async_session: AsyncSession, vault, dweller_data: dict):
         vault.population_max = 42
         async_session.add(vault)

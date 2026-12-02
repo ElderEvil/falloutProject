@@ -118,6 +118,31 @@ describe('PopulationWidget', () => {
     expect(wrapper.text()).toContain('No dwellers yet')
   })
 
+  it('clears the previous vault roster while the next one loads', async () => {
+    let resolveSecond: (value: VaultPopulation) => void = () => {}
+    mockedGetVaultPopulation.mockResolvedValueOnce(summary()).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSecond = resolve
+        })
+    )
+    const wrapper = mountWidget()
+    await flushPromises()
+    expect(wrapper.text()).toContain('/ 10 dwellers')
+
+    await wrapper.setProps({ vaultId: 'vault-2' })
+    await flushPromises()
+
+    // The old roster must not sit there looking like the new vault's.
+    expect(wrapper.text()).not.toContain('/ 10 dwellers')
+    expect(wrapper.find('.population-skeleton').exists()).toBe(true)
+
+    resolveSecond(summary({ total: 3, capacity: 5 }))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('/ 5 dwellers')
+  })
+
   it('reports a failed load and retries on demand', async () => {
     mockedGetVaultPopulation.mockRejectedValueOnce(new Error('backend down'))
     const wrapper = mountWidget()

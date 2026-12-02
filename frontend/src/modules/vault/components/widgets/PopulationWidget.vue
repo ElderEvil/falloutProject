@@ -107,7 +107,10 @@ async function load(): Promise<void> {
 
 watch(
   () => [open.value, props.vaultId] as const,
-  ([isOpen]) => {
+  ([isOpen], previous) => {
+    // Switching vaults must not leave the previous roster on screen while the
+    // new one loads: the skeleton is the honest state for "not this vault yet".
+    if (previous && previous[1] !== props.vaultId) summary.value = null
     if (isOpen) void load()
   },
   { immediate: true }

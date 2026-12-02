@@ -427,7 +427,12 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         """
         query = select(column, func.count(self.model.id)).where(*self._living_conditions(vault_id)).group_by(column)
         rows = (await db_session.execute(query)).all()
-        return {str(value.value if hasattr(value, "value") else value): int(count) for value, count in rows}
+        # Distinct raw values can normalise to one key (NULL and the string "None"), so add up.
+        counts: dict[str, int] = {}
+        for value, count in rows:
+            key = str(value.value if hasattr(value, "value") else value)
+            counts[key] = counts.get(key, 0) + int(count)
+        return counts
 
     async def count_living_by_race(self, db_session: AsyncSession, vault_id: UUID) -> dict[str, int]:
         """Count living dwellers per race; race lives in the visual_attributes JSONB, not a column."""

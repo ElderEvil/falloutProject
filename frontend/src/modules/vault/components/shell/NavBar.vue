@@ -91,7 +91,14 @@ const activeVaultId = computed(() => (typeof route.params.id === 'string' ? rout
 // metric it was opened from is highlighted inside the dialog.
 const vitalsOpen = ref(false)
 const populationOpen = ref(false)
+// Mounted on first open only: a lazy chunk must not load for a dialog nobody asked for.
+const populationMounted = ref(false)
 const vitalsMetric = ref<VitalsMetric>('power')
+
+const openPopulation = () => {
+  populationMounted.value = true
+  populationOpen.value = true
+}
 
 const openVitals = (metric: VitalsMetric) => {
   vitalsMetric.value = metric
@@ -291,7 +298,7 @@ onUnmounted(() => {
                   hover-text="Show population breakdown"
                   :tooltip="dwellersTooltip"
                   :value-class="populationColor"
-                  @click="populationOpen = true"
+                  @click="openPopulation"
                 />
               </span>
               <PageHeaderMetric
@@ -557,7 +564,7 @@ onUnmounted(() => {
 
     <!-- Teleports to body; only the metrics above own the trigger. -->
     <PopulationWidget
-      v-if="activeVaultId"
+      v-if="activeVaultId && populationMounted"
       v-model:open="populationOpen"
       :vault-id="activeVaultId"
     />

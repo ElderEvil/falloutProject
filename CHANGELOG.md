@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.59.0 (2026-12-02)
+
+### Features
+
+* **vaults:** sample vault vitals history on gamestate f695e98
+* **vaults:** show vitals history in a click-through widget 4a76329
+* **vaults:** show vitals history in a click-through widget ([#1655](https://github.com/ElderEvil/falloutProject/issues/1655)) 73abd49, closes #1647
+
+### Bug Fixes
+
+* **vaults:** commit the radio phase before sampling, dot lone chart readings 88413f9
+* **vaults:** keep vitals history off the critical path and out of the endpoint 79e6287
+
+### Code Refactoring
+
+* **vaults:** shrink the vitals surface before merge ae3e152
+
 ## 3.58.1 (2026-12-02)
 
 ### Code Refactoring

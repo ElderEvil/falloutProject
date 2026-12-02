@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.61.0 (2026-12-02)
+
+### Features
+
+* **vaults:** caps curve and rate ([#1657](https://github.com/ElderEvil/falloutProject/issues/1657)) 34ad074
+
 ## 3.60.0 (2026-12-02)
 
 ### Features

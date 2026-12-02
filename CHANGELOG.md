@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.60.0 (2026-12-02)
+
+### Features
+
+* **vaults:** population widget — who actually lives here ([#1656](https://github.com/ElderEvil/falloutProject/issues/1656)) 7023e0f
+* **vaults:** population widget counts the roster by age, gender, race and rarity 5ea1cb3
+
+### Bug Fixes
+
+* **population:** answer the review — key collisions, lazy mount, stale roster 3651057
+* **population:** keep the JSONB path in the CRUD layer 53ada41
+
 ## 3.59.0 (2026-12-02)
 
 ### Features

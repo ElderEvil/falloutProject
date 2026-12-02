@@ -17,6 +17,9 @@ import ResourceBar from './ResourceBar.vue'
 const VaultVitalsDialog = defineAsyncComponent(
   () => import('@/modules/vault/components/VaultVitalsDialog.vue')
 )
+const PopulationWidget = defineAsyncComponent(
+  () => import('@/modules/vault/components/widgets/PopulationWidget.vue')
+)
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
@@ -87,7 +90,15 @@ const activeVaultId = computed(() => (typeof route.params.id === 'string' ? rout
 // Vitals history opens over the current vault from any of the four metrics; the
 // metric it was opened from is highlighted inside the dialog.
 const vitalsOpen = ref(false)
+const populationOpen = ref(false)
+// Mounted on first open only: a lazy chunk must not load for a dialog nobody asked for.
+const populationMounted = ref(false)
 const vitalsMetric = ref<VitalsMetric>('power')
+
+const openPopulation = () => {
+  populationMounted.value = true
+  populationOpen.value = true
+}
 
 const openVitals = (metric: VitalsMetric) => {
   vitalsMetric.value = metric
@@ -284,8 +295,10 @@ onUnmounted(() => {
                   icon="mdi:account-group"
                   :value="`${dwellersCount} / ${populationMax}`"
                   label="Dwellers"
+                  hover-text="Show population breakdown"
                   :tooltip="dwellersTooltip"
                   :value-class="populationColor"
+                  @click="openPopulation"
                 />
               </span>
               <PageHeaderMetric
@@ -550,6 +563,11 @@ onUnmounted(() => {
     </div>
 
     <!-- Teleports to body; only the metrics above own the trigger. -->
+    <PopulationWidget
+      v-if="activeVaultId && populationMounted"
+      v-model:open="populationOpen"
+      :vault-id="activeVaultId"
+    />
     <VaultVitalsDialog
       v-if="activeVaultId"
       v-model:open="vitalsOpen"

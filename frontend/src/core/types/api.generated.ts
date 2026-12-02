@@ -2125,6 +2125,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/game/vaults/{vault_id}/population": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Vault Population
+         * @description Count the vault's living dwellers by age group, gender, race, rarity and status.
+         */
+        get: operations["get_vault_population_api_v1_game_vaults__vault_id__population_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/game/vaults/{vault_id}/incidents": {
         parameters: {
             query?: never;
@@ -11003,6 +11023,39 @@ export interface components {
             is_mine: boolean;
         };
         /**
+         * PopulationBucket
+         * @description One slice of a dimension, never omitted so the legend order is stable.
+         */
+        PopulationBucket: {
+            /**
+             * Key
+             * @description Enum value, or 'unknown' when the record predates it.
+             */
+            key: string;
+            /** Count */
+            count: number;
+        };
+        /**
+         * PopulationSummary
+         * @description Living dwellers of one vault, sliced by the dimensions the roster filters use.
+         */
+        PopulationSummary: {
+            /** Total */
+            total: number;
+            /** Capacity */
+            capacity: number;
+            /** By Age Group */
+            by_age_group: components["schemas"]["PopulationBucket"][];
+            /** By Gender */
+            by_gender: components["schemas"]["PopulationBucket"][];
+            /** By Race */
+            by_race: components["schemas"]["PopulationBucket"][];
+            /** By Rarity */
+            by_rarity: components["schemas"]["PopulationBucket"][];
+            /** By Status */
+            by_status: components["schemas"]["PopulationBucket"][];
+        };
+        /**
          * PregnancyRead
          * @description Schema for reading a pregnancy.
          */
@@ -16900,6 +16953,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VaultVitalsHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vault_population_api_v1_game_vaults__vault_id__population_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PopulationSummary"];
                 };
             };
             /** @description Validation Error */

@@ -34,7 +34,6 @@ def _buckets(counts: dict[str, int], members: type[Enum]) -> list[PopulationBuck
 async def summarize(db_session: AsyncSession, vault: Vault) -> PopulationSummary:
     """Slice one vault's living roster by the dimensions the roster filters already use."""
     vault_id = vault.id
-    race = Dweller.__table__.c.visual_attributes["race"].as_string()
 
     return PopulationSummary(
         total=await crud.dweller.count_living_in_vault(db_session, vault_id),
@@ -43,7 +42,7 @@ async def summarize(db_session: AsyncSession, vault: Vault) -> PopulationSummary
             await crud.dweller.count_living_grouped(db_session, vault_id, Dweller.age_group), AgeGroupEnum
         ),
         by_gender=_buckets(await crud.dweller.count_living_grouped(db_session, vault_id, Dweller.gender), GenderEnum),
-        by_race=_buckets(await crud.dweller.count_living_grouped(db_session, vault_id, race), RaceEnum),
+        by_race=_buckets(await crud.dweller.count_living_by_race(db_session, vault_id), RaceEnum),
         by_rarity=_buckets(await crud.dweller.count_living_grouped(db_session, vault_id, Dweller.rarity), RarityEnum),
         by_status=_buckets(
             await crud.dweller.count_living_grouped(db_session, vault_id, Dweller.status), DwellerStatusEnum

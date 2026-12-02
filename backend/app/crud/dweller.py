@@ -429,6 +429,11 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         rows = (await db_session.execute(query)).all()
         return {str(value.value if hasattr(value, "value") else value): int(count) for value, count in rows}
 
+    async def count_living_by_race(self, db_session: AsyncSession, vault_id: UUID) -> dict[str, int]:
+        """Count living dwellers per race; race lives in the visual_attributes JSONB, not a column."""
+        race = self.model.__table__.c.visual_attributes["race"].as_string()
+        return await self.count_living_grouped(db_session, vault_id, race)
+
     async def count_wounded_and_rad_sick(self, db_session: AsyncSession, vault_id: UUID) -> tuple[int, int]:
         """(wounded, rad_sick) living dwellers; the 40% thresholds match voice_cast.conditions_for."""
         wounded = func.sum(case((self.model.health * 10 < self.model.max_health * 4, 1), else_=0))

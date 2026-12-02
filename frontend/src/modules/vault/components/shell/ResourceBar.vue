@@ -19,11 +19,7 @@ interface Props {
   navbar?: boolean
   /** Route to the room that fixes this resource; makes the critical warning actionable. */
   criticalTo?: RouteLocationRaw
-  /**
-   * Turns the meter into a button, mirroring PageHeaderMetric: the label swaps
-   * to this action for screen readers/hover and a click is emitted. Left empty,
-   * the meter keeps its read-only role.
-   */
+  /** Names the action and turns the meter into a button; empty keeps it read-only. */
   hoverText?: string
 }
 
@@ -31,7 +27,7 @@ const props = withDefaults(defineProps<Props>(), { hoverText: '' })
 
 const emit = defineEmits<{ click: [] }>()
 
-// Opt-in interaction; PageHeaderMetric uses the same hoverText + click contract.
+// Same hoverText + click contract as PageHeaderMetric.
 const isInteractive = computed(() => Boolean(props.hoverText))
 
 const previousValue = ref(props.current)
@@ -168,8 +164,7 @@ const ariaLabel = computed(
     `${props.label || 'Resource'}: ${props.current} out of ${props.max}, ${percentage.value.toFixed(1)}% full, status: ${status.value}`
 )
 
-// Meter and button semantics cannot share one node: a role="button" carrying
-// aria-valuenow is invalid, so the interactive branch names the action instead.
+// role="button" with aria-valuenow is invalid; the interactive branch names the action.
 const rootAttrs = computed(() =>
   isInteractive.value
     ? {

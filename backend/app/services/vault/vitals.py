@@ -1,8 +1,7 @@
-"""Vault vitals history: bucketed resource/happiness samples on the game state row.
+"""Bucketed resource/happiness samples on the game state row.
 
-The series lives in ``GameState.vitals_samples`` (a JSON array) instead of its own
-table: one reading per 5 game-minutes, bounded to a day, is only ever read as a
-whole and never queried per-row.
+``GameState.vitals_samples`` is a JSON array, not a table: one reading per 5
+game-minutes, bounded to a day, never queried per row.
 """
 
 from uuid import UUID

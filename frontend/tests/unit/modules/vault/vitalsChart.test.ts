@@ -5,6 +5,7 @@ import {
   CHART_WIDTH,
   GAP_BUCKET_FACTOR,
   type VaultVitalsSample,
+  type VitalsChartGeometry,
 } from '@/modules/vault/models/vitalsChart'
 
 const BUCKET = 300
@@ -24,6 +25,9 @@ function sample(overrides: Partial<VaultVitalsSample> = {}): VaultVitalsSample {
     ...overrides,
   }
 }
+
+/** Points in sample order; the geometry exposes segments, the assertions read flat. */
+const pointsOf = (chart: VitalsChartGeometry) => chart.segments.flatMap((segment) => segment.points)
 
 /** Every number in a path string must be finite; SVG drops the whole path otherwise. */
 function assertSanePaths(paths: string[]): void {
@@ -49,7 +53,7 @@ describe('buildVitalsChart', () => {
 
     expect(chart.isEmpty).toBe(true)
     expect(chart.segments).toEqual([])
-    expect(chart.points).toEqual([])
+    expect(pointsOf(chart)).toEqual([])
     expect(chart.linePaths).toEqual([])
     expect(chart.areaPaths).toEqual([])
     expect(chart.capacityY).toBeNull()
@@ -66,10 +70,10 @@ describe('buildVitalsChart', () => {
     expect(chart.segments).toHaveLength(1)
     expect(chart.linePaths).toHaveLength(1)
     expect(chart.areaPaths).toHaveLength(1)
-    const ys = new Set(chart.points.map((point) => point.y))
+    const ys = new Set(pointsOf(chart).map((point) => point.y))
     expect(ys.size).toBe(1)
-    expect(chart.points[0]!.x).toBe(0)
-    expect(chart.points[3]!.x).toBe(CHART_WIDTH)
+    expect(pointsOf(chart)[0]!.x).toBe(0)
+    expect(pointsOf(chart)[3]!.x).toBe(CHART_WIDTH)
     assertSanePaths(chart.linePaths)
     assertSanePaths(chart.areaPaths)
   })
@@ -80,9 +84,7 @@ describe('buildVitalsChart', () => {
     )
 
     const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
-
-    expect(chart.domainMax).toBe(0)
-    expect(chart.points.map((point) => point.y)).toEqual([
+    expect(pointsOf(chart).map((point) => point.y)).toEqual([
       CHART_HEIGHT / 2,
       CHART_HEIGHT / 2,
       CHART_HEIGHT / 2,
@@ -97,8 +99,8 @@ describe('buildVitalsChart', () => {
     })
 
     expect(chart.segments).toHaveLength(1)
-    expect(chart.points).toHaveLength(1)
-    expect(chart.points[0]!.x).toBe(CHART_WIDTH / 2)
+    expect(pointsOf(chart)).toHaveLength(1)
+    expect(pointsOf(chart)[0]!.x).toBe(CHART_WIDTH / 2)
     expect(chart.linePaths).toEqual([])
     expect(chart.areaPaths).toEqual([])
   })
@@ -142,24 +144,21 @@ describe('buildVitalsChart', () => {
     const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
 
     // Domain covers the stored maximum (plus headroom), not just the readings.
-    expect(chart.domainMax).toBeGreaterThan(100)
     expect(chart.capacityY).not.toBeNull()
     // Full capacity sits just below the top edge, above every reading.
     expect(chart.capacityY!).toBeGreaterThan(0)
-    expect(chart.points.every((point) => point.y > chart.capacityY!)).toBe(true)
+    expect(pointsOf(chart).every((point) => point.y > chart.capacityY!)).toBe(true)
     // Lower reading is plotted lower (larger y).
-    expect(chart.points[0]!.y).toBeGreaterThan(chart.points[1]!.y)
+    expect(pointsOf(chart)[0]!.y).toBeGreaterThan(pointsOf(chart)[1]!.y)
   })
 
   it('fits the capacity rule when a reading exceeds the stored maximum', () => {
     const samples = [sample({ sampled_at: 0, power: 140, power_max: 100 })]
 
     const chart = buildVitalsChart(samples, 'power', { bucketSeconds: BUCKET })
-
-    expect(chart.domainMax).toBeGreaterThan(140)
     expect(chart.capacityY!).toBeGreaterThan(0)
     // Anything above capacity plots above the rule (smaller y).
-    expect(chart.points[0]!.y).toBeLessThan(chart.capacityY!)
+    expect(pointsOf(chart)[0]!.y).toBeLessThan(chart.capacityY!)
   })
 
   it('keeps happiness on a fixed 0..100 scale without a capacity rule', () => {
@@ -171,9 +170,8 @@ describe('buildVitalsChart', () => {
     const chart = buildVitalsChart(samples, 'happiness', { bucketSeconds: BUCKET })
 
     expect(chart.capacityY).toBeNull()
-    expect(chart.domainMax).toBe(100)
-    expect(chart.points[0]!.y).toBe(CHART_HEIGHT)
-    expect(chart.points[1]!.y).toBe(0)
+    expect(pointsOf(chart)[0]!.y).toBe(CHART_HEIGHT)
+    expect(pointsOf(chart)[1]!.y).toBe(0)
   })
 
   it('never emits NaN or Infinity for degenerate timestamps', () => {
@@ -188,6 +186,6 @@ describe('buildVitalsChart', () => {
     expect(chart.segments).toHaveLength(1)
     assertSanePaths(chart.linePaths)
     assertSanePaths(chart.areaPaths)
-    expect(chart.points.every((point) => Number.isFinite(point.x))).toBe(true)
+    expect(pointsOf(chart).every((point) => Number.isFinite(point.x))).toBe(true)
   })
 })

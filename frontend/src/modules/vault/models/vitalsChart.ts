@@ -9,20 +9,15 @@ export const CHART_WIDTH = 100
 export const CHART_HEIGHT = 28
 
 /**
- * A paused vault stops sampling instead of recording zeros, so the series is
- * sparse. Two samples further apart than this many buckets are a hole in the
- * record — drawing them as a connected segment would invent uptime that never
- * happened.
+ * A paused vault stops sampling instead of recording zeros, so a jump of more
+ * than this many buckets is a hole: joining it would invent uptime.
  */
 export const GAP_BUCKET_FACTOR = 2
 
 /** Default sampling cadence, used when the response omits a usable bucket size. */
 const DEFAULT_BUCKET_SECONDS = 300
 
-/**
- * Leaves a sliver above capacity so the faint capacity rule and a full bar are
- * not clipped by the stroke at the top edge of the viewBox.
- */
+/** Sliver above capacity so the rule and a full bar are not clipped at the top edge. */
 const CAPACITY_HEADROOM = 1.08
 
 export interface VitalsMetricDescriptor {
@@ -68,22 +63,17 @@ export interface VitalsChartGeometry {
   metric: VitalsMetric
   /** One entry per contiguous run of samples; a pause starts a new segment. */
   segments: VitalsChartSegment[]
-  /** Flattened points in sample order, for dots and tooltips. */
-  points: VitalsChartPoint[]
-  /** Convenience mirrors of the non-empty segment paths for template `v-for`. */
+  /** Non-empty segment paths, for the two SVG `v-for` loops. */
   linePaths: string[]
   areaPaths: string[]
   /** Readings alone in their segment: no path exists, so the template draws dots. */
   dots: VitalsChartPoint[]
   /** y of the capacity rule, or null for happiness (fixed 0..100 domain). */
   capacityY: number | null
-  /** Value the y-axis was normalised against (0 when the series is empty). */
-  domainMax: number
   /** How many sample-to-sample pauses broke the line. */
   gapCount: number
   /** True when the response carried no samples at all. */
   isEmpty: boolean
-  /** Latest reading, or null for an empty series. */
   latestValue: number | null
   latestCapacity: number | null
 }
@@ -124,10 +114,9 @@ function segmentOf(points: VitalsChartPoint[]): VitalsChartSegment {
 }
 
 /**
- * Turns a vitals series into SVG geometry for {@link CHART_WIDTH} x
- * {@link CHART_HEIGHT}. Resources normalise against the largest observed value
- * or capacity, so the capacity rule always fits; happiness always maps 0..100.
- * Pauses break the path into separate segments rather than bridging the hole.
+ * SVG geometry for {@link CHART_WIDTH} x {@link CHART_HEIGHT}. Resources
+ * normalise against observed value or capacity; happiness maps 0..100. Pauses
+ * break the path instead of bridging the hole.
  */
 export function buildVitalsChart(
   samples: readonly VaultVitalsSample[],
@@ -145,12 +134,10 @@ export function buildVitalsChart(
     return {
       metric,
       segments: [],
-      points: [],
       linePaths: [],
       areaPaths: [],
       dots: [],
       capacityY: null,
-      domainMax: 0,
       gapCount: 0,
       isEmpty: true,
       latestValue: null,
@@ -161,8 +148,7 @@ export function buildVitalsChart(
   const values = samples.map((sample) => valueOf(sample, metric))
   const capacities = samples.map((sample) => capacityOf(sample, metric))
 
-  // Resources fit both the readings and the capacity they are measured against;
-  // happiness ignores stored maxima and stays on its fixed 0..100 scale.
+  // Resources fit readings and capacity; happiness ignores stored maxima.
   let domainMax = 100
   if (isResourceMetric(metric)) {
     const observedCapacity = Math.max(0, ...capacities.map((value) => value ?? 0))
@@ -212,7 +198,6 @@ export function buildVitalsChart(
   })
   if (current.length > 0) segments.push(segmentOf(current))
 
-  const points = segments.flatMap((segment) => segment.points)
   const capacityY = isResourceMetric(metric)
     ? yOf(Math.max(0, ...capacities.map((value) => value ?? 0)))
     : null
@@ -220,14 +205,12 @@ export function buildVitalsChart(
   return {
     metric,
     segments,
-    points,
     linePaths: segments.map((segment) => segment.linePath).filter(Boolean),
     areaPaths: segments.map((segment) => segment.areaPath).filter(Boolean),
     dots: segments
       .filter((segment) => segment.points.length === 1)
       .flatMap((segment) => segment.points),
     capacityY,
-    domainMax: round(domainMax),
     gapCount,
     isEmpty: false,
     latestValue: values[values.length - 1]!,

@@ -51,21 +51,18 @@ let requestToken = 0
 
 const windowLabel = computed(() => WINDOW_OPTIONS.find((o) => o.hours === windowHours.value)!.label)
 
-const charts = computed(() => {
+const sampleCount = computed(() => history.value?.samples.length ?? 0)
+
+const rows = computed(() => {
   const samples = history.value?.samples ?? []
   const bucketSeconds = history.value?.bucket_seconds ?? null
-  const result = {} as Record<VitalsMetric, VitalsChartGeometry>
-  for (const metric of VITALS_METRICS) {
-    result[metric.key] = buildVitalsChart(samples, metric.key, { bucketSeconds })
-  }
-  return result
+  return VITALS_METRICS.map((metric) => ({
+    ...metric,
+    chart: buildVitalsChart(samples, metric.key, { bucketSeconds }),
+  }))
 })
 
-const rows = computed(() =>
-  VITALS_METRICS.map((metric) => ({ ...metric, chart: charts.value[metric.key] }))
-)
-
-const isEmpty = computed(() => history.value !== null && history.value.samples.length === 0)
+const isEmpty = computed(() => history.value !== null && sampleCount.value === 0)
 const showSkeleton = computed(() => loading.value && history.value === null)
 
 function currentLabel(chart: VitalsChartGeometry): string {
@@ -106,9 +103,9 @@ async function load(hours: VitalsWindowHours): Promise<void> {
 }
 
 function selectWindow(value: string | number): void {
-  const hours = Number(value)
-  if (hours !== 1 && hours !== 6 && hours !== 24) return
-  if (hours === windowHours.value) return
+  // Narrow against the option list, not a second copy of its numbers.
+  const hours = WINDOW_OPTIONS.find((option) => String(option.hours) === String(value))?.hours
+  if (hours === undefined || hours === windowHours.value) return
   windowHours.value = hours
   // The previous series stays on screen until this resolves; no skeleton flash.
   void load(hours)
@@ -234,7 +231,7 @@ watch(
                 :viewBox="`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`"
                 preserveAspectRatio="none"
                 role="img"
-                :aria-label="`${row.label} history for the last ${windowLabel}: ${row.chart.points.length} samples`"
+                :aria-label="`${row.label} history for the last ${windowLabel}: ${sampleCount} samples`"
               >
                 <path
                   v-for="(path, index) in row.chart.areaPaths"

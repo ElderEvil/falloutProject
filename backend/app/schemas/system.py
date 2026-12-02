@@ -51,6 +51,29 @@ class GameStateResponse(BaseModel):
     offline_time: int
 
 
+class VaultVitalsSample(BaseModel):
+    """One bucketed vault resource/happiness reading, in game-time seconds."""
+
+    game_time: int
+    sampled_at: int
+    power: int
+    power_max: int
+    food: int
+    food_max: int
+    water: int
+    water_max: int
+    happiness: int
+    caps: int
+
+
+class VaultVitalsHistoryResponse(BaseModel):
+    """Bounded vitals series for one vault, oldest sample first."""
+
+    bucket_seconds: int
+    window_seconds: int
+    samples: list[VaultVitalsSample]
+
+
 class VaultTickResponse(BaseModel):
     """Manual tick acknowledgement.
 

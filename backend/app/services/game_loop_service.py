@@ -42,6 +42,7 @@ from app.services.game_tick.tick_results import (
 )
 from app.services.raid_service import raid_service
 from app.services.resource_manager_service import ResourceManager
+from app.services.vault.vitals import record_sample
 from app.utils.exceptions import ResourceNotFoundException, VaultOperationException
 from app.utils.time import as_naive_utc, utcnow
 
@@ -251,6 +252,15 @@ class GameLoopService:
         # After happiness so the recruitment rate reads the freshest value.
         with tick_phase("radio"):
             results["updates"]["radio"] = await self._process_radio(db_session, vault_id, seconds_passed)
+
+        # Best-effort sampling: a vitals failure must never abort the tick or reach its SSE payload.
+        try:
+            with tick_phase("vitals"):
+                await record_sample(db_session, vault_id, game_state)
+        except SQLAlchemyError:
+            await recover_session(db_session)
+            self.logger.exception("Vitals sampling failed for vault %s", vault_id)
+            game_state = await self._get_or_create_game_state(db_session, vault_id)
 
         with tick_phase("breeding"):
             results["updates"]["breeding"] = await self._process_breeding(

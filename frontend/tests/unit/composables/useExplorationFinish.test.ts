@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createPinia, setActivePinia } from 'pinia'
 import axios from '@/core/plugins/axios'
 import { useAuthStore } from '@/modules/auth/stores/auth'
-import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useExplorationFinish } from '@/modules/exploration/composables/useExplorationFinish'
@@ -24,8 +23,7 @@ describe('useExplorationFinish', () => {
     useExplorationStore().activeExplorations['exploration-1'] = exploration
   })
 
-  it('refreshes the vault caps and roster after a completed exploration', async () => {
-    const dwellers = useDwellerFilterStore()
+  it('refreshes the vault caps after a completed exploration', async () => {
     const vault = useVaultStore()
 
     vi.mocked(axios.get).mockImplementation(async (url) => {
@@ -47,7 +45,9 @@ describe('useExplorationFinish', () => {
     )
 
     expect(vault.loadedVaults['vault-1']?.bottle_caps).toBe(1250)
-    expect(dwellers.dwellers).toEqual([expect.objectContaining({ id: 'dweller-1', health: 80 })])
+    // Both dweller projections belong to the completing store action, so the
+    // composable issues no roster request of its own.
+    expect(axios.get).not.toHaveBeenCalledWith(expect.stringContaining('/dwellers/vault/'))
   })
 
   it('does not refresh when the finish action fails', async () => {

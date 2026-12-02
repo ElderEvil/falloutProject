@@ -241,9 +241,8 @@ const handleChatSendConfirm = async (payload: {
       await dwellerManagementStore.unassignDwellerFromRoom(props.dwellerId)
       releasedRoom = true
     }
-    const sent = await sendWasteland.confirm(payload, async () => {
-      await dwellerStore.fetchDwellerDetails(props.dwellerId, true)
-    })
+    // The store refreshes both dweller projections after a successful send.
+    const sent = await sendWasteland.confirm(payload)
     if (!sent) {
       if (releasedRoom) await restoreDwellerRoom(originalRoomId)
       return false

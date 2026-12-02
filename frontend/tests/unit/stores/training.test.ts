@@ -4,6 +4,7 @@ import { useTrainingStore } from '@/modules/progression/stores/training'
 import { getErrorMessage } from '@/core/types/utils'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import axios from '@/core/plugins/axios'
 import { createToastMock } from '../helpers/mocks'
 
 const toast = createToastMock()
@@ -264,6 +265,20 @@ describe('Training Store', () => {
       vi.mocked(trainingService.startTraining).mockRejectedValueOnce(new Error('API error'))
       expect(await store.startTraining('d1', 'r1')).toBeNull()
       expect(getErrorMessage).toHaveBeenCalled()
+    })
+
+    it('refreshes both dweller projections once the dweller changes room', async () => {
+      vi.mocked(trainingService.startTraining).mockResolvedValueOnce(training())
+      vi.mocked(axios.get).mockResolvedValue({ data: [] })
+      useVaultStore().activeVaultId = 'vault-1'
+      const store = useTrainingStore()
+
+      await store.startTraining('d1', 'r1')
+
+      const dwellerReads = vi
+        .mocked(axios.get)
+        .mock.calls.filter(([url]) => String(url).includes('/dwellers/vault/vault-1/'))
+      expect(dwellerReads).toHaveLength(2)
     })
   })
 

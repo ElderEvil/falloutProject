@@ -36,6 +36,7 @@ const mockSseEvent = ref<Record<string, unknown> | null>(null)
 const mockDwellerFilter = {
   dwellers: [{ id: 'dweller-1', first_name: 'Amata', last_name: 'Almodovar' }],
   fetchDwellerDetails: vi.fn().mockResolvedValue(null),
+  refreshDwellerProjections: vi.fn().mockResolvedValue(undefined),
 }
 
 vi.mock('@/core/composables/useEventStream', () => ({
@@ -205,6 +206,8 @@ describe('Exploration Store', () => {
       expect(result).toEqual(mockExploration)
       expect(store.explorations).toContainEqual(mockExploration)
       expect(store.activeExplorations['exploration-1']).toEqual(mockExploration)
+      // The dweller left their room: both projections refresh before the caller moves on.
+      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
       expect(store.isLoading).toBe(false)
       expect(store.error).toBeNull()
     })
@@ -258,6 +261,7 @@ describe('Exploration Store', () => {
       expect(result).toEqual(mockExploration)
       expect(store.explorations).toContainEqual(mockExploration)
       expect(store.activeExplorations['exploration-1']).toEqual(mockExploration)
+      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
       expect(store.isLoading).toBe(false)
       expect(store.error).toBeNull()
     })
@@ -478,6 +482,8 @@ describe('Exploration Store', () => {
       expect(store.lastRewards).toEqual(response.rewards_summary)
       expect(store.explorations[0].status).toBe('recalled')
       expect(store.activeExplorations['exploration-1']).toBeUndefined()
+      // The vault comes from the settled run, not from an ambient store read.
+      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
       expect(store.isLoading).toBe(false)
     })
   })
@@ -498,6 +504,7 @@ describe('Exploration Store', () => {
       expect(store.lastRewards).toEqual(response.rewards_summary)
       expect(store.explorations[0].status).toBe('completed')
       expect(store.activeExplorations['exploration-1']).toBeUndefined()
+      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
       expect(store.isLoading).toBe(false)
     })
   })
@@ -551,6 +558,8 @@ describe('Exploration Store', () => {
         dwellerName: 'Amata Almodovar',
         rewards: mockRewardsSummary,
       })
+      // The tick finished the run server-side: no action ran, so the event must refresh.
+      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
     })
 
     it('should use fallback dweller name when dweller not found', async () => {

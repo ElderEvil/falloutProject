@@ -116,6 +116,10 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
             "can_make_partners": False,
             "discomfort_severity": None,
             "discomfort_source": None,
+            # Explicit, so the mock relationship's MagicMock attributes never leak into a Literal field.
+            "tension_tier": None,
+            "tension_next_at": None,
+            "shares_room": False,
         },
     )
     with (
@@ -135,6 +139,9 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
     assert item["average_charisma"] == 8
     assert item["discomfort_severity"] is None
     assert item["discomfort_source"] is None
+    assert item["tension_tier"] is None
+    assert item["tension_next_at"] is None
+    assert item["shares_room"] is False
     assert item["can_make_partners"] is False
 
 

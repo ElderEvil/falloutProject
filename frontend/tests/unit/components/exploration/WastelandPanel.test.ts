@@ -156,9 +156,9 @@ describe('WastelandPanel', () => {
       await drop(wrapper, { firstName: 'Test' })
       await flushPromises()
 
-      expect(wrapper.findComponent({ name: 'ExplorationDurationModal' }).props('allowRadaway')).toBe(
-        false
-      )
+      expect(
+        wrapper.findComponent({ name: 'ExplorationDurationModal' }).props('allowRadaway')
+      ).toBe(false)
     })
 
     it('opens the duration modal on drop-dweller', async () => {

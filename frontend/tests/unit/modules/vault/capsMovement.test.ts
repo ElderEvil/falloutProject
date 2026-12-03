@@ -40,7 +40,10 @@ describe('buildCapsMovement', () => {
   })
 
   it('calls a flat line flat rather than up', () => {
-    const movement = buildCapsMovement([sample({ caps: 900 }), sample({ game_time: 3600, caps: 900 })])
+    const movement = buildCapsMovement([
+      sample({ caps: 900 }),
+      sample({ game_time: 3600, caps: 900 }),
+    ])
     expect(movement?.direction).toBe('flat')
     expect(movement?.perHour).toBe(0)
   })

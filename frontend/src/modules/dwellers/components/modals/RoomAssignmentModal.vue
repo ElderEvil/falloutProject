@@ -6,6 +6,8 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { producesResources, isStorageRoom } from '@/modules/rooms/models/roomParts'
 import { getTrainingRoomCapacity } from '@/modules/rooms/utils/room'
+import { TENSION_TIER_LABEL } from '@/modules/social/models/relationship'
+import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useDwellerStore } from '../../stores/dweller'
 import {
   getAbilityConfig,
@@ -21,6 +23,7 @@ const props = defineProps<{ open: boolean; dweller: Dweller; vaultId: string }>(
 const emit = defineEmits<{ 'update:open': [open: boolean]; assigned: [] }>()
 const auth = useAuthStore()
 const roomStore = useRoomStore()
+const relationshipStore = useRelationshipStore()
 const { filter, management } = useDwellerStore()
 const toast = useToast()
 const selectedId = ref<string | null>(null)
@@ -28,6 +31,8 @@ const loading = ref(false)
 const loaded = ref(false)
 const saving = ref(false)
 const error = ref<string | null>(null)
+// The preview is only as good as the relationship payload; say so when it did not arrive.
+const tensionsUnavailable = ref(false)
 let loadSequence = 0
 
 const unavailable = computed(() => {
@@ -60,7 +65,23 @@ const choices = computed(() =>
           : residents.some((dweller) => dweller.apprentice_stat)
             ? 'This room already has an apprentice.'
             : null)
-      return { room, workers, capacity, ability, stat, restriction }
+      // Preview only: a tension with a resident is read from the already-fetched payload.
+      const tensions = residents.flatMap((resident) => {
+        const relationship = relationshipStore.getRelationshipByDwellers(
+          props.dweller.id,
+          resident.id
+        )
+        if (!relationship?.tension_tier) return []
+        return [
+          {
+            id: resident.id,
+            name: getDwellerDisplayName(resident),
+            tier: TENSION_TIER_LABEL[relationship.tension_tier],
+            affinity: relationship.affinity,
+          },
+        ]
+      })
+      return { room, workers, capacity, ability, stat, restriction, tensions }
     })
     .sort(
       (a, b) =>
@@ -80,12 +101,14 @@ async function loadChoices() {
   loaded.value = false
   try {
     if (!auth.token) throw new Error('Sign in again to load rooms.')
-    const [roomResult] = await Promise.all([
+    const [roomResult, , tensionLoaded] = await Promise.all([
       roomStore.fetchRooms(props.vaultId, true),
       filter.fetchAllDwellers(props.vaultId, true),
+      relationshipStore.ensureVaultRelationships(props.vaultId),
     ])
     if (sequence !== loadSequence) return
     if (roomResult !== 'loaded') throw new Error('Rooms changed while loading. Try again.')
+    tensionsUnavailable.value = !tensionLoaded
     loaded.value = true
   } catch (cause) {
     if (sequence === loadSequence)
@@ -176,6 +199,15 @@ async function assignSelected() {
             class="text-sm text-muted-foreground"
           >
             {{ choice.restriction }}
+          </p>
+          <ul v-if="choice.tensions.length" class="flex flex-col gap-0.5 pl-1 text-xs text-danger">
+            <li v-for="tension in choice.tensions" :key="tension.id">
+              <span aria-hidden="true">⚠</span> {{ tension.name }} · {{ tension.tier }} · affinity
+              {{ tension.affinity }}
+            </li>
+          </ul>
+          <p v-else-if="tensionsUnavailable" class="pl-1 text-xs text-warning">
+            Tension data did not load; this room's warnings may be missing.
           </p>
         </div>
       </template>

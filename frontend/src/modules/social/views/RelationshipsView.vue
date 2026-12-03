@@ -4,14 +4,21 @@ import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { useRelationshipStore } from '../stores/relationship'
 import { usePregnancyStore } from '../stores/pregnancy'
-import { isRelationshipType, PARTNER_LINKED_RELATIONSHIP_TYPES } from '../models/relationship'
+import {
+  hasTension,
+  isRelationshipType,
+  PARTNER_LINKED_RELATIONSHIP_TYPES,
+} from '../models/relationship'
 import { allChildren } from '../models/dwellerFamily'
 import { usePolling } from '@/core/composables/usePolling'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useDwellerManagementStore } from '@/modules/dwellers/stores/dwellerManagement'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useToast } from '@/core/composables/useToast'
+import { getErrorMessage } from '@/core/utils/errorHandler'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import RelationshipList from '../components/relationships/RelationshipList.vue'
@@ -28,7 +35,10 @@ const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 
 const vaultId = computed(() => route.params.id as string)
-const activeStage = ref<'forming' | 'tensions' | 'partners' | 'pregnancies' | 'children'>('forming')
+type Stage = 'forming' | 'tensions' | 'partners' | 'pregnancies' | 'children'
+const STAGES: readonly Stage[] = ['forming', 'tensions', 'partners', 'pregnancies', 'children']
+// A room tile's TENSION chip deep-links straight to the triage board.
+const activeStage = ref<Stage>(STAGES.find((stage) => stage === route.query.tab) ?? 'forming')
 
 // Stats
 /** Total number of relationships in the vault. */
@@ -62,7 +72,7 @@ const stages = computed(() => [
     id: 'tensions',
     label: 'Tensions',
     icon: 'mdi:sword-cross',
-    count: relationshipStore.relationships.filter((r) => r.relationship_type === 'rival').length,
+    count: relationshipStore.relationships.filter(hasTension).length,
   },
   {
     id: 'partners',
@@ -121,6 +131,32 @@ usePolling(
 /** Navigate to the dweller detail page for the given dweller. */
 const navigateToDweller = (dwellerId: string) => {
   router.push(`/vault/${vaultId.value}/dwellers/${dwellerId}`)
+}
+
+const dwellerManagementStore = useDwellerManagementStore()
+const toast = useToast()
+
+/**
+ * The only verb a tension offers: move one dweller out of the shared room.
+ * The penalty stops; the tier stays frozen until they room together again.
+ */
+const separateDweller = async (dwellerId: string) => {
+  if (!authStore.token) return
+  const name =
+    dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
+  try {
+    await dwellerManagementStore.unassignDwellerFromRoom(dwellerId)
+  } catch (error) {
+    toast.error(getErrorMessage(error))
+    return
+  }
+  toast.success(`${name} left the room. The tension is frozen, not healed.`)
+  // The move already landed: a failed refresh must not read as a failed move.
+  try {
+    await relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
+  } catch {
+    toast.warning('Moved, but the board did not refresh. Reload to see the new state.')
+  }
 }
 </script>
 
@@ -213,6 +249,7 @@ const navigateToDweller = (dwellerId: string) => {
               :vaultId="vaultId"
               stageFilter="forming"
               @select-dweller="navigateToDweller"
+              @separate="separateDweller"
             />
           </TabsContent>
 
@@ -227,8 +264,8 @@ const navigateToDweller = (dwellerId: string) => {
                 Tensions
               </h2>
               <p class="mt-1 text-sm leading-6 text-theme-primary/60">
-                Rivals lose production and happiness while sharing a room. Separate them or let time
-                and better chemistry bring them back.
+                Worst first. Sharing a room costs output and happiness; separating a pair freezes
+                the state, and affinity has to climb back over the leave threshold to clear it.
               </p>
             </div>
             <RelationshipList
@@ -236,6 +273,7 @@ const navigateToDweller = (dwellerId: string) => {
               :vaultId="vaultId"
               stageFilter="tensions"
               @select-dweller="navigateToDweller"
+              @separate="separateDweller"
             />
           </TabsContent>
 
@@ -260,6 +298,7 @@ const navigateToDweller = (dwellerId: string) => {
               :vaultId="vaultId"
               stageFilter="partners"
               @select-dweller="navigateToDweller"
+              @separate="separateDweller"
             />
           </TabsContent>
 

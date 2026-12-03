@@ -110,6 +110,9 @@ async def test_vault_relationship_progress_uses_living_quarters_and_charisma(mon
     assert all(item.can_make_partners for item in progress)
     assert all(item.bond_tick_seconds == game_config.game_loop.tick_interval for item in progress)
     assert all(item.conception_potential == "possible" for item in progress)
+    assert [item.shares_room for item in progress] == [True, True, False, True, True]
+    assert all(item.tension_tier is None for item in progress)
+    assert all(item.tension_next_at is None for item in progress)
 
 
 async def test_affinity_queries_include_equipped_charisma(async_session, vault, dweller, dweller_2):
@@ -225,6 +228,18 @@ async def test_vault_relationship_progress_reports_discomfort(monkeypatch):
     # the pair does not drift while one side is non-reasoning.
     assert item.bond_change_per_tick == 0
     assert item.can_make_partners is False
+
+
+async def test_vault_relationship_progress_names_the_tension_tier(monkeypatch):
+    """A pair below zero carries its band, its drop point and its way out."""
+    room_id = uuid4()
+    first = _stub_dweller(room_id=room_id)
+    second = _stub_dweller(room_id=room_id)
+    relationship = Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=-30)
+    _stub_progress(monkeypatch, [relationship], [first, second])
+    item = (await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4()))[0]
+    assert (item.tension_tier, item.tension_next_at) == ("rivalry", -60)
+    assert item.shares_room is True
 
 
 def test_affinity_change_same_race_beats_cross_race():

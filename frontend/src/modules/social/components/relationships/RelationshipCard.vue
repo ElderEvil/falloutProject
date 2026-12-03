@@ -9,10 +9,6 @@
       </div>
       <div class="flex items-center justify-center gap-2 text-theme-primary/70">
         <span class="h-px flex-1 bg-theme-primary/15" aria-hidden="true" />
-        <Icon
-          icon="mdi:heart"
-          class="h-4 w-4 [filter:drop-shadow(0_0_4px_var(--color-theme-glow))]"
-        />
         <Badge
           :variant="badgeVariant"
           class="relationship-badge text-[0.625rem]"
@@ -29,6 +25,44 @@
           }}
         </Badge>
         <span class="h-px flex-1 bg-theme-primary/15" aria-hidden="true" />
+      </div>
+      <div
+        v-if="tensionLabel"
+        class="tension-notice flex flex-col gap-1 rounded border border-danger/40 bg-danger/10 p-2 text-xs"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <Badge variant="destructive" class="tension-chip text-[0.625rem]">
+            <Icon icon="mdi:alert-outline" class="h-3.5 w-3.5" :ariaHidden="true" />
+            {{ tensionLabel }}
+          </Badge>
+          <span v-if="tensionCost" class="text-danger">{{ tensionCost }}</span>
+          <span v-else-if="relationship.shares_room === false" class="text-theme-primary/70">
+            {{ FROZEN_COPY }}
+          </span>
+        </div>
+        <p v-if="tensionNextLabel" class="text-theme-primary/70">{{ tensionNextLabel }}</p>
+        <div
+          v-if="relationship.shares_room === true"
+          class="flex flex-wrap items-center gap-1.5 pt-0.5"
+        >
+          <span class="text-theme-primary/60">Separate them:</span>
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-6 px-2 text-[0.65rem]"
+            @click="emit('separate', dweller1.id)"
+          >
+            Move {{ dweller1.first_name }}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-6 px-2 text-[0.65rem]"
+            @click="emit('separate', dweller2.id)"
+          >
+            Move {{ dweller2.first_name }}
+          </Button>
+        </div>
       </div>
       <div class="rounded border border-theme-primary/20 bg-surface-sunken p-3">
         <div class="flex items-center justify-between gap-2 text-xs">
@@ -211,6 +245,7 @@ import {
   PARTNER_LINKED_RELATIONSHIP_TYPES,
   RELATIONSHIP_TYPE_LABEL,
   RELATIONSHIP_TYPE_VARIANT,
+  TENSION_TIER_LABEL,
   type Relationship,
 } from '../../models/relationship'
 import { useRelationshipMilestone } from '../../composables/useRelationshipMilestone'
@@ -244,6 +279,7 @@ const emit = defineEmits<{
   marry: []
   'break-up': []
   'select-dweller': [dwellerId: string]
+  separate: [dwellerId: string]
 }>()
 
 /** Preview a few children in the family strip, with access to the rest. */
@@ -332,6 +368,31 @@ const bondChangeLabel = computed(() => {
 })
 
 const affinityLabel = computed(() => (props.relationship.affinity < 0 ? 'HOSTILITY' : 'AFFINITY'))
+
+/** Tier name for the danger chip; null when the pair is not in a band. */
+const tensionLabel = computed(() =>
+  props.relationship.tension_tier ? TENSION_TIER_LABEL[props.relationship.tension_tier] : null
+)
+
+/** Co-located rivals are the only pair that costs anything today: 10% room output, −10 contentment target. */
+const tensionCost = computed(() =>
+  props.relationship.relationship_type === 'rival' && props.relationship.shares_room === true
+    ? 'Sharing a room: −10% room output and a −10 contentment target.'
+    : null
+)
+
+/** Separated pairs keep the tier but pay nothing; the copy names the one-way door. */
+const FROZEN_COPY =
+  'Separated: the penalty is paused and affinity stays frozen until they share a room again.'
+
+/** Ticks until the pair drops a tier while the bond is falling; both terms are negative. */
+const tensionNextLabel = computed(() => {
+  const change = props.relationship.bond_change_per_tick ?? 0
+  const next = props.relationship.tension_next_at
+  if (change >= 0 || next == null) return null
+  const ticks = Math.ceil((next - props.relationship.affinity) / change)
+  return ticks > 0 ? `Falls to the next tier in ~${ticks} ticks.` : null
+})
 
 const DISCOMFORT_LABEL = {
   feral: 'Feral ghoul unease',

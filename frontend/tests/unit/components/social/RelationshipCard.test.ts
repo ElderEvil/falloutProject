@@ -175,6 +175,82 @@ describe('RelationshipCard', () => {
     }
   )
 
+  it.each([
+    [
+      'a co-located rival states the real cost and the drop point',
+      {
+        relationship_type: 'rival',
+        affinity: -30,
+        tension_tier: 'rivalry',
+        shares_room: true,
+        bond_change_per_tick: -1,
+        tension_next_at: -60,
+      },
+      [
+        'Rivalry',
+        '−10% room output and a −10 contentment target.',
+        'Falls to the next tier in ~30 ticks.',
+      ],
+      ['stays frozen'],
+    ],
+    [
+      'a separated pair states that the state is frozen',
+      {
+        relationship_type: 'rival',
+        affinity: -70,
+        tension_tier: 'feud',
+        shares_room: false,
+        bond_change_per_tick: -1,
+        tension_next_at: null,
+      },
+      ['Feud', 'penalty is paused and affinity stays frozen'],
+      ['room output'],
+    ],
+  ] as const)('names the tension when %s', (_name, overrides, present, absent) => {
+    const wrapper = mountCard({ relationship: overrides })
+
+    for (const text of present) expect(wrapper.text()).toContain(text)
+    for (const text of absent) expect(wrapper.text()).not.toContain(text)
+  })
+
+  it('offers one move per dweller while the pair shares a room', async () => {
+    const wrapper = mountCard({
+      relationship: { relationship_type: 'rival', tension_tier: 'rivalry', shares_room: true },
+    })
+
+    const moves = wrapper.findAll('button').filter((button) => button.text().startsWith('Move '))
+    expect(moves.map((button) => button.text())).toEqual(['Move Alice', 'Move Bob'])
+
+    await moves[1].trigger('click')
+    expect(wrapper.emitted('separate')).toEqual([['d2']])
+  })
+
+  it('offers no move once the pair is apart', () => {
+    const wrapper = mountCard({
+      relationship: { relationship_type: 'rival', tension_tier: 'feud', shares_room: false },
+    })
+
+    expect(
+      wrapper.findAll('button').filter((button) => button.text().startsWith('Move '))
+    ).toHaveLength(0)
+  })
+
+  it('omits a time to next tier when the bond is not falling', () => {
+    const wrapper = mountCard({
+      relationship: {
+        relationship_type: 'rival',
+        affinity: -30,
+        tension_tier: 'rivalry',
+        shares_room: true,
+        bond_change_per_tick: 0,
+        tension_next_at: -60,
+      },
+    })
+
+    expect(wrapper.text()).toContain('Rivalry')
+    expect(wrapper.text()).not.toContain('next tier')
+  })
+
   it('gives an image and a fallback icon the same portrait frame', () => {
     const wrapper = mount(RelationshipCard, {
       props: {

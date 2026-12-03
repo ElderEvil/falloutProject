@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { conicGradient, donutRings, shareLabel, type DonutSlice } from '@/core/components/charts/donut'
+import {
+  conicGradient,
+  donutRings,
+  shareLabel,
+  type DonutSlice,
+} from '@/core/components/charts/donut'
 
 function slice(key: string, value: number, color = `var(--${key})`): DonutSlice {
   return { key, label: key, value, color }

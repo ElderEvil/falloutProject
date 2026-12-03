@@ -89,8 +89,10 @@ const trainingCount = computed(
 const questingCount = computed(
   () => dwellerStore.dwellers.filter((dweller) => dweller.status === 'questing').length
 )
+// The roster, not the filtered page: the tray ignores roster filters, so the
+// briefing must count the same dwellers the panel offers.
 const unassignedCount = computed(
-  () => dwellerStore.dwellers.filter((dweller) => isAvailableUnassignedDweller(dweller)).length
+  () => dwellerStore.allDwellers.filter((dweller) => isAvailableUnassignedDweller(dweller)).length
 )
 const briefingPaths = computed(() => {
   const vaultPath = `/vault/${vaultId.value}`

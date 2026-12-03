@@ -6,7 +6,8 @@ from dataclasses import dataclass
 
 from app.core.game_config import game_config
 
-HAPPINESS_FLOOR = 0.0
+# The tick persists happiness clamped to this floor, so a target below it would be unreachable.
+HAPPINESS_FLOOR = 10.0
 HAPPINESS_CEILING = 100.0
 RESOURCE_OK = "ok"
 RESOURCE_LOW = "low"
@@ -65,4 +66,9 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Radiation"] = cfg.target_irradiated
     if situation.in_combat:
         parts["Combat"] = cfg.target_combat
-    return max(HAPPINESS_FLOOR, min(HAPPINESS_CEILING, sum(parts.values()))), parts
+    total = sum(parts.values())
+    target = max(HAPPINESS_FLOOR, min(HAPPINESS_CEILING, total))
+    if target != total:
+        # Name the clamp so the parts still explain the reported target.
+        parts["Floor" if target == HAPPINESS_FLOOR else "Ceiling"] = target - total
+    return target, parts

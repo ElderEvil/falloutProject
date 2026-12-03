@@ -389,13 +389,14 @@ a dweller settles within roughly ninety minutes and the equilibrium is readable 
 | Resources high | +5 · shortage −25 · critical −45 |
 | Each active incident | −15 |
 | Idle | −15 |
+| Floor (clamp, named in the parts) | to 10 |
 | Irradiated | −10 |
 | In combat | −15 |
 
 Settled values for common situations: idle adult in a corridor 30, idle in living quarters 40, basic
 healthy worker 65, developed dweller (quarters, partner, job, healthy) 85, the same vault with the studio
 on air 92, mid-incident 70, during a shortage 55, DJ working the booth 82. A dweller with a shortage, an
-incident and no job settles at 0, so the despair threshold still bites in a crisis.
+incident and no job settles at the floor of 10, so the despair threshold still bites in a crisis.
 
 Rules that differ from the additive model:
 
@@ -406,6 +407,10 @@ Rules that differ from the additive model:
   is a single +7 whenever the studio is staffed in happiness mode — never a stack.
 - **Combat is a target term**, not a per-tick penalty: a fighting dweller settles lower while the fight
   lasts.
+- **Broadcasts reach only dwellers inside the vault**, like the additive model: explorers and quest parties
+  get no part of it.
+- **The floor is 10**, matching the tick's persisted clamp, and the clamp appears as a signed `Floor` part
+  so the breakdown still sums to the reported target.
 
 The balance simulator mirrors both models: `uv run python -m app.cli.simulate_happiness --model target`
 uses the same `contentment_target` function as the service, so the tool cannot disagree with the game.

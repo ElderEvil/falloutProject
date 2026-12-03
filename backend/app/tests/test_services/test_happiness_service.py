@@ -31,6 +31,7 @@ from app.services.happiness_service import HappinessService, happiness_service
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room
 from app.tests.test_services._transaction_helpers import counting_commit
+from app.utils.happiness import contentment_target
 
 FACTORS = {
     "has_low_resources": False,
@@ -600,3 +601,45 @@ async def test_modifiers_report_the_contentment_target(
     names = {entry["name"] for entry in modifiers["positive"]}
     assert {"Base", "Working", "Healthy", "Resources"} <= names
     assert modifiers["drift_per_tick"] == pytest.approx((modifiers["target"] - 50) * cfg.target_drift)
+
+
+@pytest.mark.asyncio
+async def test_target_mode_clears_a_soft_deleted_partner(
+    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+) -> None:
+    await _set_resources(async_session, vault, level=90)
+    dweller = await _healthy(
+        async_session, vault, room=test_room, first_name="Stale", last_name="Partner", status="working", happiness=50
+    )
+    dweller.room_id = test_room.id
+    partner = await _healthy(async_session, vault, room=test_room, first_name="Gone", last_name="Away")
+    partner.is_deleted = True
+    dweller.partner_id = partner.id
+    async_session.add_all([partner, dweller])
+    await async_session.commit()
+    await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
+    await async_session.refresh(dweller)
+    assert dweller.partner_id is None
+
+
+@pytest.mark.asyncio
+async def test_target_mode_gives_explorers_no_broadcast(
+    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+) -> None:
+    await _set_resources(async_session, vault, level=90)
+    test_room.name = "Radio studio"
+    speaker = await _healthy(
+        async_session, vault, room=test_room, first_name="On", last_name="Air", status="working", happiness=50
+    )
+    speaker.room_id = test_room.id
+    explorer = await _healthy(
+        async_session, vault, first_name="Out", last_name="There", status="exploring", happiness=50
+    )
+    vault.radio_mode = "happiness"
+    async_session.add_all([speaker, explorer, vault])
+    await async_session.commit()
+    factors = FACTORS | {"happiness_broadcast_active": True}
+    _inside, inside_parts = contentment_target(HappinessService._situation(speaker, factors, room=test_room))
+    _outside, outside_parts = contentment_target(HappinessService._situation(explorer, factors))
+    assert inside_parts["Radio broadcast"] == pytest.approx(game_config.happiness.target_radio_broadcast)
+    assert "Radio broadcast" not in outside_parts

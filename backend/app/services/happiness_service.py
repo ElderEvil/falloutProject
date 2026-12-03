@@ -214,7 +214,8 @@ class HappinessService:
             in_combat=dweller.status == "combat",
             resource_state=resources,
             incident_count=vault_factors["active_incident_count"],
-            broadcast_active=vault_factors.get("happiness_broadcast_active", False),
+            # Explorers and quest parties get no broadcast, exactly like the additive path.
+            broadcast_active=vault_factors.get("happiness_broadcast_active", False) and dweller.is_in_vault,
         )
 
     @staticmethod
@@ -249,6 +250,11 @@ class HappinessService:
         """Calculate happiness change for a single dweller."""
         # Normalize to 60-second ticks
         tick_multiplier = seconds_passed / 60.0
+
+        # A soft-deleted partner must be cleared whichever model runs, so clean up before dispatch.
+        if dweller.partner_id and partners_by_id is not None and dweller.partner_id not in partners_by_id:
+            logger.warning("Clearing stale partner reference for dweller %s", dweller.id)
+            dweller.partner_id = None
 
         if game_config.happiness.target_mode:
             return HappinessService._target_delta(
@@ -427,7 +433,10 @@ class HappinessService:
             return {
                 "current_happiness": dweller.happiness,
                 "target": target,
-                "drift_per_tick": (target - dweller.happiness) * game_config.happiness.target_drift,
+                # The tick skips idle children and teens, so report no drift for them either.
+                "drift_per_tick": 0.0
+                if dweller.status == "idle" and dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}
+                else (target - dweller.happiness) * game_config.happiness.target_drift,
                 "positive": [{"name": name, "value": value} for name, value in parts.items() if value > 0],
                 "negative": [{"name": name, "value": value} for name, value in parts.items() if value < 0],
             }

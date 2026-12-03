@@ -6,6 +6,7 @@ import pytest
 
 from app.core.game_config import game_config
 from app.utils.happiness import (
+    HAPPINESS_FLOOR,
     RESOURCE_CRITICAL,
     RESOURCE_LOW,
     RESOURCE_OK,
@@ -85,5 +86,8 @@ def test_crisis_reaches_the_despair_band() -> None:
 
 
 def test_target_never_drops_below_the_floor() -> None:
-    target, _parts = contentment_target(situation(incident_count=3, resource_state=RESOURCE_CRITICAL, in_combat=True))
-    assert target == 0.0
+    target, parts = contentment_target(situation(incident_count=3, resource_state=RESOURCE_CRITICAL, in_combat=True))
+    assert target == HAPPINESS_FLOOR
+    # The clamp is named, so the parts still add up to the target the panel reports.
+    assert "Floor" in parts
+    assert sum(parts.values()) == pytest.approx(target)

@@ -362,9 +362,12 @@ class HappinessSimulator:
         roster: list[DwellerSituation] = []
         healthy_left = cfg.healthy_dwellers
         partnered_left = cfg.partnered_dwellers
-        workers = cfg.working_dwellers + cfg.training_dwellers
+        workers = cfg.working_dwellers
+        trainees = cfg.training_dwellers
+        booth_staffed = cfg.radio_rooms > 0 and workers > 0
         for index in range(cfg.adults):
             working = index < workers
+            training = workers <= index < workers + trainees
             healthy = working and healthy_left > 0
             healthy_left -= 1 if healthy else 0
             partnered = partnered_left > 0
@@ -373,15 +376,16 @@ class HappinessSimulator:
                 DwellerSituation(
                     working=working,
                     healthy=healthy,
-                    idle=not working,
-                    in_living_quarters=not working and cfg.living_rooms > 0,
-                    working_the_booth=working and index == 0 and cfg.radio_rooms > 0,
+                    idle=not working and not training,
+                    in_living_quarters=not working and not training and cfg.living_rooms > 0,
+                    working_the_booth=working and index == 0 and booth_staffed,
                     partner_in_room=partnered,
                     irradiated=False,
                     in_combat=False,
                     resource_state=RESOURCE_OK,
                     incident_count=0,
-                    broadcast_active=cfg.radio_rooms > 0,
+                    # An unstaffed studio is silent, so the broadcast needs someone working the booth.
+                    broadcast_active=booth_staffed,
                 )
             )
         return roster
@@ -402,7 +406,8 @@ class HappinessSimulator:
         """
         if self._roster is None:
             self._roster = self._build_roster()
-        drift = game_config.happiness.target_drift
+        # The simulator advances cfg.tick_interval seconds per tick; the service normalizes to 60.
+        drift = game_config.happiness.target_drift * self.cfg.tick_interval / 60.0
         state = self._resource_state(vault)
         targets: list[float] = []
         parts_total: dict[str, float] = collections.defaultdict(float)
@@ -501,7 +506,13 @@ def run_monte_carlo(config: HappinessConfig, simulation_hours: int, runs: int) -
         ag.collect(result)
         curves.add_result(result, simulation_hours)
         for key, value in result.delta_breakdown.items():
-            delta_totals.setdefault(key, []).append(value)
+            if key not in delta_totals:
+                # Backfill runs that predate this component with zero, or the mean skews high.
+                delta_totals[key] = [0.0] * i
+            delta_totals[key].append(value)
+        for key, samples in delta_totals.items():
+            if key not in result.delta_breakdown:
+                samples.append(0.0)
 
     curves.divide(runs)
 

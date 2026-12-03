@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.70.0 (2026-12-03)
+
+### Features
+
+* **social:** surface dweller tensions with a triage board ([#1675](https://github.com/ElderEvil/falloutProject/issues/1675)) 61c43d1
+
 ## 3.69.0 (2026-12-03)
 
 ### Features

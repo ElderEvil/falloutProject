@@ -171,9 +171,16 @@ class BioService:
         The rendered bio becomes the chat prompt's ``<bio>`` block, so the same guardrail that
         judges a chat message judges this text before it is stored.
         """
-        # No age_group: the addendum comes from a chat message the minor gate already screened against
-        # this dweller, and this call site holds only ids.
-        verdict = await screen_input(db_session, user_id=user_id, text=text, kind="dweller bio addendum")
+        # The endpoint takes free player text, so the age comes from the stored dweller - not from an
+        # upstream chat message that may never have existed.
+        dweller = await crud.dweller.get(db_session, dweller_id)
+        verdict = await screen_input(
+            db_session,
+            user_id=user_id,
+            text=text,
+            age_group=dweller.age_group if dweller is not None else None,
+            kind="dweller bio addendum",
+        )
         if verdict.blocked:
             raise ValidationException(detail=verdict.reason or "Biography entry blocked by content screening.")
         return await self.append_entry(db_session, dweller_id, "dialogue", text, ref={"source": "chat"})

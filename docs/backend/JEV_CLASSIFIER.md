@@ -213,8 +213,9 @@ Jev's job is narrow: keep the persona and the system out of reach, and fail open
 - **Keywords hold the legal line, not the whole register.** Innuendo has no explicit term to match,
   so it is left to the minor prompt guidance and the model. Do not widen the word list to chase it;
   that is how the over-protection this document rejects comes back.
-- The bio addendum path passes no age group on purpose: the chat message it came from was already
-  gated against the same dweller.
+- **The stored age decides, not the payload.** Profile writes and bio addendums accept free player text,
+  so both load the dweller and screen against its persisted `age_group` — a PATCH that omits
+  `age_group` still cannot put adult text into a child's bio.
 
 ### Removed: exploration-event triage (do not re-add as-is)
 

@@ -83,11 +83,13 @@ const activeExplorationCount = computed(
       (item) => item.vault_id === vaultId.value
     ).length
 )
+// The briefing counts the roster, never the filtered page: a persisted race, status
+// or age filter would otherwise zero out tiles for dwellers that are still on duty.
 const trainingCount = computed(
-  () => dwellerStore.dwellers.filter((dweller) => dweller.status === 'training').length
+  () => dwellerStore.allDwellers.filter((dweller) => dweller.status === 'training').length
 )
 const questingCount = computed(
-  () => dwellerStore.dwellers.filter((dweller) => dweller.status === 'questing').length
+  () => dwellerStore.allDwellers.filter((dweller) => dweller.status === 'questing').length
 )
 // The roster, not the filtered page: the tray ignores roster filters, so the
 // briefing must count the same dwellers the panel offers.

@@ -181,6 +181,25 @@ describe('VaultView', () => {
     expect(briefing.unassignedCount).toBe(2)
   })
 
+  it('counts trainers and questers from the unfiltered roster too', async () => {
+    const { wrapper, filter } = await mountLoadedVault()
+    const questing = makeDweller({ id: 'questing-1', status: 'questing' })
+    const training = makeDweller({
+      id: 'training-1',
+      status: 'training',
+      visual_attributes: { race: 'ghoul' },
+    })
+
+    filter.setFilterRace('human')
+    filter.dwellers = [questing]
+    filter.allDwellers = [questing, training]
+    await flushPromises()
+
+    const briefing = wrapper.findComponent({ name: 'RoomGrid' }).props('overseerBriefing')
+    expect(briefing.trainingCount).toBe(1)
+    expect(briefing.questingCount).toBe(1)
+  })
+
   it('no longer floats a radio widget over the vault', async () => {
     const { wrapper } = await mountLoadedVault()
 

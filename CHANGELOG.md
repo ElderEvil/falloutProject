@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.68.0 (2026-12-03)
+
+### Features
+
+* **happiness:** contentment targets behind HAPPINESS_TARGET_MODE ([#1669](https://github.com/ElderEvil/falloutProject/issues/1669)) baf1750
+
 ## 3.67.0 (2026-12-03)
 
 ### Features

@@ -47,11 +47,16 @@ Progress lives beside the state, in `visual_attributes`:
 | Key | Type | Invariant |
 |---|---|---|
 | `state_of_being` | str | existing; one of the race's ladder values |
-| `progression` | int | **monotonic**; sum of qualifying exposure since the last promotion |
+| `progression` | int | **monotonic**; sum of qualifying exposure since the last promotion (event 9 excepted — see below) |
 
 No migration, no backfill, and the row is already loaded wherever promotion is evaluated.
 Read and write through typed accessors next to `state_of_being_of()` — never direct dict
 access.
+
+**No column, ever.** `progression` is a JSONB value and stays one: no new column, no baseline
+marker, no "last promoted at" timestamp. The constraint is not a preference about schema
+hygiene — it decides the shape of event 9, because a counter that must reset needs somewhere to
+remember when it reset, and there is nowhere to put that.
 
 Three traps this storage inherits, all of which must be closed in the same change:
 
@@ -82,6 +87,24 @@ Consequences of this shape, stated so nobody rediscovers them as bugs:
   exception is the FEV case below, which is explicit and rare.
 - Seeded RNG per vault keeps the same vault replayable and makes the tests deterministic.
 
+### The age clock's exception (event 9)
+
+Event 9's driver is continuous, not per-incident: there is no event boundary to reset a counter
+against, and no column to record one. So the rule is restated for the super-mutant clock:
+
+- `progression` holds **cumulative days served**, derived from the dweller's creation time. It is
+  never reset, which makes the value monotonic and a replayed tick a no-op.
+- The roll is a **time-scaled hazard**, not one roll per day:
+  `p_day = min(BASE + SLOPE × min(days/365, 1), 1)` and
+  `p_tick = 1 - (1 - p_day) ** (seconds_passed / 86400)`. Frequent ticks therefore cannot inflate
+  the rate; the expected waiting time is unchanged.
+- Promotion is still **one rung per tick, maximum**, and the ladder is still terminal.
+- Because the counter cannot reset, FEV (event 10) promotes directly instead of resetting
+  anything. That is the contract's own shortcut, expressed in the only storage available.
+
+Ghoul events 1–8 keep the general rule exactly as written: exposure accrues per incident and a
+promotion resets it.
+
 ## Event types
 
 Each event names the surface that already exists, and the race ladders it applies to.
@@ -97,8 +120,8 @@ Each event names the surface that already exists, and the race ladders it applie
 | 6 | **Isolation** — no `Relationship` above an affinity floor for N days | `Relationship.affinity` | GH | small, on a cadence | Same source: isolation is named as a susceptibility factor. |
 | 7 | **Feral company** — the dweller shares a room with a feral ghoul | future `GHOUL_TURN` incident (`INTERNAL_UNREST`) | GH, SM | large | Feral ghouls act as an alpha for a group; proximity sustains the irradiated state. |
 | 8 | **Glowing One encounter** — an exploration encounter with the irradiated variant | exploration encounter catalogue | GH | very large | Ghouls who "absorbed so much radiation that they glow"; most are feral. |
-| 9 | **Age** — time served, in-game days | vault age | SM | the **only** steady driver | "Some strains of FEV… result in super mutants who grow larger and stronger as they age, with the oldest becoming known as Behemoths." |
-| 10 | **FEV exposure** — a flagged site or event delivers FEV | exploration site flag | SM | **rare, may promote two steps** | Vault 87's FEV is the canonical strain; Dr. Blackburn's transition to Behemoth was instantaneous rather than gradual — the one lore-licensed shortcut. |
+| 9 | **Age** — time served, in-game days | vault age | SM | the **only** steady driver; cumulative days served, never reset | "Some strains of FEV… result in super mutants who grow larger and stronger as they age, with the oldest becoming known as Behemoths." |
+| 10 | **FEV exposure** — a flagged site or event delivers FEV | exploration site flag | SM | **rare, may promote two steps**; promotes directly and never resets the counter | Vault 87's FEV is the canonical strain; Dr. Blackburn's transition to Behemoth was instantaneous rather than gradual — the one lore-licensed shortcut. |
 | 11 | **Not radiation** — no radiation event ever moves a super mutant | — | SM excluded from 1-8 | — | Radiation does not drive FEV mutation. Reusing the ghoul channel here would be lore-wrong and would make two ladders feel identical. |
 
 **Synths: excluded.** `gen_1/2/3` is a model number assigned at manufacture. There is no

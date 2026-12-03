@@ -367,15 +367,10 @@ raises where dwellers settle rather than offsetting decay.
 ## Happiness: contentment targets
 
 Happiness is modelled as a per-dweller **contentment target**: the sum of the parts below, clamped to
-10–100. Each tick closes `happiness.target_drift` (5%) of the gap between current happiness and the target,
-so a dweller settles within roughly ninety minutes and the equilibrium is readable from the modifiers
-panel (`target`, `drift_per_tick`, and the signed parts). The old per-tick gain/decay model and its config
-fields are gone.
-
-In the target model every dweller has a **contentment target**: the sum of the parts below, clamped to
-0–100. Each tick closes `target_drift` (default 5%) of the gap between current happiness and the target, so
-a dweller settles within roughly ninety minutes and the equilibrium is readable from the modifiers panel
-(`target`, `drift_per_tick`, and the signed parts).
+10–100. Each dweller closes `happiness.target_drift` (5%) of the gap to its target per 60-second tick,
+compounded — so a long offline window converges on the target instead of overshooting it, and a dweller
+settles within roughly ninety minutes. The equilibrium is readable from the modifiers panel (`target`,
+`drift_per_tick`, and the signed parts). The old per-tick gain/decay model and its config fields are gone.
 
 | Part | Target |
 |---|---|
@@ -415,8 +410,9 @@ Rules worth knowing:
 - **The floor is 10**, matching the tick's persisted clamp, and the clamp appears as a signed `Floor` part
   so the breakdown still sums to the reported target.
 
-The balance simulator calls the same `contentment_target` function as the service
-(`uv run python -m app.cli.simulate_happiness`), so the tool cannot disagree with the game.
+The balance simulator calls the same `contentment_target` and `drift_share` functions as the service
+(`uv run python -m app.cli.simulate_happiness`). It builds a synthetic roster from ratios and leaves pet,
+discomfort and rival inputs out, so treat its absolute means as a shape check, not a prediction.
 
 
 ## Notification preferences

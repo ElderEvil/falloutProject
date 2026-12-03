@@ -348,8 +348,15 @@ class TestHappinessService:
         assert any(name in entry for entry in names) if incident else name in names
 
     async def test_pet_happiness_bonus(self, async_session: AsyncSession, vault: Vault):
+        # Equipment is adult-only, so pin the age group: the factory picks one at random.
         dweller = await _healthy(
-            async_session, vault, first_name="Pet", last_name="Owner", status="training", happiness=50
+            async_session,
+            vault,
+            first_name="Pet",
+            last_name="Owner",
+            status="training",
+            happiness=50,
+            age_group=AgeGroupEnum.ADULT,
         )
         await _set_resources(async_session, vault)
         without_pet = await happiness_service.get_happiness_modifiers(async_session, dweller.id)
@@ -528,6 +535,13 @@ async def test_one_tick_closes_five_percent_of_the_gap(
     cfg = game_config.happiness
     target = cfg.target_base + cfg.target_working + cfg.target_healthy + cfg.target_high_resources
     assert delta == pytest.approx((target - 50) * cfg.target_drift)
+
+    # A long offline window must converge on the target, never sail past it.
+    overnight = await HappinessService._calculate_happiness_change(
+        async_session, dweller, FACTORS, seconds_passed=8 * 3600, rooms_by_id={test_room.id: test_room}
+    )
+    assert overnight == pytest.approx(target - 50)
+    assert overnight > 0
 
 
 @pytest.mark.asyncio

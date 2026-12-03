@@ -35,6 +35,15 @@ class DwellerSituation:
     rival_count: int = 0
 
 
+def drift_share(ticks: float) -> float:
+    """Share of the gap to the target closed over ``ticks`` 60-second ticks.
+
+    Compounded per tick rather than linear, so a long offline window converges on the target instead of
+    overshooting past it, and the result stays inside 0..1 for any tick count.
+    """
+    return 1.0 - (1.0 - game_config.happiness.target_drift) ** max(0.0, ticks)
+
+
 def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, float]]:
     """The happiness this dweller drifts toward, plus the named parts that build it.
 

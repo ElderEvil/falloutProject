@@ -35,6 +35,7 @@ from app.utils.happiness import (
     RESOURCE_OK,
     DwellerSituation,
     contentment_target,
+    drift_share,
 )
 
 DEFAULT_TICK_INTERVAL = 60
@@ -293,8 +294,8 @@ class HappinessSimulator:
         """
         if self._roster is None:
             self._roster = self._build_roster()
-        # The simulator advances cfg.tick_interval seconds per tick; the service normalizes to 60.
-        drift = game_config.happiness.target_drift * self.cfg.tick_interval / 60.0
+        # Same compounding the service uses, so coarse ticks converge instead of overshooting.
+        drift = drift_share(self.cfg.tick_interval / 60.0)
         state = self._resource_state(vault)
         targets: list[float] = []
         parts_total: dict[str, float] = collections.defaultdict(float)

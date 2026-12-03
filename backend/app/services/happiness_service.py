@@ -27,6 +27,7 @@ from app.utils.happiness import (
     RESOURCE_OK,
     DwellerSituation,
     contentment_target,
+    drift_share,
 )
 
 logger = logging.getLogger(__name__)
@@ -253,7 +254,7 @@ class HappinessService:
                 dweller, vault_factors, room=room, partner=partner, coworkers=coworkers, rival_ids=rival_ids
             )
         )
-        return (target - dweller.happiness) * game_config.happiness.target_drift * tick_multiplier
+        return (target - dweller.happiness) * drift_share(tick_multiplier)
 
     @staticmethod
     async def _calculate_happiness_change(

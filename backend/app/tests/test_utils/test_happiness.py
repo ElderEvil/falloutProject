@@ -12,6 +12,7 @@ from app.utils.happiness import (
     RESOURCE_OK,
     DwellerSituation,
     contentment_target,
+    drift_share,
 )
 
 IDLE_IN_CORRIDOR = {
@@ -86,6 +87,14 @@ def test_broadcast_counts_once() -> None:
 def test_discomfort_scales_with_severity(rank: int, expected: float) -> None:
     _target, parts = contentment_target(situation(**DEVELOPED | {"discomfort_rank": rank}))
     assert parts["Coworker discomfort"] == pytest.approx(expected)
+
+
+def test_drift_share_compounds_and_never_overshoots() -> None:
+    assert drift_share(1.0) == pytest.approx(game_config.happiness.target_drift)
+    assert drift_share(0.0) == 0.0
+    # An hour of 60-second ticks closes nearly the whole gap, and any longer window still stays inside 0..1.
+    assert drift_share(60.0) > 0.95
+    assert 0.0 <= drift_share(600.0) <= 1.0
 
 
 def test_crisis_reaches_the_despair_band() -> None:

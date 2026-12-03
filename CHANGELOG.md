@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.64.0 (2026-12-03)
+
+### Features
+
+* **dwellers:** dose-based ghoul exposure from radiation events ([#1663](https://github.com/ElderEvil/falloutProject/issues/1663)) 4aa27ec
+
+### Documentation
+
+* **dwellers:** record the no-column rule and the age clock exception ([#1662](https://github.com/ElderEvil/falloutProject/issues/1662)) e45a915
+
 ## 3.63.0 (2026-12-03)
 
 ### Features

@@ -1,7 +1,9 @@
 """Dweller-phase tick logic for the game loop; GameLoopService keeps same-named thin delegates."""
 
 import logging
+import random
 from functools import partial
+from types import ModuleType
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -19,6 +21,7 @@ from app.services.exploration.dispatch_resolution import resolve_dispatch_arriva
 from app.services.exploration.expedition import expedition_service
 from app.services.exploration.locking import lock_exploration_with_vault_claim
 from app.services.exploration_service import exploration_service
+from app.services.game_tick import progression_tick
 from app.services.game_tick.deprivation import DeprivationResult, apply_deprivation
 from app.services.game_tick.guard import guard_phase, recover_session, refresh_after_recovery
 from app.services.game_tick.tick_results import (
@@ -249,6 +252,7 @@ async def process_dwellers(
     *,
     boundary_advanced: bool = True,
     dry_seconds: dict[str, int] | None = None,
+    rng: ModuleType = random,
 ) -> DwellersStats:
     """Process dweller updates for a vault.
 
@@ -318,6 +322,7 @@ async def process_dwellers(
                     stats["xp_awarded"] += dweller_stats["xp_awarded"]
                     stats["leveled_up"] += dweller_stats["leveled_up"]
 
+        await progression_tick.process_state_progression(db_session, vault_id, seconds_passed=seconds_passed, rng=rng)
         stats["exit_requests_raised"] = len(
             await exit_request_service.sync_despair_requests(db_session, vault_id, commit=False)
         )

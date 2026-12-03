@@ -1,0 +1,87 @@
+"""Game tick phase for time-served state-of-being progression (contract event 9).
+
+Only super mutants advance on a clock: the ghoul ladder is driven by radiation,
+synths have no ladder, and humans have no states. ``progression`` holds whole
+days served, derived from ``created_at`` because the simulation has no in-game
+day counter. It is cumulative and never reset, so the value is monotonic and a
+replayed tick writes nothing.
+"""
+
+import logging
+import random
+from datetime import datetime
+from types import ModuleType
+from uuid import UUID
+
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.core.enums import RaceEnum
+from app.core.game_config import game_config
+from app.crud import dweller as crud_dweller
+from app.options.races import bump_progression, progression_of, race_of, state_of_being_of
+from app.options.state_progression import STATE_PROGRESSION, next_state
+from app.schemas.dweller import DwellerUpdate
+from app.services.game_tick.tick_results import StateProgressionStats
+from app.utils.time import as_naive_utc, utcnow
+
+logger = logging.getLogger(__name__)
+
+SECONDS_PER_DAY = 86_400
+DAYS_PER_YEAR = 365
+
+
+def days_served(created_at: datetime | None, now: datetime) -> int:
+    """Whole days between ``created_at`` and ``now``; missing or future dates read as zero."""
+    if created_at is None:
+        return 0
+    elapsed = (as_naive_utc(now) - as_naive_utc(created_at)).total_seconds()
+    return max(0, int(elapsed // SECONDS_PER_DAY))
+
+
+def promotion_probability(days: int, seconds_passed: int) -> float:
+    """Chance of one promotion across ``seconds_passed``, scaled from the daily hazard.
+
+    Converting the daily probability to the interval keeps frequent ticks from
+    inflating the rate: ``1 - (1 - p_day) ** days_elapsed``.
+    """
+    if seconds_passed <= 0:
+        return 0.0
+    growth = STATE_PROGRESSION.slope * min(max(days, 0) / DAYS_PER_YEAR, 1.0)
+    p_day = min(STATE_PROGRESSION.base_probability + growth, 1.0)
+    return 1.0 - (1.0 - p_day) ** (seconds_passed / SECONDS_PER_DAY)
+
+
+async def process_state_progression(
+    db_session: AsyncSession, vault_id: UUID, *, seconds_passed: int | None, rng: ModuleType = random
+) -> StateProgressionStats:
+    """Advance super-mutant exposure and roll the ladder once per dweller per tick."""
+    stats: StateProgressionStats = {"exposed": 0, "promoted": 0}
+    if not game_config.features.state_progression or not seconds_passed or seconds_passed <= 0:
+        return stats
+
+    now = utcnow()
+    for dweller in await crud_dweller.get_all_in_vault(db_session, vault_id):
+        if race_of(dweller) != RaceEnum.SUPER_MUTANT:
+            continue
+        # No next rung (behemoth, or a state the ladder does not know) means nothing to promote;
+        # writing its dict would also fail DwellerUpdate's enum validation.
+        next_being = next_state(RaceEnum.SUPER_MUTANT, state_of_being_of(dweller))
+        if next_being is None:
+            continue
+
+        days = days_served(dweller.created_at, now)
+        delta = days - progression_of(dweller)
+        attrs = bump_progression(dweller.visual_attributes, delta) if delta > 0 else dweller.visual_attributes
+        if delta > 0:
+            stats["exposed"] += 1
+
+        promoted = rng.random() < promotion_probability(days, seconds_passed)
+        if promoted:
+            attrs = {**(attrs or {}), "state_of_being": next_being}
+            stats["promoted"] += 1
+
+        if delta > 0 or promoted:
+            await crud_dweller.update(db_session, dweller.id, DwellerUpdate(visual_attributes=attrs), commit=False)
+            logger.info(f"Dweller {dweller.id} progression: {days} days, promoted={promoted}")
+
+    return stats

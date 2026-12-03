@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import random
+from types import ModuleType
 from uuid import UUID
 
 from sqlalchemy import inspect
@@ -452,6 +453,7 @@ class GameLoopService:
         *,
         boundary_advanced: bool = True,
         dry_seconds: dict[str, int] | None = None,
+        rng: ModuleType = random,
     ) -> DwellersStats:
         """Process dweller updates for a vault."""
         return await dwellers_tick.process_dwellers(
@@ -460,6 +462,7 @@ class GameLoopService:
             seconds_passed,
             boundary_advanced=boundary_advanced,
             dry_seconds=dry_seconds,
+            rng=rng,
         )
 
     async def _process_apprenticeships(self, db_session: AsyncSession, vault_id: UUID) -> ApprenticeStats:

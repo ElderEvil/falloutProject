@@ -5,6 +5,7 @@ race option under its domain name and owns the race-specific data (descriptions,
 modifiers, breeding eligibility).
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -102,6 +103,55 @@ def state_of_being_of(entity: object) -> str | None:
     attrs = getattr(entity, "visual_attributes", None)
     raw = attrs.get("state_of_being") if isinstance(attrs, dict) else None
     return raw if isinstance(raw, str) and raw else None
+
+
+def _coerce_progression(raw: object) -> int:
+    """Sanitise a stored progression value to a non-negative int; garbage reads as zero."""
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
+        return 0
+    return raw
+
+
+def progression_of(entity: object) -> int:
+    """Read the monotonic state-of-being exposure counter, defaulting to zero.
+
+    Args:
+        entity: An object carrying ``visual_attributes``, or a bare attributes
+            dict; missing or non-dict attributes read as zero.
+
+    Returns:
+        The stored non-negative integer, or ``0`` when the key is absent or not
+        a real int (bools, floats and numeric strings are rejected).
+    """
+    attrs = entity if isinstance(entity, dict) else getattr(entity, "visual_attributes", None)
+    return _coerce_progression(attrs.get("progression") if isinstance(attrs, dict) else None)
+
+
+def bump_progression(visual_attributes: Mapping[str, Any] | None, delta: int) -> dict[str, Any]:
+    """Return a copy of ``visual_attributes`` with ``progression`` raised by ``delta``.
+
+    Pure on purpose. The ORM-loaded JSONB dict shares identity with its committed
+    value, so mutating it in place and then reassigning it writes nothing:
+    SQLAlchemy compares the new value against the already-mutated original, finds
+    them equal, and emits no UPDATE. This returns a fresh dict; persist the
+    returned dict with ``DwellerUpdate(visual_attributes=...)``.
+
+    Monotonic by construction: a zero or negative delta leaves the counter
+    untouched, so a reversible stock (RadAway lowering radiation) can never undo
+    accumulated progression. A non-integer or negative stored value reads as zero.
+
+    Args:
+        visual_attributes: The dweller's current JSONB dict, or ``None``.
+        delta: Exposure to add; only positive values are applied.
+
+    Returns:
+        A new dict the caller persists; the input is never mutated.
+    """
+    attrs = dict(visual_attributes or {})
+    current = _coerce_progression(attrs.get("progression"))
+    if delta > 0:
+        attrs["progression"] = current + delta
+    return attrs
 
 
 #: Fallout-universe senescence rule: only humans grow old. Ghouls are

@@ -49,7 +49,12 @@ async def test_avatar_race_change_normalizes_age_and_medical_inventory(async_ses
 
 async def test_generate_replaces_substantial_attrs() -> None:
     output = DwellerVisualAttributes(
-        race="synth", faction="the_institute", state_of_being="gen_3", height="average", hair_color="red"
+        race="synth",
+        faction="the_institute",
+        state_of_being="gen_3",
+        height="average",
+        hair_color="red",
+        progression=99,
     )
     dweller = make_dweller(
         "A test dweller.",
@@ -57,6 +62,7 @@ async def test_generate_replaces_substantial_attrs() -> None:
         visual_attributes={
             "race": "human",
             "faction": "vault_dweller",
+            "progression": 4,
             "height": "tall",
             "build": "athletic",
             "voice_line_text": "Stay sharp.",
@@ -79,6 +85,7 @@ async def test_generate_replaces_substantial_attrs() -> None:
     assert stored.height == "average"
     assert stored.hair_color == "red"
     assert stored.build is None
+    assert stored.progression == 4, "the system-owned counter survives regeneration; a model value is discarded"
     assert stored.voice_line_text == "Stay sharp."
     assert stored.voice_line_url == "https://audio.example/voice.mp3"
     assert generated is updated

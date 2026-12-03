@@ -376,7 +376,7 @@ class DwellerAIService:
         restrict_equipment_fields(visual_attributes, equipped_items)
 
         if isinstance(existing_attrs, dict):
-            for key in ("race", "faction", "age", "state_of_being"):
+            for key in ("race", "faction", "age", "state_of_being", "progression"):
                 if key in existing_attrs:
                     visual_attributes[key] = existing_attrs[key]
                 else:
@@ -738,7 +738,9 @@ class DwellerAIService:
         if not isinstance(visual_attributes, dict):
             return True
         non_identity_keys = [
-            k for k, v in visual_attributes.items() if k not in ("race", "faction", "age", "state_of_being") and v
+            k
+            for k, v in visual_attributes.items()
+            if k not in ("race", "faction", "age", "state_of_being", "progression") and v
         ]
         return bool(non_identity_keys)
 

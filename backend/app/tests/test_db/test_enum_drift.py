@@ -62,6 +62,7 @@ PG_ENUM_LABELS_SNAPSHOT: dict[str, set[str]] = {
         "STORAGE_ITEM_UPGRADED",
         "RECIPE_UNLOCKED",
         "RELATIONSHIP_FORMED",
+        "PETITION_OPENED",
         "PREGNANCY_DETECTED",
         "BABY_BORN",
         "COMBAT_STARTED",

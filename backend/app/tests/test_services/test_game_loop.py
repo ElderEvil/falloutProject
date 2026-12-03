@@ -539,6 +539,11 @@ class TestUpdateRoomRelationships:
             patch.object(game_loop_service, "_build_relationships_map", return_value={}),
             patch.object(game_loop_service, "_update_pair_affinity", new_callable=AsyncMock, return_value=0),
             patch.object(game_loop_service, "_create_new_relationships", new_callable=AsyncMock, return_value=1),
+            patch(
+                "app.services.game_tick.family_tick.notify_open_petition",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
         ):
             result = await game_loop_service._update_room_relationships(async_session, vault.id)
         assert result["relationships_updated"] == 1

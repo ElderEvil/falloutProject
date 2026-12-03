@@ -1,0 +1,281 @@
+"""Petition derivation, ranking and rulings against the in-memory schema."""
+
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+import pytest
+from sqlmodel import select
+
+from app import crud
+from app.core.enums import (
+    AgeGroupEnum,
+    DwellerStatusEnum,
+    GenderEnum,
+    NotificationType,
+    RarityEnum,
+    RoomTypeEnum,
+    SPECIALEnum,
+    TrainingStatus,
+)
+from app.models.notification import Notification
+from app.models.relationship import Relationship
+from app.options.petitions import CASE_COOLDOWN_HOURS, RECONCILE_AFFINITY, RECONCILE_CAPS
+from app.schemas.dweller import DwellerCreate
+from app.schemas.room import RoomCreate
+from app.services.game_tick.family_tick import notify_open_petition
+from app.services.petition_service import petition_service
+from app.services.training_service import training_service
+from app.utils.exceptions import (
+    InsufficientResourcesException,
+    ResourceConflictException,
+    ResourceNotFoundException,
+    ValidationException,
+)
+from app.utils.time import utcnow
+
+FIRST = UUID("00000000-0000-4000-8000-000000000001")
+SECOND = UUID("00000000-0000-4000-8000-000000000002")
+
+
+async def _adult(session, vault, first_name: str, *, happiness: int = 50):
+    return await crud.dweller.create(
+        session,
+        DwellerCreate(
+            first_name=first_name,
+            last_name="Tester",
+            gender=GenderEnum.FEMALE,
+            rarity=RarityEnum.COMMON,
+            age_group=AgeGroupEnum.ADULT,
+            birth_date=utcnow(),
+            happiness=happiness,
+            vault_id=vault.id,
+        ),
+    )
+
+
+async def _training_room(session, vault, name: str = "Weight room"):
+    return await crud.room.create(
+        session,
+        RoomCreate(
+            name=name,
+            category=RoomTypeEnum.TRAINING,
+            ability=SPECIALEnum.ENDURANCE,
+            base_cost=100,
+            incremental_cost=50,
+            t2_upgrade_cost=500,
+            t3_upgrade_cost=1500,
+            capacity=4,
+            output=1,
+            size_min=1,
+            size_max=3,
+            size=3,
+            vault_id=vault.id,
+        ),
+    )
+
+
+async def _pair(session, first, second, *, affinity: int, room=None, last_ruled_at=None, pair_id=None):
+    for dweller in (first, second):
+        if room is not None:
+            dweller.room_id = room.id
+        session.add(dweller)
+    pair = Relationship(
+        **({} if pair_id is None else {"id": pair_id}),
+        dweller_1_id=first.id,
+        dweller_2_id=second.id,
+        affinity=affinity,
+        last_ruled_at=last_ruled_at,
+    )
+    session.add(pair)
+    await session.commit()
+    return pair
+
+
+async def test_no_tension_pair_means_no_case(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    await _pair(async_session, first, second, affinity=0, room=room)
+
+    assert await petition_service.get_open_case(async_session, vault.id) is None
+
+
+async def test_pair_apart_or_dead_is_not_eligible(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    await _pair(async_session, first, second, affinity=-60)
+
+    assert await petition_service.get_open_case(async_session, vault.id) is None, "no shared room"
+
+    first.room_id = room.id
+    second.room_id = room.id
+    first.is_dead = True
+    async_session.add_all([first, second])
+    await async_session.commit()
+    assert await petition_service.get_open_case(async_session, vault.id) is None, "a dead dweller cannot petition"
+
+
+async def test_ruling_cooldown_hides_the_case(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room, last_ruled_at=utcnow())
+
+    assert await petition_service.get_open_case(async_session, vault.id) is None, "inside the cooldown"
+
+    pair.last_ruled_at = utcnow() - timedelta(hours=CASE_COOLDOWN_HOURS + 1)
+    async_session.add(pair)
+    await async_session.commit()
+    assert await petition_service.get_open_case(async_session, vault.id) is not None
+
+
+async def test_ranking_is_tier_then_affinity_then_id(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    dwellers = [await _adult(async_session, vault, name) for name in ("Ada", "Bea", "Cid", "Dee", "Eve", "Fay")]
+    friction = await _pair(async_session, dwellers[0], dwellers[1], affinity=-10, room=room)
+    rivalry = await _pair(async_session, dwellers[2], dwellers[3], affinity=-60, room=room)
+    feud = await _pair(async_session, dwellers[4], dwellers[5], affinity=-90, room=room)
+
+    case = await petition_service.get_open_case(async_session, vault.id)
+    assert case is not None
+    assert case.relationship_id == feud.id, "feud beats rivalry and friction"
+
+    feud.affinity = -5
+    rivalry.affinity = -20
+    friction.affinity = -10
+    async_session.add_all([feud, rivalry, friction])
+    await async_session.commit()
+
+    case = await petition_service.get_open_case(async_session, vault.id)
+    assert case is not None
+    assert case.relationship_id == rivalry.id, "equal tiers tie-break on affinity"
+
+    feud.affinity = -20
+    fire = Relationship(
+        id=FIRST,
+        dweller_1_id=dwellers[0].id,
+        dweller_2_id=dwellers[2].id,
+        affinity=-20,
+    )
+    async_session.add_all([feud, fire])
+    await async_session.commit()
+
+    case = await petition_service.get_open_case(async_session, vault.id)
+    assert case is not None
+    assert case.relationship_id == FIRST, "equal rank falls back to id order"
+
+
+async def test_separate_unassigns_the_subject_and_cancels_training(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    requester = await _adult(async_session, vault, "Ada", happiness=20)
+    subject = await _adult(async_session, vault, "Bea", happiness=80)
+    pair = await _pair(async_session, requester, subject, affinity=-60, room=room)
+    training = await training_service.start_training(async_session, subject.id, room.id)
+    caps_before = vault.bottle_caps
+
+    case = await petition_service.get_open_case(async_session, vault.id)
+    assert case is not None
+    assert (case.requester_id, case.subject_id) == (requester.id, subject.id)
+
+    ruling = await petition_service.rule(async_session, vault.id, pair.id, "separate")
+
+    await async_session.refresh(subject)
+    await async_session.refresh(training)
+    await async_session.refresh(pair)
+    await async_session.refresh(vault)
+    assert ruling.caps_spent == 0
+    assert subject.room_id is None
+    assert subject.status == DwellerStatusEnum.IDLE
+    assert training.status == TrainingStatus.CANCELLED
+    assert vault.bottle_caps == caps_before
+    assert pair.last_ruling == "separate"
+    assert pair.last_ruled_at is not None
+
+
+async def test_reconcile_charges_caps_and_raises_affinity(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room)
+    caps_before = vault.bottle_caps
+
+    ruling = await petition_service.rule(async_session, vault.id, pair.id, "reconcile")
+
+    await async_session.refresh(pair)
+    await async_session.refresh(vault)
+    assert ruling.option_key == "reconcile"
+    assert ruling.caps_spent == RECONCILE_CAPS
+    assert vault.bottle_caps == caps_before - RECONCILE_CAPS
+    assert pair.affinity == -60 + RECONCILE_AFFINITY
+    assert pair.last_ruling == "reconcile"
+
+
+async def test_short_caps_leave_no_partial_write(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room)
+    vault.bottle_caps = 10
+    async_session.add(vault)
+    await async_session.commit()
+
+    with pytest.raises(InsufficientResourcesException):
+        await petition_service.rule(async_session, vault.id, pair.id, "reconcile")
+
+    await async_session.rollback()
+    await async_session.refresh(pair)
+    await async_session.refresh(vault)
+    assert pair.affinity == -60
+    assert pair.last_ruled_at is None
+    assert pair.last_ruling is None
+    assert vault.bottle_caps == 10
+
+
+async def test_stale_wrong_vault_and_unknown_option_are_refused(async_session, vault, user_with_vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room)
+
+    with pytest.raises(ValidationException):
+        await petition_service.rule(async_session, vault.id, pair.id, "banish")
+
+    with pytest.raises(ResourceNotFoundException):
+        await petition_service.rule(async_session, vault.id, uuid4(), "separate")
+
+    _other_user, other_vault = user_with_vault
+    with pytest.raises(ResourceNotFoundException):
+        await petition_service.rule(async_session, other_vault.id, pair.id, "separate")
+
+    pair.affinity = 0
+    async_session.add(pair)
+    await async_session.commit()
+    with pytest.raises(ResourceConflictException):
+        await petition_service.rule(async_session, vault.id, pair.id, "separate")
+
+
+async def test_tick_writes_one_notification_per_cooldown(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    await _pair(async_session, first, second, affinity=-90, room=room)
+
+    async def _count() -> int:
+        rows = await async_session.execute(
+            select(Notification).where(
+                Notification.vault_id == vault.id,
+                Notification.notification_type == NotificationType.PETITION_OPENED.value,
+            )
+        )
+        return len(rows.scalars().all())
+
+    assert await notify_open_petition(async_session, vault.id) is True
+    await async_session.commit()
+    assert await _count() == 1
+
+    assert await notify_open_petition(async_session, vault.id) is False, "repeat tick inside the cooldown"
+    await async_session.commit()
+    assert await _count() == 1
+
+    stale = (await async_session.execute(select(Notification).where(Notification.vault_id == vault.id))).scalars().one()
+    stale.created_at = utcnow() - timedelta(hours=CASE_COOLDOWN_HOURS + 1)
+    async_session.add(stale)
+    await async_session.commit()
+
+    assert await notify_open_petition(async_session, vault.id) is True
+    await async_session.commit()
+    assert await _count() == 2

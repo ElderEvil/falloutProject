@@ -10,13 +10,17 @@ tier stored on the row, which this wave deliberately does not pay for.
 """
 
 from dataclasses import dataclass
+from typing import Literal
+
+#: The three band names, needed wherever a tier key crosses a schema boundary.
+TensionTierKey = Literal["friction", "rivalry", "feud"]
 
 
 @dataclass(frozen=True)
 class TensionTier:
     """One affinity band a pair can fall into, named for the UI."""
 
-    key: str
+    key: TensionTierKey
     label: str
     min_affinity: int
 

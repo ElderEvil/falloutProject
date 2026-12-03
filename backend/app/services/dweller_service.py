@@ -118,8 +118,7 @@ async def _screen_player_profile(
         db_session,
         user_id=user_id,
         text="\n".join(parts),
-        # The stored age wins when supplied: a partial payload that omits age_group must not skip the
-        # deterministic minor gate on a child's bio.
+        # The stored age wins: a payload omitting age_group must not skip the minor gate on a child's bio.
         age_group=age_group if age_group is not None else data.get("age_group"),
         kind="dweller profile",
         usage=JEV_PROFILE_OPERATION,

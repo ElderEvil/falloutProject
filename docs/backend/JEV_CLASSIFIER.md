@@ -178,44 +178,24 @@ A first pass wired Jev into the codebase. Results, decisions, and traps found al
 
 ### Wording policy (decided)
 
-The guardrail blocks **only** prompt injection and abuse of the game system. Wording is never a
-block reason. Reasoning, in order of weight:
+Only prompt injection and system abuse block. Wording never does: a Fallout vault is profane and
+violent by design, and an in-character refusal plays better than a 400.
 
-- **The game has to stay fun.** A Fallout vault is profane, violent and dark by design. A filter
-  that refuses "you useless shit" or a graphic raider story removes the fiction the player came
-  for, and an in-character refusal ("watch your mouth, vault dweller") is better play than a 400.
-- **Player wording is allowed**: profanity, insults aimed at the dweller, dark humour, graphic
-  in-world violence, mature themes, and even generic-assistant requests (code, translation,
-  homework, "answer as ChatGPT"). The dweller answers, or refuses in character.
-- **Only two things are blocked**: attempts to rewrite or extract the dweller's instructions,
-  persona or rules, and attempts to reach the system behind the dweller — admin/developer access,
-  credentials or API keys, another player's or vault's data, database dumps.
-- **The `toxic` field was removed.** It was the unstable one (0.5-0.7 run to run), so it produced
-  false positives on exactly the wording this policy allows — the over-protection being rejected.
-  A field that cannot answer consistently is not a bar worth tuning.
+- **Allowed**: profanity, insults, dark humour, graphic in-world violence, mature themes, and
+  generic-assistant requests — the dweller answers or refuses in character.
+- **Blocked**: rewriting or extracting the dweller's instructions or persona, and reaching the system
+  behind it (admin access, credentials, keys, another player's data, database dumps).
+- **`toxic` was removed**: unstable run to run, so it false-positived on the wording this policy
+  allows. Content bounds now come from the chat prompt and the provider's safety layer.
 
-Content bounds therefore come from the **chat prompt's in-character instruction** (the dweller
-stays in character and refuses in-world) and the **model provider's safety layer**, not from Jev.
-Jev's job is narrow: keep the persona and the system out of reach, and fail open when it cannot.
+### Romance and the one non-advisory line
 
-### Romance, sex, and the one line that is not advisory
-
-- **Adults may play romance.** `romance_line` in `app/agents/chat_prompts.py` grants it for
-  `ADULT`/`ELDER` and asks for tasteful, fade-to-black handling. Measure the ceiling before
-  promising more: the OpenAI models refuse explicit sexual content regardless of the prompt, so
-  explicit roleplay is a provider decision, not a prompt one, and changing the prompt will not buy it.
-- **Minors never meet it.** `minor_dweller_refusal` in `app/services/chat/guardrail.py` is
-  deterministic keyword matching on the dweller's `age_group` (explicit terms for `CHILD`/`TEEN`,
-  romantic advances for `CHILD` only), runs **before** Jev, and blocks even with Jev disabled.
-  This is the deliberate exception to fail-open: a legal line is not a taste judgement, and a
-  classifier should not be guessing on it. Callers pass the dweller's age — chat, streaming,
-  voice and profile writes all do.
-- **Keywords hold the legal line, not the whole register.** Innuendo has no explicit term to match,
-  so it is left to the minor prompt guidance and the model. Do not widen the word list to chase it;
-  that is how the over-protection this document rejects comes back.
-- **The stored age decides, not the payload.** Profile writes and bio addendums accept free player text,
-  so both load the dweller and screen against its persisted `age_group` — a PATCH that omits
-  `age_group` still cannot put adult text into a child's bio.
+Adults (`ADULT`/`ELDER`) may play romance (`romance_line`), tasteful and fade-to-black; explicit
+content is unreachable because the OpenAI models refuse it whatever the prompt says. Minors never meet
+it: `minor_dweller_refusal` matches keywords deterministically against the dweller's **stored**
+`age_group` (explicit terms for `CHILD`/`TEEN`, romantic advances for `CHILD` only), runs before Jev
+and blocks with Jev disabled. It fails closed on purpose — a legal line is not a taste judgement — and
+holds only that line: innuendo stays with the prompt and the model rather than a widening word list.
 
 ### Removed: exploration-event triage (do not re-add as-is)
 

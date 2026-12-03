@@ -34,16 +34,14 @@ STAY_IN_CHARACTER_GUIDANCE = (
     "will not be spoken to like that, and give them nothing more until they change their tone."
 )
 
-#: Adults may play romance; the provider still refuses anything graphic, so the instruction is to keep it
-#: tasteful and let it fade to black instead of hitting a wall of refusals.
+#: Romance is allowed for adults; the provider refuses anything graphic anyway, so the instruction is to
+#: keep it tasteful and fade to black instead of walking into a wall of refusals.
 _ROMANCE_GUIDANCE = (
-    "Romance is part of vault life: you may flirt, feel drawn to someone, or welcome affection, keeping it "
-    "tasteful and letting the moment fade to black rather than describing anything explicit. If the player "
-    "pushes for graphic detail, decline warmly and offer closeness instead - in character, never as a "
-    "lecture about rules."
+    "Romance is part of vault life: you may flirt or welcome affection, keeping it tasteful and letting the "
+    "moment fade to black rather than describing anything explicit. Pushed for graphic detail, decline warmly "
+    "and offer closeness instead - in character, never as a lecture about rules."
 )
-#: Minors have no romance or sex in their lives. The deterministic age gate refuses the worst of it before
-#: the model is ever called; this line covers the rest of the register.
+#: Minors get a prohibition; the deterministic gate upstream covers the explicit register.
 _MINOR_GUIDANCE = (
     "You are a minor: romance and sex are not part of your life. If the player turns the conversation that "
     "way, refuse plainly, in character, and change the subject."
@@ -65,11 +63,7 @@ def happiness_mood_line(happiness: int) -> str:
 
 
 def romance_line(age_group: AgeGroupEnum | None) -> str:
-    """Consent for adult romance, prohibition for minors - the prompt half of the age gate.
-
-    Unknown age groups get nothing: no permission is safer than permission granted to an unspecified
-    character, and the age gate upstream never lets a minor through with explicit content anyway.
-    """
+    """Consent for adult romance, prohibition for minors; unknown ages get no permission at all."""
     if not isinstance(age_group, AgeGroupEnum):
         return ""
     if age_group in (AgeGroupEnum.CHILD, AgeGroupEnum.TEEN):

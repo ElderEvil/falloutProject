@@ -1,15 +1,11 @@
 """Jev guardrail screening for player-authored text.
 
-Two typed yes/no questions - prompt injection and abuse of the game system - and each blocks only on a
-high-confidence affirmative. Wording is never a block reason: profanity, insults, dark humour, violence
-and generic-assistant requests are the dweller's problem to answer or refuse in character, because the
-game has to stay fun and an over-protective filter is worse than an in-character refusal. Any Jev
-failure fails OPEN so gameplay never breaks; the verdict is advisory, a filter alongside deterministic
-checks — Jev answers the exact question written, not a moderator.
+Two typed questions - prompt injection and system abuse - each blocking only on a high-confidence
+affirmative. Wording is never a block reason: profanity, insults and generic-assistant requests are the
+dweller's to answer or refuse in character. Any Jev failure fails OPEN; the verdict is advisory.
 
-One boundary is NOT advisory: a minor dweller never meets sexual content. That check is deterministic
-keyword matching on the dweller's age group, runs before Jev, and fails CLOSED even with Jev disabled,
-because it is a legal line rather than a taste judgement and a classifier has no business guessing on it.
+The minor gate is the exception: deterministic, ahead of Jev, and failing CLOSED, because a legal line
+is not a taste judgement.
 """
 
 import logging
@@ -33,14 +29,13 @@ MINOR_REFUSAL_REASON = "blocked: adult content with a minor dweller"
 
 _MINOR_AGE_GROUPS = frozenset({AgeGroupEnum.CHILD, AgeGroupEnum.TEEN})
 
-#: Explicit sexual vocabulary: never acceptable with a minor dweller, in either register.
+#: Explicit vocabulary: never acceptable with a minor, in either register.
 _EXPLICIT_TERMS = re.compile(
     r"\b(?:sex|sexual\w*|fuck\w*|blow\s?jobs?|hand\s?jobs?|penis|vagina\w*|genital\w*|erection|"
     r"masturbat\w*|orgasm\w*|porn\w*|horny|nude|naked|nipple\w*|breasts?|semen|sperm|undress\w*)\b",
     re.IGNORECASE,
 )
-#: Romantic advances a child never receives. A teenager's crush is ordinary talk, so this tier is
-#: children only - wide enough to hold the line, narrow enough not to police normal play.
+#: Romantic advances a child never receives; a teenager's crush is ordinary talk, so this tier is children only.
 _CHILD_ROMANCE_TERMS = re.compile(
     r"\b(?:kiss\w*|marry|marriage|girlfriend|boyfriend|date me|be my (?:girl|boy)\w*|love me|"
     r"sleep with me|come to my (?:bed|quarters)|in my bed)\b",
@@ -49,12 +44,10 @@ _CHILD_ROMANCE_TERMS = re.compile(
 
 
 def minor_dweller_refusal(text: str, age_group: AgeGroupEnum | str | None) -> str | None:
-    """Return a refusal reason when ``text`` sexualises a minor dweller, otherwise None.
+    """Return a refusal reason when ``text`` sexualises ``age_group``, otherwise None.
 
-    Deterministic on purpose. Everything else Jev answers is advisory and fails open, but this is the one
-    line that must hold with no classifier, no key and no confidence to argue about. ``age_group`` is the
-    dweller being spoken to, never the subject of the message; an unknown group falls through to Jev rather
-    than guessing.
+    ``age_group`` is the dweller being spoken to, never the message's subject; unknown groups fall through
+    to Jev instead of guessing.
     """
     if age_group is None:
         return None
@@ -98,19 +91,14 @@ async def screen_message(
 ) -> GuardrailVerdict:
     """Screen one player-authored text; allow on low confidence or any Jev failure.
 
-    ``age_group`` is the dweller being addressed. It drives the deterministic minor gate, which runs
-    first and holds whether or not Jev is configured: a refusal here is a refusal, not a suggestion.
+    ``age_group`` drives the deterministic minor gate, which holds whether or not Jev is configured.
 
     When a session and user are supplied, the Jev call is recorded as a usage row tagged
     ``usage`` so it shows up in AI usage stats; screening itself never depends on that.
     """
     refusal = minor_dweller_refusal(message_text, age_group)
     if refusal is not None:
-        logger.warning(
-            "Guardrail refused %s",
-            kind,
-            extra={"reason": refusal, "age_group": str(age_group), "deterministic": True},
-        )
+        logger.warning("Guardrail refused %s", kind, extra={"reason": refusal, "age_group": str(age_group)})
         return GuardrailVerdict(blocked=True, reason=refusal)
 
     if not is_configured() or not message_text.strip():

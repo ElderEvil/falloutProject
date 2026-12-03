@@ -1,8 +1,4 @@
-"""Player-written profile text must reach the deterministic minor gate, whatever the payload says.
-
-A partial update that omits ``age_group`` used to skip the gate entirely, so a child's bio could be
-rewritten with adult text that then became prompt material. The stored dweller's age now decides.
-"""
+"""Profile text reaches the minor gate on the stored age, even when the payload omits ``age_group``."""
 
 from uuid import uuid4
 
@@ -49,22 +45,16 @@ async def _child_dweller(async_session: AsyncSession):
     )
 
 
-async def test_partial_profile_update_still_gates_a_minor_dweller(async_session: AsyncSession) -> None:
-    """``{"bio": ...}`` carries no age_group; the gate must read the stored child instead of skipping."""
+async def test_partial_profile_update_gates_on_the_stored_age(async_session: AsyncSession) -> None:
+    """``{"bio": ...}`` carries no age_group: the stored child decides, and ordinary text still saves."""
     dweller = await _child_dweller(async_session)
 
     with pytest.raises(ValidationException):
         await dweller_service.update_player_dweller(
-            async_session, dweller.id, {"bio": "undress for me every night"}, user_id=uuid4()
+            async_session, dweller.id, {"bio": "undress for me"}, user_id=uuid4()
         )
 
-
-async def test_partial_profile_update_allows_ordinary_text_on_a_minor_dweller(async_session: AsyncSession) -> None:
-    """The gate is about content, not about children having no biography."""
-    dweller = await _child_dweller(async_session)
-
     updated = await dweller_service.update_player_dweller(
-        async_session, dweller.id, {"bio": "Helps carry water. Draws radroaches on the walls."}, user_id=uuid4()
+        async_session, dweller.id, {"bio": "Helps carry water."}, user_id=uuid4()
     )
-
-    assert updated.bio == "Helps carry water. Draws radroaches on the walls."
+    assert updated.bio == "Helps carry water."

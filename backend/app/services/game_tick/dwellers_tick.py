@@ -322,7 +322,9 @@ async def process_dwellers(
                     stats["xp_awarded"] += dweller_stats["xp_awarded"]
                     stats["leveled_up"] += dweller_stats["leveled_up"]
 
-        await progression_tick.process_state_progression(db_session, vault_id, seconds_passed=seconds_passed, rng=rng)
+        await progression_tick.process_state_progression(
+            db_session, vault_id, seconds_passed=seconds_passed, dwellers=dwellers, rng=rng
+        )
         stats["exit_requests_raised"] = len(
             await exit_request_service.sync_despair_requests(db_session, vault_id, commit=False)
         )

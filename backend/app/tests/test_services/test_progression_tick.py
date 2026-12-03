@@ -178,6 +178,39 @@ async def test_promotion_moves_one_rung_and_persists_in_one_update(async_session
     assert state_of_being_of(first) == "average"
 
 
+@pytest.mark.parametrize("flag_name", ["is_dead", "is_deleted"])
+async def test_dead_or_soft_deleted_super_mutants_never_age(async_session, vault, progression_on, flag_name) -> None:
+    # The tick's row loader applies no status filters, so the phase has to skip these itself.
+    rng = _StubRandom(0.0)
+    dweller = await _dweller(async_session, vault, race="super_mutant", state="mild", days=400)
+    setattr(dweller, flag_name, True)
+    async_session.add(dweller)
+    await async_session.commit()
+
+    with patch.object(progression_tick.crud_dweller, "update", new_callable=AsyncMock) as update:
+        stats = await process_state_progression(
+            async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng)
+        )
+
+    assert stats == {"exposed": 0, "promoted": 0}
+    assert rng.calls == 0
+    update.assert_not_called()
+
+
+async def test_preloaded_rows_are_not_queried_twice(async_session, vault, progression_on) -> None:
+    dweller = await _dweller(async_session, vault, race="super_mutant", state="mild", days=9)
+
+    with patch.object(progression_tick.crud_dweller, "get_all_in_vault", new_callable=AsyncMock) as read:
+        stats = await process_state_progression(
+            async_session, vault.id, seconds_passed=BASE_SECONDS, dwellers=[dweller], rng=_rng(1.0)
+        )
+    await async_session.commit()
+
+    read.assert_not_called()
+    assert stats.get("exposed") == 1
+    assert progression_of(dweller) == 9
+
+
 async def test_behemoth_is_never_rolled_or_written(async_session, vault, progression_on) -> None:
     # 0.0 would succeed if rolled: the terminal rung must not be rolled at all.
     rng = _StubRandom(0.0)

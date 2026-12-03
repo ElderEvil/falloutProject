@@ -9,6 +9,7 @@ replayed tick writes nothing.
 
 import logging
 import random
+from collections.abc import Sequence
 from datetime import datetime
 from types import ModuleType
 from uuid import UUID
@@ -18,6 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.enums import RaceEnum
 from app.core.game_config import game_config
 from app.crud import dweller as crud_dweller
+from app.models.dweller import Dweller
 from app.options.races import bump_progression, progression_of, race_of, state_of_being_of
 from app.options.state_progression import STATE_PROGRESSION, next_state
 from app.schemas.dweller import DwellerUpdate
@@ -52,15 +54,37 @@ def promotion_probability(days: int, seconds_passed: int) -> float:
 
 
 async def process_state_progression(
-    db_session: AsyncSession, vault_id: UUID, *, seconds_passed: int | None, rng: ModuleType = random
+    db_session: AsyncSession,
+    vault_id: UUID,
+    *,
+    seconds_passed: int | None,
+    dwellers: Sequence[Dweller] | None = None,
+    rng: ModuleType = random,
 ) -> StateProgressionStats:
-    """Advance super-mutant exposure and roll the ladder once per dweller per tick."""
+    """Advance super-mutant exposure and roll the ladder once per dweller per tick.
+
+    Args:
+        db_session: Session owned by the caller's tick phase; this phase never commits.
+        vault_id: Vault whose rows are processed.
+        seconds_passed: Elapsed window, used only to scale the daily hazard.
+        dwellers: Rows the caller already loaded for this tick. Passing them avoids a
+            second full-vault SELECT; without it the phase loads the vault itself.
+        rng: Injectable ``random``-like module so tests stay deterministic.
+
+    Returns:
+        Counts of dwellers exposed this tick and dwellers promoted.
+    """
     stats: StateProgressionStats = {"exposed": 0, "promoted": 0}
     if not game_config.features.state_progression or not seconds_passed or seconds_passed <= 0:
         return stats
 
+    rows = dwellers if dwellers is not None else await crud_dweller.get_all_in_vault(db_session, vault_id)
     now = utcnow()
-    for dweller in await crud_dweller.get_all_in_vault(db_session, vault_id):
+    for dweller in rows:
+        # The tick's row loader applies no status filters, so a dead or soft-deleted
+        # super mutant would otherwise keep ageing and could still promote.
+        if dweller.is_dead or dweller.is_deleted:
+            continue
         if race_of(dweller) != RaceEnum.SUPER_MUTANT:
             continue
         # No next rung (behemoth, or a state the ladder does not know) means nothing to promote;

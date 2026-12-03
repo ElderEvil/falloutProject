@@ -28,6 +28,7 @@ from app.services.collectible_service import collectible_service
 from app.services.game_tick.deprivation import output_multiplier
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.collectibles import PRODUCTION_PCT
+from app.utils.happiness import production_efficiency
 from app.utils.resource_warnings import get_resource_warnings
 
 logger = logging.getLogger(__name__)
@@ -364,7 +365,11 @@ class ResourceManager:
         def contribution(dweller: Dweller) -> float:
             # Each worker contributes their own stats scaled by their own faction perk: a
             # production bonus is personal, so it must not inflate neutral coworkers.
-            base = effective_stat(dweller, ability.lower()) * (1 + identity_modifiers_for(dweller).production_pct)
+            base = (
+                effective_stat(dweller, ability.lower())
+                * (1 + identity_modifiers_for(dweller).production_pct)
+                * production_efficiency(dweller.happiness)
+            )
             return base if dweller.apprentice_stat is None else base * junior_mult
 
         ability_sum = sum(contribution(dweller) for dweller in dwellers)

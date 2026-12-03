@@ -16,6 +16,7 @@ from app.crud.room import CRUDRoom
 from app.models import Dweller, Room, Vault
 from app.models.game_state import GameState
 from app.services.resource_manager_service import ResourceManager
+from app.utils.happiness import HAPPINESS_NEUTRAL
 from app.utils.static_data import game_data_store
 
 RESOURCE_NAMES = ("power", "food", "water")
@@ -30,6 +31,7 @@ class ResourceEconomyConfig:
     population: int = 10
     workers_per_room: int = 1
     worker_special: int = 1
+    worker_happiness: float | None = None
     starting_power: float = 50
     starting_food: float = 50
     starting_water: float = 50
@@ -66,10 +68,11 @@ def _make_room(name: str, tier: int, size: int | None) -> Room:
     )
 
 
-def _make_workers(ability: str, count: int, special: int) -> list[Dweller]:
+def _make_workers(ability: str, count: int, special: int, happiness: float) -> list[Dweller]:
     workers = [Dweller() for _ in range(count)]
     for worker in workers:
         setattr(worker, ability, special)
+        worker.happiness = round(happiness)
     return workers
 
 
@@ -86,10 +89,13 @@ def _build_scenario(config: ResourceEconomyConfig) -> tuple[Vault, Sequence[Room
     food_room = _make_room("Diner", config.room_tier, config.room_size)
     water_room = _make_room("Water Treatment", config.room_tier, config.room_size)
     rooms = (power_room, food_room, water_room)
+    # Happiness defaults to the reference point, so an unadorned run reproduces the calibrated economy and
+    # a sweep isolates what contentment alone is worth.
+    happiness = config.worker_happiness if config.worker_happiness is not None else HAPPINESS_NEUTRAL
     rooms_with_dwellers = [
-        (power_room, _make_workers("strength", config.workers_per_room, config.worker_special)),
-        (food_room, _make_workers("agility", config.workers_per_room, config.worker_special)),
-        (water_room, _make_workers("perception", config.workers_per_room, config.worker_special)),
+        (power_room, _make_workers("strength", config.workers_per_room, config.worker_special, happiness)),
+        (food_room, _make_workers("agility", config.workers_per_room, config.worker_special, happiness)),
+        (water_room, _make_workers("perception", config.workers_per_room, config.worker_special, happiness)),
     ]
     return vault, rooms, rooms_with_dwellers
 
@@ -183,6 +189,10 @@ def run(
     population: Annotated[int, typer.Option(help="Dwellers consuming food and water")] = 10,
     workers_per_room: Annotated[int, typer.Option(help="Workers assigned to each production room")] = 1,
     worker_special: Annotated[int, typer.Option(help="Relevant SPECIAL per production worker")] = 1,
+    worker_happiness: Annotated[
+        float | None,
+        typer.Option(help="Worker happiness; defaults to the neutral 50 (unmodified output)"),
+    ] = None,
     starting_power: Annotated[float, typer.Option()] = 50,
     starting_food: Annotated[float, typer.Option()] = 50,
     starting_water: Annotated[float, typer.Option()] = 50,
@@ -203,6 +213,7 @@ def run(
             population=population,
             workers_per_room=workers_per_room,
             worker_special=worker_special,
+            worker_happiness=worker_happiness,
             starting_power=starting_power,
             starting_food=starting_food,
             starting_water=starting_water,

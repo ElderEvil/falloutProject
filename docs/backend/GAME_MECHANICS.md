@@ -407,8 +407,32 @@ Rules worth knowing:
 - **Combat is a target term**, not a per-tick penalty: a fighting dweller settles lower while the fight
   lasts.
 - **Broadcasts reach only dwellers inside the vault**: explorers and quest parties get no part of it.
-- **The floor is 10**, matching the tick's persisted clamp, and the clamp appears as a signed `Floor` part
+- **Happiness is worth output** (see below): a contented worker produces at the calibrated rate, a miserable
+one slower, a delighted one faster.
+
+**The floor is 10**, matching the tick's persisted clamp, and the clamp appears as a signed `Floor` part
   so the breakdown still sums to the reported target.
+
+### Happiness pays: worker output
+
+Contentment is not cosmetic. Each production worker's contribution is multiplied by
+`production_efficiency(happiness) = 1 + resource.happiness_output_per_point * (happiness - 50)`, so **50 —
+the value a dweller starts at — is neutral** and the balance waves keep their calibrated output. The slope
+is 0.005, giving ±0.5% output per happiness point: a neglected worker at 25 produces 12.5% less, a
+developed dweller at 85 produces 17.5% more, clamped to 0.5–1.5 so grief cannot stop the vault and delight
+cannot run the economy away. Setting `RESOURCE_HAPPINESS_OUTPUT_PER_POINT=0` switches the mechanic off
+without a deploy.
+
+The factor rides on the worker, not the room: a perk, a pet or a rival penalises only the dweller that has it.
+It multiplies the worker's SPECIAL contribution, so it applies to every production room type (power, food,
+water, stimpacks and radaway) and to nothing else — training, incidents and combat ignore it.
+
+Sweep it with the resource simulator, which defaults workers to neutral so an unadorned run reproduces the
+calibrated economy:
+
+```bash
+uv run python -m app.cli.simulate_resources --workers-per-room 3 --worker-special 5 --worker-happiness 30
+```
 
 The balance simulator calls the same `contentment_target` and `drift_share` functions as the service
 (`uv run python -m app.cli.simulate_happiness`). It builds a synthetic roster from ratios and leaves pet,

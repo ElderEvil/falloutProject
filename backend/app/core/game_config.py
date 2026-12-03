@@ -492,6 +492,13 @@ class ResourceConfig(BaseSettings):
         ),
         ge=0.0,
     )
+    happiness_output_per_point: float = Field(
+        default=0.005,
+        description=(
+            "Output change per happiness point away from the neutral 50: ±0.5%/point, so a neglected worker at 25 "
+            "produces 12.5% less and a delighted one at 85 produces 17.5% more. Set to 0 to switch the mechanic off."
+        ),
+    )
     medical_production_rate: float = Field(
         default=0.01, description="Per INT point per second for Medbay/Science Lab only", ge=0.0
     )

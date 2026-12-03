@@ -44,6 +44,22 @@ def drift_share(ticks: float) -> float:
     return 1.0 - (1.0 - game_config.happiness.target_drift) ** max(0.0, ticks)
 
 
+HAPPINESS_OUTPUT_FLOOR = 0.5
+HAPPINESS_OUTPUT_CEILING = 1.5
+HAPPINESS_NEUTRAL = 50.0
+
+
+def production_efficiency(happiness: float) -> float:
+    """Worker output multiplier for a dweller's happiness.
+
+    Neutral at ``HAPPINESS_NEUTRAL`` — the value a dweller starts at — so a middling vault produces exactly what
+    the balance waves calibrated, then ±0.5% per point of deviation, clamped so grief can never stop the vault and
+    delight cannot run the economy away.
+    """
+    efficiency = 1.0 + game_config.resource.happiness_output_per_point * (happiness - HAPPINESS_NEUTRAL)
+    return min(HAPPINESS_OUTPUT_CEILING, max(HAPPINESS_OUTPUT_FLOOR, efficiency))
+
+
 def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, float]]:
     """The happiness this dweller drifts toward, plus the named parts that build it.
 

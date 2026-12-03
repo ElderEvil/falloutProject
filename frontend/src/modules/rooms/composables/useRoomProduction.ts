@@ -6,6 +6,7 @@ import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomDetailScene } from '../models/roomScenes'
 import { getRoomImageUrl } from '@/core/utils/image'
 import { useGameBalance } from '@/core/composables/useGameBalance'
+import { happinessOutputEfficiency } from '../utils/happinessOutput'
 
 export function useRoomProduction(
   room: Ref<Room | null>,
@@ -25,7 +26,7 @@ export function useRoomProduction(
 
   // Live backend value from /balance; null until loaded, so no production
   // numbers render rather than stale ones.
-  const { baseProductionRate } = useGameBalance()
+  const { baseProductionRate, happinessOutputPerPoint } = useGameBalance()
 
   const productionInfo = computed(() => {
     if (!room.value || !producesResources(room.value)) {
@@ -39,9 +40,14 @@ export function useRoomProduction(
     const workers = assignedDwellers.value.filter((dweller) => !dweller.apprentice_stat)
 
     const abilityKey = r.ability!.toLowerCase() as SpecialKey
+    // Contentment scales the worker's own contribution, so each dweller is priced
+    // separately: one miserable worker must not drag the room's quote down twice.
     const abilitySum = workers.reduce((sum, dweller) => {
       const value = dweller[abilityKey]
-      return sum + (typeof value === 'number' ? value : 0)
+      if (typeof value !== 'number') return sum
+      return (
+        sum + value * happinessOutputEfficiency(dweller.happiness, happinessOutputPerPoint.value)
+      )
     }, 0)
 
     const TIER_MULTIPLIER: Record<number, number> = { 1: 1.0, 2: 1.5, 3: 2.0 }

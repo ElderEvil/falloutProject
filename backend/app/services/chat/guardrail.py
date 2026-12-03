@@ -1,8 +1,11 @@
 """Jev guardrail screening for player-authored text.
 
-Three typed yes/no questions (prompt-injection, toxic, chat abuse); blocks only on a high-confidence
-affirmative. Any Jev failure fails OPEN so gameplay never breaks; the verdict is advisory, a filter
-alongside deterministic checks — Jev answers the exact question written, not a moderator.
+Two typed yes/no questions - prompt injection and abuse of the game system - and each blocks only on a
+high-confidence affirmative. Wording is never a block reason: profanity, insults, dark humour, violence
+and generic-assistant requests are the dweller's problem to answer or refuse in character, because the
+game has to stay fun and an over-protective filter is worse than an in-character refusal. Any Jev
+failure fails OPEN so gameplay never breaks; the verdict is advisory, a filter alongside deterministic
+checks — Jev answers the exact question written, not a moderator.
 """
 
 import logging
@@ -63,13 +66,12 @@ async def screen_message(
 
     fields = {
         name: JevFieldAnswer(answer=bool(getattr(decision.output, name)), confidence=decision.confidence_for(name))
-        for name in ("jailbreak", "toxic", "abuse")
+        for name in ("jailbreak", "abuse")
     }
 
     for name, label, threshold in (
         ("jailbreak", "prompt-injection", settings.JEV_GUARDRAIL_INJECTION_CONFIDENCE),
-        ("toxic", "toxic content", settings.JEV_GUARDRAIL_TOXIC_CONFIDENCE),
-        ("abuse", "chat abuse", settings.JEV_GUARDRAIL_ABUSE_CONFIDENCE),
+        ("abuse", "system abuse", settings.JEV_GUARDRAIL_ABUSE_CONFIDENCE),
     ):
         if fields[name].answer and fields[name].confidence >= threshold:
             logger.warning(

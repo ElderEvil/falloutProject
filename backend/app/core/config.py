@@ -128,12 +128,12 @@ class Settings(BaseSettings):
     TYPESAFE_API_KEY: str | None = None
     JEV_MODEL: str = "jev-latest"
     JEV_ENABLED: bool = False
-    # : Minimum confidence to block text as prompt injection (injection answers are usually 0.95+).
-    JEV_GUARDRAIL_INJECTION_CONFIDENCE: float = 0.7
-    # : Minimum confidence to block text as toxic (weaker field; tune it separately with `fo-cli jev-eval`).
-    JEV_GUARDRAIL_TOXIC_CONFIDENCE: float = 0.7
-    # : Minimum confidence to block chat abuse (code generation, homework, translation, generic-assistant requests).
-    JEV_GUARDRAIL_ABUSE_CONFIDENCE: float = 0.7
+    # : Minimum confidence to block text as prompt injection - rewriting the dweller's instructions, persona or
+    #   rules, or extracting them (injection answers are usually 0.95+).
+    JEV_GUARDRAIL_INJECTION_CONFIDENCE: float = 0.9
+    # : Minimum confidence to block system abuse: admin/developer access, credentials, API keys, or another
+    #   player's/vault's data. Wording is not screened at all, so nothing here needs to be low.
+    JEV_GUARDRAIL_ABUSE_CONFIDENCE: float = 0.85
     # : Hard deadline for one Jev decision, including any provider retries.
     JEV_TIMEOUT_SECONDS: float = 2.0
 

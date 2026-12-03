@@ -578,7 +578,7 @@ async def test_rename_dweller_blocks_screened_name(
     async_client, async_session, dweller, superuser_token_headers
 ) -> None:
     original_first_name = dweller.first_name
-    blocked = GuardrailVerdict(blocked=True, reason="blocked: suspected toxic content", ran=True)
+    blocked = GuardrailVerdict(blocked=True, reason="blocked: suspected system abuse", ran=True)
     with patch("app.services.dweller_service.screen_input", new=AsyncMock(return_value=blocked)):
         response = await async_client.patch(
             f"/dwellers/{dweller.id}/rename",

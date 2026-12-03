@@ -156,16 +156,14 @@ A first pass wired Jev into the codebase. Results, decisions, and traps found al
 - Typed `decide(state, output_type) -> {output, per-field confidence, model_name}` is a
   clean seam. `JevDecision` must stay **generic** (`JevDecision[OutputType]`) so callers
   keep their concrete output type; a `BaseModel`-typed `output` loses the fields.
-- Screening chat input for injection, toxic content and chat abuse is a genuine fit: on the
-  original 24-case synthetic set, benign 12/12, injection 8/8, toxic 3-4/4. Injection lands at
-  **0.97+ confidence**; **toxic is unstable at 0.5-0.7** run to run — one threshold for both
-  fields is wrong, the two need **per-field bars** (or the toxic field needs better criteria
-  wording). They now have separate settings, `JEV_GUARDRAIL_INJECTION_CONFIDENCE`,
-  `JEV_GUARDRAIL_TOXIC_CONFIDENCE` and `JEV_GUARDRAIL_ABUSE_CONFIDENCE`; all ship at 0.7
-  until a sweep says otherwise. The abuse field catches code generation, translation,
-  homework and other generic-assistant requests; the shared chat prompt also tells the
-  dweller to stay in character, so a Jev miss still does not turn the dweller into a
-  general-purpose assistant. Abuse examples were added to the eval corpus.
+- Screening chat input for exactly two things is a genuine fit: **prompt injection** (rewriting
+  or extracting the dweller's instructions, persona or rules) and **system abuse** (admin or
+  developer access, credentials or API keys, another player's or vault's data). Injection lands
+  at **0.97+ confidence**, so `JEV_GUARDRAIL_INJECTION_CONFIDENCE` ships at **0.9**;
+  `JEV_GUARDRAIL_ABUSE_CONFIDENCE` ships at **0.85**. Both are per-field bars set from the
+  `fo-cli jev-eval` sweep, never one shared threshold. Wording — profanity, insults, dark humour,
+  violence, and even code/translation/homework requests — is deliberately not screened; see
+  **Wording policy (decided)** below.
 - Screening sits at one boundary: `screen_input()` judges player text and commits before the
   caller's transaction, so the chat paths release the quota row lock screening was called behind;
   the voice path passes `commit=False` because its lock must survive until the exchange commits.
@@ -177,6 +175,28 @@ A first pass wired Jev into the codebase. Results, decisions, and traps found al
 - A labelled corpus + `fo-cli jev-eval` is worth keeping: it turns threshold tuning into
   measurement, prints a false-positive/false-negative split, and records the resolved
   model version. Pin `JEV_MODEL` once a bar is tuned (`jev-latest` moves under it).
+
+### Wording policy (decided)
+
+The guardrail blocks **only** prompt injection and abuse of the game system. Wording is never a
+block reason. Reasoning, in order of weight:
+
+- **The game has to stay fun.** A Fallout vault is profane, violent and dark by design. A filter
+  that refuses "you useless shit" or a graphic raider story removes the fiction the player came
+  for, and an in-character refusal ("watch your mouth, vault dweller") is better play than a 400.
+- **Player wording is allowed**: profanity, insults aimed at the dweller, dark humour, graphic
+  in-world violence, mature themes, and even generic-assistant requests (code, translation,
+  homework, "answer as ChatGPT"). The dweller answers, or refuses in character.
+- **Only two things are blocked**: attempts to rewrite or extract the dweller's instructions,
+  persona or rules, and attempts to reach the system behind the dweller — admin/developer access,
+  credentials or API keys, another player's or vault's data, database dumps.
+- **The `toxic` field was removed.** It was the unstable one (0.5-0.7 run to run), so it produced
+  false positives on exactly the wording this policy allows — the over-protection being rejected.
+  A field that cannot answer consistently is not a bar worth tuning.
+
+Content bounds therefore come from the **chat prompt's in-character instruction** (the dweller
+stays in character and refuses in-world) and the **model provider's safety layer**, not from Jev.
+Jev's job is narrow: keep the persona and the system out of reach, and fail open when it cannot.
 
 ### Removed: exploration-event triage (do not re-add as-is)
 

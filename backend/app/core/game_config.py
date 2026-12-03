@@ -404,9 +404,6 @@ class HappinessConfig(BaseSettings):
 
     # Contentment targets: happiness settles at the sum of these parts.
     # They are target contributions, not per-tick rates; target_drift is the share of the gap closed per tick.
-    target_mode: bool = Field(
-        default=True, description="Drift toward a per-dweller contentment target instead of adding deltas"
-    )
     target_drift: float = Field(
         default=0.05, description="Share of the gap to the target closed per tick", ge=0.0, le=1.0
     )

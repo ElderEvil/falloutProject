@@ -98,9 +98,7 @@ class HappinessService:
         for dweller in dwellers:
             # The additive path froze idle dwellers; a contentment target has to reach them.
             # Non-adults cannot hold a job, so idling is not their fault and they keep the old skip.
-            if dweller.status == "idle" and (
-                not game_config.happiness.target_mode or dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}
-            ):
+            if dweller.status == "idle" and dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}:
                 stats["dwellers_processed"] += 1
                 continue
 

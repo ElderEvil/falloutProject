@@ -510,14 +510,9 @@ async def test_modifiers_show_living_quarters_for_resting_dweller(
     assert "Living Quarters" not in power_positive
 
 
-@pytest.fixture
-def contentment_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(game_config.happiness, "target_mode", True)
-
-
 @pytest.mark.asyncio
-async def test_target_mode_closes_five_percent_of_the_gap(
-    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+async def test_one_tick_closes_five_percent_of_the_gap(
+    async_session: AsyncSession, vault: Vault, test_room: Room
 ) -> None:
     dweller = await _healthy(
         async_session, vault, room=test_room, first_name="Tight", last_name="Loop", status="working", happiness=50
@@ -532,9 +527,7 @@ async def test_target_mode_closes_five_percent_of_the_gap(
 
 
 @pytest.mark.asyncio
-async def test_target_mode_pulls_idle_adults_toward_the_floor(
-    async_session: AsyncSession, vault: Vault, contentment_mode: None
-) -> None:
+async def test_idle_adults_drift_toward_the_floor(async_session: AsyncSession, vault: Vault) -> None:
     quarters = await _room(async_session, vault, "Living Quarters")
     idle = await _healthy(
         async_session,
@@ -558,9 +551,7 @@ async def test_target_mode_pulls_idle_adults_toward_the_floor(
 
 
 @pytest.mark.asyncio
-async def test_target_mode_leaves_children_alone(
-    async_session: AsyncSession, vault: Vault, contentment_mode: None
-) -> None:
+async def test_idle_children_are_left_alone(async_session: AsyncSession, vault: Vault) -> None:
     quarters = await _room(async_session, vault, "Living Quarters")
     child = await _healthy(
         async_session,
@@ -580,7 +571,7 @@ async def test_target_mode_leaves_children_alone(
 
 @pytest.mark.asyncio
 async def test_modifiers_report_the_contentment_target(
-    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+    async_session: AsyncSession, vault: Vault, test_room: Room
 ) -> None:
     await _set_resources(async_session, vault, level=90)
     dweller = await _healthy(
@@ -598,8 +589,8 @@ async def test_modifiers_report_the_contentment_target(
 
 
 @pytest.mark.asyncio
-async def test_target_mode_clears_a_soft_deleted_partner(
-    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+async def test_soft_deleted_partner_is_cleared_by_the_tick(
+    async_session: AsyncSession, vault: Vault, test_room: Room
 ) -> None:
     await _set_resources(async_session, vault, level=90)
     dweller = await _healthy(
@@ -617,9 +608,7 @@ async def test_target_mode_clears_a_soft_deleted_partner(
 
 
 @pytest.mark.asyncio
-async def test_target_mode_gives_explorers_no_broadcast(
-    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
-) -> None:
+async def test_explorers_get_no_broadcast(async_session: AsyncSession, vault: Vault, test_room: Room) -> None:
     await _set_resources(async_session, vault, level=90)
     test_room.name = "Radio studio"
     speaker = await _healthy(

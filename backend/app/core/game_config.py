@@ -444,7 +444,7 @@ class HappinessConfig(BaseSettings):
     target_low_resources: float = Field(default=-25.0)
     target_critical_resources: float = Field(default=-45.0)
     target_incident: float = Field(default=-15.0)
-    target_idle: float = Field(default=-20.0)
+    target_idle: float = Field(default=-15.0)
     target_irradiated: float = Field(default=-10.0)
     target_combat: float = Field(default=-15.0)
 

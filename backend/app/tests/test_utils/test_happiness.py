@@ -48,8 +48,8 @@ def situation(**changes) -> DwellerSituation:
 @pytest.mark.parametrize(
     ("name", "changes", "expected"),
     [
-        ("idle in a corridor", {}, 25.0),
-        ("idle in living quarters", {"in_living_quarters": True}, 35.0),
+        ("idle in a corridor", {}, 30.0),
+        ("idle in living quarters", {"in_living_quarters": True}, 40.0),
         ("basic healthy worker", {"working": True, "healthy": True, "idle": False}, 65.0),
         ("developed dweller", DEVELOPED, 85.0),
         ("developed dweller with the studio on air", DEVELOPED | {"broadcast_active": True}, 92.0),

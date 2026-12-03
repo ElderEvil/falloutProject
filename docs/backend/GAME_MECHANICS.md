@@ -388,11 +388,11 @@ a dweller settles within roughly ninety minutes and the equilibrium is readable 
 | Partner in the same room | +10 |
 | Resources high | +5 · shortage −25 · critical −45 |
 | Each active incident | −15 |
-| Idle | −20 |
+| Idle | −15 |
 | Irradiated | −10 |
 | In combat | −15 |
 
-Settled values for common situations: idle adult in a corridor 25, idle in living quarters 35, basic
+Settled values for common situations: idle adult in a corridor 30, idle in living quarters 40, basic
 healthy worker 65, developed dweller (quarters, partner, job, healthy) 85, the same vault with the studio
 on air 92, mid-incident 70, during a shortage 55, DJ working the booth 82. A dweller with a shortage, an
 incident and no job settles at 0, so the despair threshold still bites in a crisis.

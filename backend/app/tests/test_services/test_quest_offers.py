@@ -268,6 +268,53 @@ async def test_second_read_flips_no_visibility(async_session: AsyncSession, vaul
     }
 
 
+async def test_completed_chains_do_not_consume_story_slots(async_session: AsyncSession, vault) -> None:
+    """A finished chain keeps its cards but offers nothing, so it must not hold an office slot."""
+    await _add_office(async_session, vault.id, tier=1)
+    finished = [await _chain(async_session, chain_id) for chain_id in ("alpha", "beta")]
+    await _chain(async_session, "gamma")
+    await _reads(async_session, vault.id)  # first read backfills the link rows
+    done = [chapter for chapters in finished for chapter in chapters]
+    for chapter in done:
+        link = await crud.quest_crud.get_link(async_session, quest_id=chapter.id, vault_id=vault.id)
+        link.is_completed = True
+    await async_session.commit()
+
+    reads = await _reads(async_session, vault.id)
+    offered = [read for read in _chain_cards(reads) if not read.is_completed]
+
+    assert [read.chain_id for read in offered] == ["gamma"]
+    assert [read.chain_order for read in offered] == [1]
+    # History still shows: the slot is freed, the finished cards are not hidden.
+    assert {read.id for read in reads if read.is_completed} == {chapter.id for chapter in done}
+
+
+async def test_unrevealed_chapter_does_not_offer_the_next_one(async_session: AsyncSession, vault) -> None:
+    """Chapter 2 must not stand in for a chapter 1 that sits outside the reveal window."""
+    await _add_office(async_session, vault.id, tier=1)
+    first = await _quest(
+        async_session,
+        "alpha chapter 1",
+        chain_id="alpha",
+        chain_order=1,
+        requirements=((RequirementType.LEVEL, {"level": 50}),),
+    )
+    second = await _quest(async_session, "alpha chapter 2", chain_id="alpha", chain_order=2)
+
+    by_id = {read.id: read for read in await _reads(async_session, vault.id)}
+    # Chapter 1 is outside the reveal window (absent); chapter 2 is present but unoffered.
+    assert first.id not in by_id
+    assert by_id[second.id].is_visible is False
+
+
+async def test_unrevealed_single_is_never_offered(async_session: AsyncSession, vault) -> None:
+    await _add_office(async_session, vault.id, tier=1)
+    late = await _quest(async_session, "Single only", requirements=((RequirementType.LEVEL, {"level": 50}),))
+
+    by_id = {read.id: read for read in await _reads(async_session, vault.id)}
+    assert late.id not in by_id
+
+
 async def _visibility_snapshot(session: AsyncSession, vault_id) -> dict:
     result = await session.execute(
         select(VaultQuestCompletionLink)

@@ -158,22 +158,16 @@ async def get_quests_for_vault(
     completed_quest_ids = set(facts.completed_quest_ids)
     reveal_threshold = facts.max_dweller_level + REVEAL_MARGIN
 
-    # Quests outside the reveal window are skipped below anyway; keeping them out of the pool
-    # stops a hidden quest from winning a slot and leaving the budget empty.
-    offer_reads = [
-        quest_read
-        for quest_read in quest_reads
-        if not (
-            has_office
-            and _is_settled(quest_read)
-            and highest_mandatory_level_requirement(quest_read) > reveal_threshold
-        )
-    ]
-    # The read already carries every link field the rules need, so selection stays in
-    # Python and costs no extra query.
-    links = {quest_read.id: quest_read for quest_read in offer_reads}
+    # Selection sees the whole chain and applies the reveal window to the chapter it is about
+    # to offer; narrowing the list here would let a later chapter pass for the current one.
+    links = {quest_read.id: quest_read for quest_read in quest_reads}
     desired = select_visible_quests(
-        offer_reads, links, completed_quest_ids, office_tier, highest_mandatory_level_requirement
+        quest_reads,
+        links,
+        completed_quest_ids,
+        office_tier,
+        highest_mandatory_level_requirement,
+        reveal_threshold if has_office else None,
     )
     changed = {quest_id: value for quest_id, value in desired.items() if links[quest_id].is_visible != value}
     if changed:

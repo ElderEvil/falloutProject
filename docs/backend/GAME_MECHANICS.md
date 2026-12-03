@@ -245,9 +245,12 @@ draw or read-order reshuffle:
 - **Story chains** — exactly one chapter per chain: the chapter a party is running, returning from, or waiting to
   claim, otherwise the lowest `chain_order` not completed. A tier-1, tier-2 or tier-3 office offers 2, 3 or 4
   chains respectively (none without an office). Chains already in flight or progressed keep a slot first; the rest
-  are ordered by their first chapter's mandatory level requirement.
+  are ordered by the mandatory level requirement of the chapter they would offer. Two chains never hold a slot: a
+  finished chain has no chapter to offer, and a chain whose current chapter sits outside the vault's level reveal
+  window is not offered at all — a later chapter never stands in for a hidden one.
 - **Single-stage quests** — a one-card queue (`SINGLE_OFFER_SLOTS = 1`), ordered by level requirement then title.
-  An in-flight single holds the slot, so a second one does not appear while the party is away.
+  An in-flight single holds the slot, so a second one does not appear while the party is away; a single outside
+  the reveal window is never offered.
 - **Exempt** — dailies, weeklies/events and state objectives (building, population, training) keep the visibility
   their rotation and backfill owners set. In-flight, returning, reward-ready and completed links also never lose
   their card: a prerequisite lost after dispatch must not hide an active quest.

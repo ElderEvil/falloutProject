@@ -56,18 +56,27 @@ def _current_chapter(
     return min(unfinished, key=_chapter_key, default=None)
 
 
+def _revealed(chapter: QuestRead, level_bar: Callable[[QuestRead], int], reveal_threshold: int | None) -> bool:
+    """Whether the chapter sits inside the reveal window; no window when the threshold is None."""
+    return reveal_threshold is None or level_bar(chapter) <= reveal_threshold
+
+
 def select_visible_quests(
     quests: Sequence[QuestRead],
     links: Mapping[UUID, QuestRead],
     completed_quest_ids: set[UUID],
     office_tier: int | None,
     level_bar: Callable[[QuestRead], int],
+    reveal_threshold: int | None = None,
 ) -> dict[UUID, bool]:
     """Desired ``is_visible`` per budgeted quest, deterministic for a given vault state.
 
     In-flight, returning, reward-ready and completed cards always stay visible: a prerequisite
     can be lost after dispatch, and hiding an active quest would strand a party with no way to
     see or claim it.
+
+    ``reveal_threshold`` applies to the chapter a chain is about to offer, decided on the whole
+    chain: narrowing the list first would make a later chapter look like the current one.
     """
     budgeted = [
         quest
@@ -85,28 +94,37 @@ def select_visible_quests(
         if quest.is_completed or _in_flight(links.get(quest.id)):
             visible[quest.id] = True
 
-    active: list[tuple[str, list[QuestRead]]] = []
-    unstarted: list[tuple[str, list[QuestRead]]] = []
+    active: list[tuple[str, list[QuestRead], QuestRead]] = []
+    unstarted: list[tuple[str, list[QuestRead], QuestRead]] = []
     for chain_id, chapters in chains.items():
+        current = _current_chapter(chapters, links, completed_quest_ids)
+        # A finished chain offers nothing, and a chapter outside the reveal window is never
+        # shown: neither may hold a slot that an offerable chain needs.
+        if current is None:
+            continue
+        if not _in_flight(links.get(current.id)) and not _revealed(current, level_bar, reveal_threshold):
+            continue
         live = any(_in_flight(links.get(chapter.id)) for chapter in chapters)
         progressed = any(chapter.id in completed_quest_ids for chapter in chapters)
-        (active if live or progressed else unstarted).append((chain_id, chapters))
+        (active if live or progressed else unstarted).append((chain_id, chapters, current))
 
     # Progressed chains keep their slot first; chain id is the stable authoring identity
     # because the display name is not persisted on quest rows.
     story_slots = STORY_OFFER_SLOTS_BY_OFFICE_TIER.get(office_tier or 0, 0)
     active.sort(key=operator.itemgetter(0))
-    unstarted.sort(key=lambda item: (level_bar(min(item[1], key=_chapter_key)), item[0]))
+    unstarted.sort(key=lambda item: (level_bar(item[2]), item[0]))
     offered = active[:story_slots] + unstarted[: max(0, story_slots - len(active))]
-    for _, chapters in offered:
-        current = _current_chapter(chapters, links, completed_quest_ids)
-        if current is not None:
-            visible[current.id] = True
+    for _, _, current in offered:
+        visible[current.id] = True
 
     # The blue queue advances only through unfinished quests; an in-flight one holds the slot.
     if singles and not any(_in_flight(links.get(quest.id)) for quest in singles):
         ordered = sorted(
-            (quest for quest in singles if quest.id not in completed_quest_ids),
+            (
+                quest
+                for quest in singles
+                if quest.id not in completed_quest_ids and _revealed(quest, level_bar, reveal_threshold)
+            ),
             key=lambda quest: (level_bar(quest), quest.title, str(quest.id)),
         )
         for chosen in ordered[:SINGLE_OFFER_SLOTS]:

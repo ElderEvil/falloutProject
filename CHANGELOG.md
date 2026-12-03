@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.64.1 (2026-12-03)
+
+### Code Refactoring
+
+* **dwellers:** drop the dead progression stats and the one-race dose dict ([#1665](https://github.com/ElderEvil/falloutProject/issues/1665)) ed9a120
+
 ## 3.64.0 (2026-12-03)
 
 ### Features

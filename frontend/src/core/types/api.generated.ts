@@ -8448,6 +8448,11 @@ export interface components {
              */
             state_of_being?: components["schemas"]["GhoulFeralnessEnum"] | components["schemas"]["SuperMutantMutationEnum"] | components["schemas"]["SynthTypeEnum"] | null;
             /**
+             * Progression
+             * @description Monotonic state-of-being exposure toward the race ladder's next step
+             */
+            progression?: number | null;
+            /**
              * Appearance
              * @description Appearance: attractive, cute, average, unattractive
              */
@@ -11699,6 +11704,24 @@ export interface components {
              * @default 0
              */
             raid_risk_per_hour: number;
+            /**
+             * Rare Chance
+             * @description Chance a fresh recruit is RARE, from the best staffed studio tier; 0 without a radio
+             * @default 0
+             */
+            rare_chance: number;
+            /**
+             * Legendary Chance
+             * @description Chance a fresh recruit is LEGENDARY, from the best staffed studio tier; 0 without a radio
+             * @default 0
+             */
+            legendary_chance: number;
+            /**
+             * Studio Tier
+             * @description Best staffed studio tier the odds were read from; 0 when the vault has no radio
+             * @default 0
+             */
+            studio_tier: number;
         };
         /**
          * RaidCreate

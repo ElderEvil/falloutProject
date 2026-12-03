@@ -11,6 +11,8 @@ interface Props {
   manualRecruitCost: number
   assignedDwellers: DwellerShort[]
   raidRiskPerHour: number
+  /** What this studio can attract, from the server's tier odds; null without a radio. */
+  recruitOdds: string | null
 }
 
 const props = defineProps<Props>()
@@ -93,6 +95,12 @@ const emit = defineEmits<{
       Assign at least one dweller to operate the radio room before recruiting or broadcasting.
     </Alert>
 
+    <!-- What the broadcast can attract, so the tier upgrade is a decision and not a guess. -->
+    <p v-if="recruitOdds && localRadioMode === 'recruitment'" class="recruit-odds">
+      <Icon icon="mdi:account-star-outline" class="h-3.5 w-3.5 shrink-0" />
+      {{ recruitOdds }}
+    </p>
+
     <!-- Recruit Dweller Button -->
     <Button
       @click="emit('recruit')"
@@ -113,6 +121,15 @@ const emit = defineEmits<{
   flex-direction: column;
   gap: 0.5rem;
   width: 100%;
+}
+
+.recruit-odds {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-gray-500);
 }
 
 .radio-header {

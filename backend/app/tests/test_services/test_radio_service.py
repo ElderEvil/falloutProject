@@ -745,9 +745,9 @@ async def test_an_exhausted_legendary_pool_falls_back_to_rare(async_session, vau
 async def test_recruitment_stats_quote_the_tier_odds(async_session, vault) -> None:
     await _staffed_studio(async_session, vault, tier=3)
     stats = await RadioService.get_recruitment_stats(async_session, vault.id)
-    assert (stats["rare_chance"], stats["legendary_chance"]) == (0.12, 0.015)
+    assert (stats["rare_chance"], stats["legendary_chance"], stats["studio_tier"]) == (0.12, 0.015, 3)
 
 
 async def test_recruitment_stats_report_no_rarity_odds_without_a_radio(async_session, vault) -> None:
     stats = await RadioService.get_recruitment_stats(async_session, vault.id)
-    assert (stats["rare_chance"], stats["legendary_chance"]) == (0.0, 0.0)
+    assert (stats["rare_chance"], stats["legendary_chance"], stats["studio_tier"]) == (0.0, 0.0, 0)

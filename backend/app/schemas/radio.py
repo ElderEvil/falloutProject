@@ -29,6 +29,10 @@ class RadioStatsRead(SQLModel):
         default=0.0,
         description="Chance a fresh recruit is LEGENDARY, from the best staffed studio tier; 0 without a radio",
     )
+    studio_tier: int = Field(
+        default=0,
+        description="Best staffed studio tier the odds were read from; 0 when the vault has no radio",
+    )
 
 
 class ManualRecruitRequest(SQLModel):

@@ -543,6 +543,7 @@ class RadioService:
                 "raid_risk_per_hour": 0.0,
                 "rare_chance": 0.0,
                 "legendary_chance": 0.0,
+                "studio_tier": 0,
             }
 
         population = await crud.dweller.count_living_in_vault(db_session, vault_id)
@@ -566,6 +567,7 @@ class RadioService:
                 "raid_risk_per_hour": 0.0,
                 "rare_chance": 0.0,
                 "legendary_chance": 0.0,
+                "studio_tier": 0,
             }
 
         # Calculate rate (per minute)
@@ -579,7 +581,8 @@ class RadioService:
         raid_risk_per_hour = await RadioService.calculate_raid_risk(db_session, vault, radio_rooms)
         # The odds the tier actually buys, from the same best-staffed-tier rule the recruit roll uses.
         tiers = await RadioService._staffed_radio_tiers(db_session, vault_id, radio_rooms)
-        rare_chance, legendary_chance = game_config.radio.rarity_chances(max(tiers) if tiers else 1)
+        studio_tier = max(tiers) if tiers else 1
+        rare_chance, legendary_chance = game_config.radio.rarity_chances(studio_tier)
 
         return {
             "has_radio": True,
@@ -593,6 +596,7 @@ class RadioService:
             "raid_risk_per_hour": raid_risk_per_hour,
             "rare_chance": rare_chance,
             "legendary_chance": legendary_chance,
+            "studio_tier": studio_tier,
         }
 
     @staticmethod

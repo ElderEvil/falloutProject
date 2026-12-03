@@ -170,6 +170,20 @@ def clamp_level_for_rarity(rarity: RarityEnum | str, level: int) -> int:
     return max(low, min(int(level), high))
 
 
+def pick_recruit_rarity(best_tier: int, rng: ModuleType = random) -> RarityEnum:
+    """Rarity a radio recruit arrives with, decided by the best staffed studio tier.
+
+    Legendary wins when both draws land: the two chances are independent so raising a studio's
+    tier raises both odds without making a legendary chance depend on a failed rare roll.
+    """
+    rare_chance, legendary_chance = game_config.radio.rarity_chances(best_tier)
+    if rng.random() < legendary_chance:
+        return RarityEnum.LEGENDARY
+    if rng.random() < rare_chance:
+        return RarityEnum.RARE
+    return RarityEnum.COMMON
+
+
 def level_progress(level: int) -> tuple[int, int]:
     return _max_health_for_level(level), calculate_xp_required(level)
 

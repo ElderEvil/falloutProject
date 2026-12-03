@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
+import type { RecruitOddsCopy } from '@/modules/rooms/models/radioRecruitOdds'
 import { Alert } from '@/core/components/ui/alert'
 import { Button } from '@/core/components/ui/button'
 
@@ -11,6 +12,8 @@ interface Props {
   manualRecruitCost: number
   assignedDwellers: DwellerShort[]
   raidRiskPerHour: number
+  /** What this studio can attract, from the server's tier odds; null without a radio. */
+  recruitOdds: RecruitOddsCopy | null
 }
 
 const props = defineProps<Props>()
@@ -93,6 +96,15 @@ const emit = defineEmits<{
       Assign at least one dweller to operate the radio room before recruiting or broadcasting.
     </Alert>
 
+    <!-- What the broadcast can attract, so the tier upgrade is a decision and not a guess. -->
+    <div v-if="recruitOdds && localRadioMode === 'recruitment'" class="recruit-odds">
+      <p class="recruit-odds-headline">
+        <Icon icon="mdi:account-star-outline" class="h-3.5 w-3.5 shrink-0" />
+        {{ recruitOdds.headline }}
+      </p>
+      <p class="recruit-odds-note">{{ recruitOdds.note }}</p>
+    </div>
+
     <!-- Recruit Dweller Button -->
     <Button
       @click="emit('recruit')"
@@ -113,6 +125,28 @@ const emit = defineEmits<{
   flex-direction: column;
   gap: 0.5rem;
   width: 100%;
+}
+
+.recruit-odds {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-gray-500);
+}
+
+.recruit-odds-headline {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.recruit-odds-note {
+  margin: 0;
+  font-size: 0.6875rem;
+  opacity: 0.8;
 }
 
 .radio-header {

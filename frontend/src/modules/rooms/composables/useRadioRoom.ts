@@ -10,6 +10,7 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useToast } from '@/core/composables/useToast'
 import { getRadioStats, recruitDweller, setRadioMode } from '@/modules/radio/api/radio'
+import { describeRecruitOdds } from '@/modules/rooms/models/radioRecruitOdds'
 
 interface RadioStats {
   hasRadio: boolean
@@ -20,12 +21,15 @@ interface RadioStats {
   radioMode: string
   radioHappinessBonus: number
   raidRiskPerHour: number
+  rareChance: number
+  legendaryChance: number
+  studioTier: number
 }
 
 export function useRadioRoom(
   room: Ref<Room | null>,
   modelValue: Ref<boolean>,
-  _assignedDwellers: Ref<DwellerShort[]>
+  assignedDwellers: Ref<DwellerShort[]>
 ) {
   const route = useRoute()
   const authStore = useAuthStore()
@@ -80,6 +84,9 @@ export function useRadioRoom(
         radioMode: data.radio_mode ?? 'recruitment',
         radioHappinessBonus: data.radio_happiness_bonus ?? 0,
         raidRiskPerHour: data.raid_risk_per_hour ?? 0,
+        rareChance: data.rare_chance ?? 0,
+        legendaryChance: data.legendary_chance ?? 0,
+        studioTier: data.studio_tier ?? 0,
       }
     } catch (error) {
       notifyErrorOnce(error, 'Failed to load radio stats')
@@ -169,12 +176,30 @@ export function useRadioRoom(
     }
   }
 
+  // Staffing decides the odds, so a crew change while the modal is open must refresh them.
+  const staffedKey = computed(() => assignedDwellers.value.map((dweller) => dweller.id).join(','))
+  watch(staffedKey, () => {
+    if (modelValue.value && isRadio.value) {
+      void loadRadioStats()
+    }
+  })
+
+  // What the player can weigh before upgrading: the odds their staffed studio actually buys.
+  const recruitOdds = computed(() =>
+    describeRecruitOdds(
+      radioStats.value?.studioTier ?? 0,
+      radioStats.value?.rareChance ?? 0,
+      radioStats.value?.legendaryChance ?? 0
+    )
+  )
+
   return {
     isRecruiting,
     isRadioRoom: isRadio,
     localRadioMode,
     manualRecruitCost,
     radioStats,
+    recruitOdds,
     handleSwitchRadioMode,
     handleRecruitDweller,
   }

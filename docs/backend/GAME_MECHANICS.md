@@ -347,6 +347,20 @@ even unstaffed, at its base rate; in happiness mode it is silent without someone
   `happiness.radio_room_bonus` on top of the vault-wide broadcast; that personal bonus is unchanged by
   mode.
 - Capacity is `(size // 3) * 2`, so a size-3 studio seats two.
+- **Who answers** — a fresh recruit's rarity comes from the best **staffed** studio, the same tier the
+  beacon's risk uses, so stacking studios raises throughput but never odds:
+
+  | Staffed tier | RARE | LEGENDARY |
+  |---|---|---|
+  | 1 | 4% | — |
+  | 2 | 8% | 0.5% |
+  | 3 | 12% | 1.5% |
+
+  Both draws are independent and a legendary wins ties, so raising the tier raises both. A RARE or
+  LEGENDARY recruit is a curated template dweller, unique per vault (`data/dwellers/`), and an exhausted
+  legendary pool degrades to a generic RARE rather than a COMMON. Recycled dwellers keep their original
+  rarity but LEGENDARY is never offered to the recycler: a collected name must not be laundered back at a
+  tier that could not have attracted it. `get_recruitment_stats` reports both odds so the upgrade is legible.
 
 Known balance debt: a single staffed tier-1 studio pays exactly the base decay (`happiness.base_decay`),
 which makes happiness easy to pin at 100. The redesign replaces the flat per-room bonus with a

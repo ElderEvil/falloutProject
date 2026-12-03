@@ -769,7 +769,9 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             )
             if template is not None:
                 return await self.prepare_template_dweller(db_session, vault_id, template.template_id, seed=seed)
-            rarity = RarityEnum.COMMON
+            # The named pool is finite and per-vault: an exhausted legendary set downgrades to a
+            # generic rare rather than a common, so the achieved tier is never a silent downgrade.
+            rarity = RarityEnum.RARE if rarity is RarityEnum.LEGENDARY else RarityEnum.COMMON
         dweller_data = create_random_common_dweller(gender=gender, seed=seed, rarity=rarity)
         if obj_in:
             new_dweller_data = obj_in.model_dump(exclude_unset=True, exclude={"gender"})
@@ -1052,6 +1054,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         *,
         gender: GenderEnum | None = None,
         rarity: RarityEnum | None = None,
+        exclude_rarity: RarityEnum | None = None,
         deleted_before: datetime | None = None,
         limit: int = 10,
     ) -> Sequence[Dweller]:
@@ -1069,6 +1072,8 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             query = query.where(self.model.gender == gender)
         if rarity is not None:
             query = query.where(self.model.rarity == rarity)
+        if exclude_rarity is not None:
+            query = query.where(self.model.rarity != exclude_rarity)
         return (await db_session.execute(query)).scalars().all()
 
     async def set_arena_status(

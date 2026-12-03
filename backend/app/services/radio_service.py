@@ -19,6 +19,7 @@ from app.schemas.dweller import DwellerCreateCommonOverride
 from app.services.notification_service import notification_service
 from app.services.room_service import room_service
 from app.services.vault.scenario_service import vault_scenario_service
+from app.utils.dwellers import pick_recruit_rarity
 from app.utils.exceptions import ValidationException, VaultOperationException
 from app.utils.time import utcnow
 
@@ -170,6 +171,20 @@ class RadioService:
             dweller.room_id for dweller in room_dwellers if dweller.room_id is not None and dweller.status == "working"
         }
         return {room.tier for room in radio_rooms if room.id in staffed_rooms}
+
+    @staticmethod
+    async def _recruitment_tier(db_session: AsyncSession, vault_id: UUID) -> int:
+        """Best staffed studio tier, the same rule raid risk uses; 1 when nothing is staffed.
+
+        Rarity is decided per vault, not per room: studios already multiply throughput, so a
+        per-room roll would let a stack of tier-3 rooms raise legendary odds without raising the
+        beacon's risk.
+        """
+        radio_rooms = await RadioService.get_radio_rooms(db_session, vault_id)
+        if not radio_rooms:
+            return 1
+        tiers = await RadioService._staffed_radio_tiers(db_session, vault_id, radio_rooms)
+        return max(tiers) if tiers else 1
 
     @staticmethod
     async def calculate_raid_risk(
@@ -372,10 +387,13 @@ class RadioService:
 
         recycled = False
         dweller: Dweller | None = None
+        best_tier = await RadioService._recruitment_tier(db_session, vault_id)
 
         # Recycling restores the soft-deleted dweller as-is: race/faction/state_of_being and rarity are preserved,
-        # never re-rolled; only the fresh-recruit path applies race_weights and rare_chance. A caller-supplied
-        # override signals intentional customisation, so skip recycling and honour it.
+        # never re-rolled; only the fresh-recruit path applies race_weights and the tier's rarity roll. A
+        # caller-supplied override signals intentional customisation, so skip recycling and honour it.
+        # Collected templates are excluded: a deleted legendary must not be laundered back at a tier that
+        # could not have attracted it.
         if (
             game_config.radio.recycle_enabled
             and override is None
@@ -384,6 +402,7 @@ class RadioService:
             candidates = await dweller_recycling_service.get_recyclable_dwellers(
                 db_session=db_session,
                 gender=recruit_gender,
+                exclude_rarity=RarityEnum.LEGENDARY,
                 min_age_days=game_config.radio.recycle_min_age_days,
                 limit=5,
             )
@@ -414,7 +433,7 @@ class RadioService:
         if dweller is None:
             if recruit_gender is not None:
                 override = (override or DwellerCreateCommonOverride()).model_copy(update={"gender": recruit_gender})
-            rarity = RarityEnum.RARE if random.random() < game_config.radio.rare_chance else RarityEnum.COMMON
+            rarity = pick_recruit_rarity(best_tier)
             dweller = await dweller_service.create_random_dweller(
                 db_session=db_session,
                 obj_in=override,
@@ -522,6 +541,9 @@ class RadioService:
                 "radio_mode": "recruitment",
                 "radio_happiness_bonus": 0.0,
                 "raid_risk_per_hour": 0.0,
+                "rare_chance": 0.0,
+                "legendary_chance": 0.0,
+                "studio_tier": 0,
             }
 
         population = await crud.dweller.count_living_in_vault(db_session, vault_id)
@@ -543,6 +565,9 @@ class RadioService:
                 "radio_mode": vault.radio_mode,
                 "radio_happiness_bonus": 0.0,
                 "raid_risk_per_hour": 0.0,
+                "rare_chance": 0.0,
+                "legendary_chance": 0.0,
+                "studio_tier": 0,
             }
 
         # Calculate rate (per minute)
@@ -554,6 +579,10 @@ class RadioService:
 
         radio_happiness_bonus = await RadioService.calculate_happiness_bonus(db_session, vault, radio_rooms)
         raid_risk_per_hour = await RadioService.calculate_raid_risk(db_session, vault, radio_rooms)
+        # The odds the tier actually buys, from the same best-staffed-tier rule the recruit roll uses.
+        tiers = await RadioService._staffed_radio_tiers(db_session, vault_id, radio_rooms)
+        studio_tier = max(tiers) if tiers else 1
+        rare_chance, legendary_chance = game_config.radio.rarity_chances(studio_tier)
 
         return {
             "has_radio": True,
@@ -565,6 +594,9 @@ class RadioService:
             "radio_mode": vault.radio_mode,
             "radio_happiness_bonus": radio_happiness_bonus,
             "raid_risk_per_hour": raid_risk_per_hour,
+            "rare_chance": rare_chance,
+            "legendary_chance": legendary_chance,
+            "studio_tier": studio_tier,
         }
 
     @staticmethod

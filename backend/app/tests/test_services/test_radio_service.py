@@ -42,6 +42,7 @@ from app.services.radio_service import RadioService
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.utils.query_counter import count_sql_statements
 from app.utils.exceptions import RadioRoomRequiredException, ResourceConflictException
+from app.utils.static_data import game_data_store
 from app.utils.time import utcnow
 
 GHOST_BIO = "A survivor from the wastes who was lost to time."
@@ -213,8 +214,11 @@ async def test_check_for_recruitment_no_radio(async_session, vault) -> None:
 
 
 async def test_check_for_recruitment_rolls_the_rate(async_session, vault, radio_room) -> None:
-    # Pin rare_chance=0 so the rare roll (0.0 < 0.04 default) cannot flip the fresh dweller to RARE.
-    with patch("random.random", return_value=0.0), patch.object(game_config.radio, "rare_chance", new=0.0):
+    # Pin the tier-1 rare chance to 0 so the rare roll cannot flip the fresh dweller to RARE.
+    with (
+        patch("random.random", return_value=0.0),
+        patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 0.0}),
+    ):
         dweller = await RadioService.check_for_recruitment(async_session, vault.id)
     assert dweller is not None
     assert (dweller.vault_id, dweller.rarity) == (vault.id, RarityEnum.COMMON)
@@ -246,10 +250,10 @@ async def test_recruit_dweller_returns_tuple(async_session, vault) -> None:
 
 @pytest.mark.parametrize("race", [RaceOption.HUMAN, RaceOption.SUPER_MUTANT])
 async def test_recruit_dweller_fresh_when_pool_empty(async_session, vault, race) -> None:
-    # rare_chance=0 pins the rarity roll to COMMON (default 0.04 would give RARE at random=0.0)
+    # A zero rare chance pins the rarity roll to COMMON (0.04 would give RARE at random=0.0)
     with (
         patch("random.random", return_value=0.0),
-        patch.object(game_config.radio, "rare_chance", new=0.0),
+        patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 0.0}),
         patch.object(
             game_config.dweller, "race_weights", new={option.value: int(option == race) for option in RaceOption}
         ),
@@ -287,7 +291,7 @@ async def test_ratio_vault_rolls_gender_for_fresh_rare_and_recycled_radio_recrui
     with (
         patch("random.random", return_value=0.0),
         patch("random.randrange", return_value=7) as gender_roll,
-        patch.object(game_config.radio, "rare_chance", new=1.0),
+        patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 1.0}),
     ):
         recruit = await RadioService.check_for_recruitment(async_session, vault.id)
     gender_roll.assert_called_once_with(9)
@@ -437,10 +441,10 @@ async def test_recruit_dweller_recycled_resets_stats(async_session, vault, delet
 async def test_recruit_dweller_falls_back_to_a_fresh_dweller(
     async_session, vault, deleted_dweller, recycle, roll
 ) -> None:
-    # rare_chance=0 pins the rarity roll to COMMON (default 0.04 would give RARE at random=0.0).
+    # A zero rare chance pins the rarity roll to COMMON (0.04 would give RARE at random=0.0).
     with (
         patch.object(game_config.radio, "recycle_enabled", new=recycle),
-        patch.object(game_config.radio, "rare_chance", new=0.0),
+        patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 0.0}),
     ):
         dweller, recycled = await _recruit(async_session, vault, roll=roll)
     assert recycled is False
@@ -450,11 +454,11 @@ async def test_recruit_dweller_falls_back_to_a_fresh_dweller(
 
 async def test_recruit_dweller_rare_chance_rolls_rare(async_session, vault) -> None:
     # 0.5 < 1.0 → RARE; 0.5 < 0.0 is False → COMMON. Both rolls use the same mocked value.
-    with patch.object(game_config.radio, "rare_chance", new=1.0):
+    with patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 1.0}):
         dweller, recycled = await _recruit(async_session, vault, roll=0.5)
     assert recycled is False
     assert dweller.rarity == RarityEnum.RARE
-    with patch.object(game_config.radio, "rare_chance", new=0.0):
+    with patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 0.0}):
         dweller, recycled = await _recruit(async_session, vault, roll=0.5)
     assert recycled is False
     assert dweller.rarity == RarityEnum.COMMON
@@ -681,3 +685,69 @@ async def test_raid_difficulty_grows_with_the_studio_tier(async_session, vault, 
         incident = await RadioService.check_for_raid(async_session, vault.id, seconds_passed=3600, rng=_rng(0.0))
     assert incident is not None
     assert incident.difficulty == expected_difficulty
+
+
+# --- tier-gated recruit rarity ---
+
+
+async def _staffed_studio(session: AsyncSession, vault, *, tier: int = 1) -> Room:
+    """A radio studio at ``tier`` with one dweller actually working the broadcast."""
+    studio = await _make_radio_room(session, vault)
+    dj = await _make_dweller(session, vault, studio, **DJ)
+    studio.tier = tier
+    dj.status = DwellerStatusEnum.WORKING
+    session.add_all([studio, dj])
+    await session.commit()
+    return studio
+
+
+async def test_tier_one_studio_recruits_a_rare_never_a_legendary(async_session, vault) -> None:
+    # roll=0.0 clears both thresholds at tier 2 and 3; tier 1's legendary chance is zero by design.
+    await _staffed_studio(async_session, vault, tier=1)
+    with patch.object(game_config.radio, "recycle_enabled", new=False):
+        dweller, recycled = await _recruit(async_session, vault, roll=0.0)
+    assert (recycled, dweller.rarity) == (False, RarityEnum.RARE)
+
+
+async def test_tier_three_studio_recruits_a_collected_legendary(async_session, vault) -> None:
+    await _staffed_studio(async_session, vault, tier=3)
+    with patch.object(game_config.radio, "recycle_enabled", new=False):
+        dweller, recycled = await _recruit(async_session, vault, roll=0.0)
+    assert (recycled, dweller.rarity) == (False, RarityEnum.LEGENDARY)
+    legendary_names = {
+        f"{template.first_name} {template.last_name or ''}".strip()
+        for template in game_data_store.get_dwellers_by_rarity(RarityEnum.LEGENDARY.value)
+    }
+    assert f"{dweller.first_name} {dweller.last_name or ''}".strip() in legendary_names
+
+
+async def test_recycling_never_restores_a_collected_legendary(async_session, vault) -> None:
+    await _staffed_studio(async_session, vault, tier=3)
+    served = await _make_dweller(async_session, vault, **{**GHOST, "rarity": RarityEnum.LEGENDARY})
+    served.is_deleted = True
+    served.deleted_at = utcnow() - timedelta(days=10)
+    async_session.add(served)
+    await async_session.commit()
+
+    dweller, recycled = await _recruit(async_session, vault, roll=0.0)
+
+    # The pool it could have been laundered from is empty: the recruit is minted, not restored.
+    assert recycled is False
+    assert dweller.id != served.id
+
+
+async def test_an_exhausted_legendary_pool_falls_back_to_rare(async_session, vault) -> None:
+    with patch.object(game_data_store, "pick_template", return_value=None):
+        payload = await crud.dweller.prepare_random_dweller(async_session, vault.id, rarity=RarityEnum.LEGENDARY)
+    assert payload["rarity"] == RarityEnum.RARE
+
+
+async def test_recruitment_stats_quote_the_tier_odds(async_session, vault) -> None:
+    await _staffed_studio(async_session, vault, tier=3)
+    stats = await RadioService.get_recruitment_stats(async_session, vault.id)
+    assert (stats["rare_chance"], stats["legendary_chance"], stats["studio_tier"]) == (0.12, 0.015, 3)
+
+
+async def test_recruitment_stats_report_no_rarity_odds_without_a_radio(async_session, vault) -> None:
+    stats = await RadioService.get_recruitment_stats(async_session, vault.id)
+    assert (stats["rare_chance"], stats["legendary_chance"], stats["studio_tier"]) == (0.0, 0.0, 0)

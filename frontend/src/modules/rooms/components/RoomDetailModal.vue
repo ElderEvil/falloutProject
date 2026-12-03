@@ -164,6 +164,7 @@ const {
   localRadioMode,
   manualRecruitCost,
   radioStats,
+  recruitOdds,
   handleSwitchRadioMode,
   handleRecruitDweller,
 } = useRadioRoom(roomRef, modelValueRef, assignedDwellers)
@@ -397,6 +398,7 @@ onUnmounted(() => {
             :manual-recruit-cost="manualRecruitCost"
             :assigned-dwellers="assignedDwellers"
             :raid-risk-per-hour="radioStats?.raidRiskPerHour ?? 0"
+            :recruit-odds="recruitOdds"
             @switch-mode="handleSwitchRadioMode"
             @recruit="handleRecruitDweller"
           />

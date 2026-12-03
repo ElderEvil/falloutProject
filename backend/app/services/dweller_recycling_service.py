@@ -29,6 +29,7 @@ class DwellerRecyclingService:
         db_session: AsyncSession,
         gender: GenderEnum | None = None,
         rarity: RarityEnum | None = None,
+        exclude_rarity: RarityEnum | None = None,
         min_age_days: int = 7,
         limit: int = 10,
     ) -> list[Dweller]:
@@ -40,6 +41,7 @@ class DwellerRecyclingService:
                 db_session,
                 gender=gender,
                 rarity=rarity,
+                exclude_rarity=exclude_rarity,
                 deleted_before=cutoff_date,
                 limit=limit,
             )

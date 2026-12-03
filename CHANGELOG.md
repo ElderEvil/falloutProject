@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.68.2 (2026-12-03)
+
+### Bug Fixes
+
+* **dwellers:** keep filtered-out dwellers in the unassigned tray ([#1671](https://github.com/ElderEvil/falloutProject/issues/1671)) 84b7d33
+
 ## 3.68.1 (2026-12-03)
 
 ### Code Refactoring

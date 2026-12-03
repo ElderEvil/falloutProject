@@ -1,9 +1,9 @@
 # Dweller State Progression — Design Contract
 
-> Status: **proposed, not implemented.** Feature-flagged off by default
-> (`DWELLER_STATE_PROGRESSION_ENABLED=false`). Opens the ladder that
-> `INTERNAL_UNREST.md` left frozen; this document decides the mechanic before any code.
-> Numbers are a **playtest baseline, not a final specification.**
+> Status: **proposed.** The ghoul radiation slice (events 1-3) ships dark behind
+> `FEATURE_STATE_PROGRESSION=false`; the other events have no implementation yet.
+> Opens the ladder that `INTERNAL_UNREST.md` left frozen; this document decides the mechanic
+> before any code. Numbers are a **playtest baseline, not a final specification.**
 
 ## Goal
 
@@ -76,8 +76,14 @@ Two mechanisms, deliberately separate:
 1. **Exposure** (deterministic): every qualifying event adds its magnitude to `progression`.
    It never promotes on its own; it exists so the player can see that something is building.
 2. **Roll** (stochastic): each qualifying event rolls once against the vault's seeded RNG with
-   `p = BASE + SLOPE × f(severity)`, gated to `p = 0` below the race's floor. A success
-   promotes exactly one step; the ladder is terminal at its top.
+   `p = BASE + SLOPE × f(severity)`, gated to `p = 0` below the race's minimum per-event dose.
+   A success promotes exactly one step; the ladder is terminal at its top.
+
+**Ghoul exposure is dose-based (events 1-3).** A ghoul is radiation-immune, so its stored
+`radiation` is always 0 and can never gate a roll. Exposure therefore counts the ambient dose
+the event delivered, taken **before** immunity reductions zero the absorbed amount: immunity
+means the ghoul absorbs nothing while still being exposed. The minimum per-event dose is a
+dose floor, not a stock, and severity scales with the dose.
 
 Consequences of this shape, stated so nobody rediscovers them as bugs:
 
@@ -112,9 +118,9 @@ Each event names the surface that already exists, and the race ladders it applie
 
 | # | Event | Surface | Applies | Magnitude | Lore basis |
 |---|---|---|---|---|---|
-| 1 | **Tainted water** — thirst deprivation irradiates | `game_tick/deprivation.py:127-139` | GH | small, scales with the raise | "The radiation slowly eats away their brain, then they go zombie on you." |
-| 2 | **Wasteland exposure** — an exploration event delivers rads | `exploration/event_generator.py:145` (`radiation_gain`) | GH | medium, scales with rads | Wasteland irradiation is the documented driver of brain degeneration. |
-| 3 | **Incident fallout** — radscorpion or feral-ghoul attack irradiates the room | `models/incident.py:69` radiation contract | GH | medium | Feral ghouls emit lethal levels of radiation and have no body heat. |
+| 1 | **Tainted water** — thirst deprivation irradiates | `game_tick/deprivation.py:127-139` | GH | small, scales with the ingested dose | "The radiation slowly eats away their brain, then they go zombie on you." |
+| 2 | **Wasteland exposure** — an exploration event delivers rads | `exploration/event_generator.py:145` (`radiation_gain`) | GH | medium, scales with the dose | Wasteland irradiation is the documented driver of brain degeneration. |
+| 3 | **Incident fallout** — radscorpion or feral-ghoul attack irradiates the room | `models/incident.py:69` radiation contract | GH | medium, scales with the dose | Feral ghouls emit lethal levels of radiation and have no body heat. |
 | 4 | **Radstorm** — the weather window raises ambient rads | Radstorm world event, radiation channel | GH | elevated `p` for the window, not one roll | Radstorms are concentrated fallout weather. |
 | 5 | **Despair** — the dweller has been in `despair_since` past a floor | `dwellers_tick.py:322`, `exit_request_service` | GH | medium, accrues per day in despair | "Anti-social or isolated ghouls may be more susceptible" — psychological collapse is a documented precursor, not a certainty. |
 | 6 | **Isolation** — no `Relationship` above an affinity floor for N days | `Relationship.affinity` | GH | small, on a cadence | Same source: isolation is named as a susceptibility factor. |
@@ -140,7 +146,7 @@ relationships with the player.
 
 | Ladder | Lever |
 |---|---|
-| Ghoul | Treat the radiation stock (RadAway) — `p` is gated to zero below the race floor; resolve despair (happiness, exit-request handling); keep ties above the affinity floor; avoid Radstorm assignment; do not room them with a feral. |
+| Ghoul | Keep the dose down — safe water, no wasteland or irradiated posting: `p` is gated to zero below the race's per-event dose floor (RadAway cannot help an immune ghoul); resolve despair (happiness, exit-request handling); keep ties above the affinity floor; avoid Radstorm assignment; do not room them with a feral. |
 | Super mutant | Time is not negotiable, so the lever is **which sites you send them to**; FEV exposure is the only accelerate-and-avoid decision. |
 
 ## Consequences (owned by `INTERNAL_UNREST`)
@@ -173,7 +179,7 @@ means the deterministic fallback runs: static line, fixed rule.
 
 ## Tuning plan
 
-`BASE`, `SLOPE`, the per-race radiation floor, magnitudes in the table, and the despair and
+`BASE`, `SLOPE`, the per-race dose floor, magnitudes in the table, and the despair and
 isolation floors all live in one `app/options/` table, tuned through the playtest harness:
 
 1. Measure the **time-to-feral** for an untreated ghoul with no events (should be effectively

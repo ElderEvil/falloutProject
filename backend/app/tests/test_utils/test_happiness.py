@@ -7,12 +7,14 @@ import pytest
 from app.core.game_config import game_config
 from app.utils.happiness import (
     HAPPINESS_FLOOR,
+    HAPPINESS_NEUTRAL,
     RESOURCE_CRITICAL,
     RESOURCE_LOW,
     RESOURCE_OK,
     DwellerSituation,
     contentment_target,
     drift_share,
+    production_efficiency,
 )
 
 IDLE_IN_CORRIDOR = {
@@ -87,6 +89,23 @@ def test_broadcast_counts_once() -> None:
 def test_discomfort_scales_with_severity(rank: int, expected: float) -> None:
     _target, parts = contentment_target(situation(**DEVELOPED | {"discomfort_rank": rank}))
     assert parts["Coworker discomfort"] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(("happiness", "expected"), [(0, 0.75), (25, 0.875), (50, 1.0), (75, 1.125), (100, 1.25)])
+def test_production_efficiency_is_neutral_at_the_starting_happiness(happiness: int, expected: float) -> None:
+    assert production_efficiency(happiness) == pytest.approx(expected)
+
+
+def test_production_efficiency_can_be_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(game_config.resource, "happiness_output_per_point", 0.0)
+    assert production_efficiency(0) == 1.0
+    assert production_efficiency(100) == 1.0
+
+
+def test_production_efficiency_is_clamped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(game_config.resource, "happiness_output_per_point", 0.02)
+    assert production_efficiency(0) == pytest.approx(0.5)
+    assert production_efficiency(100) == pytest.approx(1.5)
 
 
 def test_drift_share_compounds_and_never_overshoots() -> None:

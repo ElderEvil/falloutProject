@@ -23,6 +23,7 @@ from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room, prepared_room_payloads
 from app.tests.factory.vaults import create_fake_vault
 from app.utils.collectibles import PRODUCTION_PCT
+from app.utils.happiness import HAPPINESS_NEUTRAL
 from app.utils.item_factory import build_outfit
 from app.utils.resource_warnings import get_resource_warnings
 
@@ -129,6 +130,21 @@ def test_check_resource_warnings():
     types = [warning.type for warning in get_resource_warnings(vault, {"power": 50.0, "food": 50.0, "water": 0.0})]
     assert "critical_water" not in types
     assert "critical_dehydration" in types
+
+
+def test_happiness_scales_a_workers_own_output():
+    """A happy worker outproduces a miserable one, and the neutral point leaves the rate untouched."""
+    manager = ResourceManager()
+    room = _room("Power", SPECIALEnum.STRENGTH, 10.0)
+
+    def power_for(happiness: float) -> float:
+        worker = Dweller(strength=5, happiness=round(happiness))
+        return manager.calculate_room_production(room, [worker], 60)["power"]
+
+    neutral = power_for(HAPPINESS_NEUTRAL)
+    assert power_for(90) == pytest.approx(neutral * 1.2)
+    assert power_for(20) == pytest.approx(neutral * 0.85)
+    assert power_for(90) > neutral > power_for(20)
 
 
 def test_power_outage_production():
@@ -409,7 +425,16 @@ async def _staffed_power_vault(async_session, user_id):
     }
     room = await crud.room.create(db_session=async_session, obj_in=RoomCreate(**room_data, vault_id=vault.id))
     data = create_fake_dweller()
-    data.update({"strength": 10, "health": 100, "max_health": 100, "age_group": AgeGroupEnum.ADULT})
+    # Pin happiness at neutral: these tests measure staffing and collectible multipliers, not contentment.
+    data.update(
+        {
+            "strength": 10,
+            "health": 100,
+            "max_health": 100,
+            "age_group": AgeGroupEnum.ADULT,
+            "happiness": HAPPINESS_NEUTRAL,
+        }
+    )
     worker = await crud.dweller.create(db_session=async_session, obj_in=DwellerCreate(**data, vault_id=vault.id))
     # Room assignment is not a create-time field; the tick reads dwellers through room_id.
     worker.room_id = room.id

@@ -34,6 +34,7 @@ from app.options.races import (
 from app.services.resource_manager_service import ResourceManager
 from app.utils.combat import combat_power
 from app.utils.dwellers import roll_child_identity
+from app.utils.happiness import HAPPINESS_NEUTRAL
 from app.utils.radiation import apply_radiation_gain
 
 
@@ -69,7 +70,8 @@ def _dweller(race: str | None, faction: str | None = None, state: str | None = N
         attrs["faction"] = faction
     if state is not None:
         attrs["state_of_being"] = state
-    return SimpleNamespace(visual_attributes=attrs)
+    # Neutral happiness, so a production assertion measures the perk under test and not contentment.
+    return SimpleNamespace(visual_attributes=attrs, happiness=HAPPINESS_NEUTRAL)
 
 
 def _living(entity, radiation: int = 10):

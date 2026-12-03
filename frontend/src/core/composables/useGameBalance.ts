@@ -5,6 +5,7 @@ import { handleStoreError } from '@/core/utils/errorHandler'
 interface GameBalanceResponse {
   resource?: {
     base_production_rate?: number
+    happiness_output_per_point?: number
   }
   rush?: {
     happiness_delta?: number
@@ -17,6 +18,8 @@ const BALANCE_LOAD_ATTEMPTS = 3
 // Live backend value; null until /balance answers. No hardcoded fallback so the
 // room UI can never drift from ResourceConfig again (see useRoomProduction).
 const baseProductionRateSetting = ref<number | null>(null)
+// Absent on a backend that predates the mechanic, and absence means "off" there.
+const happinessOutputPerPointSetting = ref<number>(0)
 const rushHappinessDeltaSetting = ref<number | null>(null)
 const rushXpPerWorkerSetting = ref<number | null>(null)
 let loadPromise: Promise<void> | null = null
@@ -30,7 +33,10 @@ async function fetchGameBalance(): Promise<void> {
         throw new Error('Game balance response has no base production rate')
       const happinessDelta = settings?.rush?.happiness_delta
       const xpPerWorker = settings?.rush?.xp_per_worker
+      const happinessPerPoint = settings?.resource?.happiness_output_per_point
       baseProductionRateSetting.value = rate
+      happinessOutputPerPointSetting.value =
+        typeof happinessPerPoint === 'number' ? happinessPerPoint : 0
       rushHappinessDeltaSetting.value = typeof happinessDelta === 'number' ? happinessDelta : null
       rushXpPerWorkerSetting.value = typeof xpPerWorker === 'number' ? xpPerWorker : null
       return
@@ -61,6 +67,7 @@ export function useGameBalance() {
   loadGameBalance()
   return {
     baseProductionRate: computed(() => baseProductionRateSetting.value),
+    happinessOutputPerPoint: computed(() => happinessOutputPerPointSetting.value),
     rushHappinessDelta: computed(() => rushHappinessDeltaSetting.value),
     rushXpPerWorker: computed(() => rushXpPerWorkerSetting.value),
   }

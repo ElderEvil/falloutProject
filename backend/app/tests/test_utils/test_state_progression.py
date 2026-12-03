@@ -82,35 +82,41 @@ def test_progression_of_reads_zero_for_missing_or_garbage(visual_attributes: obj
 def test_progression_of_reads_a_real_int() -> None:
     assert progression_of(SimpleNamespace(visual_attributes={"progression": 4})) == 4
     assert progression_of(SimpleNamespace(visual_attributes="not a dict")) == 0
+    assert progression_of({"progression": 6}) == 6
+    assert progression_of({"progression": "6"}) == 0
+
+
+def test_bump_progression_returns_a_new_dict_and_leaves_the_loaded_one_alone() -> None:
+    loaded = {"state_of_being": "sane", "progression": 2}
+    bumped = bump_progression(loaded, 3)
+
+    assert bumped == {"state_of_being": "sane", "progression": 5}
+    assert loaded == {"state_of_being": "sane", "progression": 2}, "the ORM-loaded dict must stay untouched"
+    assert progression_of(bumped) == 5
 
 
 def test_bump_progression_accumulates() -> None:
-    visual_attributes: dict = {}
-    assert bump_progression(visual_attributes, 2) == 2
-    assert bump_progression(visual_attributes, 3) == 5
-    assert visual_attributes["progression"] == 5
+    attrs = bump_progression({}, 2)
+    assert progression_of(bump_progression(attrs, 3)) == 5
 
 
 def test_bump_progression_never_decreases() -> None:
-    visual_attributes = {"progression": 5}
-    assert bump_progression(visual_attributes, 0) == 5
-    assert bump_progression(visual_attributes, -3) == 5
-    assert visual_attributes["progression"] == 5
+    stored = {"progression": 5}
+    assert progression_of(bump_progression(stored, 0)) == 5
+    assert progression_of(bump_progression(stored, -3)) == 5
 
 
 def test_bump_progression_starts_from_a_sane_current_when_stored_value_is_garbage() -> None:
-    visual_attributes = {"progression": "9"}
-    assert bump_progression(visual_attributes, 1) == 1
-    assert visual_attributes["progression"] == 1
-    assert bump_progression({"progression": -4}, 2) == 2
+    assert progression_of(bump_progression({"progression": "9"}, 1)) == 1
+    assert progression_of(bump_progression({"progression": -4}, 2)) == 2
+    assert progression_of(bump_progression(None, 1)) == 1
 
 
 def test_radaway_never_lowers_progression() -> None:
-    visual_attributes = {"state_of_being": "sane", "radiation": 80}
-    assert bump_progression(visual_attributes, 3) == 3
-    visual_attributes["radiation"] = 0  # RadAway lowers the reversible stock, not accumulated progress
-    assert bump_progression(visual_attributes, 0) == 3
-    assert visual_attributes["progression"] == 3
+    stored = {"state_of_being": "sane", "progression": 3}
+    after_radaway = bump_progression(stored, 0)
+    assert progression_of(after_radaway) == 3
+    assert after_radaway["state_of_being"] == "sane"
 
 
 def test_progression_is_identity_only_for_photo_regeneration() -> None:

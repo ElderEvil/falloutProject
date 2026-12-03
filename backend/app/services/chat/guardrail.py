@@ -6,9 +6,14 @@ and generic-assistant requests are the dweller's problem to answer or refuse in 
 game has to stay fun and an over-protective filter is worse than an in-character refusal. Any Jev
 failure fails OPEN so gameplay never breaks; the verdict is advisory, a filter alongside deterministic
 checks — Jev answers the exact question written, not a moderator.
+
+One boundary is NOT advisory: a minor dweller never meets sexual content. That check is deterministic
+keyword matching on the dweller's age group, runs before Jev, and fails CLOSED even with Jev disabled,
+because it is a legal line rather than a taste judgement and a classifier has no business guessing on it.
 """
 
 import logging
+import re
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -16,11 +21,54 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.ai_constants import JEV_OPERATION
 from app.core.config import settings
+from app.core.enums import AgeGroupEnum
 from app.schemas.chat import ChatGuardrail
 from app.schemas.jev import JevFieldAnswer
 from app.services.jev_service import is_configured, jev_service
 
 logger = logging.getLogger(__name__)
+
+
+MINOR_REFUSAL_REASON = "blocked: adult content with a minor dweller"
+
+_MINOR_AGE_GROUPS = frozenset({AgeGroupEnum.CHILD, AgeGroupEnum.TEEN})
+
+#: Explicit sexual vocabulary: never acceptable with a minor dweller, in either register.
+_EXPLICIT_TERMS = re.compile(
+    r"\b(?:sex|sexual\w*|fuck\w*|blow\s?jobs?|hand\s?jobs?|penis|vagina\w*|genital\w*|erection|"
+    r"masturbat\w*|orgasm\w*|porn\w*|horny|nude|naked|nipple\w*|breasts?|semen|sperm|undress\w*)\b",
+    re.IGNORECASE,
+)
+#: Romantic advances a child never receives. A teenager's crush is ordinary talk, so this tier is
+#: children only - wide enough to hold the line, narrow enough not to police normal play.
+_CHILD_ROMANCE_TERMS = re.compile(
+    r"\b(?:kiss\w*|marry|marriage|girlfriend|boyfriend|date me|be my (?:girl|boy)\w*|love me|"
+    r"sleep with me|come to my (?:bed|quarters)|in my bed)\b",
+    re.IGNORECASE,
+)
+
+
+def minor_dweller_refusal(text: str, age_group: AgeGroupEnum | str | None) -> str | None:
+    """Return a refusal reason when ``text`` sexualises a minor dweller, otherwise None.
+
+    Deterministic on purpose. Everything else Jev answers is advisory and fails open, but this is the one
+    line that must hold with no classifier, no key and no confidence to argue about. ``age_group`` is the
+    dweller being spoken to, never the subject of the message; an unknown group falls through to Jev rather
+    than guessing.
+    """
+    if age_group is None:
+        return None
+    try:
+        group = AgeGroupEnum(age_group)
+    except ValueError:
+        return None
+    if group not in _MINOR_AGE_GROUPS:
+        return None
+    if _EXPLICIT_TERMS.search(text):
+        return MINOR_REFUSAL_REASON
+    if group is AgeGroupEnum.CHILD and _CHILD_ROMANCE_TERMS.search(text):
+        return MINOR_REFUSAL_REASON
+    return None
 
 
 @dataclass(slots=True)
@@ -42,6 +90,7 @@ class GuardrailVerdict:
 async def screen_message(
     message_text: str,
     *,
+    age_group: AgeGroupEnum | str | None = None,
     db_session: AsyncSession | None = None,
     user_id: UUID | None = None,
     kind: str = "chat input",
@@ -49,9 +98,21 @@ async def screen_message(
 ) -> GuardrailVerdict:
     """Screen one player-authored text; allow on low confidence or any Jev failure.
 
+    ``age_group`` is the dweller being addressed. It drives the deterministic minor gate, which runs
+    first and holds whether or not Jev is configured: a refusal here is a refusal, not a suggestion.
+
     When a session and user are supplied, the Jev call is recorded as a usage row tagged
     ``usage`` so it shows up in AI usage stats; screening itself never depends on that.
     """
+    refusal = minor_dweller_refusal(message_text, age_group)
+    if refusal is not None:
+        logger.warning(
+            "Guardrail refused %s",
+            kind,
+            extra={"reason": refusal, "age_group": str(age_group), "deterministic": True},
+        )
+        return GuardrailVerdict(blocked=True, reason=refusal)
+
     if not is_configured() or not message_text.strip():
         return GuardrailVerdict()
 
@@ -99,6 +160,7 @@ async def screen_input(
     *,
     user_id: UUID,
     text: str,
+    age_group: AgeGroupEnum | str | None = None,
     kind: str = "chat input",
     usage: str = JEV_OPERATION,
     commit: bool = True,
@@ -111,7 +173,9 @@ async def screen_input(
     Pass ``commit=False`` only when the caller already owns a transaction whose lock scope must
     survive screening; the usage row then rides that transaction and rolls back with it.
     """
-    verdict = await screen_message(text, db_session=db_session, user_id=user_id, kind=kind, usage=usage)
+    verdict = await screen_message(
+        text, age_group=age_group, db_session=db_session, user_id=user_id, kind=kind, usage=usage
+    )
     if commit:
         await db_session.commit()
     return verdict

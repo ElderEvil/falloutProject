@@ -221,6 +221,21 @@ def test_prompts_refuse_general_assistant_tasks_and_stay_in_character() -> None:
         assert "steer the conversation back to the vault" in prompt
 
 
+def test_romance_guidance_is_adult_only_and_never_explicit() -> None:
+    """Adults may play romance within the provider's limit; minors get a prohibition instead."""
+    adult = build_chat_instructions(_dweller(age_group=AgeGroupEnum.ADULT))
+    assert "fade to black" in adult
+    assert "romance and sex are not part of your life" not in adult
+
+    for minor in (AgeGroupEnum.CHILD, AgeGroupEnum.TEEN):
+        for prompt in (
+            build_chat_instructions(_dweller(age_group=minor)),
+            build_dweller_prompt(_dweller(age_group=minor)),
+        ):
+            assert "romance and sex are not part of your life" in prompt
+            assert "fade to black" not in prompt
+
+
 def test_prompts_react_to_player_disrespect_instead_of_absorbing_it() -> None:
     """An insult is answered, not swallowed: the dweller names it and does not forgive it unasked.
 

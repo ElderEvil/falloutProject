@@ -198,6 +198,24 @@ Content bounds therefore come from the **chat prompt's in-character instruction*
 stays in character and refuses in-world) and the **model provider's safety layer**, not from Jev.
 Jev's job is narrow: keep the persona and the system out of reach, and fail open when it cannot.
 
+### Romance, sex, and the one line that is not advisory
+
+- **Adults may play romance.** `romance_line` in `app/agents/chat_prompts.py` grants it for
+  `ADULT`/`ELDER` and asks for tasteful, fade-to-black handling. Measure the ceiling before
+  promising more: the OpenAI models refuse explicit sexual content regardless of the prompt, so
+  explicit roleplay is a provider decision, not a prompt one, and changing the prompt will not buy it.
+- **Minors never meet it.** `minor_dweller_refusal` in `app/services/chat/guardrail.py` is
+  deterministic keyword matching on the dweller's `age_group` (explicit terms for `CHILD`/`TEEN`,
+  romantic advances for `CHILD` only), runs **before** Jev, and blocks even with Jev disabled.
+  This is the deliberate exception to fail-open: a legal line is not a taste judgement, and a
+  classifier should not be guessing on it. Callers pass the dweller's age — chat, streaming,
+  voice and profile writes all do.
+- **Keywords hold the legal line, not the whole register.** Innuendo has no explicit term to match,
+  so it is left to the minor prompt guidance and the model. Do not widen the word list to chase it;
+  that is how the over-protection this document rejects comes back.
+- The bio addendum path passes no age group on purpose: the chat message it came from was already
+  gated against the same dweller.
+
 ### Removed: exploration-event triage (do not re-add as-is)
 
 An advisory Jev label on generated exploration event narratives was built and then

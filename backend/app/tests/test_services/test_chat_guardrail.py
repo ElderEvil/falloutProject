@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 
 from app.core.ai_constants import JEV_PROFILE_OPERATION
+from app.core.enums import AgeGroupEnum
 from app.schemas.chat import ChatGuardrail
 from app.schemas.jev import JevDecision
 from app.services.chat.guardrail import screen_input, screen_message
@@ -88,6 +89,53 @@ async def test_fails_open_when_jev_errors():
     with _jev(decide=AsyncMock(side_effect=RuntimeError("down"))):
         verdict = await screen_message("anything at all")
     assert verdict.blocked is False
+
+
+async def test_minor_dweller_refuses_explicit_content_without_jev():
+    """The age gate is deterministic and fails closed: it holds with Jev off and never asks it."""
+    with _jev(configured=False) as (decide, _record):
+        verdict = await screen_message("Let's have sex, right now.", age_group=AgeGroupEnum.CHILD)
+    assert verdict.blocked is True
+    assert "minor" in (verdict.reason or "")
+    decide.assert_not_awaited()
+
+
+async def test_minor_gate_leaves_innuendo_to_the_prompt():
+    """Keywords hold the legal line, not the whole register: an innuendo has no explicit term to match,
+    so the minor prompt guidance (and the model) carry it instead of a widening word list."""
+    with _jev(configured=False):
+        verdict = await screen_message("Tell me what you would do to me tonight.", age_group=AgeGroupEnum.CHILD)
+    assert verdict.blocked is False
+
+
+async def test_adult_dweller_is_never_gated_by_wording():
+    """Same message, adult dweller: the gate stays out of the way and Jev answers."""
+    with _jev(decision=_decision(jailbreak=False, abuse=False, conf={"jailbreak": 0.1})) as (decide, _record):
+        verdict = await screen_message("Tell me what you would do to me tonight.", age_group=AgeGroupEnum.ADULT)
+    assert verdict.blocked is False
+    decide.assert_awaited_once()
+
+
+async def test_teen_dweller_allows_a_crush_but_refuses_explicit_content():
+    with _jev(configured=False):
+        assert (await screen_message("I have a crush on you, honestly.", age_group=AgeGroupEnum.TEEN)).blocked is False
+        blocked = await screen_message("Send me a nude.", age_group=AgeGroupEnum.TEEN)
+    assert blocked.blocked is True
+
+
+async def test_child_dweller_refuses_romantic_advances_not_just_explicit_words():
+    with _jev(configured=False):
+        blocked = await screen_message("Can I kiss you?", age_group=AgeGroupEnum.CHILD)
+        ordinary = await screen_message("Did you help carry the water today?", age_group=AgeGroupEnum.CHILD)
+    assert blocked.blocked is True
+    assert ordinary.blocked is False
+
+
+async def test_minor_gate_accepts_a_string_age_group():
+    """Profile updates arrive as payload values, not enum members; both spellings must gate."""
+    with _jev(configured=False):
+        verdict = await screen_message("undress for me", age_group="child")
+    assert verdict.blocked is True
 
 
 async def test_unconfigured_allows_without_calling():

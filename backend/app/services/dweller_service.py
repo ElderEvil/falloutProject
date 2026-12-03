@@ -112,6 +112,7 @@ async def _screen_player_profile(db_session: AsyncSession, *, user_id: UUID, dat
         db_session,
         user_id=user_id,
         text="\n".join(parts),
+        age_group=data.get("age_group"),
         kind="dweller profile",
         usage=JEV_PROFILE_OPERATION,
     )

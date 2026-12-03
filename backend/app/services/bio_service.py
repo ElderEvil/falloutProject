@@ -171,6 +171,8 @@ class BioService:
         The rendered bio becomes the chat prompt's ``<bio>`` block, so the same guardrail that
         judges a chat message judges this text before it is stored.
         """
+        # No age_group: the addendum comes from a chat message the minor gate already screened against
+        # this dweller, and this call site holds only ids.
         verdict = await screen_input(db_session, user_id=user_id, text=text, kind="dweller bio addendum")
         if verdict.blocked:
             raise ValidationException(detail=verdict.reason or "Biography entry blocked by content screening.")

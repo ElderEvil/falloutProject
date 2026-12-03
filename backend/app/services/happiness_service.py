@@ -303,6 +303,9 @@ class HappinessService:
         except ResourceNotFoundException:
             return {"error": "Vault not found"}
 
+        # The base fetch never eager-loads pets, and the panel must report the same target the tick computes.
+        await db_session.refresh(dweller, ["pet"])
+
         active_incidents = await incident_crud.get_active_by_vault(db_session, dweller.vault_id)
 
         # Get radio rooms

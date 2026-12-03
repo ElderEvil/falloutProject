@@ -353,10 +353,13 @@ class TestHappinessService:
         )
         await _set_resources(async_session, vault)
         without_pet = await happiness_service.get_happiness_modifiers(async_session, dweller.id)
-        # Equip a happiness pet (Mr. Pebbles).
-        dweller.pet = Pet(name="Mr. Pebbles", rarity="Legendary")
-        async_session.add(dweller)
-        await async_session.commit()
+        # Equip a happiness pet (Mr. Pebbles) through the real FK path so the reload yields a valid row.
+        pet = await crud.pet.create(
+            async_session, obj_in={"name": "Mr. Pebbles", "rarity": RarityEnum.LEGENDARY, "value": 500}
+        )
+        await crud.pet.equip(db_session=async_session, item_id=pet.id, dweller_id=dweller.id)
+        # A real request starts with the pet unloaded, so the service has to load it itself.
+        async_session.expire(dweller, ["pet"])
         with_pet = await happiness_service.get_happiness_modifiers(async_session, dweller.id)
         assert with_pet["target"] - without_pet["target"] == pytest.approx(game_config.happiness.target_pet)
         names = {entry["name"] for entry in with_pet["positive"]}

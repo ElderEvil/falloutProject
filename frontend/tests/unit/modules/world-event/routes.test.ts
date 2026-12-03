@@ -13,7 +13,10 @@ const stub = { template: '<div />' }
 function buildRouter() {
   return createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/vault/:id', name: 'vault', component: stub }, ...worldEventRoutes],
+    routes: [
+      { path: '/vault/:id', name: 'vault', component: stub },
+      ...worldEventRoutes,
+    ],
   })
 }
 

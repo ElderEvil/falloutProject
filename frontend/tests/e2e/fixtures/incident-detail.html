@@ -46,9 +46,7 @@
         thumbnail_url: `/static/legendary_dweller_images/${portraits[index % names.length]}`,
       })
       const dwellers = [
-        ...Array.from({ length: count }, (_, index) =>
-          makeDweller(index, 'vault-door', 'fighting')
-        ),
+        ...Array.from({ length: count }, (_, index) => makeDweller(index, 'vault-door', 'fighting')),
         ...Array.from({ length: helperCount }, (_, index) =>
           makeDweller(count + index, 'living-quarters', 'idle')
         ),
@@ -97,15 +95,19 @@
             },
             {
               default: () =>
-                h('div', { id: 'modal-body', class: 'flex-1 overflow-y-auto px-5 pt-5 pb-5' }, [
-                  h(RoomIncidentDetail, {
-                    incident,
-                    vaultId: 'vault-1',
-                    dwellers,
-                    roomImageUrl: '/static/room_images/FOS Diner 3-3.png',
-                    fallbackImageUrl: '/static/room_images/FOS Diner 3-3.png',
-                  }),
-                ]),
+                h(
+                  'div',
+                  { id: 'modal-body', class: 'flex-1 overflow-y-auto px-5 pt-5 pb-5' },
+                  [
+                    h(RoomIncidentDetail, {
+                      incident,
+                      vaultId: 'vault-1',
+                      dwellers,
+                      roomImageUrl: '/static/room_images/FOS Diner 3-3.png',
+                      fallbackImageUrl: '/static/room_images/FOS Diner 3-3.png',
+                    }),
+                  ]
+                ),
             }
           ),
       }

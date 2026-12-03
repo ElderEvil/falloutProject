@@ -165,12 +165,14 @@ describe('CapsWidget', () => {
 
   it('names the window that is loaded, not the one still loading', async () => {
     let resolveSecond: (value: VaultVitalsHistory) => void = () => {}
-    mockedGetVaultVitals.mockResolvedValueOnce(history()).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveSecond = resolve
-        })
-    )
+    mockedGetVaultVitals
+      .mockResolvedValueOnce(history())
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve
+          })
+      )
     const wrapper = mountWidget()
     await flushPromises()
 

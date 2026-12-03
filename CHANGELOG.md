@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.63.0 (2026-12-03)
+
+### Features
+
+* **dwellers:** age clock for super-mutant progression ([#1661](https://github.com/ElderEvil/falloutProject/issues/1661)) dd366be
+
 ## 3.62.0 (2026-12-03)
 
 ### Features

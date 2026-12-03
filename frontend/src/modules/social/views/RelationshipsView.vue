@@ -146,10 +146,16 @@ const separateDweller = async (dwellerId: string) => {
     dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
   try {
     await dwellerManagementStore.unassignDwellerFromRoom(dwellerId)
-    await relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
-    toast.success(`${name} left the room. The tension is frozen, not healed.`)
   } catch (error) {
     toast.error(getErrorMessage(error))
+    return
+  }
+  toast.success(`${name} left the room. The tension is frozen, not healed.`)
+  // The move already landed: a failed refresh must not read as a failed move.
+  try {
+    await relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
+  } catch {
+    toast.warning('Moved, but the board did not refresh. Reload to see the new state.')
   }
 }
 </script>
@@ -243,6 +249,7 @@ const separateDweller = async (dwellerId: string) => {
               :vaultId="vaultId"
               stageFilter="forming"
               @select-dweller="navigateToDweller"
+              @separate="separateDweller"
             />
           </TabsContent>
 
@@ -291,6 +298,7 @@ const separateDweller = async (dwellerId: string) => {
               :vaultId="vaultId"
               stageFilter="partners"
               @select-dweller="navigateToDweller"
+              @separate="separateDweller"
             />
           </TabsContent>
 

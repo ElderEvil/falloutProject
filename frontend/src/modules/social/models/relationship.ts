@@ -87,7 +87,6 @@ export interface Relationship {
   discomfort_source?: 'feral' | 'mutant' | 'behemoth' | 'synth_gen_1' | 'synth_gen_2'
   tension_tier?: TensionTier | null
   tension_next_at?: number | null
-  tension_leave_at?: number | null
   shares_room?: boolean
   created_at?: string
   updated_at?: string

@@ -184,7 +184,6 @@ class RelationshipService:
                         "discomfort_source": discomfort.source.value if discomfort else None,
                         "tension_tier": tension.key if tension else None,
                         "tension_next_at": next_tier_at(tension),
-                        "tension_leave_at": tension.leave_at if tension else None,
                         "shares_room": first.room_id is not None and first.room_id == second.room_id,
                         "can_make_partners": (
                             purposeful_action_error(first, DwellerAction.SOCIAL) is None

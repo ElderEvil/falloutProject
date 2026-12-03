@@ -1,6 +1,6 @@
 import pytest
 
-from app.options.tensions import TENSION_TIERS, leave_at_for, next_tier_at, tier_for
+from app.options.tensions import TENSION_TIERS, next_tier_at, tier_for
 
 
 @pytest.mark.parametrize(
@@ -20,16 +20,22 @@ def test_tier_boundaries(affinity: int, key: str | None) -> None:
     assert (tier.key if tier else None) == key
 
 
-def test_tier_table_and_leave_thresholds() -> None:
-    assert [(tier.key, tier.label, tier.min_affinity, tier.leave_at) for tier in TENSION_TIERS] == [
-        ("friction", "Friction", -24, 0),
-        ("rivalry", "Rivalry", -59, -15),
-        ("feud", "Feud", -100, -50),
+def test_tier_table_is_mild_to_severe_without_gaps() -> None:
+    assert [(tier.key, tier.label, tier.min_affinity) for tier in TENSION_TIERS] == [
+        ("friction", "Friction", -24),
+        ("rivalry", "Rivalry", -59),
+        ("feud", "Feud", -100),
     ]
-    assert leave_at_for(0) is None
-    assert leave_at_for(-1) == 0
-    assert leave_at_for(-25) == -15
-    assert leave_at_for(-60) == -50
+    # The bands tile the negative range with no gap and no overlap: each tier owns its
+    # floor inclusive, and one point lower already belongs to the next tier.
+    for index, tier in enumerate(TENSION_TIERS):
+        at_edge = tier_for(tier.min_affinity)
+        assert at_edge is not None
+        assert at_edge.key == tier.key
+        if index + 1 < len(TENSION_TIERS):
+            below = tier_for(tier.min_affinity - 1)
+            assert below is not None
+            assert below.key == TENSION_TIERS[index + 1].key
 
 
 def test_next_tier_at_is_the_band_edge() -> None:

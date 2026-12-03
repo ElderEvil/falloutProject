@@ -1,8 +1,12 @@
-"""Tension tiers read from a relationship's stored affinity.
+"""Tension bands read from a relationship's stored affinity.
 
 No enum and no table: the bands are data, and the tier is derived on read, so a
 balance change moves a number here instead of a migration plus an enum snapshot
 (the ``DISCOMFORT_EFFECTS`` shape in ``app/options/races.py`` is the model).
+
+The selector is stateless — a pure function of the current affinity — so the edges are
+exact and a pair keeps no memory of the band it came from. True hysteresis would need the
+tier stored on the row, which this wave deliberately does not pay for.
 """
 
 from dataclasses import dataclass
@@ -15,16 +19,14 @@ class TensionTier:
     key: str
     label: str
     min_affinity: int
-    leave_at: int
 
 
-#: Mild to severe: each tier owns the affinity from its ``min_affinity`` up to the
-#: next tier's edge, and the pair leaves it once affinity reaches ``leave_at``
-#: (hysteresis, so a pair does not oscillate on the boundary).
+#: Mild to severe: each tier owns the affinity from its ``min_affinity`` up to the next
+#: tier's edge, so a Feud pair that climbs back to -59 reads as a Rivalry again.
 TENSION_TIERS: tuple[TensionTier, ...] = (
-    TensionTier(key="friction", label="Friction", min_affinity=-24, leave_at=0),
-    TensionTier(key="rivalry", label="Rivalry", min_affinity=-59, leave_at=-15),
-    TensionTier(key="feud", label="Feud", min_affinity=-100, leave_at=-50),
+    TensionTier(key="friction", label="Friction", min_affinity=-24),
+    TensionTier(key="rivalry", label="Rivalry", min_affinity=-59),
+    TensionTier(key="feud", label="Feud", min_affinity=-100),
 )
 
 
@@ -40,9 +42,3 @@ def next_tier_at(tier: TensionTier | None) -> int | None:
     if tier is None or tier.key == TENSION_TIERS[-1].key:
         return None
     return tier.min_affinity - 1
-
-
-def leave_at_for(affinity: int) -> int | None:
-    """Affinity the pair must reach to leave its current tier; ``None`` when untensioned."""
-    tier = tier_for(affinity)
-    return tier.leave_at if tier is not None else None

@@ -112,7 +112,7 @@ async def test_vault_relationship_progress_uses_living_quarters_and_charisma(mon
     assert all(item.conception_potential == "possible" for item in progress)
     assert [item.shares_room for item in progress] == [True, True, False, True, True]
     assert all(item.tension_tier is None for item in progress)
-    assert all(item.tension_next_at is None and item.tension_leave_at is None for item in progress)
+    assert all(item.tension_next_at is None for item in progress)
 
 
 async def test_affinity_queries_include_equipped_charisma(async_session, vault, dweller, dweller_2):
@@ -238,7 +238,7 @@ async def test_vault_relationship_progress_names_the_tension_tier(monkeypatch):
     relationship = Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=-30)
     _stub_progress(monkeypatch, [relationship], [first, second])
     item = (await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4()))[0]
-    assert (item.tension_tier, item.tension_next_at, item.tension_leave_at) == ("rivalry", -60, -15)
+    assert (item.tension_tier, item.tension_next_at) == ("rivalry", -60)
     assert item.shares_room is True
 
 

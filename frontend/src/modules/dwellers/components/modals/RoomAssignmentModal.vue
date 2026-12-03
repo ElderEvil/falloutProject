@@ -31,6 +31,8 @@ const loading = ref(false)
 const loaded = ref(false)
 const saving = ref(false)
 const error = ref<string | null>(null)
+// The preview is only as good as the relationship payload; say so when it did not arrive.
+const tensionsUnavailable = ref(false)
 let loadSequence = 0
 
 const unavailable = computed(() => {
@@ -99,13 +101,14 @@ async function loadChoices() {
   loaded.value = false
   try {
     if (!auth.token) throw new Error('Sign in again to load rooms.')
-    const [roomResult] = await Promise.all([
+    const [roomResult, , tensionLoaded] = await Promise.all([
       roomStore.fetchRooms(props.vaultId, true),
       filter.fetchAllDwellers(props.vaultId, true),
       relationshipStore.ensureVaultRelationships(props.vaultId),
     ])
     if (sequence !== loadSequence) return
     if (roomResult !== 'loaded') throw new Error('Rooms changed while loading. Try again.')
+    tensionsUnavailable.value = !tensionLoaded
     loaded.value = true
   } catch (cause) {
     if (sequence === loadSequence)
@@ -203,6 +206,9 @@ async function assignSelected() {
               {{ tension.affinity }}
             </li>
           </ul>
+          <p v-else-if="tensionsUnavailable" class="pl-1 text-xs text-warning">
+            Tension data did not load; this room's warnings may be missing.
+          </p>
         </div>
       </template>
       <p v-if="selected" role="status" class="text-sm">

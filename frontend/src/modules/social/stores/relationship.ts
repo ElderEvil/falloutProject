@@ -14,7 +14,10 @@ export const useRelationshipStore = defineStore('relationship', () => {
   const isLoading = ref(false)
   const loadedVaultId = ref<string | null>(null)
   let mutationVersion = 0
-  const inflight = new Map<string, Promise<void>>()
+  const inflight = new Map<string, Promise<boolean>>()
+  // Only the newest load may publish: an older request for a different vault must not
+  // overwrite it, and clearing the store must not be undone by a response still in flight.
+  let loadSequence = 0
   // Passive readers (room tiles, the assignment picker) reuse the payload for a minute, so a chip cannot
   // outlive the state it describes by much without adding a poll of its own.
   const RELATIONSHIP_REUSE_MS = 60_000
@@ -56,9 +59,10 @@ export const useRelationshipStore = defineStore('relationship', () => {
   ) {
     if (!silent) isLoading.value = true
     const versionAtStart = mutationVersion
+    const sequence = ++loadSequence
     try {
       const fetched = await relationshipApi.getByVault(vaultId)
-      if (versionAtStart === mutationVersion) {
+      if (versionAtStart === mutationVersion && sequence === loadSequence) {
         relationships.value = fetched
         loadedVaultId.value = vaultId
         loadedAt = Date.now()
@@ -75,13 +79,14 @@ export const useRelationshipStore = defineStore('relationship', () => {
    * Load a vault's relationships once and reuse them: room tiles and the
    * assignment picker ask on mount, so concurrent callers share one request.
    */
-  async function ensureVaultRelationships(vaultId: string): Promise<void> {
-    if (loadedVaultId.value === vaultId && Date.now() - loadedAt < RELATIONSHIP_REUSE_MS) return
+  async function ensureVaultRelationships(vaultId: string): Promise<boolean> {
+    if (loadedVaultId.value === vaultId && Date.now() - loadedAt < RELATIONSHIP_REUSE_MS)
+      return true
     const existing = inflight.get(vaultId)
     if (existing) return existing
     const request = fetchVaultRelationships(vaultId, { silent: true })
-      .then(() => undefined)
-      .catch(() => undefined)
+      .then(() => true)
+      .catch(() => false)
       .finally(() => inflight.delete(vaultId))
     inflight.set(vaultId, request)
     return request
@@ -223,6 +228,8 @@ export const useRelationshipStore = defineStore('relationship', () => {
     relationships.value = []
     loadedVaultId.value = null
     loadedAt = 0
+    loadSequence += 1
+    inflight.clear()
   }
 
   return {

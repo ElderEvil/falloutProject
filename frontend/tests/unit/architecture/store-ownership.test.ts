@@ -61,7 +61,10 @@ function parseImportBindings(clause: string): string[] {
       if (local) bindings.push(local)
     }
   }
-  const defaultPart = trimmed.replace(/\{[\s\S]*\}/, '').replace(/,/g, '').trim()
+  const defaultPart = trimmed
+    .replace(/\{[\s\S]*\}/, '')
+    .replace(/,/g, '')
+    .trim()
   if (defaultPart) bindings.push(defaultPart)
   return bindings
 }
@@ -141,7 +144,11 @@ function codeMask(content: string): Uint8Array {
  * declaration sits at module scope, which keeps module-level aliases visible
  * everywhere (and keeps the ratchet conservative).
  */
-function enclosingScope(content: string, index: number, mask: Uint8Array): { start: number; end: number } {
+function enclosingScope(
+  content: string,
+  index: number,
+  mask: Uint8Array
+): { start: number; end: number } {
   let depth = 0
   let open = -1
   for (let i = index - 1; i >= 0; i -= 1) {
@@ -288,7 +295,9 @@ export function scanCrossStoreWrites(files: readonly SourceFile[]): Map<string, 
       const importKey = `${imported.storePath ?? '<relative>'}|${imported.binding}`
       if (seen.has(importKey)) continue
       seen.add(importKey)
-      const targetModule = imported.storePath ? /^src\/modules\/([^/]+)\//.exec(imported.storePath)?.[1] : null
+      const targetModule = imported.storePath
+        ? /^src\/modules\/([^/]+)\//.exec(imported.storePath)?.[1]
+        : null
       // Same-module imports and relative store files are the module's own business.
       if (targetModule !== null && targetModule === ownModule) continue
       if (imported.storePath !== null && imported.storePath === normalizedPath) continue
@@ -331,7 +340,10 @@ function walkSourceFiles(dir: string): SourceFile[] {
     if (statSync(full).isDirectory()) {
       files.push(...walkSourceFiles(full))
     } else if (entry.endsWith('.ts') || entry.endsWith('.vue')) {
-      files.push({ path: relative(FRONTEND_ROOT, full).split('\\').join('/'), content: readFileSync(full, 'utf8') })
+      files.push({
+        path: relative(FRONTEND_ROOT, full).split('\\').join('/'),
+        content: readFileSync(full, 'utf8'),
+      })
     }
   }
   return files
@@ -573,7 +585,9 @@ describe('scanCrossStoreWrites fixtures', () => {
       },
     ])
 
-    expect([...found]).toEqual([['src/modules/profile/components/RoomLabel.vue -> useRoomStore', 1]])
+    expect([...found]).toEqual([
+      ['src/modules/profile/components/RoomLabel.vue -> useRoomStore', 1],
+    ])
   })
 
   it('flags bare destructured array mutations', () => {
@@ -592,10 +606,12 @@ describe('scanCrossStoreWrites fixtures', () => {
       },
     ])
 
-    expect(found.get('src/modules/rooms/composables/useDwellerRoster.ts -> useDwellerStore')).toBe(3)
+    expect(found.get('src/modules/rooms/composables/useDwellerRoster.ts -> useDwellerStore')).toBe(
+      3
+    )
   })
 
-  it('flags a $patch call on another module\'s store', () => {
+  it("flags a $patch call on another module's store", () => {
     const found = scanCrossStoreWrites([
       {
         path: 'src/modules/chat/components/QuickBuild.vue',
@@ -628,7 +644,9 @@ describe('scanCrossStoreWrites fixtures', () => {
       },
     ])
 
-    expect(found.get('src/modules/rooms/composables/useDwellerRoster.ts -> useDwellerStore')).toBe(1)
+    expect(found.get('src/modules/rooms/composables/useDwellerRoster.ts -> useDwellerStore')).toBe(
+      1
+    )
   })
 
   it('flags an .unshift() on a store ref across modules', () => {

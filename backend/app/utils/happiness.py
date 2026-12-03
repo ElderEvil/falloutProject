@@ -1,0 +1,74 @@
+"""Contentment targets: the happiness a dweller settles at, and the parts that build it."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.core.game_config import game_config
+
+# The tick persists happiness clamped to this floor, so a target below it would be unreachable.
+HAPPINESS_FLOOR = 10.0
+HAPPINESS_CEILING = 100.0
+RESOURCE_OK = "ok"
+RESOURCE_LOW = "low"
+RESOURCE_CRITICAL = "critical"
+
+
+@dataclass(frozen=True)
+class DwellerSituation:
+    """Everything a contentment target cares about, resolved once by the caller."""
+
+    working: bool
+    healthy: bool
+    idle: bool
+    in_living_quarters: bool
+    working_the_booth: bool
+    partner_in_room: bool
+    irradiated: bool
+    in_combat: bool
+    resource_state: str
+    incident_count: int
+    broadcast_active: bool
+
+
+def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, float]]:
+    """The happiness this dweller drifts toward, plus the named parts that build it.
+
+    Parts are contributions to the target, not per-tick rates: the design table *is* the target, so a
+    player can read an equilibrium straight off the modifiers panel.
+    """
+    cfg = game_config.happiness
+    parts: dict[str, float] = {"Base": cfg.target_base}
+    if situation.working:
+        parts["Working"] = cfg.target_working
+        if situation.healthy:
+            parts["Healthy"] = cfg.target_healthy
+    if situation.in_living_quarters:
+        parts["Living quarters"] = cfg.target_living_quarters
+    if situation.working_the_booth:
+        parts["Radio booth"] = cfg.target_radio_room
+    # A vault holds one studio, so a broadcast is a single contribution, never a stack.
+    if situation.broadcast_active:
+        parts["Radio broadcast"] = cfg.target_radio_broadcast
+    if situation.partner_in_room:
+        parts["Partner"] = cfg.target_partner
+    if situation.resource_state == RESOURCE_CRITICAL:
+        parts["Critical shortage"] = cfg.target_critical_resources
+    elif situation.resource_state == RESOURCE_LOW:
+        parts["Resource shortage"] = cfg.target_low_resources
+    else:
+        parts["Resources"] = cfg.target_high_resources
+    if situation.incident_count:
+        parts["Incidents"] = cfg.target_incident * situation.incident_count
+    if situation.idle:
+        parts["Idle"] = cfg.target_idle
+    if situation.irradiated:
+        parts["Radiation"] = cfg.target_irradiated
+    if situation.in_combat:
+        parts["Combat"] = cfg.target_combat
+    total = sum(parts.values())
+    target = max(HAPPINESS_FLOOR, min(HAPPINESS_CEILING, total))
+    if target != total:
+        # Name the clamp so the parts still explain the reported target.
+        parts["Floor" if target == HAPPINESS_FLOOR else "Ceiling"] = target - total
+    return target, parts

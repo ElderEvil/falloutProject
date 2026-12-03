@@ -425,6 +425,29 @@ class HappinessConfig(BaseSettings):
         description="Lookup table mapping sentiment score (-5..+5) to happiness delta (-10..+10)",
     )
 
+    # Contentment targets (HAPPINESS_TARGET_MODE): happiness settles at the sum of these parts.
+    # They are target contributions, not per-tick rates; target_drift is the share of the gap closed per tick.
+    target_mode: bool = Field(
+        default=False, description="Drift toward a per-dweller contentment target instead of adding deltas"
+    )
+    target_drift: float = Field(
+        default=0.05, description="Share of the gap to the target closed per tick", ge=0.0, le=1.0
+    )
+    target_base: float = Field(default=40.0)
+    target_working: float = Field(default=15.0)
+    target_healthy: float = Field(default=5.0)
+    target_living_quarters: float = Field(default=10.0)
+    target_radio_room: float = Field(default=10.0)
+    target_radio_broadcast: float = Field(default=7.0)
+    target_partner: float = Field(default=10.0)
+    target_high_resources: float = Field(default=5.0)
+    target_low_resources: float = Field(default=-25.0)
+    target_critical_resources: float = Field(default=-45.0)
+    target_incident: float = Field(default=-15.0)
+    target_idle: float = Field(default=-20.0)
+    target_irradiated: float = Field(default=-10.0)
+    target_combat: float = Field(default=-15.0)
+
     def get_happiness_delta(self, sentiment: int) -> int:
         """Map a sentiment score (-5..+5) to a happiness delta (-10..+10); 0 when unmapped."""
         return self.sentiment_delta_mapping.get(sentiment, 0)

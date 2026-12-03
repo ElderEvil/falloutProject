@@ -1,0 +1,89 @@
+"""Contentment targets: the happiness a dweller settles at should be predictable from the design table."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.core.game_config import game_config
+from app.utils.happiness import (
+    RESOURCE_CRITICAL,
+    RESOURCE_LOW,
+    RESOURCE_OK,
+    DwellerSituation,
+    contentment_target,
+)
+
+IDLE_IN_CORRIDOR = {
+    "working": False,
+    "healthy": False,
+    "idle": True,
+    "in_living_quarters": False,
+    "working_the_booth": False,
+    "partner_in_room": False,
+    "irradiated": False,
+    "in_combat": False,
+    "resource_state": RESOURCE_OK,
+    "incident_count": 0,
+    "broadcast_active": False,
+}
+DEVELOPED = {
+    "working": True,
+    "healthy": True,
+    "idle": False,
+    "in_living_quarters": True,
+    "working_the_booth": False,
+    "partner_in_room": True,
+    "irradiated": False,
+    "in_combat": False,
+    "resource_state": RESOURCE_OK,
+    "incident_count": 0,
+    "broadcast_active": False,
+}
+
+
+def situation(**changes) -> DwellerSituation:
+    return DwellerSituation(**(IDLE_IN_CORRIDOR | changes))
+
+
+@pytest.mark.parametrize(
+    ("name", "changes", "expected"),
+    [
+        ("idle in a corridor", {}, 25.0),
+        ("idle in living quarters", {"in_living_quarters": True}, 35.0),
+        ("basic healthy worker", {"working": True, "healthy": True, "idle": False}, 65.0),
+        ("developed dweller", DEVELOPED, 85.0),
+        ("developed dweller with the studio on air", DEVELOPED | {"broadcast_active": True}, 92.0),
+        ("developed dweller mid-incident", DEVELOPED | {"incident_count": 1}, 70.0),
+        ("developed dweller during a shortage", DEVELOPED | {"resource_state": RESOURCE_LOW}, 55.0),
+        (
+            "DJ working the booth",
+            {"working": True, "healthy": True, "idle": False, "working_the_booth": True, "broadcast_active": True},
+            82.0,
+        ),
+    ],
+)
+def test_target_matches_the_design_table(name: str, changes: dict, expected: float) -> None:
+    target, _parts = contentment_target(situation(**changes))
+    assert target == pytest.approx(expected), name
+
+
+def test_parts_add_up_to_the_target() -> None:
+    target, parts = contentment_target(situation(**DEVELOPED | {"incident_count": 1}))
+    assert sum(parts.values()) == pytest.approx(target)
+    assert parts["Incidents"] == pytest.approx(game_config.happiness.target_incident)
+
+
+def test_broadcast_counts_once() -> None:
+    parts_quiet = contentment_target(situation(**DEVELOPED))[1]
+    parts_on_air = contentment_target(situation(**DEVELOPED | {"broadcast_active": True}))[1]
+    assert parts_on_air["Radio broadcast"] - parts_quiet.get("Radio broadcast", 0.0) == pytest.approx(7.0)
+
+
+def test_crisis_reaches_the_despair_band() -> None:
+    target, _parts = contentment_target(situation(incident_count=1, resource_state=RESOURCE_LOW))
+    assert target <= game_config.exit_request.despair_happiness + 15
+
+
+def test_target_never_drops_below_the_floor() -> None:
+    target, _parts = contentment_target(situation(incident_count=3, resource_state=RESOURCE_CRITICAL, in_combat=True))
+    assert target == 0.0

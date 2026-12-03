@@ -18,6 +18,9 @@ class HappinessModifiersResponse(BaseModel):
     current_happiness: int
     positive: list[HappinessModifierItem]
     negative: list[HappinessModifierItem]
+    # Contentment-target mode only: where the dweller settles and how fast, so the panel can explain it.
+    target: float | None = None
+    drift_per_tick: float | None = None
 
 
 class HappinessReasonCode(StrEnum):

@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import DwellerStatusEnum, IncidentStatus, IncidentType, RarityEnum, RelationshipTypeEnum
+from app.core.enums import (
+    AgeGroupEnum,
+    DwellerStatusEnum,
+    IncidentStatus,
+    IncidentType,
+    RarityEnum,
+    RelationshipTypeEnum,
+)
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
 from app.models.incident import Incident
@@ -506,3 +513,90 @@ async def test_modifiers_show_living_quarters_for_resting_dweller(
     power_modifiers = await happiness_service.get_happiness_modifiers(async_session, away.id)
     power_positive = [entry["name"] for entry in power_modifiers["positive"]]
     assert "Living Quarters" not in power_positive
+
+
+@pytest.fixture
+def contentment_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(game_config.happiness, "target_mode", True)
+
+
+@pytest.mark.asyncio
+async def test_target_mode_closes_five_percent_of_the_gap(
+    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+) -> None:
+    dweller = await _healthy(
+        async_session, vault, room=test_room, first_name="Tight", last_name="Loop", status="working", happiness=50
+    )
+    dweller.room_id = test_room.id
+    delta = await HappinessService._calculate_happiness_change(
+        async_session, dweller, FACTORS, seconds_passed=60, rooms_by_id={test_room.id: test_room}
+    )
+    cfg = game_config.happiness
+    target = cfg.target_base + cfg.target_working + cfg.target_healthy + cfg.target_high_resources
+    assert delta == pytest.approx((target - 50) * cfg.target_drift)
+
+
+@pytest.mark.asyncio
+async def test_target_mode_pulls_idle_adults_toward_the_floor(
+    async_session: AsyncSession, vault: Vault, contentment_mode: None
+) -> None:
+    quarters = await _room(async_session, vault, "Living Quarters")
+    idle = await _healthy(
+        async_session,
+        vault,
+        room=quarters,
+        first_name="Idle",
+        last_name="Adult",
+        status="idle",
+        happiness=100,
+        age_group=AgeGroupEnum.ADULT,
+    )
+    idle.room_id = quarters.id
+    async_session.add(idle)
+    await _set_resources(async_session, vault, level=90)
+    await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
+    await async_session.refresh(idle)
+    cfg = game_config.happiness
+    target = cfg.target_base + cfg.target_living_quarters + cfg.target_high_resources + cfg.target_idle
+    assert idle.happiness == pytest.approx(100 + (target - 100) * cfg.target_drift, abs=1.0)
+    assert idle.happiness < 100
+
+
+@pytest.mark.asyncio
+async def test_target_mode_leaves_children_alone(
+    async_session: AsyncSession, vault: Vault, contentment_mode: None
+) -> None:
+    quarters = await _room(async_session, vault, "Living Quarters")
+    child = await _healthy(
+        async_session,
+        vault,
+        room=quarters,
+        first_name="Idle",
+        last_name="Child",
+        status="idle",
+        happiness=100,
+        age_group=AgeGroupEnum.CHILD,
+    )
+    await _set_resources(async_session, vault, level=90)
+    await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
+    await async_session.refresh(child)
+    assert child.happiness == pytest.approx(100)
+
+
+@pytest.mark.asyncio
+async def test_modifiers_report_the_contentment_target(
+    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+) -> None:
+    await _set_resources(async_session, vault, level=90)
+    dweller = await _healthy(
+        async_session, vault, room=test_room, first_name="Target", last_name="Reader", status="working", happiness=50
+    )
+    dweller.room_id = test_room.id
+    modifiers = await happiness_service.get_happiness_modifiers(async_session, dweller.id)
+    cfg = game_config.happiness
+    assert modifiers["target"] == pytest.approx(
+        cfg.target_base + cfg.target_working + cfg.target_healthy + cfg.target_high_resources
+    )
+    names = {entry["name"] for entry in modifiers["positive"]}
+    assert {"Base", "Working", "Healthy", "Resources"} <= names
+    assert modifiers["drift_per_tick"] == pytest.approx((modifiers["target"] - 50) * cfg.target_drift)

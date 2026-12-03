@@ -363,9 +363,53 @@ even unstaffed, at its base rate; in happiness mode it is silent without someone
   tier that could not have attracted it. `get_recruitment_stats` reports both odds so the upgrade is legible.
 
 Known balance debt: a single staffed tier-1 studio pays exactly the base decay (`happiness.base_decay`),
-which makes happiness easy to pin at 100. The redesign replaces the flat per-room bonus with a
-charisma-scaled, saturating top-up toward a contentment floor; until then the staffing gate is the
-honest floor of the mechanic.
+which makes happiness easy to pin at 100. `happiness.target_mode` (see below) replaces the additive model
+with per-dweller contentment targets; the staffing gate remains the honest floor of the radio mechanic until
+that model is enabled by default.
+
+## Happiness: contentment targets (opt-in)
+
+Happiness runs in one of two models, chosen by `HAPPINESS_TARGET_MODE` (`happiness.target_mode`). The
+additive model — per-tick gains and decay — is the default until the target model is enabled.
+
+In the target model every dweller has a **contentment target**: the sum of the parts below, clamped to
+0–100. Each tick closes `target_drift` (default 5%) of the gap between current happiness and the target, so
+a dweller settles within roughly ninety minutes and the equilibrium is readable from the modifiers panel
+(`target`, `drift_per_tick`, and the signed parts).
+
+| Part | Target |
+|---|---|
+| Base | 40 |
+| Working | +15 |
+| Healthy, while working | +5 |
+| In living quarters | +10 |
+| Working the radio booth | +10 |
+| Radio broadcast (studio staffed in happiness mode) | +7 |
+| Partner in the same room | +10 |
+| Resources high | +5 · shortage −25 · critical −45 |
+| Each active incident | −15 |
+| Idle | −20 |
+| Irradiated | −10 |
+| In combat | −15 |
+
+Settled values for common situations: idle adult in a corridor 25, idle in living quarters 35, basic
+healthy worker 65, developed dweller (quarters, partner, job, healthy) 85, the same vault with the studio
+on air 92, mid-incident 70, during a shortage 55, DJ working the booth 82. A dweller with a shortage, an
+incident and no job settles at 0, so the despair threshold still bites in a crisis.
+
+Rules that differ from the additive model:
+
+- **Idle adults drift too.** The additive model skips idle dwellers, freezing them; a target has to reach
+  them or a forgotten dweller sits at 100 forever. Children and teens are still skipped: they cannot hold
+  a job, so idling is not their fault.
+- **A vault holds one studio** (capacity `(size // 3) * 2`, so a size-3 studio seats two), so the broadcast
+  is a single +7 whenever the studio is staffed in happiness mode — never a stack.
+- **Combat is a target term**, not a per-tick penalty: a fighting dweller settles lower while the fight
+  lasts.
+
+The balance simulator mirrors both models: `uv run python -m app.cli.simulate_happiness --model target`
+uses the same `contentment_target` function as the service, so the tool cannot disagree with the game.
+
 
 ## Notification preferences
 

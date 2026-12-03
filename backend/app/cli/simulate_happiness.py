@@ -5,6 +5,7 @@ Runs standalone without the full backend.
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import random
 import statistics
@@ -26,6 +27,14 @@ from app.cli.simulate_common import (
 )
 from app.cli.simulate_common import (
     stats as _stats,
+)
+from app.core.game_config import game_config
+from app.utils.happiness import (
+    RESOURCE_CRITICAL,
+    RESOURCE_LOW,
+    RESOURCE_OK,
+    DwellerSituation,
+    contentment_target,
 )
 
 DEFAULT_TICK_INTERVAL = 60
@@ -105,6 +114,8 @@ class HappinessConfig:
     training_rooms: int = 1
     radio_rooms: int = 1
 
+    model: str = "additive"
+
     @property
     def adults(self) -> int:
         return max(1, int(self.starting_dwellers * 0.9))
@@ -143,24 +154,7 @@ class VaultState:
     ticks_below_75: int = 0
     total_happiness_delta: float = 0.0
 
-    delta_breakdown: dict[str, float] = dataclasses.field(
-        default_factory=lambda: dict.fromkeys(
-            [
-                "base_decay",
-                "resource",
-                "incidents",
-                "idle",
-                "working",
-                "health",
-                "partner",
-                "rooms",
-                "combat",
-                "training",
-                "vault_wide",
-            ],
-            0.0,
-        )
-    )
+    delta_breakdown: dict[str, float] = dataclasses.field(default_factory=lambda: collections.defaultdict(float))
 
 
 @dataclasses.dataclass
@@ -193,6 +187,7 @@ class SimulationResult:
 class HappinessSimulator:
     def __init__(self, config: HappinessConfig) -> None:
         self.cfg = config
+        self._roster: list[DwellerSituation] | None = None
 
     def run(self, simulation_hours: int, seed: int | None = None) -> SimulationResult:
         if seed is not None:
@@ -212,7 +207,11 @@ class HappinessSimulator:
         for _ in range(ticks):
             self._drift_resources(vault)
             self._spawn_or_resolve_incidents(vault)
-            delta = self._calculate_happiness_delta(vault)
+            delta = (
+                self._calculate_target_delta(vault)
+                if self.cfg.model == "target"
+                else self._calculate_happiness_delta(vault)
+            )
             vault.happiness = max(0, min(100, vault.happiness + delta))
             vault.total_ticks += 1
             vault.total_happiness_delta += abs(delta)
@@ -357,6 +356,69 @@ class HappinessSimulator:
 
         return delta
 
+    def _build_roster(self) -> list[DwellerSituation]:
+        """One synthetic dweller per adult, shaped by the configured ratios."""
+        cfg = self.cfg
+        roster: list[DwellerSituation] = []
+        healthy_left = cfg.healthy_dwellers
+        partnered_left = cfg.partnered_dwellers
+        workers = cfg.working_dwellers + cfg.training_dwellers
+        for index in range(cfg.adults):
+            working = index < workers
+            healthy = working and healthy_left > 0
+            healthy_left -= 1 if healthy else 0
+            partnered = partnered_left > 0
+            partnered_left -= 1 if partnered else 0
+            roster.append(
+                DwellerSituation(
+                    working=working,
+                    healthy=healthy,
+                    idle=not working,
+                    in_living_quarters=not working and cfg.living_rooms > 0,
+                    working_the_booth=working and index == 0 and cfg.radio_rooms > 0,
+                    partner_in_room=partnered,
+                    irradiated=False,
+                    in_combat=False,
+                    resource_state=RESOURCE_OK,
+                    incident_count=0,
+                    broadcast_active=cfg.radio_rooms > 0,
+                )
+            )
+        return roster
+
+    def _resource_state(self, vault: VaultState) -> str:
+        pcts = (vault.power_pct, vault.food_pct, vault.water_pct)
+        if any(pct < self.cfg.resource_critical_threshold for pct in pcts):
+            return RESOURCE_CRITICAL
+        if any(pct < self.cfg.resource_low_threshold for pct in pcts):
+            return RESOURCE_LOW
+        return RESOURCE_OK
+
+    def _calculate_target_delta(self, vault: VaultState) -> float:
+        """Population mean drift toward the shared contentment target.
+
+        Uses the same ``contentment_target`` the service uses, so the simulator cannot disagree with
+        the game about where a dweller settles.
+        """
+        if self._roster is None:
+            self._roster = self._build_roster()
+        drift = game_config.happiness.target_drift
+        state = self._resource_state(vault)
+        targets: list[float] = []
+        parts_total: dict[str, float] = collections.defaultdict(float)
+        for situation in self._roster:
+            current = dataclasses.replace(situation, resource_state=state, incident_count=vault.active_incidents)
+            target, parts = contentment_target(current)
+            targets.append(target)
+            for name, value in parts.items():
+                parts_total[name] += value
+        count = len(targets)
+        mean_target = statistics.mean(targets)
+        for name, value in parts_total.items():
+            vault.delta_breakdown[name] += (value / count) * drift
+        vault.delta_breakdown["gap"] -= vault.happiness * drift
+        return (mean_target - vault.happiness) * drift
+
     def _resource_penalty(self, vault: VaultState) -> float:
         penalty = 0.0
         for pct in (vault.power_pct, vault.food_pct, vault.water_pct):
@@ -432,27 +494,14 @@ def run_monte_carlo(config: HappinessConfig, simulation_hours: int, runs: int) -
     sim = HappinessSimulator(config)
     ag = _Aggregates()
     curves = _Curves.zeroed(simulation_hours)
-    delta_keys = [
-        "base_decay",
-        "resource",
-        "incidents",
-        "idle",
-        "working",
-        "health",
-        "partner",
-        "rooms",
-        "combat",
-        "training",
-        "vault_wide",
-    ]
-    delta_totals: dict[str, list[float]] = {k: [] for k in delta_keys}
+    delta_totals: dict[str, list[float]] = {}
 
     for i in range(runs):
         result = sim.run(simulation_hours, seed=i)
         ag.collect(result)
         curves.add_result(result, simulation_hours)
-        for k in delta_keys:
-            delta_totals[k].append(result.delta_breakdown[k])
+        for key, value in result.delta_breakdown.items():
+            delta_totals.setdefault(key, []).append(value)
 
     curves.divide(runs)
 
@@ -470,7 +519,7 @@ def run_monte_carlo(config: HappinessConfig, simulation_hours: int, runs: int) -
         "time_below_75": _stats(ag.below_75),
         "time_above_90": _stats(ag.above_90),
         "total_happiness_delta": _stats(ag.total_delta),
-        "delta_breakdown": {k: _stats(delta_totals[k]) for k in delta_keys},
+        "delta_breakdown": {k: _stats(v) for k, v in delta_totals.items()},
         "happiness_curve": curves.happiness,
         "productivity_curve": curves.productivity,
         "power_curve": curves.power,
@@ -682,6 +731,7 @@ def simulate(
     working_gain: Annotated[float, typer.Option()] = DEFAULT_WORKING_GAIN,
     incident_chance: Annotated[float, typer.Option()] = DEFAULT_INCIDENT_CHANCE_PER_TICK,
     resource_drift: Annotated[float, typer.Option()] = DEFAULT_RESOURCE_DRIFT,
+    model: Annotated[str, typer.Option(help="Happiness model: additive or target")] = "additive",
     detailed: Annotated[bool, typer.Option(help="Show hourly cumulative curves")] = False,
     seed: Annotated[int | None, typer.Option(help="Fix random seed for reproducibility")] = None,
 ) -> None:
@@ -702,6 +752,7 @@ def simulate(
         working_gain=working_gain,
         incident_chance_per_tick=incident_chance,
         resource_drift=resource_drift,
+        model=model,
     )
 
     run_simulate_command(

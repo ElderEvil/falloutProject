@@ -423,7 +423,7 @@ class HappinessConfig(BaseSettings):
     target_irradiated: float = Field(default=-10.0)
     target_combat: float = Field(default=-15.0)
     target_pet: float = Field(default=10.0)
-    target_discomfort: float = Field(default=-10.0)
+    target_discomfort_step: float = Field(default=-5.0, description="Target cost per discomfort severity step")
     target_rival: float = Field(default=-10.0)
     target_rival_max: int = Field(default=2, ge=1)
 

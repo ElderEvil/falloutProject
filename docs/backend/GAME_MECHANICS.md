@@ -394,7 +394,7 @@ a dweller settles within roughly ninety minutes and the equilibrium is readable 
 | Irradiated | −10 |
 | In combat | −15 |
 | Happiness pet equipped | +10 |
-| Coworker discomfort (feral, hostile race) | −10 |
+| Coworker discomfort, by severity | mild −5 · moderate −10 · strong −15 |
 | Each rival in the room (max 2) | −10 |
 
 Settled values for common situations: idle adult in a corridor 30, idle in living quarters 40, basic

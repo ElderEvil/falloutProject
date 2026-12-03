@@ -220,7 +220,14 @@ class HappinessService:
             # Explorers and quest parties get no broadcast.
             broadcast_active=vault_factors.get("happiness_broadcast_active", False) and dweller.is_in_vault,
             has_happiness_pet=bool(pet_modifiers_for(dweller).happiness),
-            discomfort=any(discomfort_between(dweller, coworker) for coworker in coworkers),
+            discomfort_rank=max(
+                (
+                    discomfort.severity.rank + 1
+                    for coworker in coworkers
+                    if (discomfort := discomfort_between(dweller, coworker))
+                ),
+                default=0,
+            ),
             rival_count=sum(1 for coworker in coworkers if coworker.id in rival_ids),
         )
 

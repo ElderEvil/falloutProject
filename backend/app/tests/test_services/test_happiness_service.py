@@ -410,7 +410,8 @@ async def test_feral_coworker_and_rival_reduce_happiness(async_session: AsyncSes
         rivals_by_dweller={},
     )
     cfg = game_config.happiness
-    assert with_feral == pytest.approx(baseline + cfg.target_discomfort * cfg.target_drift)
+    strong_steps = DiscomfortSeverity.STRONG.rank + 1
+    assert with_feral == pytest.approx(baseline + cfg.target_discomfort_step * strong_steps * cfg.target_drift)
     rival = SimpleNamespace(id=uuid4(), room_id=room_id)
     with_rival = await HappinessService._calculate_happiness_change(
         async_session,

@@ -82,6 +82,12 @@ def test_broadcast_counts_once() -> None:
     assert parts_on_air["Radio broadcast"] - parts_quiet.get("Radio broadcast", 0.0) == pytest.approx(7.0)
 
 
+@pytest.mark.parametrize(("rank", "expected"), [(1, -5.0), (2, -10.0), (3, -15.0)])
+def test_discomfort_scales_with_severity(rank: int, expected: float) -> None:
+    _target, parts = contentment_target(situation(**DEVELOPED | {"discomfort_rank": rank}))
+    assert parts["Coworker discomfort"] == pytest.approx(expected)
+
+
 def test_crisis_reaches_the_despair_band() -> None:
     target, _parts = contentment_target(situation(incident_count=1, resource_state=RESOURCE_LOW))
     assert target <= game_config.exit_request.despair_happiness + 15

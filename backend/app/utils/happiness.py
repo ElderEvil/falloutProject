@@ -31,7 +31,7 @@ class DwellerSituation:
     incident_count: int
     broadcast_active: bool
     has_happiness_pet: bool = False
-    discomfort: bool = False
+    discomfort_rank: int = 0
     rival_count: int = 0
 
 
@@ -74,8 +74,9 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Combat"] = cfg.target_combat
     if situation.has_happiness_pet:
         parts["Pet"] = cfg.target_pet
-    if situation.discomfort:
-        parts["Coworker discomfort"] = cfg.target_discomfort
+    if situation.discomfort_rank:
+        # Severity gradient: mild costs one step, moderate two, strong three.
+        parts["Coworker discomfort"] = cfg.target_discomfort_step * situation.discomfort_rank
     rivals = min(situation.rival_count, cfg.target_rival_max)
     if rivals:
         parts["Rivals"] = cfg.target_rival * rivals

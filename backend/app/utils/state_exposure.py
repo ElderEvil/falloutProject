@@ -36,8 +36,8 @@ def _dose_delta(dose: int) -> int:
 
 
 def _promotion_probability(dose: int) -> float:
-    """Roll probability for ``dose``; zero below the race's minimum per-event dose."""
-    if dose < STATE_PROGRESSION.dose_floor.get(RaceEnum.GHOUL, 0):
+    """Roll probability for ``dose``; zero below the ghoul minimum per-event dose."""
+    if dose < STATE_PROGRESSION.dose_floor:
         return 0.0
     severity = min(dose / STATE_PROGRESSION.dose_reference, 1.0)
     return min(STATE_PROGRESSION.base_probability + STATE_PROGRESSION.slope * severity, 1.0)

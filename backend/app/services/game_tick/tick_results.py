@@ -43,11 +43,6 @@ class TrainingStats(TypedDict, total=False):
     error: str
 
 
-class StateProgressionStats(TypedDict, total=False):
-    exposed: int
-    promoted: int
-
-
 class CraftingStats(TypedDict, total=False):
     completed: int
 

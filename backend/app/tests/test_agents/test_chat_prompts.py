@@ -221,6 +221,18 @@ def test_prompts_refuse_general_assistant_tasks_and_stay_in_character() -> None:
         assert "steer the conversation back to the vault" in prompt
 
 
+def test_prompts_react_to_player_disrespect_instead_of_absorbing_it() -> None:
+    """An insult is answered, not swallowed: the dweller names it and does not forgive it unasked.
+
+    Happiness already records the damage mechanically; without this the player never sees the
+    dweller notice, so rudeness reads as the dweller ignoring them.
+    """
+    for prompt in (build_chat_instructions(_dweller()), build_dweller_prompt(_dweller())):
+        assert "name what they said" in prompt
+        assert "Do not forgive it in the same conversation" in prompt
+        assert "For a slur, stop the exchange cold" in prompt
+
+
 @pytest.mark.parametrize(
     ("number", "key", "marker"),
     [

@@ -19,7 +19,13 @@ from app.utils.dweller_generation import (
     create_dweller_from_template,
     create_random_common_dweller,
 )
-from app.utils.dwellers import _calendar_years_ago, _identity_for_race, _roll_identity, roll_spawn_birth_date
+from app.utils.dwellers import (
+    _calendar_years_ago,
+    _identity_for_race,
+    _roll_identity,
+    pick_recruit_rarity,
+    roll_spawn_birth_date,
+)
 from app.utils.places import GENERIC_ORIGIN_SKIP
 from app.utils.static_data import game_data_store
 
@@ -263,3 +269,29 @@ def test_dweller_config_rejects_invalid_weights() -> None:
         mutate(weights)
         with pytest.raises(ValueError, match=match):
             DwellerConfig(state_weights=weights)
+
+
+class _Rolls:
+    """Stands in for the random module: hands out the given draws in order."""
+
+    def __init__(self, *values: float) -> None:
+        self._values = iter(values)
+
+    def random(self) -> float:
+        return next(self._values)
+
+
+@pytest.mark.parametrize(
+    ("tier", "draws", "expected"),
+    [
+        (1, (0.5, 0.0), RarityEnum.RARE),  # tier 1: 4% rare, no legendary
+        (1, (0.5, 0.99), RarityEnum.COMMON),
+        (2, (0.5, 0.0), RarityEnum.RARE),  # tier 2: 8% rare, 0.5% legendary
+        (2, (0.001, 0.99), RarityEnum.LEGENDARY),
+        (3, (0.001, 0.99), RarityEnum.LEGENDARY),
+        (3, (0.5, 0.99), RarityEnum.COMMON),
+        (9, (0.5, 0.0), RarityEnum.RARE),  # an unknown tier falls back to tier 1
+    ],
+)
+def test_pick_recruit_rarity_follows_the_staffed_tier(tier, draws, expected) -> None:
+    assert pick_recruit_rarity(tier, rng=_Rolls(*draws)) == expected

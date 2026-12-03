@@ -759,10 +759,29 @@ class RadioConfig(BaseSettings):
         default=7, description="Minimum days since deletion before a dweller is eligible for radio recycling", ge=1
     )
 
-    # Rarity chances for freshly recruited dwellers (recycled dwellers keep their original rarity)
-    rare_chance: float = Field(
-        default=0.04, description="Probability a radio recruit is RARE instead of COMMON", ge=0.0, le=1.0
+    # Rarity chances for freshly recruited dwellers, keyed by the best staffed studio tier — the
+    # same "best tier wins" rule as raid risk, so stacking studios raises throughput, not odds.
+    # Legendary is worth a curated template, so it is the tier a player builds up to.
+    rare_chance_by_tier: dict[str, float] = Field(
+        default={"1": 0.04, "2": 0.08, "3": 0.12},
+        description="Rare-recruit chance per staffed studio tier (best staffed tier decides)",
     )
+    legendary_chance_by_tier: dict[str, float] = Field(
+        default={"1": 0.0, "2": 0.005, "3": 0.015},
+        description="Legendary-recruit chance per staffed studio tier (best staffed tier decides)",
+    )
+
+    def rarity_chances(self, tier: int) -> tuple[float, float]:
+        """Rare and legendary recruit chances for the best staffed studio tier.
+
+        An unknown tier falls back to tier 1, so an env override that drops a key never makes a
+        studio silently rate-less.
+        """
+        key = str(tier)
+        return (
+            self.rare_chance_by_tier.get(key, self.rare_chance_by_tier.get("1", 0.0)),
+            self.legendary_chance_by_tier.get(key, self.legendary_chance_by_tier.get("1", 0.0)),
+        )
 
     def get_tier_multiplier(self, tier: int) -> float:
         """Get radio effectiveness multiplier for room tier."""
@@ -967,7 +986,7 @@ class DwellerConfig(BaseSettings):
 class VaultStartConfig(BaseSettings):
     """Vault start tuning (env prefix VAULT_START_); boosted: bool remains the only start toggle.
 
-    Vault seeding reads rarity chances here; radio recruitment keeps RadioConfig.rare_chance.
+    Vault seeding reads rarity chances here; radio recruitment keeps RadioConfig.rare_chance_by_tier.
     """
 
     model_config = SettingsConfigDict(

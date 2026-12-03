@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.68.1 (2026-12-03)
+
+### Code Refactoring
+
+* **happiness:** make contentment targets the only model ([#1670](https://github.com/ElderEvil/falloutProject/issues/1670)) 7079ed5
+
 ## 3.68.0 (2026-12-03)
 
 ### Features

@@ -112,13 +112,14 @@ async def test_vault_quest_read_statement_count_is_constant_in_quest_count(async
     with _count_statements(async_session) as statements_60:
         reads_60 = await get_quests_for_vault(async_session, vault_id, 0, 500)
     assert len(reads_60) == 60
-    assert all(not quest_read.is_locked for quest_read in reads_60)
+    # The single-stage queue offers one card; the rest are evaluated and hidden, not startable.
+    assert sum(not quest_read.is_locked for quest_read in reads_60) == 1
     await _seed_quests(async_session, vault_id, 60, offset=60)
     async_session.expire_all()
     with _count_statements(async_session) as statements_120:
         reads_120 = await get_quests_for_vault(async_session, vault_id, 0, 500)
     assert len(reads_120) == 120
-    assert all(not quest_read.is_locked for quest_read in reads_120)
+    assert sum(not quest_read.is_locked for quest_read in reads_120) == 1
     # 60 -> 120 quests doubles the requirement work the old code did per requirement per quest.
     assert len(statements_60) <= 20, statements_60
     assert len(statements_120) <= 20, statements_120

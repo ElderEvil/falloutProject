@@ -15,6 +15,7 @@ from app import crud
 from app.core.enums import RequirementType
 from app.models.quest import Quest
 from app.schemas.quest import QuestRead
+from app.services.progression.quests.offers import select_visible_quests
 from app.services.progression.quests.requirements import (
     VaultFacts,
     load_vault_facts,
@@ -50,6 +51,16 @@ def highest_mandatory_level_requirement(quest: QuestRead | Quest) -> int:
             if isinstance(level, int):
                 highest = max(highest, level)
     return highest
+
+
+def _is_settled(quest_read: QuestRead) -> bool:
+    """No live party and no claimable history left — only these can be hidden as unrevealed."""
+    return (
+        quest_read.started_at is None
+        and quest_read.return_started_at is None
+        and not quest_read.is_reward_ready
+        and not quest_read.is_completed
+    )
 
 
 async def _chain_lock_reason(
@@ -123,10 +134,12 @@ async def get_quests_for_vault(
     limit: int = 100,
     available_only: bool = False,
 ) -> Sequence[QuestRead]:
-    """Vault quest read: link state from CRUD plus honest availability from the shared function.
+    """Vault quest read: link state, the shared availability verdict, and the offer budget.
 
-    The full vault quest set is fetched, reveal/availability filtering applied, then
-    ``skip``/``limit`` paginate the filtered result so later visible quests fill a page.
+    The budget rewrites ``is_visible`` to a deterministic handful so the quest screen
+    shows next steps instead of the whole catalog; the full row set is still paginated
+    as before and the frontend filters on the flag. Only the budgeted links are written,
+    and only when their value actually changes, so steady-state reads are idempotent.
     """
     office_tier = await crud.room.get_room_tier_by_name(db_session, vault_id, OFFICE_ROOM_TYPE)
     has_office = office_tier is not None
@@ -145,21 +158,34 @@ async def get_quests_for_vault(
     completed_quest_ids = set(facts.completed_quest_ids)
     reveal_threshold = facts.max_dweller_level + REVEAL_MARGIN
 
+    # Selection sees the whole chain and applies the reveal window to the chapter it is about
+    # to offer; narrowing the list here would let a later chapter pass for the current one.
+    links = {quest_read.id: quest_read for quest_read in quest_reads}
+    desired = select_visible_quests(
+        quest_reads,
+        links,
+        completed_quest_ids,
+        office_tier,
+        highest_mandatory_level_requirement,
+        reveal_threshold if has_office else None,
+    )
+    changed = {quest_id: value for quest_id, value in desired.items() if links[quest_id].is_visible != value}
+    if changed:
+        # The decision is Python, the write belongs to crud; one statement flips the set, the
+        # commit releases the vault lock, and the next read's link query refreshes the rows.
+        await crud.quest_crud.apply_visibility(db_session, vault_id, changed)
+        await db_session.commit()
+    for quest_read in quest_reads:
+        if quest_read.id in desired:
+            quest_read.is_visible = desired[quest_read.id]
+
     available_reads = []
     visible_reads = []
     for quest_read in quest_reads:
         quest = quest_by_id.get(quest_read.id)
         if quest is None:
             continue
-        # Unsettled links (party away, prizes unclaimed, completed) never lose their
-        # offer: a prerequisite lost after dispatch must not hide an active quest
-        # or its claimable rewards from the quest screen.
-        settled = (
-            quest_read.started_at is None
-            and quest_read.return_started_at is None
-            and not quest_read.is_reward_ready
-            and not quest_read.is_completed
-        )
+        settled = _is_settled(quest_read)
         if settled and has_office and highest_mandatory_level_requirement(quest_read) > reveal_threshold:
             continue
         if not settled:
@@ -175,9 +201,10 @@ async def get_quests_for_vault(
                 resolve_quest=quest_by_id.get,
                 facts=facts,
             )
-            # Offer visibility (link state) is distinct from start eligibility:
-            # offered quests the player cannot start yet stay listed with their
-            # lock reason instead of disappearing.
+            # The offer budget reverses the old "list every startable quest" rule: a
+            # settled quest outside the deterministic offer set is hidden, not shown
+            # locked. The original game paced quests through a one-card blue queue and
+            # sequential chain chapters, with capacity growing through the office.
             quest_read.is_locked = not availability.available or not quest_read.is_visible
             quest_read.lock_reason = availability.lock_reason or (
                 "Not currently offered" if not quest_read.is_visible else None

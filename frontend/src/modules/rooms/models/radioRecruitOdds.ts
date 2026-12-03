@@ -1,7 +1,19 @@
-/** What a recruitment broadcast can attract, in one line the player can act on. */
+/** What a recruitment broadcast can attract, in copy the player can act on. */
 
-/** The studio tier that unlocks legendary visitors; the odds themselves come from the server. */
-const LEGENDARY_UNLOCK_TIER = 3
+/** Studio tiers stop here; no higher tier exists to recommend. */
+const MAX_STUDIO_TIER = 3
+
+export interface RecruitOddsCopy {
+  headline: string
+  note: string
+}
+
+/**
+ * Recycling restores a soft-deleted dweller with its original rarity and skips the rarity roll,
+ * so the served odds describe fresh recruits only. Saying so beats a number that overstates the
+ * payout.
+ */
+const RECYCLED_NOTE = 'Fresh recruits only — recycled survivors keep their own rarity.'
 
 function percent(chance: number): string {
   return `${Number((chance * 100).toFixed(2))}%`
@@ -10,22 +22,22 @@ function percent(chance: number): string {
 /**
  * Turn the served odds into copy.
  *
- * The server decides which odds apply (the best staffed studio tier); this only explains them.
- * A zero legendary chance is not a detail to hide: the tier that unlocks it is the upgrade the
- * player is weighing, so the line names the requirement instead of staying silent.
+ * The server decides which odds apply (the best staffed studio tier); this only explains them. A
+ * zero legendary chance names the upgrade instead of staying silent, and never claims which tier
+ * unlocks legendaries — that rule lives in server config, not here.
  */
 export function describeRecruitOdds(
   tier: number,
   rareChance: number,
   legendaryChance: number
-): string | null {
+): RecruitOddsCopy | null {
   if (tier <= 0) return null
   const rare = `Rare ${percent(rareChance)}`
+  let headline = `Tier ${tier} studio · ${rare}`
   if (legendaryChance > 0) {
-    return `Tier ${tier} studio · ${rare} · Legendary ${percent(legendaryChance)}`
+    headline += ` · Legendary ${percent(legendaryChance)}`
+  } else if (tier < MAX_STUDIO_TIER) {
+    headline += ' · Legendary answers need an upgraded studio'
   }
-  if (tier < LEGENDARY_UNLOCK_TIER) {
-    return `Tier ${tier} studio · ${rare} · Legendary: tier-3 studio only`
-  }
-  return `Tier ${tier} studio · ${rare}`
+  return { headline, note: RECYCLED_NOTE }
 }

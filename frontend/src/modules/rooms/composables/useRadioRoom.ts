@@ -29,7 +29,7 @@ interface RadioStats {
 export function useRadioRoom(
   room: Ref<Room | null>,
   modelValue: Ref<boolean>,
-  _assignedDwellers: Ref<DwellerShort[]>
+  assignedDwellers: Ref<DwellerShort[]>
 ) {
   const route = useRoute()
   const authStore = useAuthStore()
@@ -176,7 +176,15 @@ export function useRadioRoom(
     }
   }
 
-  // One line the player can weigh before upgrading: the odds their staffed studio actually buys.
+  // Staffing decides the odds, so a crew change while the modal is open must refresh them.
+  const staffedKey = computed(() => assignedDwellers.value.map((dweller) => dweller.id).join(','))
+  watch(staffedKey, () => {
+    if (modelValue.value && isRadio.value) {
+      void loadRadioStats()
+    }
+  })
+
+  // What the player can weigh before upgrading: the odds their staffed studio actually buys.
   const recruitOdds = computed(() =>
     describeRecruitOdds(
       radioStats.value?.studioTier ?? 0,

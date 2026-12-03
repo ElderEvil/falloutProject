@@ -17,6 +17,7 @@ from app.models.dweller import Dweller
 from app.models.game_state import GameState
 from app.models.vault import Vault
 from app.options.identity_modifiers import identity_modifiers_for
+from app.utils.state_exposure import expose_to_dose
 
 MS_PER_MINUTE = 60_000
 # Away dwellers eat and drink from their own packs, so the vault ladder skips them.
@@ -131,6 +132,9 @@ async def apply_deprivation(
         if food_delta > 0 and dweller.health > floor:
             dweller.health = max(floor, dweller.health - food_delta)
             eroded = True
+        # Thirst is ingestion, so water_delta is also the state-progression dose: an immune
+        # ghoul absorbs nothing but is still exposed. Independent of the immunity branch below.
+        exposed = water_delta > 0 and expose_to_dose(dweller, water_delta).exposed
         if water_delta > 0 and not identity_modifiers_for(dweller).radiation_immune:
             radiation_cap = max(dweller.radiation, dweller.max_health - floor)
             raised = min(dweller.radiation + water_delta, radiation_cap)
@@ -138,8 +142,9 @@ async def apply_deprivation(
                 dweller.radiation = raised
                 dweller.health = min(dweller.health, max(floor, dweller.max_health - dweller.radiation))
                 eroded = True
-        if eroded:
+        if eroded or exposed:
             db_session.add(dweller)
+        if eroded:
             result.affected += 1
         if not was_at_floor and dweller.health <= floor:
             result.became_critical += 1

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.69.0 (2026-12-03)
+
+### Features
+
+* **happiness:** make contentment pay into production ([#1674](https://github.com/ElderEvil/falloutProject/issues/1674)) 0260043
+
 ## 3.68.2 (2026-12-03)
 
 ### Bug Fixes

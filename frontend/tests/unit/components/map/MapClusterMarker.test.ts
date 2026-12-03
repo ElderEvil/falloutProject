@@ -4,9 +4,7 @@ import MapClusterMarker from '@/modules/map/components/MapClusterMarker.vue'
 
 describe('MapClusterMarker', () => {
   it('renders a single accessible badge showing the member count', () => {
-    const badge = mount(MapClusterMarker, { props: { x: 30, y: 40, count: 5 } }).find(
-      '.map-cluster'
-    )
+    const badge = mount(MapClusterMarker, { props: { x: 30, y: 40, count: 5 } }).find('.map-cluster')
 
     expect(badge.attributes('transform')).toBe('translate(30, 40)')
     expect(badge.attributes('role')).toBe('button')

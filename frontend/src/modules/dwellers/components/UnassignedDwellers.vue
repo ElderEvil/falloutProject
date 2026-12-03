@@ -58,14 +58,13 @@ const GENDER_FILTERS: { value: GenderFilter; label: string; icon: string; accent
   })),
 ]
 
-const hasAnyUnassigned = computed(() =>
-  dwellerStore.dwellersWithStatus.some(isAvailableUnassignedDweller)
-)
+const hasAnyUnassigned = computed(() => dwellerStore.allDwellers.some(isAvailableUnassignedDweller))
 
-// Use unfiltered dwellers from store, but only show unassigned ones, ordered by the
-// shared sort preference without being affected by the global status filter.
+// Use the unfiltered roster, not the server-filtered page: a persisted race, status or
+// other roster filter must not hide an assignable dweller from this tray. Ordered by the
+// shared sort preference.
 const unassignedDwellers = computed(() => {
-  const filtered = dwellerStore.dwellersWithStatus.filter(
+  const filtered = dwellerStore.allDwellers.filter(
     (dweller) =>
       isAvailableUnassignedDweller(dweller) &&
       matchesAgeGroup(dweller, dwellerStore.filterAgeGroup) &&

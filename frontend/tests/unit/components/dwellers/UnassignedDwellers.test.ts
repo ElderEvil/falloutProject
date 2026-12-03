@@ -68,12 +68,20 @@ describe('UnassignedDwellers', () => {
     dwellerManagementStore = stores.management
     useAuthStore().token = 'mock-token'
     dwellerStore.dwellers = []
+    dwellerStore.allDwellers = []
+    dwellerStore.resetFilters()
     dwellerManagementStore.unassignDwellerFromRoom = vi.fn().mockResolvedValue(undefined)
     vi.clearAllMocks()
   })
 
-  const mountPanel = (dwellers: any[] = []) => {
+  // Both projections are populated in the app; the roster is what the tray reads.
+  const setRoster = (dwellers: any[]) => {
     dwellerStore.dwellers = dwellers
+    dwellerStore.allDwellers = dwellers
+  }
+
+  const mountPanel = (dwellers: any[] = []) => {
+    setRoster(dwellers)
     return mount(UnassignedDwellers)
   }
 
@@ -132,6 +140,32 @@ describe('UnassignedDwellers', () => {
     })
   })
 
+  describe('roster source', () => {
+    it('keeps non-human dwellers when the filtered page omits them', () => {
+      const human = { ...mockDweller, id: 'human-1', first_name: 'Sarah' }
+      const ghoul = {
+        ...mockDweller,
+        id: 'ghoul-1',
+        first_name: 'Cooper',
+        visual_attributes: { race: 'ghoul' },
+      }
+
+      // Setting a race filter makes the server-backed page (`dwellers`) human-only,
+      // while the unfiltered roster (`allDwellers`) still holds every dweller. The
+      // assignment tray promises to ignore roster filters, so the ghoul must remain.
+      dwellerStore.setFilterRace('human')
+      dwellerStore.dwellers = [human]
+      dwellerStore.allDwellers = [human, ghoul]
+
+      const wrapper = mount(UnassignedDwellers)
+
+      expect(wrapper.findAll('.dweller-card')).toHaveLength(2)
+      expect(wrapper.text()).toContain('Cooper')
+      expect(wrapper.text()).toContain('Sarah')
+      expect(wrapper.get('.count-badge').text()).toBe('2')
+    })
+  })
+
   describe('collapsed panel', () => {
     it('keeps the panel collapsed and the count current when dwellers refresh', async () => {
       const wrapper = mountPanel([mockDweller])
@@ -142,7 +176,7 @@ describe('UnassignedDwellers', () => {
       expect(wrapper.get('.dweller-card').isVisible()).toBe(false)
       expect(wrapper.get('.filter-panel-mock').isVisible()).toBe(false)
 
-      dwellerStore.dwellers = [mockDweller, { ...mockDweller, id: 'dweller-2' }]
+      setRoster([mockDweller, { ...mockDweller, id: 'dweller-2' }])
       await flushPromises()
       expect(isOpen(wrapper)).toBe(false)
       expect(summary.get('.count-badge').text()).toBe('2')
@@ -170,11 +204,11 @@ describe('UnassignedDwellers', () => {
       const wrapper = mountPanel()
       expect(isOpen(wrapper)).toBe(false)
 
-      dwellerStore.dwellers = [mockDweller]
+      setRoster([mockDweller])
       await flushPromises()
       expect(isOpen(wrapper)).toBe(true)
 
-      dwellerStore.dwellers = []
+      setRoster([])
       await flushPromises()
       expect(isOpen(wrapper)).toBe(false)
     })

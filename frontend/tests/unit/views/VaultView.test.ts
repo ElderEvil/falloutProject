@@ -10,6 +10,7 @@ import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import BuildModeButton from '@/core/components/common/BuildModeButton.vue'
+import { makeDweller } from '../helpers/dwellerFixtures'
 
 enableAutoUnmount(afterEach)
 afterEach(() => {
@@ -45,7 +46,7 @@ const stubs = {
   RoomGrid: {
     name: 'RoomGrid',
     template: '<div data-testid="room-grid" />',
-    props: ['openRoomId'],
+    props: ['openRoomId', 'overseerBriefing'],
   },
   // The build control now docks inside the panel's right rail, so the stub has to
   // render that slot for the build-mode assertions below.
@@ -158,6 +159,45 @@ describe('VaultView', () => {
     const { filter } = await mountLoadedVault()
 
     expect(filter.fetchAllDwellers).toHaveBeenCalledWith('vault-1')
+  })
+
+  it('counts unassigned dwellers from the unfiltered roster, not the filtered page', async () => {
+    const { wrapper, filter } = await mountLoadedVault()
+    const human = makeDweller({ id: 'human-1', first_name: 'Sarah' })
+    const ghoul = makeDweller({
+      id: 'ghoul-1',
+      first_name: 'Cooper',
+      visual_attributes: { race: 'ghoul' },
+    })
+
+    // A race filter narrows the server-backed page, but the briefing and the
+    // unassigned tray both work off the complete roster.
+    filter.setFilterRace('human')
+    filter.dwellers = [human]
+    filter.allDwellers = [human, ghoul]
+    await flushPromises()
+
+    const briefing = wrapper.findComponent({ name: 'RoomGrid' }).props('overseerBriefing')
+    expect(briefing.unassignedCount).toBe(2)
+  })
+
+  it('counts trainers and questers from the unfiltered roster too', async () => {
+    const { wrapper, filter } = await mountLoadedVault()
+    const questing = makeDweller({ id: 'questing-1', status: 'questing' })
+    const training = makeDweller({
+      id: 'training-1',
+      status: 'training',
+      visual_attributes: { race: 'ghoul' },
+    })
+
+    filter.setFilterRace('human')
+    filter.dwellers = [questing]
+    filter.allDwellers = [questing, training]
+    await flushPromises()
+
+    const briefing = wrapper.findComponent({ name: 'RoomGrid' }).props('overseerBriefing')
+    expect(briefing.trainingCount).toBe(1)
+    expect(briefing.questingCount).toBe(1)
   })
 
   it('no longer floats a radio widget over the vault', async () => {

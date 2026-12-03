@@ -1,6 +1,6 @@
 # Dweller State Progression — Design Contract
 
-> Status: **proposed.** The ghoul radiation slice (events 1-3) ships dark behind
+> Status: **proposed.** The ghoul exposure slices (events 1-3, 5-6) ship dark behind
 > `FEATURE_STATE_PROGRESSION=false`; the other events have no implementation yet.
 > Opens the ladder that `INTERNAL_UNREST.md` left frozen; this document decides the mechanic
 > before any code. Numbers are a **playtest baseline, not a final specification.**
@@ -48,15 +48,19 @@ Progress lives beside the state, in `visual_attributes`:
 |---|---|---|
 | `state_of_being` | str | existing; one of the race's ladder values |
 | `progression` | int | **monotonic**; sum of qualifying exposure since the last promotion (event 9 excepted — see below) |
+| `despair_marked_at` | ISO-8601 UTC str | bookkeeping; last whole day of despair exposure already accrued |
+| `isolation_marked_at` | ISO-8601 UTC str | bookkeeping; last isolation cadence step already accrued |
 
 No migration, no backfill, and the row is already loaded wherever promotion is evaluated.
 Read and write through typed accessors next to `state_of_being_of()` — never direct dict
 access.
 
-**No column, ever.** `progression` is a JSONB value and stays one: no new column, no baseline
-marker, no "last promoted at" timestamp. The constraint is not a preference about schema
-hygiene — it decides the shape of event 9, because a counter that must reset needs somewhere to
-remember when it reset, and there is nowhere to put that.
+**No column, ever.** The ban is on schema, not on bookkeeping: no new column and no migration.
+Bookkeeping is two named JSONB keys, `despair_marked_at` and `isolation_marked_at`, allowlisted
+beside `progression` so they never trigger photo regeneration and are carried through it. They
+are **two** keys, not one watermark: a shared marker would be advanced by whichever event
+accrued first and would starve the other. Event 9 still needs none — its counter is cumulative
+and never resets.
 
 Three traps this storage inherits, all of which must be closed in the same change:
 
@@ -122,8 +126,8 @@ Each event names the surface that already exists, and the race ladders it applie
 | 2 | **Wasteland exposure** — an exploration event delivers rads | `exploration/event_generator.py:145` (`radiation_gain`) | GH | medium, scales with the dose | Wasteland irradiation is the documented driver of brain degeneration. |
 | 3 | **Incident fallout** — radscorpion or feral-ghoul attack irradiates the room | `models/incident.py:69` radiation contract | GH | medium, scales with the dose | Feral ghouls emit lethal levels of radiation and have no body heat. |
 | 4 | **Radstorm** — the weather window raises ambient rads | Radstorm world event, radiation channel | GH | elevated `p` for the window, not one roll | Radstorms are concentrated fallout weather. |
-| 5 | **Despair** — the dweller has been in `despair_since` past a floor | `dwellers_tick.py:322`, `exit_request_service` | GH | medium, accrues per day in despair | "Anti-social or isolated ghouls may be more susceptible" — psychological collapse is a documented precursor, not a certainty. |
-| 6 | **Isolation** — no `Relationship` above an affinity floor for N days | `Relationship.affinity` | GH | small, on a cadence | Same source: isolation is named as a susceptibility factor. |
+| 5 | **Despair** — the dweller has been in `despair_since` past a floor | `dwellers_tick.py:322`, `exit_request_service` | GH | medium, accrues per whole day in despair, from `despair_marked_at` | "Anti-social or isolated ghouls may be more susceptible" — psychological collapse is a documented precursor, not a certainty. |
+| 6 | **Isolation** — no `Relationship` above an affinity floor for N days | `Relationship.affinity` | GH | small, one step per `isolation_cadence_days`, from `isolation_marked_at` | Same source: isolation is named as a susceptibility factor. |
 | 7 | **Feral company** — the dweller shares a room with a feral ghoul | future `GHOUL_TURN` incident (`INTERNAL_UNREST`) | GH, SM | large | Feral ghouls act as an alpha for a group; proximity sustains the irradiated state. |
 | 8 | **Glowing One encounter** — an exploration encounter with the irradiated variant | exploration encounter catalogue | GH | very large | Ghouls who "absorbed so much radiation that they glow"; most are feral. |
 | 9 | **Age** — time served, in-game days | vault age | SM | the **only** steady driver; cumulative days served, never reset | "Some strains of FEV… result in super mutants who grow larger and stronger as they age, with the oldest becoming known as Behemoths." |

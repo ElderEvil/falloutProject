@@ -7,9 +7,9 @@ modifiers, breeding eligibility).
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from app.core.enums import (
     GhoulFeralnessEnum,
@@ -17,7 +17,7 @@ from app.core.enums import (
     SuperMutantMutationEnum,
     SynthTypeEnum,
 )
-from app.utils.time import as_naive_utc, utcnow
+from app.utils.time import as_naive_utc, as_utc, utcnow
 
 RaceOption = RaceEnum
 
@@ -151,6 +151,72 @@ def bump_progression(visual_attributes: Mapping[str, Any] | None, delta: int) ->
     current = _coerce_progression(attrs.get("progression"))
     if delta > 0:
         attrs["progression"] = current + delta
+    return attrs
+
+
+#: Periodic events that accrue while a condition holds, keyed to their JSONB marker.
+#: One marker per event: a single shared watermark would be advanced by whichever
+#: event accrued first and would starve the other for as long as it kept accruing.
+MarkEvent = Literal["despair", "isolation"]
+
+MARK_KEYS: dict[MarkEvent, str] = {
+    "despair": "despair_marked_at",
+    "isolation": "isolation_marked_at",
+}
+
+
+def _parse_mark(raw: object) -> datetime | None:
+    """Parse a stored marker as aware UTC; garbage or offset-less values read as ``None``."""
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    # Markers are written with an explicit offset. A naive string cannot be placed on
+    # the timeline without guessing, and a wrong guess shifts the accrual window by hours.
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(UTC)
+
+
+def mark_of(entity: object, event: MarkEvent) -> datetime | None:
+    """Read when ``event`` last accrued for an entity, as aware UTC.
+
+    Args:
+        entity: An object carrying ``visual_attributes``, or a bare attributes dict.
+        event: ``"despair"`` or ``"isolation"``; each owns its own marker key.
+
+    Returns:
+        The stored instant, or ``None`` when the marker is absent, not a string, not
+        ISO-8601, or has no UTC offset.
+    """
+    attrs = entity if isinstance(entity, dict) else getattr(entity, "visual_attributes", None)
+    return _parse_mark(attrs.get(MARK_KEYS[event]) if isinstance(attrs, dict) else None)
+
+
+def with_mark(visual_attributes: Mapping[str, Any] | None, event: MarkEvent, when: datetime | None) -> dict[str, Any]:
+    """Return a copy of ``visual_attributes`` with ``event``'s marker set to ``when``, or removed.
+
+    Pure for the same reason as :func:`bump_progression`: the ORM-loaded JSONB dict
+    shares identity with its loaded value, so an in-place edit emits no UPDATE.
+    ``when`` is normalised to UTC (naive values are read as UTC, the repo's persisted
+    convention); ``None`` removes the key so a later episode starts clean.
+
+    Args:
+        visual_attributes: The dweller's current JSONB dict, or ``None``.
+        event: ``"despair"`` or ``"isolation"``.
+        when: Instant the event last accrued, or ``None`` to drop the marker.
+
+    Returns:
+        A new dict the caller persists; the input is never mutated.
+    """
+    attrs = dict(visual_attributes or {})
+    key = MARK_KEYS[event]
+    if when is None:
+        attrs.pop(key, None)
+    else:
+        attrs[key] = as_utc(when).isoformat()
     return attrs
 
 

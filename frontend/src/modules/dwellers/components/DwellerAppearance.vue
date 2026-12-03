@@ -68,7 +68,15 @@ const formattedAttributes = computed(() => {
 })
 
 /** Identity-only fields that the backend considers "not substantial". */
-const IDENTITY_FIELDS = new Set(['race', 'faction', 'age', 'state_of_being', 'progression'])
+const IDENTITY_FIELDS = new Set([
+  'race',
+  'faction',
+  'age',
+  'state_of_being',
+  'progression',
+  'despair_marked_at',
+  'isolation_marked_at',
+])
 
 /** True if visual_attributes has content beyond basic identity defaults. */
 const hasSubstantialAttributes = computed(() => {

@@ -48,6 +48,12 @@ class StateProgressionStats(TypedDict, total=False):
     promoted: int
 
 
+class GhoulStateStats(TypedDict, total=False):
+    exposed: int
+    promoted: int
+    skipped: int
+
+
 class CraftingStats(TypedDict, total=False):
     completed: int
 

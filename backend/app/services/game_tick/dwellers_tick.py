@@ -21,7 +21,7 @@ from app.services.exploration.dispatch_resolution import resolve_dispatch_arriva
 from app.services.exploration.expedition import expedition_service
 from app.services.exploration.locking import lock_exploration_with_vault_claim
 from app.services.exploration_service import exploration_service
-from app.services.game_tick import progression_tick
+from app.services.game_tick import ghoul_state_tick, progression_tick
 from app.services.game_tick.deprivation import DeprivationResult, apply_deprivation
 from app.services.game_tick.guard import guard_phase, recover_session, refresh_after_recovery
 from app.services.game_tick.tick_results import (
@@ -325,6 +325,7 @@ async def process_dwellers(
         await progression_tick.process_state_progression(
             db_session, vault_id, seconds_passed=seconds_passed, dwellers=dwellers, rng=rng
         )
+        await ghoul_state_tick.process_ghoul_state(db_session, vault_id, now=utcnow(), dwellers=dwellers, rng=rng)
         stats["exit_requests_raised"] = len(
             await exit_request_service.sync_despair_requests(db_session, vault_id, commit=False)
         )

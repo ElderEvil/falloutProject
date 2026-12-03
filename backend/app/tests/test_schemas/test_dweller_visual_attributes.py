@@ -10,7 +10,7 @@ from app.services.dweller_service import dweller_service
 _RAW_FIELDS = (
     "race faction height appearance clothing_style distinguishing_features build hair_style skin_tone eye_color "
     "hair_color facial_hair makeup headgear expression accessory object_held pose background voice_line_text "
-    "voice_line_url age state_of_being progression"
+    "voice_line_url age state_of_being progression despair_marked_at isolation_marked_at"
 )
 ALL_FIELDS = _RAW_FIELDS.split()
 
@@ -25,7 +25,7 @@ def test_unified_schema_has_all_fields() -> None:
     fields = DwellerVisualAttributes.model_fields
     for name in ALL_FIELDS:
         assert name in fields
-    assert len(fields) == 24
+    assert len(fields) == 26
     assert "haircut" not in fields, "haircut should be renamed to hair_style"
     assert "body_type" not in fields, "body_type should be renamed to build"
     assert DwellerVisualAttributesInput is DwellerVisualAttributes

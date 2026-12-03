@@ -90,6 +90,12 @@ class DwellerVisualAttributes(BaseModel):
     progression: int | None = Field(
         None, ge=0, description="Monotonic state-of-being exposure toward the race ladder's next step"
     )
+    despair_marked_at: str | None = Field(
+        None, description="System bookkeeping: UTC instant despair exposure last accrued. Never user-facing."
+    )
+    isolation_marked_at: str | None = Field(
+        None, description="System bookkeeping: UTC instant isolation exposure last accrued. Never user-facing."
+    )
 
     appearance: str | None = Field(None, description="Appearance: attractive, cute, average, unattractive")
     hair_style: str | None = Field(None, description="Hair style: short, long, curly, straight, wavy, bald")

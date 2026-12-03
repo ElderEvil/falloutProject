@@ -70,6 +70,18 @@ async def _resolve_dweller(
 # Visual-attribute fields that may only reflect items the dweller owns/equips.
 EQUIPMENT_RESTRICTED_FIELDS = ("accessory", "object_held")
 
+#: System-owned identity and bookkeeping keys: never visual content, and carried
+#: through appearance regeneration so a promotion or an accrual marker is not lost.
+IDENTITY_ATTRIBUTE_KEYS = (
+    "race",
+    "faction",
+    "age",
+    "state_of_being",
+    "progression",
+    "despair_marked_at",
+    "isolation_marked_at",
+)
+
 
 def restrict_equipment_fields(visual_attributes: dict[str, Any], equipped_items: list[str]) -> None:
     """Remove accessory/object_held fields that do not match equipped items."""
@@ -376,7 +388,7 @@ class DwellerAIService:
         restrict_equipment_fields(visual_attributes, equipped_items)
 
         if isinstance(existing_attrs, dict):
-            for key in ("race", "faction", "age", "state_of_being", "progression"):
+            for key in IDENTITY_ATTRIBUTE_KEYS:
                 if key in existing_attrs:
                     visual_attributes[key] = existing_attrs[key]
                 else:
@@ -737,11 +749,7 @@ class DwellerAIService:
             return False
         if not isinstance(visual_attributes, dict):
             return True
-        non_identity_keys = [
-            k
-            for k, v in visual_attributes.items()
-            if k not in ("race", "faction", "age", "state_of_being", "progression") and v
-        ]
+        non_identity_keys = [k for k, v in visual_attributes.items() if k not in IDENTITY_ATTRIBUTE_KEYS and v]
         return bool(non_identity_keys)
 
     async def dweller_generate_pipeline(

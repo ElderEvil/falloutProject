@@ -245,7 +245,9 @@ class ConversationService:
         # Shared boundary: a transcript is the same player text as a typed message and is judged
         # before the agent answers. The commit is deferred: the quota row lock taken above must
         # survive until the exchange's final commit (SERVICE_LAYER lock-scope rule).
-        verdict = await screen_input(db_session, user_id=user.id, text=transcribed_text, commit=False)
+        verdict = await screen_input(
+            db_session, user_id=user.id, text=transcribed_text, age_group=dweller.age_group, commit=False
+        )
         if verdict.blocked:
             raise ValidationException(detail=verdict.reason or "Message blocked by content screening.")
 

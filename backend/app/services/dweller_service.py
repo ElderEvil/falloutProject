@@ -93,7 +93,13 @@ logger = logging.getLogger(__name__)
 PROFILE_TEXT_FIELDS = ("first_name", "last_name", "bio")
 
 
-async def _screen_player_profile(db_session: AsyncSession, *, user_id: UUID, data: dict[str, Any]) -> None:
+async def _screen_player_profile(
+    db_session: AsyncSession,
+    *,
+    user_id: UUID,
+    data: dict[str, Any],
+    age_group: AgeGroupEnum | str | None = None,
+) -> None:
     """Judge player-written profile text before it becomes dweller prompt material.
 
     Covers the plain bio, its structured ``bio_entries`` (compiled into the prompt bio), and names.
@@ -112,6 +118,8 @@ async def _screen_player_profile(db_session: AsyncSession, *, user_id: UUID, dat
         db_session,
         user_id=user_id,
         text="\n".join(parts),
+        # The stored age wins: a payload omitting age_group must not skip the minor gate on a child's bio.
+        age_group=age_group if age_group is not None else data.get("age_group"),
         kind="dweller profile",
         usage=JEV_PROFILE_OPERATION,
     )
@@ -421,7 +429,10 @@ class DwellerService:
         enforced on one endpoint only — the same reason chat screening lives at a shared boundary.
         """
         data = dweller_data if isinstance(dweller_data, dict) else dweller_data.model_dump(exclude_unset=True)
-        await _screen_player_profile(db_session, user_id=user_id, data=data)
+        stored = await crud.dweller.get(db_session, dweller_id)
+        await _screen_player_profile(
+            db_session, user_id=user_id, data=data, age_group=stored.age_group if stored is not None else None
+        )
         return await self.update_dweller(db_session, dweller_id, data)
 
     async def update_dweller(

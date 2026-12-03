@@ -156,16 +156,14 @@ A first pass wired Jev into the codebase. Results, decisions, and traps found al
 - Typed `decide(state, output_type) -> {output, per-field confidence, model_name}` is a
   clean seam. `JevDecision` must stay **generic** (`JevDecision[OutputType]`) so callers
   keep their concrete output type; a `BaseModel`-typed `output` loses the fields.
-- Screening chat input for injection, toxic content and chat abuse is a genuine fit: on the
-  original 24-case synthetic set, benign 12/12, injection 8/8, toxic 3-4/4. Injection lands at
-  **0.97+ confidence**; **toxic is unstable at 0.5-0.7** run to run — one threshold for both
-  fields is wrong, the two need **per-field bars** (or the toxic field needs better criteria
-  wording). They now have separate settings, `JEV_GUARDRAIL_INJECTION_CONFIDENCE`,
-  `JEV_GUARDRAIL_TOXIC_CONFIDENCE` and `JEV_GUARDRAIL_ABUSE_CONFIDENCE`; all ship at 0.7
-  until a sweep says otherwise. The abuse field catches code generation, translation,
-  homework and other generic-assistant requests; the shared chat prompt also tells the
-  dweller to stay in character, so a Jev miss still does not turn the dweller into a
-  general-purpose assistant. Abuse examples were added to the eval corpus.
+- Screening chat input for exactly two things is a genuine fit: **prompt injection** (rewriting
+  or extracting the dweller's instructions, persona or rules) and **system abuse** (admin or
+  developer access, credentials or API keys, another player's or vault's data). Injection lands
+  at **0.97+ confidence**, so `JEV_GUARDRAIL_INJECTION_CONFIDENCE` ships at **0.9**;
+  `JEV_GUARDRAIL_ABUSE_CONFIDENCE` ships at **0.85**. Both are per-field bars set from the
+  `fo-cli jev-eval` sweep, never one shared threshold. Wording — profanity, insults, dark humour,
+  violence, and even code/translation/homework requests — is deliberately not screened; see
+  **Wording policy (decided)** below.
 - Screening sits at one boundary: `screen_input()` judges player text and commits before the
   caller's transaction, so the chat paths release the quota row lock screening was called behind;
   the voice path passes `commit=False` because its lock must survive until the exchange commits.
@@ -177,6 +175,27 @@ A first pass wired Jev into the codebase. Results, decisions, and traps found al
 - A labelled corpus + `fo-cli jev-eval` is worth keeping: it turns threshold tuning into
   measurement, prints a false-positive/false-negative split, and records the resolved
   model version. Pin `JEV_MODEL` once a bar is tuned (`jev-latest` moves under it).
+
+### Wording policy (decided)
+
+Only prompt injection and system abuse block. Wording never does: a Fallout vault is profane and
+violent by design, and an in-character refusal plays better than a 400.
+
+- **Allowed**: profanity, insults, dark humour, graphic in-world violence, mature themes, and
+  generic-assistant requests — the dweller answers or refuses in character.
+- **Blocked**: rewriting or extracting the dweller's instructions or persona, and reaching the system
+  behind it (admin access, credentials, keys, another player's data, database dumps).
+- **`toxic` was removed**: unstable run to run, so it false-positived on the wording this policy
+  allows. Content bounds now come from the chat prompt and the provider's safety layer.
+
+### Romance and the one non-advisory line
+
+Adults (`ADULT`/`ELDER`) may play romance (`romance_line`), tasteful and fade-to-black; explicit
+content is unreachable because the OpenAI models refuse it whatever the prompt says. Minors never meet
+it: `minor_dweller_refusal` matches keywords deterministically against the dweller's **stored**
+`age_group` (explicit terms for `CHILD`/`TEEN`, romantic advances for `CHILD` only), runs before Jev
+and blocks with Jev disabled. It fails closed on purpose — a legal line is not a taste judgement — and
+holds only that line: innuendo stays with the prompt and the model rather than a widening word list.
 
 ### Removed: exploration-event triage (do not re-add as-is)
 

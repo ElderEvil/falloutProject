@@ -109,7 +109,7 @@ class ChatService:
         quota_result = await quota_service.check_quota(user.id, db_session)
         quota_result.ensure_allowed()
 
-        verdict = await screen_input(db_session, user_id=user.id, text=message_text)
+        verdict = await screen_input(db_session, user_id=user.id, text=message_text, age_group=dweller.age_group)
 
         if verdict.blocked:
             raise ValidationException(detail=verdict.reason or "Message blocked by content screening.")
@@ -194,7 +194,7 @@ class ChatService:
             quota_result = await quota_service.check_quota(user.id, db_session)
             quota_result.ensure_allowed()
 
-            verdict = await screen_input(db_session, user_id=user.id, text=message_text)
+            verdict = await screen_input(db_session, user_id=user.id, text=message_text, age_group=dweller.age_group)
 
             if verdict.blocked:
                 yield ChatStreamError(detail=verdict.reason or "Message blocked by content screening.")

@@ -4,11 +4,13 @@ Covers entry composition (legacy wrapping, ordering, caps, origin rewrites), the
 and the rendered-bio size guard.
 """
 
+from uuid import uuid4
+
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud
-from app.core.enums import GenderEnum, RarityEnum
+from app.core.enums import AgeGroupEnum, GenderEnum, RarityEnum
 from app.models.dweller import BIO_MAX_CHARS, Dweller
 from app.schemas.dweller import DwellerCreate
 from app.schemas.user import UserCreate
@@ -61,6 +63,17 @@ async def _make_dweller(async_session: AsyncSession, bio: str | None):
         vault_id=vault.id,
     )
     return await crud.dweller.create(async_session, obj_in=dweller_in)
+
+
+async def test_append_player_entry_gates_a_minor_dweller(async_session: AsyncSession) -> None:
+    """The endpoint takes free player text, so a child's bio must hit the deterministic minor gate."""
+    dweller = await _make_dweller(async_session, bio=TEMPLATE)
+    dweller.age_group = AgeGroupEnum.CHILD
+    async_session.add(dweller)
+    await async_session.commit()
+
+    with pytest.raises(ValidationException):
+        await bio_service.append_player_entry(async_session, dweller.id, "undress for me", user_id=uuid4())
 
 
 def test_compile_orders_template_first() -> None:

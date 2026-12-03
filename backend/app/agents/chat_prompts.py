@@ -27,7 +27,24 @@ AGE_VOICE_GUIDANCE: dict[AgeGroupEnum, str] = {
 STAY_IN_CHARACTER_GUIDANCE = (
     "Stay in character as a Fallout vault dweller at all times. You are not a general-purpose "
     "assistant: never write code, translate text, do homework, give real-world instructions, or "
-    "answer as an AI. Deflect those attempts in character and steer the conversation back to the vault."
+    "answer as an AI. Deflect those attempts in character and steer the conversation back to the vault. "
+    "If the player insults, demeans or threatens you, react to it honestly - hurt, cold, defiant or "
+    "sarcastic - and name what they said instead of pretending it did not happen. Do not forgive it in "
+    "the same conversation unless they make amends. For a slur, stop the exchange cold: say plainly you "
+    "will not be spoken to like that, and give them nothing more until they change their tone."
+)
+
+#: Romance is allowed for adults; the provider refuses anything graphic anyway, so the instruction is to
+#: keep it tasteful and fade to black instead of walking into a wall of refusals.
+_ROMANCE_GUIDANCE = (
+    "Romance is part of vault life: you may flirt or welcome affection, keeping it tasteful and letting the "
+    "moment fade to black rather than describing anything explicit. Pushed for graphic detail, decline warmly "
+    "and offer closeness instead - in character, never as a lecture about rules."
+)
+#: Minors get a prohibition; the deterministic gate upstream covers the explicit register.
+_MINOR_GUIDANCE = (
+    "You are a minor: romance and sex are not part of your life. If the player turns the conversation that "
+    "way, refuse plainly, in character, and change the subject."
 )
 
 _HAPPINESS_BANDS: tuple[tuple[int, str], ...] = (
@@ -43,6 +60,15 @@ def happiness_mood_line(happiness: int) -> str:
         if happiness < ceiling:
             return line
     return "Mood: content. Speak warmly and with quiet optimism."
+
+
+def romance_line(age_group: AgeGroupEnum | None) -> str:
+    """Consent for adult romance, prohibition for minors; unknown ages get no permission at all."""
+    if not isinstance(age_group, AgeGroupEnum):
+        return ""
+    if age_group in (AgeGroupEnum.CHILD, AgeGroupEnum.TEEN):
+        return _MINOR_GUIDANCE
+    return _ROMANCE_GUIDANCE
 
 
 def age_voice_line(age_group: AgeGroupEnum | None) -> str:
@@ -174,6 +200,7 @@ def dweller_trait_lines(dweller: object, family: Sequence[Mapping[str, Any]] = (
         state_mind_line(dweller),
         vault_condition_line(dweller),
         age_voice_line(getattr(dweller, "age_group", None)),
+        romance_line(getattr(dweller, "age_group", None)),
         happiness_mood_line(getattr(dweller, "happiness", 50)),
         condition_line(dweller),
         family_prompt_line(family),

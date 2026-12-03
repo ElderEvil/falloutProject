@@ -21,6 +21,7 @@ class DwellerSituation:
     working: bool
     healthy: bool
     idle: bool
+    training: bool
     in_living_quarters: bool
     working_the_booth: bool
     partner_in_room: bool
@@ -29,6 +30,9 @@ class DwellerSituation:
     resource_state: str
     incident_count: int
     broadcast_active: bool
+    has_happiness_pet: bool = False
+    discomfort: bool = False
+    rival_count: int = 0
 
 
 def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, float]]:
@@ -43,6 +47,8 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Working"] = cfg.target_working
         if situation.healthy:
             parts["Healthy"] = cfg.target_healthy
+    if situation.training:
+        parts["Training"] = cfg.target_training
     if situation.in_living_quarters:
         parts["Living quarters"] = cfg.target_living_quarters
     if situation.working_the_booth:
@@ -66,6 +72,13 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Radiation"] = cfg.target_irradiated
     if situation.in_combat:
         parts["Combat"] = cfg.target_combat
+    if situation.has_happiness_pet:
+        parts["Pet"] = cfg.target_pet
+    if situation.discomfort:
+        parts["Coworker discomfort"] = cfg.target_discomfort
+    rivals = min(situation.rival_count, cfg.target_rival_max)
+    if rivals:
+        parts["Rivals"] = cfg.target_rival * rivals
     total = sum(parts.values())
     target = max(HAPPINESS_FLOOR, min(HAPPINESS_CEILING, total))
     if target != total:

@@ -224,49 +224,32 @@
       >
         <Card class="gap-0 py-3">
           <CardHeader class="px-4 pb-2">
-            <CardTitle class="text-lg font-semibold text-theme-primary">Decay Rates</CardTitle>
-            <CardDescription>Happiness change per 60-second tick</CardDescription>
+            <CardTitle class="text-lg font-semibold text-theme-primary"
+              >Contentment targets</CardTitle
+            >
+            <CardDescription>Where a dweller settles, out of 100</CardDescription>
           </CardHeader>
           <CardContent class="px-0">
-            <SettingItem label="Base Decay" :value="settings.happiness.base_decay" :decimals="2" />
+            <SettingItem label="Base" :value="settings.happiness.target_base" :decimals="2" />
+            <SettingItem label="Working" :value="settings.happiness.target_working" :decimals="2" />
             <SettingItem
-              label="Resource Shortage"
-              :value="settings.happiness.resource_shortage_decay"
+              label="Healthy while working"
+              :value="settings.happiness.target_healthy"
               :decimals="2"
             />
             <SettingItem
-              label="Critical Resources"
-              :value="settings.happiness.critical_resource_decay"
+              label="Living quarters"
+              :value="settings.happiness.target_living_quarters"
               :decimals="2"
             />
             <SettingItem
-              label="Incident Penalty"
-              :value="settings.happiness.incident_penalty"
-              :decimals="2"
-            />
-            <SettingItem label="Idle Decay" :value="settings.happiness.idle_decay" :decimals="2" />
-          </CardContent>
-        </Card>
-
-        <Card class="gap-0 py-3">
-          <CardHeader class="px-4 pb-2">
-            <CardTitle class="text-lg font-semibold text-theme-primary">Gain Rates</CardTitle>
-            <CardDescription>Happiness change per 60-second tick</CardDescription>
-          </CardHeader>
-          <CardContent class="px-0">
-            <SettingItem
-              label="Working Gain"
-              :value="settings.happiness.working_gain"
+              label="Radio booth"
+              :value="settings.happiness.target_radio_room"
               :decimals="2"
             />
             <SettingItem
-              label="High Health Bonus"
-              :value="settings.happiness.high_health_bonus"
-              :decimals="2"
-            />
-            <SettingItem
-              label="Partner Nearby"
-              :value="settings.happiness.partner_nearby_bonus"
+              label="Radio broadcast"
+              :value="settings.happiness.target_radio_broadcast"
               :decimals="2"
             />
           </CardContent>
@@ -274,23 +257,60 @@
 
         <Card class="gap-0 py-3">
           <CardHeader class="px-4 pb-2">
-            <CardTitle class="text-lg font-semibold text-theme-primary">Room Bonuses</CardTitle>
-            <CardDescription>Happiness change per 60-second tick</CardDescription>
+            <CardTitle class="text-lg font-semibold text-theme-primary"
+              >Social and housing</CardTitle
+            >
+            <CardDescription>Where a dweller settles, out of 100</CardDescription>
           </CardHeader>
           <CardContent class="px-0">
             <SettingItem
-              label="Living Quarters"
-              :value="settings.happiness.living_quarters_bonus"
+              label="Partner in room"
+              :value="settings.happiness.target_partner"
               :decimals="2"
             />
             <SettingItem
-              label="Training Room"
-              :value="settings.happiness.training_room_bonus"
+              label="Resources high"
+              :value="settings.happiness.target_high_resources"
               :decimals="2"
             />
             <SettingItem
-              label="Radio Room"
-              :value="settings.happiness.radio_room_bonus"
+              label="Resource shortage"
+              :value="settings.happiness.target_low_resources"
+              :decimals="2"
+            />
+            <SettingItem
+              label="Critical shortage"
+              :value="settings.happiness.target_critical_resources"
+              :decimals="2"
+            />
+          </CardContent>
+        </Card>
+
+        <Card class="gap-0 py-3">
+          <CardHeader class="px-4 pb-2">
+            <CardTitle class="text-lg font-semibold text-theme-primary"
+              >Penalties and drift</CardTitle
+            >
+            <CardDescription
+              >Where a dweller settles, out of 100; drift per 60-second tick</CardDescription
+            >
+          </CardHeader>
+          <CardContent class="px-0">
+            <SettingItem
+              label="Per incident"
+              :value="settings.happiness.target_incident"
+              :decimals="2"
+            />
+            <SettingItem label="Idle" :value="settings.happiness.target_idle" :decimals="2" />
+            <SettingItem
+              label="Irradiated"
+              :value="settings.happiness.target_irradiated"
+              :decimals="2"
+            />
+            <SettingItem label="Combat" :value="settings.happiness.target_combat" :decimals="2" />
+            <SettingItem
+              label="Drift per tick"
+              :value="settings.happiness.target_drift"
               :decimals="2"
             />
           </CardContent>

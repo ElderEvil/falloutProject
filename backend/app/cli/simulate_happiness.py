@@ -47,25 +47,6 @@ DEFAULT_TRAINING_RATIO = 0.1
 DEFAULT_HEALTHY_RATIO = 0.8
 DEFAULT_PARTNER_RATIO = 0.3
 
-DEFAULT_BASE_DECAY = 0.5
-DEFAULT_RESOURCE_SHORTAGE_DECAY = 2.0
-DEFAULT_CRITICAL_RESOURCE_DECAY = 5.0
-DEFAULT_INCIDENT_PENALTY = 3.0
-DEFAULT_IDLE_DECAY = 1.0
-
-DEFAULT_WORKING_GAIN = 1.0
-DEFAULT_HIGH_HEALTH_BONUS = 0.5
-DEFAULT_PARTNER_NEARBY_BONUS = 1.0
-
-DEFAULT_LIVING_QUARTERS_BONUS = 1.5
-DEFAULT_TRAINING_ROOM_BONUS = 0.5
-DEFAULT_RADIO_ROOM_BONUS = 1.0
-
-DEFAULT_COMBAT_PENALTY = 2.0
-DEFAULT_TRAINING_GAIN = 0.5
-DEFAULT_HIGH_VAULT_RESOURCES_BONUS = 0.5
-DEFAULT_NO_INCIDENTS_BONUS = 0.3
-
 DEFAULT_RESOURCE_LOW_THRESHOLD = 0.20
 DEFAULT_RESOURCE_CRITICAL_THRESHOLD = 0.05
 
@@ -84,25 +65,6 @@ class HappinessConfig:
     healthy_ratio: float = DEFAULT_HEALTHY_RATIO
     partner_ratio: float = DEFAULT_PARTNER_RATIO
 
-    base_decay: float = DEFAULT_BASE_DECAY
-    resource_shortage_decay: float = DEFAULT_RESOURCE_SHORTAGE_DECAY
-    critical_resource_decay: float = DEFAULT_CRITICAL_RESOURCE_DECAY
-    incident_penalty: float = DEFAULT_INCIDENT_PENALTY
-    idle_decay: float = DEFAULT_IDLE_DECAY
-
-    working_gain: float = DEFAULT_WORKING_GAIN
-    high_health_bonus: float = DEFAULT_HIGH_HEALTH_BONUS
-    partner_nearby_bonus: float = DEFAULT_PARTNER_NEARBY_BONUS
-
-    living_quarters_bonus: float = DEFAULT_LIVING_QUARTERS_BONUS
-    training_room_bonus: float = DEFAULT_TRAINING_ROOM_BONUS
-    radio_room_bonus: float = DEFAULT_RADIO_ROOM_BONUS
-
-    combat_penalty: float = DEFAULT_COMBAT_PENALTY
-    training_gain: float = DEFAULT_TRAINING_GAIN
-    high_vault_resources_bonus: float = DEFAULT_HIGH_VAULT_RESOURCES_BONUS
-    no_incidents_bonus: float = DEFAULT_NO_INCIDENTS_BONUS
-
     resource_low_threshold: float = DEFAULT_RESOURCE_LOW_THRESHOLD
     resource_critical_threshold: float = DEFAULT_RESOURCE_CRITICAL_THRESHOLD
 
@@ -111,10 +73,7 @@ class HappinessConfig:
     resource_drift: float = DEFAULT_RESOURCE_DRIFT
 
     living_rooms: int = 1
-    training_rooms: int = 1
     radio_rooms: int = 1
-
-    model: str = "additive"
 
     @property
     def adults(self) -> int:
@@ -207,11 +166,7 @@ class HappinessSimulator:
         for _ in range(ticks):
             self._drift_resources(vault)
             self._spawn_or_resolve_incidents(vault)
-            delta = (
-                self._calculate_target_delta(vault)
-                if self.cfg.model == "target"
-                else self._calculate_happiness_delta(vault)
-            )
+            delta = self._calculate_target_delta(vault)
             vault.happiness = max(0, min(100, vault.happiness + delta))
             vault.total_ticks += 1
             vault.total_happiness_delta += abs(delta)
@@ -287,75 +242,6 @@ class HappinessSimulator:
         if can_spawn and random.random() < self.cfg.incident_chance_per_tick:
             vault.active_incidents += 1
 
-    def _calculate_happiness_delta(self, vault: VaultState) -> float:
-        delta = 0.0
-        breakdown = vault.delta_breakdown
-
-        delta -= self.cfg.base_decay
-        breakdown["base_decay"] -= self.cfg.base_decay
-
-        resource_penalty = self._resource_penalty(vault)
-        delta -= resource_penalty
-        breakdown["resource"] -= resource_penalty
-
-        if vault.active_incidents > 0:
-            incident_delta = vault.active_incidents * self.cfg.incident_penalty
-            delta -= incident_delta
-            breakdown["incidents"] -= incident_delta
-
-        idle = self.cfg.idle_dwellers
-        if idle > 0:
-            idle_delta = idle * self.cfg.idle_decay
-            delta -= idle_delta
-            breakdown["idle"] -= idle_delta
-
-        working = self.cfg.working_dwellers
-        if working > 0:
-            work_delta = working * self.cfg.working_gain
-            delta += work_delta
-            breakdown["working"] += work_delta
-
-        healthy = self.cfg.healthy_dwellers
-        if healthy > 0:
-            health_delta = healthy * self.cfg.high_health_bonus
-            delta += health_delta
-            breakdown["health"] += health_delta
-
-        partnered = self.cfg.partnered_dwellers
-        if partnered > 0:
-            partner_delta = partnered * self.cfg.partner_nearby_bonus
-            delta += partner_delta
-            breakdown["partner"] += partner_delta
-
-        room_delta = (
-            self.cfg.living_rooms * self.cfg.living_quarters_bonus
-            + self.cfg.training_rooms * self.cfg.training_room_bonus
-            + self.cfg.radio_rooms * self.cfg.radio_room_bonus
-        )
-        delta += room_delta
-        breakdown["rooms"] += room_delta
-
-        if vault.active_incidents > 0:
-            combat_delta = vault.active_incidents * self.cfg.combat_penalty
-            delta -= combat_delta
-            breakdown["combat"] -= combat_delta
-
-        training = self.cfg.training_dwellers
-        if training > 0:
-            train_delta = training * self.cfg.training_gain
-            delta += train_delta
-            breakdown["training"] += train_delta
-
-        all_high = all(getattr(vault, attr) > 0.8 for attr in ("power_pct", "food_pct", "water_pct"))
-        if all_high:
-            delta += self.cfg.high_vault_resources_bonus
-            breakdown["vault_wide"] += self.cfg.high_vault_resources_bonus
-        if vault.active_incidents == 0:
-            delta += self.cfg.no_incidents_bonus
-            breakdown["vault_wide"] += self.cfg.no_incidents_bonus
-
-        return delta
-
     def _build_roster(self) -> list[DwellerSituation]:
         """One synthetic dweller per adult, shaped by the configured ratios."""
         cfg = self.cfg
@@ -377,6 +263,7 @@ class HappinessSimulator:
                     working=working,
                     healthy=healthy,
                     idle=not working and not training,
+                    training=training,
                     in_living_quarters=not working and not training and cfg.living_rooms > 0,
                     working_the_booth=working and index == 0 and booth_staffed,
                     partner_in_room=partnered,
@@ -423,15 +310,6 @@ class HappinessSimulator:
             vault.delta_breakdown[name] += (value / count) * drift
         vault.delta_breakdown["gap"] -= vault.happiness * drift
         return (mean_target - vault.happiness) * drift
-
-    def _resource_penalty(self, vault: VaultState) -> float:
-        penalty = 0.0
-        for pct in (vault.power_pct, vault.food_pct, vault.water_pct):
-            if pct < self.cfg.resource_critical_threshold:
-                penalty += self.cfg.critical_resource_decay
-            elif pct < self.cfg.resource_low_threshold:
-                penalty += self.cfg.resource_shortage_decay
-        return penalty
 
     def _track_happiness_band(self, vault: VaultState) -> None:
         h = vault.happiness
@@ -541,15 +419,7 @@ def run_monte_carlo(config: HappinessConfig, simulation_hours: int, runs: int) -
 
 
 SWEEP_RANGES: dict[str, list[Any]] = {
-    "base_decay": [0.1, 0.3, 0.5, 0.8, 1.0, 1.5],
-    "resource_shortage_decay": [0.5, 1.0, 2.0, 3.0, 5.0],
-    "incident_penalty": [1.0, 2.0, 3.0, 5.0, 8.0],
-    "idle_decay": [0.0, 0.5, 1.0, 1.5, 2.0],
-    "working_gain": [0.5, 1.0, 1.5, 2.0],
     "working_ratio": [0.3, 0.5, 0.7, 0.9],
-    "high_health_bonus": [0.0, 0.3, 0.5, 1.0],
-    "partner_nearby_bonus": [0.0, 0.5, 1.0, 1.5],
-    "living_quarters_bonus": [0.5, 1.0, 1.5, 2.0],
     "incident_chance_per_tick": [0.0, 0.01, 0.02, 0.05, 0.10],
     "resource_drift": [0.0, 0.02, 0.05, 0.10],
 }
@@ -576,14 +446,8 @@ def _print_params(cfg: HappinessConfig) -> None:
     print(f"  training_ratio      = {cfg.training_ratio:.0%} ({cfg.training_dwellers} training)")
     print(f"  healthy_ratio       = {cfg.healthy_ratio:.0%}")
     print(f"  partner_ratio       = {cfg.partner_ratio:.0%}")
-    print(f"  base_decay          = {cfg.base_decay:.1f}/tick")
-    print(f"  resource_decay      = {cfg.resource_shortage_decay:.1f} (shortage)")
-    print(f"  critical_decay      = {cfg.critical_resource_decay:.1f} (critical)")
-    print(f"  incident_penalty    = {cfg.incident_penalty:.1f}/incident")
-    print(f"  idle_decay          = {cfg.idle_decay:.1f}/idle")
-    print(f"  working_gain        = {cfg.working_gain:.1f}/worker")
-    print(f"  room bonuses        = LQ={cfg.living_quarters_bonus:.1f}")
-    print(f"                      = TR={cfg.training_room_bonus:.1f} RD={cfg.radio_room_bonus:.1f}")
+    print(f"  target_drift        = {game_config.happiness.target_drift:.2f}/tick")
+    print(f"  target_base         = {game_config.happiness.target_base:.0f}")
     print(f"  incident_chance     = {cfg.incident_chance_per_tick:.2%}/tick")
     print(f"  resource_drift      = ±{cfg.resource_drift:.2%}/tick")
     print()
@@ -734,15 +598,8 @@ def simulate(
     training_ratio: Annotated[float, typer.Option()] = DEFAULT_TRAINING_RATIO,
     healthy_ratio: Annotated[float, typer.Option()] = DEFAULT_HEALTHY_RATIO,
     partner_ratio: Annotated[float, typer.Option()] = DEFAULT_PARTNER_RATIO,
-    base_decay: Annotated[float, typer.Option()] = DEFAULT_BASE_DECAY,
-    resource_decay: Annotated[float, typer.Option()] = DEFAULT_RESOURCE_SHORTAGE_DECAY,
-    critical_decay: Annotated[float, typer.Option()] = DEFAULT_CRITICAL_RESOURCE_DECAY,
-    incident_penalty: Annotated[float, typer.Option()] = DEFAULT_INCIDENT_PENALTY,
-    idle_decay: Annotated[float, typer.Option()] = DEFAULT_IDLE_DECAY,
-    working_gain: Annotated[float, typer.Option()] = DEFAULT_WORKING_GAIN,
     incident_chance: Annotated[float, typer.Option()] = DEFAULT_INCIDENT_CHANCE_PER_TICK,
     resource_drift: Annotated[float, typer.Option()] = DEFAULT_RESOURCE_DRIFT,
-    model: Annotated[str, typer.Option(help="Happiness model: additive or target")] = "additive",
     detailed: Annotated[bool, typer.Option(help="Show hourly cumulative curves")] = False,
     seed: Annotated[int | None, typer.Option(help="Fix random seed for reproducibility")] = None,
 ) -> None:
@@ -755,15 +612,8 @@ def simulate(
         training_ratio=training_ratio,
         healthy_ratio=healthy_ratio,
         partner_ratio=partner_ratio,
-        base_decay=base_decay,
-        resource_shortage_decay=resource_decay,
-        critical_resource_decay=critical_decay,
-        incident_penalty=incident_penalty,
-        idle_decay=idle_decay,
-        working_gain=working_gain,
         incident_chance_per_tick=incident_chance,
         resource_drift=resource_drift,
-        model=model,
     )
 
     run_simulate_command(

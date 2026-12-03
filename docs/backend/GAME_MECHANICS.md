@@ -339,13 +339,12 @@ even unstaffed, at its base rate; in happiness mode it is silent without someone
 - **Recruitment** — one roll per minute: `base_rate (1/360) × tier_multiplier + base_rate ×
   (charisma × 0.05)` per assigned dweller, then `× (1 + happiness × 0.01)`. A full vault is switched to
   happiness mode automatically and its overseer is notified.
-- **Happiness** — the studio pays `radio.happiness_bonus` per tick per studio that has at least one
-  **working** dweller, to every dweller inside the vault (explorers and quest parties get nothing). The
-  count is per staffed room, not per dweller dressed in the room: an empty studio is silent, and a dweller
-  training or idling there does not staff it.
-- **Working the booth** — a dweller **working** in a radio room also earns the personal
-  `happiness.radio_room_bonus` on top of the vault-wide broadcast; that personal bonus is unchanged by
-  mode.
+- **Happiness** — a staffed studio (at least one **working** dweller) raises the contentment target of
+  every dweller inside the vault by `happiness.target_radio_broadcast` (+7). Explorers and quest parties
+  get nothing. The bonus is per vault, not per dweller dressed in the room: an empty studio is silent, and
+  a dweller training or idling there does not staff it.
+- **Working the booth** — a dweller **working** in a radio room also gets the personal
+  `target_radio_room` (+10) target part; halves of the same mechanic, one vault-wide and one personal.
 - Capacity is `(size // 3) * 2`, so a size-3 studio seats two.
 - **Who answers** — a fresh recruit's rarity comes from the best **staffed** studio, the same tier the
   beacon's risk uses, so stacking studios raises throughput but never odds:
@@ -362,15 +361,16 @@ even unstaffed, at its base rate; in happiness mode it is silent without someone
   rarity but LEGENDARY is never offered to the recycler: a collected name must not be laundered back at a
   tier that could not have attracted it. `get_recruitment_stats` reports both odds so the upgrade is legible.
 
-Known balance debt: a single staffed tier-1 studio pays exactly the base decay (`happiness.base_decay`),
-which makes happiness easy to pin at 100. `happiness.target_mode` (see below) replaces the additive model
-with per-dweller contentment targets; the staffing gate remains the honest floor of the radio mechanic until
-that model is enabled by default.
+The radio no longer pays a flat per-tick bonus: happiness is a contentment target (see below), so a studio
+raises where dwellers settle rather than offsetting decay.
 
-## Happiness: contentment targets (opt-in)
+## Happiness: contentment targets
 
-Happiness runs in one of two models, chosen by `HAPPINESS_TARGET_MODE` (`happiness.target_mode`). The
-additive model — per-tick gains and decay — is the default until the target model is enabled.
+Happiness is modelled as a per-dweller **contentment target**: the sum of the parts below, clamped to
+10–100. Each tick closes `happiness.target_drift` (5%) of the gap between current happiness and the target,
+so a dweller settles within roughly ninety minutes and the equilibrium is readable from the modifiers
+panel (`target`, `drift_per_tick`, and the signed parts). The old per-tick gain/decay model and its config
+fields are gone.
 
 In the target model every dweller has a **contentment target**: the sum of the parts below, clamped to
 0–100. Each tick closes `target_drift` (default 5%) of the gap between current happiness and the target, so
@@ -381,6 +381,7 @@ a dweller settles within roughly ninety minutes and the equilibrium is readable 
 |---|---|
 | Base | 40 |
 | Working | +15 |
+| Training | +5 |
 | Healthy, while working | +5 |
 | In living quarters | +10 |
 | Working the radio booth | +10 |
@@ -392,28 +393,30 @@ a dweller settles within roughly ninety minutes and the equilibrium is readable 
 | Floor (clamp, named in the parts) | to 10 |
 | Irradiated | −10 |
 | In combat | −15 |
+| Happiness pet equipped | +10 |
+| Coworker discomfort (feral, hostile race) | −10 |
+| Each rival in the room (max 2) | −10 |
 
 Settled values for common situations: idle adult in a corridor 30, idle in living quarters 40, basic
 healthy worker 65, developed dweller (quarters, partner, job, healthy) 85, the same vault with the studio
 on air 92, mid-incident 70, during a shortage 55, DJ working the booth 82. A dweller with a shortage, an
 incident and no job settles at the floor of 10, so the despair threshold still bites in a crisis.
 
-Rules that differ from the additive model:
+Rules worth knowing:
 
-- **Idle adults drift too.** The additive model skips idle dwellers, freezing them; a target has to reach
-  them or a forgotten dweller sits at 100 forever. Children and teens are still skipped: they cannot hold
-  a job, so idling is not their fault.
+- **Idle adults drift too.** Skipping them would freeze a forgotten dweller at whatever it last held, so
+  they settle at 30 (corridor) or 40 (living quarters). Children and teens are skipped: they cannot hold a
+  job, so idling is not their fault.
 - **A vault holds one studio** (capacity `(size // 3) * 2`, so a size-3 studio seats two), so the broadcast
   is a single +7 whenever the studio is staffed in happiness mode — never a stack.
 - **Combat is a target term**, not a per-tick penalty: a fighting dweller settles lower while the fight
   lasts.
-- **Broadcasts reach only dwellers inside the vault**, like the additive model: explorers and quest parties
-  get no part of it.
+- **Broadcasts reach only dwellers inside the vault**: explorers and quest parties get no part of it.
 - **The floor is 10**, matching the tick's persisted clamp, and the clamp appears as a signed `Floor` part
   so the breakdown still sums to the reported target.
 
-The balance simulator mirrors both models: `uv run python -m app.cli.simulate_happiness --model target`
-uses the same `contentment_target` function as the service, so the tool cannot disagree with the game.
+The balance simulator calls the same `contentment_target` function as the service
+(`uv run python -m app.cli.simulate_happiness`), so the tool cannot disagree with the game.
 
 
 ## Notification preferences

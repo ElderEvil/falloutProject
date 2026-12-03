@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.66.0 (2026-12-03)
+
+### Features
+
+* **quests:** offer a few next steps instead of the whole catalog eda7f67
+
 ## 3.65.0 (2026-12-03)
 
 ### Features

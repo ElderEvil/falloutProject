@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
+import { defineComponent } from 'vue'
 import RelationshipCard from '@/modules/social/components/relationships/RelationshipCard.vue'
 import { makeDweller } from '../../helpers/dwellerFixtures'
 
@@ -48,28 +49,36 @@ const mountCard = (
     dweller2?: Record<string, unknown>
   } = {}
 ) =>
-  mount(RelationshipCard, {
-    props: {
-      relationship: relationship(options.relationship),
-      dweller1: { ...dweller1, ...options.dweller1 },
-      dweller2: { ...dweller2, ...options.dweller2 },
-      children: options.children ?? [],
-      pregnancy: options.pregnancy ?? null,
-      generation: options.generation ?? 1,
-    },
-    global: {
-      stubs: {
-        DwellerPortrait: {
-          template: '<span class="dweller-portrait-stub" :data-alt="alt" />',
-          props: ['alt'],
-        },
-        DwellerGenderBadge: {
-          template: '<span class="dweller-gender-stub" :data-gender="gender" />',
-          props: ['gender', 'size'],
+  // The card brings its own tooltip provider, so this mounts the way the page mounts it.
+  mount(
+    defineComponent({
+      components: { RelationshipCard },
+      inheritAttrs: false,
+      template: '<RelationshipCard v-bind="$attrs" />',
+    }),
+    {
+      attrs: {
+        relationship: relationship(options.relationship),
+        dweller1: { ...dweller1, ...options.dweller1 },
+        dweller2: { ...dweller2, ...options.dweller2 },
+        children: options.children ?? [],
+        pregnancy: options.pregnancy ?? null,
+        generation: options.generation ?? 1,
+      },
+      global: {
+        stubs: {
+          DwellerPortrait: {
+            template: '<span class="dweller-portrait-stub" :data-alt="alt" />',
+            props: ['alt'],
+          },
+          DwellerGenderBadge: {
+            template: '<span class="dweller-gender-stub" :data-gender="gender" />',
+            props: ['gender', 'size'],
+          },
         },
       },
-    },
-  })
+    }
+  )
 
 const actionableButton = (wrapper: ReturnType<typeof mount>, label: string) =>
   wrapper.findAll('button').find((button) => button.text().trim() === label)
@@ -222,7 +231,7 @@ describe('RelationshipCard', () => {
     expect(moves.map((button) => button.text())).toEqual(['Move Alice', 'Move Bob'])
 
     await moves[1].trigger('click')
-    expect(wrapper.emitted('separate')).toEqual([['d2']])
+    expect(wrapper.findComponent(RelationshipCard).emitted('separate')).toEqual([['d2']])
   })
 
   it('offers no move once the pair is apart', () => {
@@ -252,14 +261,21 @@ describe('RelationshipCard', () => {
   })
 
   it('gives an image and a fallback icon the same portrait frame', () => {
-    const wrapper = mount(RelationshipCard, {
-      props: {
-        relationship: relationship(),
-        dweller1: { ...dweller1, thumbnail_url: '/static/alice.png' },
-        dweller2,
-      },
-      global: { stubs: { DwellerGenderBadge: true } },
-    })
+    const wrapper = mount(
+      defineComponent({
+        components: { RelationshipCard },
+        inheritAttrs: false,
+        template: '<RelationshipCard v-bind="$attrs" />',
+      }),
+      {
+        attrs: {
+          relationship: relationship(),
+          dweller1: { ...dweller1, thumbnail_url: '/static/alice.png' },
+          dweller2,
+        },
+        global: { stubs: { DwellerGenderBadge: true } },
+      }
+    )
 
     const frames = wrapper.findAll('.dweller-portrait-frame')
     expect(frames).toHaveLength(2)
@@ -336,10 +352,13 @@ describe('RelationshipCard', () => {
   it('treats both dweller identities as direct roster links', async () => {
     const wrapper = mountCard()
 
-    await wrapper.get('button[title="View Alice Smith"]').trigger('click')
-    await wrapper.get('button[title="View Bob Jones"]').trigger('click')
+    await wrapper.get('button[aria-label="View Alice Smith"]').trigger('click')
+    await wrapper.get('button[aria-label="View Bob Jones"]').trigger('click')
 
-    expect(wrapper.emitted('select-dweller')).toEqual([['d1'], ['d2']])
+    expect(wrapper.findComponent(RelationshipCard).emitted('select-dweller')).toEqual([
+      ['d1'],
+      ['d2'],
+    ])
   })
 
   describe('family strip for partner relationships', () => {

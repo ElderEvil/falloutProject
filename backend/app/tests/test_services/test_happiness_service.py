@@ -129,25 +129,19 @@ class TestHappinessService:
             partner_id=None,
         )
         assert recipient.is_in_vault is receives_radio
+        await _set_resources(async_session, vault)
         vault.radio_mode = "recruitment"
         async_session.add_all([test_room, working_dweller, vault])
         await async_session.commit()
-        await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=120)
-        await async_session.refresh(recipient)
-        without_radio = recipient.happiness
-        recipient.happiness = 50
+        quiet = await happiness_service.get_happiness_modifiers(async_session, recipient.id)
         vault.radio_mode = "happiness"
-        async_session.add_all([recipient, vault])
+        async_session.add(vault)
         await async_session.commit()
-        await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=120)
-        await async_session.refresh(recipient)
-        expected_bonus = game_config.radio.happiness_bonus * 2 if receives_radio else 0
-        assert recipient.happiness - without_radio == pytest.approx(expected_bonus)
-        modifiers = await happiness_service.get_happiness_modifiers(async_session, recipient.id)
-        radio_modifiers = [e for e in modifiers["positive"] if e["name"] == "Radio (Happiness Mode)"]
-        assert bool(radio_modifiers) is receives_radio
-        if receives_radio:
-            assert radio_modifiers[0]["value"] == pytest.approx(game_config.radio.happiness_bonus)
+        on_air = await happiness_service.get_happiness_modifiers(async_session, recipient.id)
+        expected = game_config.happiness.target_radio_broadcast if receives_radio else 0.0
+        assert on_air["target"] - quiet["target"] == pytest.approx(expected)
+        names = {entry["name"] for entry in on_air["positive"]}
+        assert ("Radio broadcast" in names) is receives_radio
 
     async def test_radio_broadcast_requires_a_working_dweller(
         self, async_session: AsyncSession, vault: Vault, working_dweller: Dweller, test_room: Room
@@ -336,7 +330,7 @@ class TestHappinessService:
         ("bucket", "name", "attrs", "incident"),
         [
             ("positive", "Training", {"status": "training"}, False),
-            ("negative", "Low Health", {"status": "working", "health": 25}, False),
+            ("positive", "Working", {"status": "working"}, False),
             ("negative", "Idle", {"status": "idle"}, False),
             ("negative", "Incident", {"status": "working"}, True),
         ],
@@ -354,18 +348,29 @@ class TestHappinessService:
         assert any(name in entry for entry in names) if incident else name in names
 
     async def test_pet_happiness_bonus(self, async_session: AsyncSession, vault: Vault):
+        # Equipment is adult-only, so pin the age group: the factory picks one at random.
         dweller = await _healthy(
-            async_session, vault, first_name="Pet", last_name="Owner", status="training", happiness=50
+            async_session,
+            vault,
+            first_name="Pet",
+            last_name="Owner",
+            status="training",
+            happiness=50,
+            age_group=AgeGroupEnum.ADULT,
         )
-        baseline = await HappinessService._calculate_happiness_change(
-            async_session, dweller, FACTORS, seconds_passed=60
+        await _set_resources(async_session, vault)
+        without_pet = await happiness_service.get_happiness_modifiers(async_session, dweller.id)
+        # Equip a happiness pet (Mr. Pebbles) through the real FK path so the reload yields a valid row.
+        pet = await crud.pet.create(
+            async_session, obj_in={"name": "Mr. Pebbles", "rarity": RarityEnum.LEGENDARY, "value": 500}
         )
-        # Equip a happiness pet (Mr. Pebbles: happiness=0.25).
-        dweller.pet = Pet(name="Mr. Pebbles", rarity="Legendary")
-        with_pet = await HappinessService._calculate_happiness_change(
-            async_session, dweller, FACTORS, seconds_passed=60
-        )
-        assert with_pet == pytest.approx(baseline + 0.25)
+        await crud.pet.equip(db_session=async_session, item_id=pet.id, dweller_id=dweller.id)
+        # A real request starts with the pet unloaded, so the service has to load it itself.
+        async_session.expire(dweller, ["pet"])
+        with_pet = await happiness_service.get_happiness_modifiers(async_session, dweller.id)
+        assert with_pet["target"] - without_pet["target"] == pytest.approx(game_config.happiness.target_pet)
+        names = {entry["name"] for entry in with_pet["positive"]}
+        assert "Pet" in names
 
     async def test_pet_happiness_bonus_end_to_end(self, async_session: AsyncSession, vault: Vault):
         dweller = await _healthy(
@@ -414,7 +419,9 @@ async def test_feral_coworker_and_rival_reduce_happiness(async_session: AsyncSes
         dwellers_by_room={room_id: [dweller, feral]},
         rivals_by_dweller={},
     )
-    assert with_feral == pytest.approx(baseline - DISCOMFORT_EFFECTS[DiscomfortSeverity.STRONG].happiness_penalty)
+    cfg = game_config.happiness
+    strong_steps = DiscomfortSeverity.STRONG.rank + 1
+    assert with_feral == pytest.approx(baseline + cfg.target_discomfort_step * strong_steps * cfg.target_drift)
     rival = SimpleNamespace(id=uuid4(), room_id=room_id)
     with_rival = await HappinessService._calculate_happiness_change(
         async_session,
@@ -424,7 +431,7 @@ async def test_feral_coworker_and_rival_reduce_happiness(async_session: AsyncSes
         dwellers_by_room={room_id: [dweller, rival]},
         rivals_by_dweller={dweller.id: {rival.id}},
     )
-    assert with_rival == pytest.approx(baseline - game_config.relationship.rival_happiness_penalty)
+    assert with_rival == pytest.approx(baseline + cfg.target_rival * cfg.target_drift)
 
 
 async def _create_resting_dweller(
@@ -443,24 +450,21 @@ async def _create_resting_dweller(
 async def test_resting_living_quarters_bonus_is_net_positive(
     async_session: AsyncSession, vault: Vault, test_room: Room
 ) -> None:
-    living = await _create_resting_dweller(
-        async_session, vault, await _room(async_session, vault, "Living Quarters"), first_name="Home"
-    )
+    living_room = await _room(async_session, vault, "Living Quarters")
+    living = await _create_resting_dweller(async_session, vault, living_room, first_name="Home")
     away = await _create_resting_dweller(async_session, vault, test_room, first_name="Away")
+    rooms = {living_room.id: living_room, test_room.id: test_room}
     living_delta = await HappinessService._calculate_happiness_change(
-        async_session, living, HALF_RESOURCES, seconds_passed=60
+        async_session, living, HALF_RESOURCES, seconds_passed=60, rooms_by_id=rooms
     )
     power_delta = await HappinessService._calculate_happiness_change(
-        async_session, away, HALF_RESOURCES, seconds_passed=60
+        async_session, away, HALF_RESOURCES, seconds_passed=60, rooms_by_id=rooms
     )
-    expected_living = (
-        game_config.happiness.living_quarters_bonus
-        - game_config.happiness.base_decay
-        + game_config.happiness.no_incidents_bonus
-    )
-    expected_power = game_config.happiness.no_incidents_bonus - game_config.happiness.base_decay
-    assert living_delta == pytest.approx(expected_living)
-    assert power_delta == pytest.approx(expected_power)
+    cfg = game_config.happiness
+    living_target = cfg.target_base + cfg.target_living_quarters + cfg.target_high_resources
+    power_target = cfg.target_base + cfg.target_high_resources
+    assert living_delta == pytest.approx((living_target - 50) * cfg.target_drift)
+    assert power_delta == pytest.approx((power_target - 50) * cfg.target_drift)
     assert living_delta > 0
     assert power_delta < 0
 
@@ -493,10 +497,11 @@ async def test_working_gain_stays_exclusive_to_working(async_session: AsyncSessi
     working_delta = await HappinessService._calculate_happiness_change(
         async_session, working, HALF_RESOURCES, seconds_passed=60
     )
-    expected_extra = game_config.happiness.working_gain
-    if game_config.happiness.high_health_threshold < 1.0:
-        expected_extra += game_config.happiness.high_health_bonus
-    assert working_delta - resting_delta == pytest.approx(expected_extra)
+    cfg = game_config.happiness
+    expected_extra = cfg.target_working
+    if cfg.high_health_threshold < 1.0:
+        expected_extra += cfg.target_healthy
+    assert working_delta - resting_delta == pytest.approx(expected_extra * cfg.target_drift)
 
 
 @pytest.mark.asyncio
@@ -509,21 +514,16 @@ async def test_modifiers_show_living_quarters_for_resting_dweller(
     away = await _create_resting_dweller(async_session, vault, test_room, first_name="Away")
     living_modifiers = await happiness_service.get_happiness_modifiers(async_session, living.id)
     living_positive = {entry["name"]: entry["value"] for entry in living_modifiers["positive"]}
-    assert "Living Quarters" in living_positive
-    assert living_positive["Living Quarters"] == pytest.approx(game_config.happiness.living_quarters_bonus)
+    assert "Living quarters" in living_positive
+    assert living_positive["Living quarters"] == pytest.approx(game_config.happiness.target_living_quarters)
     power_modifiers = await happiness_service.get_happiness_modifiers(async_session, away.id)
     power_positive = [entry["name"] for entry in power_modifiers["positive"]]
     assert "Living Quarters" not in power_positive
 
 
-@pytest.fixture
-def contentment_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(game_config.happiness, "target_mode", True)
-
-
 @pytest.mark.asyncio
-async def test_target_mode_closes_five_percent_of_the_gap(
-    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+async def test_one_tick_closes_five_percent_of_the_gap(
+    async_session: AsyncSession, vault: Vault, test_room: Room
 ) -> None:
     dweller = await _healthy(
         async_session, vault, room=test_room, first_name="Tight", last_name="Loop", status="working", happiness=50
@@ -536,11 +536,16 @@ async def test_target_mode_closes_five_percent_of_the_gap(
     target = cfg.target_base + cfg.target_working + cfg.target_healthy + cfg.target_high_resources
     assert delta == pytest.approx((target - 50) * cfg.target_drift)
 
+    # A long offline window must converge on the target, never sail past it.
+    overnight = await HappinessService._calculate_happiness_change(
+        async_session, dweller, FACTORS, seconds_passed=8 * 3600, rooms_by_id={test_room.id: test_room}
+    )
+    assert overnight == pytest.approx(target - 50)
+    assert overnight > 0
+
 
 @pytest.mark.asyncio
-async def test_target_mode_pulls_idle_adults_toward_the_floor(
-    async_session: AsyncSession, vault: Vault, contentment_mode: None
-) -> None:
+async def test_idle_adults_drift_toward_the_floor(async_session: AsyncSession, vault: Vault) -> None:
     quarters = await _room(async_session, vault, "Living Quarters")
     idle = await _healthy(
         async_session,
@@ -564,9 +569,7 @@ async def test_target_mode_pulls_idle_adults_toward_the_floor(
 
 
 @pytest.mark.asyncio
-async def test_target_mode_leaves_children_alone(
-    async_session: AsyncSession, vault: Vault, contentment_mode: None
-) -> None:
+async def test_idle_children_are_left_alone(async_session: AsyncSession, vault: Vault) -> None:
     quarters = await _room(async_session, vault, "Living Quarters")
     child = await _healthy(
         async_session,
@@ -586,7 +589,7 @@ async def test_target_mode_leaves_children_alone(
 
 @pytest.mark.asyncio
 async def test_modifiers_report_the_contentment_target(
-    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+    async_session: AsyncSession, vault: Vault, test_room: Room
 ) -> None:
     await _set_resources(async_session, vault, level=90)
     dweller = await _healthy(
@@ -604,8 +607,8 @@ async def test_modifiers_report_the_contentment_target(
 
 
 @pytest.mark.asyncio
-async def test_target_mode_clears_a_soft_deleted_partner(
-    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
+async def test_soft_deleted_partner_is_cleared_by_the_tick(
+    async_session: AsyncSession, vault: Vault, test_room: Room
 ) -> None:
     await _set_resources(async_session, vault, level=90)
     dweller = await _healthy(
@@ -623,9 +626,7 @@ async def test_target_mode_clears_a_soft_deleted_partner(
 
 
 @pytest.mark.asyncio
-async def test_target_mode_gives_explorers_no_broadcast(
-    async_session: AsyncSession, vault: Vault, test_room: Room, contentment_mode: None
-) -> None:
+async def test_explorers_get_no_broadcast(async_session: AsyncSession, vault: Vault, test_room: Room) -> None:
     await _set_resources(async_session, vault, level=90)
     test_room.name = "Radio studio"
     speaker = await _healthy(

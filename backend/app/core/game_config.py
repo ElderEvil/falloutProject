@@ -380,32 +380,9 @@ class HappinessConfig(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="HAPPINESS_")
 
-    # Decay rates (per 60s tick)
-    base_decay: float = Field(default=0.5, description="Natural happiness decay", ge=0.0)
-    resource_shortage_decay: float = Field(default=2.0, description="Extra decay when resources <20%", ge=0.0)
-    critical_resource_decay: float = Field(default=5.0, description="Extra decay when resources <5%", ge=0.0)
-    incident_penalty: float = Field(default=3.0, description="Penalty per active incident", ge=0.0)
-    idle_decay: float = Field(default=1.0, description="Extra decay for idle dwellers", ge=0.0)
-
-    # Gain rates (per 60s tick)
-    working_gain: float = Field(default=1.0, description="Gain when working", ge=0.0)
-    high_health_bonus: float = Field(default=0.5, description="Bonus when health >80%", ge=0.0)
-    partner_nearby_bonus: float = Field(default=1.0, description="Bonus when partner in same room", ge=0.0)
-
-    living_quarters_bonus: float = Field(default=1.5, ge=0.0)
-    training_room_bonus: float = Field(default=0.5, ge=0.0)
-    radio_room_bonus: float = Field(default=1.0, ge=0.0)
-
-    combat_penalty: float = Field(default=2.0, description="Fighting is stressful", ge=0.0)
-    training_gain: float = Field(default=0.5, description="Learning is fulfilling", ge=0.0)
-
-    high_vault_resources_bonus: float = Field(default=0.5, description="Bonus when all resources >80%", ge=0.0)
-    no_incidents_bonus: float = Field(default=0.3, description="Bonus when no active incidents", ge=0.0)
-
     high_health_threshold: float = Field(default=0.8, ge=0.0, le=1.0)
     critical_resource_threshold: float = Field(default=0.05, ge=0.0, le=1.0)
     radiation_penalty_threshold: int = Field(default=50, description="RAD level above which happiness drops", ge=0)
-    radiation_penalty: float = Field(default=1.0, description="Happiness decay for irradiated dwellers", ge=0.0)
 
     # Sentiment to happiness delta mapping (sentiment -5..+5 → delta -10..+10)
     sentiment_delta_mapping: dict[Annotated[int, Field(ge=-5, le=5)], Annotated[int, Field(ge=-10, le=10)]] = Field(
@@ -425,16 +402,14 @@ class HappinessConfig(BaseSettings):
         description="Lookup table mapping sentiment score (-5..+5) to happiness delta (-10..+10)",
     )
 
-    # Contentment targets (HAPPINESS_TARGET_MODE): happiness settles at the sum of these parts.
+    # Contentment targets: happiness settles at the sum of these parts.
     # They are target contributions, not per-tick rates; target_drift is the share of the gap closed per tick.
-    target_mode: bool = Field(
-        default=False, description="Drift toward a per-dweller contentment target instead of adding deltas"
-    )
     target_drift: float = Field(
         default=0.05, description="Share of the gap to the target closed per tick", ge=0.0, le=1.0
     )
     target_base: float = Field(default=40.0)
     target_working: float = Field(default=15.0)
+    target_training: float = Field(default=5.0)
     target_healthy: float = Field(default=5.0)
     target_living_quarters: float = Field(default=10.0)
     target_radio_room: float = Field(default=10.0)
@@ -447,6 +422,10 @@ class HappinessConfig(BaseSettings):
     target_idle: float = Field(default=-15.0)
     target_irradiated: float = Field(default=-10.0)
     target_combat: float = Field(default=-15.0)
+    target_pet: float = Field(default=10.0)
+    target_discomfort_step: float = Field(default=-5.0, description="Target cost per discomfort severity step")
+    target_rival: float = Field(default=-10.0)
+    target_rival_max: int = Field(default=2, ge=1)
 
     def get_happiness_delta(self, sentiment: int) -> int:
         """Map a sentiment score (-5..+5) to a happiness delta (-10..+10); 0 when unmapped."""

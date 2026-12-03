@@ -21,6 +21,7 @@ class DwellerSituation:
     working: bool
     healthy: bool
     idle: bool
+    training: bool
     in_living_quarters: bool
     working_the_booth: bool
     partner_in_room: bool
@@ -29,6 +30,18 @@ class DwellerSituation:
     resource_state: str
     incident_count: int
     broadcast_active: bool
+    has_happiness_pet: bool = False
+    discomfort_rank: int = 0
+    rival_count: int = 0
+
+
+def drift_share(ticks: float) -> float:
+    """Share of the gap to the target closed over ``ticks`` 60-second ticks.
+
+    Compounded per tick rather than linear, so a long offline window converges on the target instead of
+    overshooting past it, and the result stays inside 0..1 for any tick count.
+    """
+    return 1.0 - (1.0 - game_config.happiness.target_drift) ** max(0.0, ticks)
 
 
 def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, float]]:
@@ -43,6 +56,8 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Working"] = cfg.target_working
         if situation.healthy:
             parts["Healthy"] = cfg.target_healthy
+    if situation.training:
+        parts["Training"] = cfg.target_training
     if situation.in_living_quarters:
         parts["Living quarters"] = cfg.target_living_quarters
     if situation.working_the_booth:
@@ -66,6 +81,14 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Radiation"] = cfg.target_irradiated
     if situation.in_combat:
         parts["Combat"] = cfg.target_combat
+    if situation.has_happiness_pet:
+        parts["Pet"] = cfg.target_pet
+    if situation.discomfort_rank:
+        # Severity gradient: mild costs one step, moderate two, strong three.
+        parts["Coworker discomfort"] = cfg.target_discomfort_step * situation.discomfort_rank
+    rivals = min(situation.rival_count, cfg.target_rival_max)
+    if rivals:
+        parts["Rivals"] = cfg.target_rival * rivals
     total = sum(parts.values())
     target = max(HAPPINESS_FLOOR, min(HAPPINESS_CEILING, total))
     if target != total:

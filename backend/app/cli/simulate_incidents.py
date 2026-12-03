@@ -70,7 +70,8 @@ DEFAULT_LEVEL_BONUS_MULTIPLIER = game_config.combat.level_bonus_multiplier
 DEFAULT_CAPS_REWARD_BASE = game_config.combat.caps_reward_base
 DEFAULT_CAPS_REWARD_PER_DIFFICULTY = game_config.combat.caps_reward_per_difficulty
 
-DEFAULT_HAPPINESS_PENALTY_ACTIVE = game_config.happiness.incident_penalty
+# This simulator runs its own simple incident/happiness model, so it does not read the game config.
+DEFAULT_HAPPINESS_PENALTY_ACTIVE = 3.0
 DEFAULT_HEAL_PER_TICK = game_config.health.regen_per_tick
 
 # Responder-selection knobs (simulator-only).

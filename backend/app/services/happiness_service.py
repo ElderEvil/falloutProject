@@ -1,6 +1,7 @@
 """Service for managing dweller happiness system."""
 
 import logging
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -16,8 +17,8 @@ from app.models.dweller import Dweller
 from app.models.incident import Incident
 from app.models.room import Room
 from app.models.vault import Vault
-from app.options.pet_modifiers import MAX_PCT_BONUS, pet_modifiers_for
-from app.options.races import DISCOMFORT_EFFECTS, discomfort_between
+from app.options.pet_modifiers import pet_modifiers_for
+from app.options.races import discomfort_between
 from app.services.radio_service import RadioService
 from app.utils.exceptions import ResourceNotFoundException
 from app.utils.happiness import (
@@ -26,6 +27,7 @@ from app.utils.happiness import (
     RESOURCE_OK,
     DwellerSituation,
     contentment_target,
+    drift_share,
 )
 
 logger = logging.getLogger(__name__)
@@ -97,9 +99,7 @@ class HappinessService:
         for dweller in dwellers:
             # The additive path froze idle dwellers; a contentment target has to reach them.
             # Non-adults cannot hold a job, so idling is not their fault and they keep the old skip.
-            if dweller.status == "idle" and (
-                not game_config.happiness.target_mode or dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}
-            ):
+            if dweller.status == "idle" and dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}:
                 stats["dwellers_processed"] += 1
                 continue
 
@@ -193,10 +193,13 @@ class HappinessService:
         *,
         room: Room | None = None,
         partner: Dweller | None = None,
+        coworkers: Sequence[Dweller] = (),
+        rival_ids: set[UUID] | None = None,
     ) -> DwellerSituation:
         """Resolve one dweller's happiness inputs into a contentment situation."""
         room_name = (room.name or "").lower() if room is not None else ""
         health_ratio = dweller.health / dweller.effective_max_health
+        rival_ids = rival_ids or set()
         if vault_factors["has_critical_resources"]:
             resources = RESOURCE_CRITICAL
         elif vault_factors["has_low_resources"]:
@@ -207,6 +210,7 @@ class HappinessService:
             working=dweller.status == "working",
             healthy=health_ratio > game_config.happiness.high_health_threshold,
             idle=dweller.status == "idle",
+            training=dweller.status == "training",
             in_living_quarters=dweller.room_id is not None and ("living" in room_name or "quarters" in room_name),
             working_the_booth=dweller.status == "working" and "radio" in room_name,
             partner_in_room=partner is not None and dweller.room_id is not None and partner.room_id == dweller.room_id,
@@ -214,8 +218,18 @@ class HappinessService:
             in_combat=dweller.status == "combat",
             resource_state=resources,
             incident_count=vault_factors["active_incident_count"],
-            # Explorers and quest parties get no broadcast, exactly like the additive path.
+            # Explorers and quest parties get no broadcast.
             broadcast_active=vault_factors.get("happiness_broadcast_active", False) and dweller.is_in_vault,
+            has_happiness_pet=bool(pet_modifiers_for(dweller).happiness),
+            discomfort_rank=max(
+                (
+                    discomfort.severity.rank + 1
+                    for coworker in coworkers
+                    if (discomfort := discomfort_between(dweller, coworker))
+                ),
+                default=0,
+            ),
+            rival_count=sum(1 for coworker in coworkers if coworker.id in rival_ids),
         )
 
     @staticmethod
@@ -226,18 +240,25 @@ class HappinessService:
         *,
         rooms_by_id: dict[UUID, Room] | None = None,
         partners_by_id: dict[UUID, Dweller] | None = None,
+        dwellers_by_room: dict[UUID, list[Dweller]] | None = None,
+        rivals_by_dweller: dict[UUID, set[UUID]] | None = None,
     ) -> float:
         """One tick of drift toward the dweller's contentment target."""
         room = rooms_by_id.get(dweller.room_id) if rooms_by_id and dweller.room_id else None
         partner = partners_by_id.get(dweller.partner_id) if partners_by_id and dweller.partner_id else None
+        same_room = dwellers_by_room.get(dweller.room_id, []) if dwellers_by_room and dweller.room_id else []
+        coworkers = [coworker for coworker in same_room if coworker.id != dweller.id]
+        rival_ids = rivals_by_dweller.get(dweller.id, set()) if rivals_by_dweller else None
         target, _parts = contentment_target(
-            HappinessService._situation(dweller, vault_factors, room=room, partner=partner)
+            HappinessService._situation(
+                dweller, vault_factors, room=room, partner=partner, coworkers=coworkers, rival_ids=rival_ids
+            )
         )
-        return (target - dweller.happiness) * game_config.happiness.target_drift * tick_multiplier
+        return (target - dweller.happiness) * drift_share(tick_multiplier)
 
     @staticmethod
     async def _calculate_happiness_change(
-        db_session: AsyncSession,
+        _db_session: AsyncSession,
         dweller: Dweller,
         vault_factors: dict,
         seconds_passed: int,
@@ -256,141 +277,15 @@ class HappinessService:
             logger.warning("Clearing stale partner reference for dweller %s", dweller.id)
             dweller.partner_id = None
 
-        if game_config.happiness.target_mode:
-            return HappinessService._target_delta(
-                dweller,
-                vault_factors,
-                tick_multiplier,
-                rooms_by_id=rooms_by_id,
-                partners_by_id=partners_by_id,
-            )
-
-        # Start with base decay
-        change = -game_config.happiness.base_decay * tick_multiplier
-
-        # === NEGATIVE FACTORS ===
-
-        # Resource shortages
-        if vault_factors["has_critical_resources"]:
-            change -= game_config.happiness.critical_resource_decay * tick_multiplier
-        elif vault_factors["has_low_resources"]:
-            change -= game_config.happiness.resource_shortage_decay * tick_multiplier
-
-        # Active incidents
-        if vault_factors["active_incident_count"] > 0:
-            change -= game_config.happiness.incident_penalty * vault_factors["active_incident_count"] * tick_multiplier
-
-        # Idle dwellers
-        if dweller.status == "idle":
-            change -= game_config.happiness.idle_decay * tick_multiplier
-
-        # Low health penalty
-        health_ratio = dweller.health / dweller.effective_max_health
-        if health_ratio < 0.3:  # Below 30% health
-            change -= 2.0 * tick_multiplier
-        elif health_ratio < 0.5:  # Below 50% health
-            change -= 1.0 * tick_multiplier
-
-        # Radiation penalty
-        if dweller.radiation > game_config.happiness.radiation_penalty_threshold:
-            change -= game_config.happiness.radiation_penalty * tick_multiplier
-
-        # === POSITIVE FACTORS ===
-
-        # Working dwellers gain happiness
-        if dweller.status == "working" and dweller.room_id:
-            change += game_config.happiness.working_gain * tick_multiplier
-
-            # Bonus for high health while working
-            if health_ratio > game_config.happiness.high_health_threshold:
-                change += game_config.happiness.high_health_bonus * tick_multiplier
-
-        # Room comfort reaches resting occupants too (#1454); working_gain stays working-only.
-        if dweller.room_id and dweller.status in ("working", "resting"):
-            room = (
-                rooms_by_id.get(dweller.room_id)
-                if rooms_by_id is not None
-                else await room_crud.get_or_none(db_session, dweller.room_id)
-            )
-            if room:
-                room_name_lower = (room.name or "").lower()
-                # Living quarters bonus (romance, privacy, comfort)
-                if "living" in room_name_lower or "quarters" in room_name_lower:
-                    change += game_config.happiness.living_quarters_bonus * tick_multiplier
-                # Radio room bonus (entertainment, music)
-                elif dweller.status == "working" and "radio" in room_name_lower:
-                    change += game_config.happiness.radio_room_bonus * tick_multiplier
-
-        # Training gives happiness (learning, self-improvement, purpose)
-        if dweller.status == "training":
-            change += game_config.happiness.training_gain * tick_multiplier
-
-        # Combat reduces happiness (stress, fear, danger)
-        if dweller.status == "combat":
-            change -= game_config.happiness.combat_penalty * tick_multiplier
-
-        # Partner bonus
-        if dweller.partner_id:
-            if partners_by_id is None:
-                try:
-                    partner = await dweller_crud.get(db_session, dweller.partner_id)
-                except ResourceNotFoundException:
-                    partner = None
-            else:
-                partner = partners_by_id.get(dweller.partner_id)
-
-            if partner is None:
-                logger.warning("Clearing stale partner reference for dweller %s", dweller.id)
-                dweller.partner_id = None
-            else:
-                # Base partner bonus
-                change += game_config.happiness.partner_nearby_bonus * tick_multiplier / 60.0  # Normalize bonus
-
-                # Extra bonus if in same room
-                if dweller.room_id and dweller.room_id == partner.room_id:
-                    change += game_config.happiness.partner_nearby_bonus * tick_multiplier
-
-        # High vault resources bonus
-        if (
-            vault_factors["power_ratio"] > 0.8
-            and vault_factors["food_ratio"] > 0.8
-            and vault_factors["water_ratio"] > 0.8
-        ):
-            change += game_config.happiness.high_vault_resources_bonus * tick_multiplier
-
-        # No incidents bonus
-        if vault_factors["active_incident_count"] == 0:
-            change += game_config.happiness.no_incidents_bonus * tick_multiplier
-
-        # Radio happiness bonus (when in happiness mode)
-        if dweller.is_in_vault:
-            change += vault_factors["radio_happiness_bonus"] * tick_multiplier
-
-        # Pet happiness bonus (additive fraction, capped)
-        pet_effect = pet_modifiers_for(dweller)
-        if pet_effect.happiness:
-            change += min(pet_effect.happiness, MAX_PCT_BONUS) * tick_multiplier
-
-        coworkers = (
-            [coworker for coworker in dwellers_by_room.get(dweller.room_id, []) if coworker.id != dweller.id]
-            if dwellers_by_room is not None and dweller.room_id is not None
-            else []
+        return HappinessService._target_delta(
+            dweller,
+            vault_factors,
+            tick_multiplier,
+            rooms_by_id=rooms_by_id,
+            partners_by_id=partners_by_id,
+            dwellers_by_room=dwellers_by_room,
+            rivals_by_dweller=rivals_by_dweller,
         )
-        if coworkers:
-            discomforts = [
-                discomfort for coworker in coworkers if (discomfort := discomfort_between(dweller, coworker))
-            ]
-            if discomforts:
-                worst = max(discomforts, key=lambda item: item.severity.rank)
-                change -= DISCOMFORT_EFFECTS[worst.severity].happiness_penalty * tick_multiplier
-            if rivals_by_dweller is not None:
-                rival_ids = rivals_by_dweller.get(dweller.id, set())
-                rival_count = sum(1 for coworker in coworkers if coworker.id in rival_ids)
-                if rival_count:
-                    per_rival = game_config.relationship.rival_happiness_penalty
-                    change -= min(rival_count * per_rival, 2 * per_rival) * tick_multiplier
-
-        return round(change, 2)
 
     @staticmethod
     async def get_happiness_modifiers(
@@ -409,6 +304,9 @@ class HappinessService:
         except ResourceNotFoundException:
             return {"error": "Vault not found"}
 
+        # The base fetch never eager-loads pets, and the panel must report the same target the tick computes.
+        await db_session.refresh(dweller, ["pet"])
+
         active_incidents = await incident_crud.get_active_by_vault(db_session, dweller.vault_id)
 
         # Get radio rooms
@@ -418,95 +316,31 @@ class HappinessService:
             db_session, vault, active_incidents, radio_rooms
         )
 
-        modifiers = {
-            "current_happiness": dweller.happiness,
-            "positive": [],
-            "negative": [],
+        room = await room_crud.get_or_none(db_session, dweller.room_id) if dweller.room_id else None
+        partner = await dweller_crud.get_or_none(db_session, dweller.partner_id) if dweller.partner_id else None
+        same_room = await dweller_crud.get_by_room(db_session, dweller.room_id) if dweller.room_id is not None else []
+        coworkers = [coworker for coworker in same_room if coworker.id != dweller.id]
+        rival_ids = {
+            other
+            for relationship in await relationship_crud.get_involving_any(db_session, {dweller.id})
+            if relationship.relationship_type == RelationshipTypeEnum.RIVAL
+            for other in (relationship.dweller_1_id, relationship.dweller_2_id)
+            if other != dweller.id
         }
-
-        if game_config.happiness.target_mode:
-            room = await room_crud.get_or_none(db_session, dweller.room_id) if dweller.room_id else None
-            partner = await dweller_crud.get_or_none(db_session, dweller.partner_id) if dweller.partner_id else None
-            target, parts = contentment_target(
-                HappinessService._situation(dweller, vault_factors, room=room, partner=partner)
+        target, parts = contentment_target(
+            HappinessService._situation(
+                dweller, vault_factors, room=room, partner=partner, coworkers=coworkers, rival_ids=rival_ids
             )
-            return {
-                "current_happiness": dweller.happiness,
-                "target": target,
-                # The tick skips idle children and teens, so report no drift for them either.
-                "drift_per_tick": 0.0
-                if dweller.status == "idle" and dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}
-                else (target - dweller.happiness) * game_config.happiness.target_drift,
-                "positive": [{"name": name, "value": value} for name, value in parts.items() if value > 0],
-                "negative": [{"name": name, "value": value} for name, value in parts.items() if value < 0],
-            }
-
-        # Analyze factors
-        if dweller.status == "working":
-            modifiers["positive"].append({"name": "Working", "value": game_config.happiness.working_gain})
-
-        if dweller.status == "training":
-            modifiers["positive"].append({"name": "Training", "value": game_config.happiness.training_gain})
-
-        if dweller.status == "combat":
-            modifiers["negative"].append({"name": "Combat", "value": -game_config.happiness.combat_penalty})
-
-        # Mirror the tick math: living-quarters comfort applies to working AND resting occupants.
-        if dweller.room_id and dweller.status in ("working", "resting"):
-            room = await room_crud.get_or_none(db_session, dweller.room_id)
-            if room is not None:
-                room_name_lower = (room.name or "").lower()
-                if "living" in room_name_lower or "quarters" in room_name_lower:
-                    modifiers["positive"].append(
-                        {"name": "Living Quarters", "value": game_config.happiness.living_quarters_bonus}
-                    )
-
-        if dweller.partner_id:
-            modifiers["positive"].append(
-                {"name": "Has Partner", "value": game_config.happiness.partner_nearby_bonus / 60.0}
-            )
-
-        health_ratio = dweller.health / dweller.effective_max_health
-        if health_ratio > game_config.happiness.high_health_threshold:
-            modifiers["positive"].append({"name": "High Health", "value": game_config.happiness.high_health_bonus})
-        elif health_ratio < 0.5:
-            modifiers["negative"].append({"name": "Low Health", "value": -1.0 if health_ratio > 0.3 else -2.0})
-
-        if vault_factors["has_critical_resources"]:
-            modifiers["negative"].append(
-                {"name": "Critical Resources", "value": -game_config.happiness.critical_resource_decay}
-            )
-        elif vault_factors["has_low_resources"]:
-            modifiers["negative"].append(
-                {"name": "Low Resources", "value": -game_config.happiness.resource_shortage_decay}
-            )
-
-        if vault_factors["active_incident_count"] > 0:
-            modifiers["negative"].append(
-                {
-                    "name": f"Active Incidents ({vault_factors['active_incident_count']})",
-                    "value": -game_config.happiness.incident_penalty * vault_factors["active_incident_count"],
-                }
-            )
-
-        if dweller.status == "idle":
-            modifiers["negative"].append({"name": "Idle", "value": -game_config.happiness.idle_decay})
-
-        if dweller.radiation > game_config.happiness.radiation_penalty_threshold:
-            modifiers["negative"].append({"name": "Radiation", "value": -game_config.happiness.radiation_penalty})
-
-        modifiers["negative"].append({"name": "Base Decay", "value": -game_config.happiness.base_decay})
-
-        # Radio happiness bonus
-        if dweller.is_in_vault and vault_factors["radio_happiness_bonus"] > 0:
-            modifiers["positive"].append(
-                {
-                    "name": "Radio (Happiness Mode)",
-                    "value": vault_factors["radio_happiness_bonus"],
-                }
-            )
-
-        return modifiers
+        )
+        # The tick skips idle children and teens, so report no drift for them either.
+        skipped = dweller.status == "idle" and dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}
+        return {
+            "current_happiness": dweller.happiness,
+            "target": target,
+            "drift_per_tick": 0.0 if skipped else (target - dweller.happiness) * game_config.happiness.target_drift,
+            "positive": [{"name": name, "value": value} for name, value in parts.items() if value > 0],
+            "negative": [{"name": name, "value": value} for name, value in parts.items() if value < 0],
+        }
 
 
 happiness_service = HappinessService()

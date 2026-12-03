@@ -135,6 +135,10 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
     assert item["average_charisma"] == 8
     assert item["discomfort_severity"] is None
     assert item["discomfort_source"] is None
+    assert item["tension_tier"] is None
+    assert item["tension_next_at"] is None
+    assert item["tension_leave_at"] is None
+    assert item["shares_room"] is False
     assert item["can_make_partners"] is False
 
 

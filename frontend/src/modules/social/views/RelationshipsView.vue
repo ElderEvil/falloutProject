@@ -4,7 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { useRelationshipStore } from '../stores/relationship'
 import { usePregnancyStore } from '../stores/pregnancy'
-import { isRelationshipType, PARTNER_LINKED_RELATIONSHIP_TYPES } from '../models/relationship'
+import {
+  hasTension,
+  isRelationshipType,
+  PARTNER_LINKED_RELATIONSHIP_TYPES,
+} from '../models/relationship'
 import { allChildren } from '../models/dwellerFamily'
 import { usePolling } from '@/core/composables/usePolling'
 import PageHeader from '@/core/components/common/PageHeader.vue'
@@ -28,7 +32,10 @@ const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 
 const vaultId = computed(() => route.params.id as string)
-const activeStage = ref<'forming' | 'tensions' | 'partners' | 'pregnancies' | 'children'>('forming')
+type Stage = 'forming' | 'tensions' | 'partners' | 'pregnancies' | 'children'
+const STAGES: readonly Stage[] = ['forming', 'tensions', 'partners', 'pregnancies', 'children']
+// A room tile's TENSION chip deep-links straight to the triage board.
+const activeStage = ref<Stage>(STAGES.find((stage) => stage === route.query.tab) ?? 'forming')
 
 // Stats
 /** Total number of relationships in the vault. */
@@ -62,7 +69,7 @@ const stages = computed(() => [
     id: 'tensions',
     label: 'Tensions',
     icon: 'mdi:sword-cross',
-    count: relationshipStore.relationships.filter((r) => r.relationship_type === 'rival').length,
+    count: relationshipStore.relationships.filter(hasTension).length,
   },
   {
     id: 'partners',
@@ -227,8 +234,8 @@ const navigateToDweller = (dwellerId: string) => {
                 Tensions
               </h2>
               <p class="mt-1 text-sm leading-6 text-theme-primary/60">
-                Rivals lose production and happiness while sharing a room. Separate them or let time
-                and better chemistry bring them back.
+                Worst first. Sharing a room costs output and happiness; separating a pair freezes
+                the state, and affinity has to climb back over the leave threshold to clear it.
               </p>
             </div>
             <RelationshipList

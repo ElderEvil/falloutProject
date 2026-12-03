@@ -14,6 +14,7 @@ from app.models.dweller import Dweller
 from app.models.relationship import Relationship
 from app.options.identity_modifiers import effective_stat
 from app.options.races import DISCOMFORT_EFFECTS, RaceOption, discomfort_between, race_of
+from app.options.tensions import next_tier_at, tier_for
 from app.schemas.relationship import CompatibilityScore, VaultRelationshipRead
 from app.services.bio_service import bio_service
 from app.services.family.breeding_service import conception_potential
@@ -169,6 +170,7 @@ class RelationshipService:
                 floor = 0 if relationship.relationship_type in PARTNER_LINKED_STAGES else _AFFINITY_MIN
                 change = max(change, floor - relationship.affinity)
             discomfort = discomfort_between(first, second)
+            tension = tier_for(relationship.affinity)
             result.append(
                 VaultRelationshipRead.model_validate(
                     relationship,
@@ -180,6 +182,10 @@ class RelationshipService:
                         "average_charisma": int((effective_charisma(first) + effective_charisma(second)) / 2 + 0.5),
                         "discomfort_severity": discomfort.severity.value if discomfort else None,
                         "discomfort_source": discomfort.source.value if discomfort else None,
+                        "tension_tier": tension.key if tension else None,
+                        "tension_next_at": next_tier_at(tension),
+                        "tension_leave_at": tension.leave_at if tension else None,
+                        "shares_room": first.room_id is not None and first.room_id == second.room_id,
                         "can_make_partners": (
                             purposeful_action_error(first, DwellerAction.SOCIAL) is None
                             and purposeful_action_error(second, DwellerAction.SOCIAL) is None

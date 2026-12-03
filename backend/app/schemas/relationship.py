@@ -45,6 +45,10 @@ class VaultRelationshipRead(RelationshipRead):
     can_make_partners: bool
     discomfort_severity: Literal["mild", "moderate", "strong"] | None = None
     discomfort_source: Literal["feral", "mutant", "behemoth", "synth_gen_1", "synth_gen_2"] | None = None
+    tension_tier: Literal["friction", "rivalry", "feud"] | None = None
+    tension_next_at: int | None = None
+    tension_leave_at: int | None = None
+    shares_room: bool = False
 
 
 class CompatibilityScore(SQLModel):

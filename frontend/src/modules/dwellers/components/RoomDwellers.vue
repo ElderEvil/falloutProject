@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { PawPrint } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
 import type { DwellerShort } from '../models/dweller'
 import {
   canDepartToWasteland,
@@ -14,6 +15,9 @@ import DwellerPortrait from './DwellerPortrait.vue'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
+import { hasTension } from '@/modules/social/models/relationship'
+import { useRelationshipStore } from '@/modules/social/stores/relationship'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 
 interface Props {
   roomId: string
@@ -30,6 +34,37 @@ const roster = useVaultRoster()
 
 const roomDwellers = computed(() =>
   orderRoomDwellers(roster.value.filter((dweller) => dweller.room_id === props.roomId))
+)
+
+// The tile flags tension from the shared store; it loads the vault once, no polling.
+const vaultStore = useVaultStore()
+const relationshipStore = useRelationshipStore()
+const vaultId = computed(() => vaultStore.activeVaultId ?? '')
+
+const tensionCount = computed(() => {
+  const residentIds = new Set(roomDwellers.value.map((dweller) => dweller.id))
+  if (residentIds.size < 2) return 0
+  return relationshipStore.relationships.filter(
+    (relationship) =>
+      hasTension(relationship) &&
+      residentIds.has(relationship.dweller_1_id) &&
+      residentIds.has(relationship.dweller_2_id)
+  ).length
+})
+
+const tensionLink = computed(() => ({
+  name: 'relationships',
+  params: { id: vaultId.value },
+  query: { tab: 'tensions' },
+}))
+
+// The vault is adopted asynchronously, so retry the one-time load when its id lands.
+watch(
+  vaultId,
+  (id) => {
+    if (id) void relationshipStore.ensureVaultRelationships(id)
+  },
+  { immediate: true }
 )
 
 const failedPetImages = reactive(new Set<string>())
@@ -113,6 +148,16 @@ const handleDragEnd = () => {
         <template v-if="dweller.pet"> · Pet {{ dweller.pet.name }} </template>
       </TooltipContent>
     </Tooltip>
+    <RouterLink
+      v-if="tensionCount"
+      :to="tensionLink"
+      class="tension-chip"
+      :aria-label="`${tensionCount} tension ${tensionCount === 1 ? 'pair' : 'pairs'} in this room. Open the Tensions board`"
+      @click.stop
+    >
+      <Icon icon="mdi:alert-outline" class="tension-chip-icon" :ariaHidden="true" />
+      TENSION
+    </RouterLink>
   </div>
 </template>
 
@@ -127,6 +172,38 @@ const handleDragEnd = () => {
   padding: 0.5rem;
   width: 100%;
   overflow-x: auto;
+}
+
+/* Small triage marker; it sits in the dweller band, so it must not resize it. */
+.tension-chip {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0 0.25rem;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 70%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--color-danger) 18%, rgb(0 0 0 / 0.85));
+  color: var(--color-danger);
+  font-family: 'Courier New', monospace;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.tension-chip:hover,
+.tension-chip:focus-visible {
+  background: color-mix(in srgb, var(--color-danger) 32%, rgb(0 0 0 / 0.85));
+  outline: 1px solid var(--color-danger);
+  outline-offset: 1px;
+}
+
+.tension-chip-icon {
+  width: 0.65rem;
+  height: 0.65rem;
 }
 
 .dweller-avatar {

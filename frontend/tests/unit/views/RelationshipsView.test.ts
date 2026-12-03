@@ -171,7 +171,7 @@ describe('RelationshipsView', () => {
   describe('Tab switching', () => {
     it.each([
       ['Forming', 0, 'Forming Relationships'],
-      ['Tensions', 1, 'Rivals lose production and happiness'],
+      ['Tensions', 1, 'Sharing a room costs output and happiness'],
       ['Partners', 2, 'Committed partners in living quarters'],
       ['Pregnancies', 3, 'Active Pregnancies'],
       ['Children', 4, 'Growing Children'],
@@ -204,7 +204,7 @@ describe('RelationshipsView', () => {
       relationshipStore.relationships = [
         { id: '1', relationship_type: 'friend' },
         { id: '2', relationship_type: 'partner' },
-        { id: '3', relationship_type: 'rival' },
+        { id: '3', relationship_type: 'rival', affinity: -30, tension_tier: 'rivalry' },
       ]
 
       const wrapper = await mountView()

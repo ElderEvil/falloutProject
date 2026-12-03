@@ -114,10 +114,10 @@ describe('RelationshipList', () => {
     expect(cards(wrapper)).toHaveLength(0)
   })
 
-  it('shows only rival pairs in the tensions filter', async () => {
+  it('shows only tension pairs in the tensions filter', async () => {
     allDwellers.push(dweller1, dweller2, { id: 'd3', first_name: 'Cara' }, { id: 'd4' })
     relationships.push(
-      relationship({ relationship_type: 'rival', affinity: -30 }),
+      relationship({ relationship_type: 'rival', affinity: -30, tension_tier: 'rivalry' }),
       relationship({
         id: 'r2',
         dweller_1_id: 'd3',
@@ -134,6 +134,7 @@ describe('RelationshipList', () => {
       id: 'r1',
       relationship_type: 'rival',
       affinity: -30,
+      tension_tier: 'rivalry',
     })
   })
 

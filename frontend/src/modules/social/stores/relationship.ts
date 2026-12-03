@@ -12,7 +12,13 @@ export const useRelationshipStore = defineStore('relationship', () => {
   // State
   const relationships = ref<Relationship[]>([])
   const isLoading = ref(false)
+  const loadedVaultId = ref<string | null>(null)
   let mutationVersion = 0
+  const inflight = new Map<string, Promise<void>>()
+  // Passive readers (room tiles, the assignment picker) reuse the payload for a minute, so a chip cannot
+  // outlive the state it describes by much without adding a poll of its own.
+  const RELATIONSHIP_REUSE_MS = 60_000
+  let loadedAt = 0
 
   // Computed
   const getRelationshipByDwellers = computed(() => {
@@ -52,13 +58,33 @@ export const useRelationshipStore = defineStore('relationship', () => {
     const versionAtStart = mutationVersion
     try {
       const fetched = await relationshipApi.getByVault(vaultId)
-      if (versionAtStart === mutationVersion) relationships.value = fetched
+      if (versionAtStart === mutationVersion) {
+        relationships.value = fetched
+        loadedVaultId.value = vaultId
+        loadedAt = Date.now()
+      }
     } catch (error: unknown) {
       handleStoreError(error, 'Failed to fetch relationships', !silent)
       throw error
     } finally {
       if (!silent) isLoading.value = false
     }
+  }
+
+  /**
+   * Load a vault's relationships once and reuse them: room tiles and the
+   * assignment picker ask on mount, so concurrent callers share one request.
+   */
+  async function ensureVaultRelationships(vaultId: string): Promise<void> {
+    if (loadedVaultId.value === vaultId && Date.now() - loadedAt < RELATIONSHIP_REUSE_MS) return
+    const existing = inflight.get(vaultId)
+    if (existing) return existing
+    const request = fetchVaultRelationships(vaultId, { silent: true })
+      .then(() => undefined)
+      .catch(() => undefined)
+      .finally(() => inflight.delete(vaultId))
+    inflight.set(vaultId, request)
+    return request
   }
 
   async function getRelationship(relationshipId: string): Promise<Relationship | null> {
@@ -195,12 +221,15 @@ export const useRelationshipStore = defineStore('relationship', () => {
   function clearRelationships() {
     mutationVersion++
     relationships.value = []
+    loadedVaultId.value = null
+    loadedAt = 0
   }
 
   return {
     // State
     relationships,
     isLoading,
+    loadedVaultId,
 
     // Computed
     getRelationshipByDwellers,
@@ -209,6 +238,7 @@ export const useRelationshipStore = defineStore('relationship', () => {
 
     // Actions
     fetchVaultRelationships,
+    ensureVaultRelationships,
     getRelationship,
     createRelationship,
     initiateRomance,

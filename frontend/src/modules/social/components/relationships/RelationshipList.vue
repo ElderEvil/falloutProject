@@ -67,6 +67,8 @@ import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.
 import { useRelationshipStore } from '../../stores/relationship'
 import { usePregnancyStore } from '../../stores/pregnancy'
 import {
+  compareTensions,
+  hasTension,
   isRelationshipType,
   PARTNER_LINKED_RELATIONSHIP_TYPES,
   type Relationship,
@@ -141,8 +143,7 @@ const filteredRelationships = computed(() => {
       isRelationshipType(r.relationship_type, PARTNER_LINKED_RELATIONSHIP_TYPES)
     )
   } else if (props.stageFilter === 'tensions') {
-    filtered = filtered.filter((r) => r.relationship_type === 'rival')
-    return [...filtered].sort((a, b) => a.affinity - b.affinity)
+    return filtered.filter(hasTension).sort(compareTensions)
   }
 
   // Sort by relationship type priority
@@ -167,7 +168,7 @@ const emptyMessage = computed(() => {
   } else if (props.stageFilter === 'partners') {
     return 'No partner couples in this vault yet.'
   } else if (props.stageFilter === 'tensions') {
-    return 'No rivalries in this vault.'
+    return 'No active tensions in this vault.'
   }
   return 'No relationships in this vault yet.'
 })
@@ -179,7 +180,7 @@ const emptyHint = computed(() => {
   } else if (props.stageFilter === 'partners') {
     return 'Relationships need to reach romantic status (70+ affinity) before becoming partners.'
   } else if (props.stageFilter === 'tensions') {
-    return 'Incompatible roommates can drift into rivalry. Separate them to cool things down.'
+    return 'Tensions form when dwellers share a room and the chemistry is poor — mixed races, low Charisma, an uncomfortable coworker. Pairs land here once affinity drops below zero; this tab is where they are triaged.'
   }
   return 'Assign dwellers to rooms together to start relationships!'
 })

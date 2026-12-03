@@ -30,6 +30,22 @@
         </Badge>
         <span class="h-px flex-1 bg-theme-primary/15" aria-hidden="true" />
       </div>
+      <div
+        v-if="tensionLabel"
+        class="tension-notice flex flex-col gap-1 rounded border border-danger/40 bg-danger/10 p-2 text-xs"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <Badge variant="destructive" class="tension-chip text-[0.625rem]">
+            <Icon icon="mdi:alert-outline" class="h-3.5 w-3.5" :ariaHidden="true" />
+            {{ tensionLabel }}
+          </Badge>
+          <span v-if="tensionCost" class="text-danger">{{ tensionCost }}</span>
+          <span v-else-if="relationship.shares_room === false" class="text-theme-primary/70">
+            {{ FROZEN_COPY }}
+          </span>
+        </div>
+        <p v-if="tensionNextLabel" class="text-theme-primary/70">{{ tensionNextLabel }}</p>
+      </div>
       <div class="rounded border border-theme-primary/20 bg-surface-sunken p-3">
         <div class="flex items-center justify-between gap-2 text-xs">
           <span class="font-bold tracking-[0.08em] text-theme-primary/60">{{ affinityLabel }}</span>
@@ -211,6 +227,7 @@ import {
   PARTNER_LINKED_RELATIONSHIP_TYPES,
   RELATIONSHIP_TYPE_LABEL,
   RELATIONSHIP_TYPE_VARIANT,
+  TENSION_TIER_LABEL,
   type Relationship,
 } from '../../models/relationship'
 import { useRelationshipMilestone } from '../../composables/useRelationshipMilestone'
@@ -332,6 +349,31 @@ const bondChangeLabel = computed(() => {
 })
 
 const affinityLabel = computed(() => (props.relationship.affinity < 0 ? 'HOSTILITY' : 'AFFINITY'))
+
+/** Tier name for the danger chip; null when the pair is not in a band. */
+const tensionLabel = computed(() =>
+  props.relationship.tension_tier ? TENSION_TIER_LABEL[props.relationship.tension_tier] : null
+)
+
+/** Co-located rivals are the only pair that costs anything today: 10% room output, −10 contentment target. */
+const tensionCost = computed(() =>
+  props.relationship.relationship_type === 'rival' && props.relationship.shares_room === true
+    ? 'Sharing a room: −10% room output and a −10 contentment target.'
+    : null
+)
+
+/** Separated pairs keep the tier but pay nothing; the copy names the one-way door. */
+const FROZEN_COPY =
+  'Separated: the penalty is paused and affinity stays frozen until they share a room again.'
+
+/** Ticks until the pair drops a tier while the bond is falling; both terms are negative. */
+const tensionNextLabel = computed(() => {
+  const change = props.relationship.bond_change_per_tick ?? 0
+  const next = props.relationship.tension_next_at
+  if (change >= 0 || next == null) return null
+  const ticks = Math.ceil((next - props.relationship.affinity) / change)
+  return ticks > 0 ? `Falls to the next tier in ~${ticks} ticks.` : null
+})
 
 const DISCOMFORT_LABEL = {
   feral: 'Feral ghoul unease',

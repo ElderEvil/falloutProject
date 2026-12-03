@@ -68,8 +68,7 @@ def test_tuning_has_one_magnitude_per_contract_event() -> None:
         "age",
         "fev_exposure",
     }
-    assert set(STATE_PROGRESSION.dose_floor) == {RaceEnum.GHOUL}
-    assert STATE_PROGRESSION.dose_floor[RaceEnum.GHOUL] == 5
+    assert STATE_PROGRESSION.dose_floor == 5
     assert STATE_PROGRESSION.dose_reference == 12
     assert STATE_PROGRESSION.ghoul_dose_magnitude == 3.0
 

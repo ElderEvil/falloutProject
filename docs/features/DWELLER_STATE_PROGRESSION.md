@@ -146,7 +146,7 @@ relationships with the player.
 
 | Ladder | Lever |
 |---|---|
-| Ghoul | Keep the dose down — safe water, no wasteland or irradiated posting: `p` is gated to zero below the race's per-event dose floor (RadAway cannot help an immune ghoul); resolve despair (happiness, exit-request handling); keep ties above the affinity floor; avoid Radstorm assignment; do not room them with a feral. |
+| Ghoul | Keep the dose down — safe water, no wasteland or irradiated posting: `p` is gated to zero below the ghoul per-event dose floor (RadAway cannot help an immune ghoul); resolve despair (happiness, exit-request handling); keep ties above the affinity floor; avoid Radstorm assignment; do not room them with a feral. |
 | Super mutant | Time is not negotiable, so the lever is **which sites you send them to**; FEV exposure is the only accelerate-and-avoid decision. |
 
 ## Consequences (owned by `INTERNAL_UNREST`)
@@ -179,7 +179,7 @@ means the deterministic fallback runs: static line, fixed rule.
 
 ## Tuning plan
 
-`BASE`, `SLOPE`, the per-race dose floor, magnitudes in the table, and the despair and
+`BASE`, `SLOPE`, the ghoul dose floor, magnitudes in the table, and the despair and
 isolation floors all live in one `app/options/` table, tuned through the playtest harness:
 
 1. Measure the **time-to-feral** for an untreated ghoul with no events (should be effectively

@@ -95,9 +95,8 @@ async def test_flag_off_returns_before_any_read_or_write(async_session, vault, m
         patch.object(progression_tick.crud_dweller, "get_all_in_vault", new_callable=AsyncMock) as read,
         patch.object(progression_tick.crud_dweller, "update", new_callable=AsyncMock) as update,
     ):
-        stats = await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(0.0))
+        await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(0.0))
 
-    assert stats == {"exposed": 0, "promoted": 0}
     read.assert_not_called()
     update.assert_not_called()
 
@@ -112,9 +111,8 @@ async def test_non_positive_elapsed_returns_before_any_read_or_write(
         patch.object(progression_tick.crud_dweller, "get_all_in_vault", new_callable=AsyncMock) as read,
         patch.object(progression_tick.crud_dweller, "update", new_callable=AsyncMock) as update,
     ):
-        stats = await process_state_progression(async_session, vault.id, seconds_passed=seconds_passed, rng=_rng(0.0))
+        await process_state_progression(async_session, vault.id, seconds_passed=seconds_passed, rng=_rng(0.0))
 
-    assert stats == {"exposed": 0, "promoted": 0}
     read.assert_not_called()
     update.assert_not_called()
 
@@ -125,11 +123,8 @@ async def test_only_super_mutants_are_exposed_or_promoted(async_session, vault, 
     await _dweller(async_session, vault, race=race, state=state, days=400)
 
     with patch.object(progression_tick.crud_dweller, "update", new_callable=AsyncMock) as update:
-        stats = await process_state_progression(
-            async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng)
-        )
+        await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng))
 
-    assert stats == {"exposed": 0, "promoted": 0}
     assert rng.calls == 0
     update.assert_not_called()
 
@@ -139,8 +134,7 @@ async def test_at_days_served_is_idempotent_across_ticks(async_session, vault, p
 
     with patch.object(progression_tick.crud_dweller, "update", new_callable=AsyncMock) as update:
         for _ in range(2):
-            stats = await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(1.0))
-            assert stats == {"exposed": 0, "promoted": 0}
+            await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(1.0))
 
     update.assert_not_called()
     assert progression_of(dweller) == 5
@@ -151,16 +145,14 @@ async def test_progression_rises_by_the_day_delta_and_never_decreases(
 ) -> None:
     dweller = await _dweller(async_session, vault, race="super_mutant", state="mild", days=7, stored=2)
 
-    stats = await process_state_progression(async_session, vault.id, seconds_passed=3600, rng=_rng(1.0))
+    await process_state_progression(async_session, vault.id, seconds_passed=3600, rng=_rng(1.0))
     await async_session.commit()
-    assert stats.get("exposed") == 1
     assert progression_of(dweller) == 7
 
     # A replayed or rewound clock derives fewer days; the stored counter must not move.
     monkeypatch.setattr(progression_tick, "utcnow", lambda: NOW - timedelta(days=3))
-    stats = await process_state_progression(async_session, vault.id, seconds_passed=3600, rng=_rng(1.0))
+    await process_state_progression(async_session, vault.id, seconds_passed=3600, rng=_rng(1.0))
     await async_session.commit()
-    assert stats.get("exposed") == 0
     assert progression_of(dweller) == 7
 
 
@@ -168,12 +160,11 @@ async def test_promotion_moves_one_rung_and_persists_in_one_update(async_session
     first = await _dweller(async_session, vault, race="super_mutant", state="mild", days=365)
 
     with patch.object(progression_tick.crud_dweller, "update", wraps=progression_tick.crud_dweller.update) as update:
-        stats = await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(0.0))
+        await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(0.0))
 
     await async_session.commit()
     # One write per dweller even though the same dict carries exposure and the promotion.
     assert update.await_count == 1
-    assert stats == {"exposed": 1, "promoted": 1}
     assert progression_of(first) == 365
     assert state_of_being_of(first) == "average"
 
@@ -188,11 +179,8 @@ async def test_dead_or_soft_deleted_super_mutants_never_age(async_session, vault
     await async_session.commit()
 
     with patch.object(progression_tick.crud_dweller, "update", new_callable=AsyncMock) as update:
-        stats = await process_state_progression(
-            async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng)
-        )
+        await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng))
 
-    assert stats == {"exposed": 0, "promoted": 0}
     assert rng.calls == 0
     update.assert_not_called()
 
@@ -201,13 +189,12 @@ async def test_preloaded_rows_are_not_queried_twice(async_session, vault, progre
     dweller = await _dweller(async_session, vault, race="super_mutant", state="mild", days=9)
 
     with patch.object(progression_tick.crud_dweller, "get_all_in_vault", new_callable=AsyncMock) as read:
-        stats = await process_state_progression(
+        await process_state_progression(
             async_session, vault.id, seconds_passed=BASE_SECONDS, dwellers=[dweller], rng=_rng(1.0)
         )
     await async_session.commit()
 
     read.assert_not_called()
-    assert stats.get("exposed") == 1
     assert progression_of(dweller) == 9
 
 
@@ -217,11 +204,8 @@ async def test_behemoth_is_never_rolled_or_written(async_session, vault, progres
     dweller = await _dweller(async_session, vault, race="super_mutant", state="behemoth", days=400)
 
     with patch.object(progression_tick.crud_dweller, "update", new_callable=AsyncMock) as update:
-        stats = await process_state_progression(
-            async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng)
-        )
+        await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng))
 
-    assert stats == {"exposed": 0, "promoted": 0}
     assert rng.calls == 0
     update.assert_not_called()
     assert progression_of(dweller) == 0
@@ -234,12 +218,9 @@ async def test_unknown_state_is_never_rolled_or_rewritten(async_session, vault, 
     dweller = await _dweller(async_session, vault, race="super_mutant", state="unknown", days=30)
 
     with patch.object(progression_tick.crud_dweller, "update", new_callable=AsyncMock) as update:
-        stats = await process_state_progression(
-            async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng)
-        )
+        await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=cast(ModuleType, rng))
 
     assert rng.calls == 0
-    assert stats == {"exposed": 0, "promoted": 0}
     update.assert_not_called()
     assert progression_of(dweller) == 0
     assert state_of_being_of(dweller) == "unknown"

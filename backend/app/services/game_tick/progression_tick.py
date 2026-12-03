@@ -23,7 +23,6 @@ from app.models.dweller import Dweller
 from app.options.races import bump_progression, progression_of, race_of, state_of_being_of
 from app.options.state_progression import STATE_PROGRESSION, next_state
 from app.schemas.dweller import DwellerUpdate
-from app.services.game_tick.tick_results import StateProgressionStats
 from app.utils.time import as_naive_utc, utcnow
 
 logger = logging.getLogger(__name__)
@@ -60,7 +59,7 @@ async def process_state_progression(
     seconds_passed: int | None,
     dwellers: Sequence[Dweller] | None = None,
     rng: ModuleType = random,
-) -> StateProgressionStats:
+) -> None:
     """Advance super-mutant exposure and roll the ladder once per dweller per tick.
 
     Args:
@@ -70,13 +69,9 @@ async def process_state_progression(
         dwellers: Rows the caller already loaded for this tick. Passing them avoids a
             second full-vault SELECT; without it the phase loads the vault itself.
         rng: Injectable ``random``-like module so tests stay deterministic.
-
-    Returns:
-        Counts of dwellers exposed this tick and dwellers promoted.
     """
-    stats: StateProgressionStats = {"exposed": 0, "promoted": 0}
     if not game_config.features.state_progression or not seconds_passed or seconds_passed <= 0:
-        return stats
+        return
 
     rows = dwellers if dwellers is not None else await crud_dweller.get_all_in_vault(db_session, vault_id)
     now = utcnow()
@@ -96,16 +91,11 @@ async def process_state_progression(
         days = days_served(dweller.created_at, now)
         delta = days - progression_of(dweller)
         attrs = bump_progression(dweller.visual_attributes, delta) if delta > 0 else dweller.visual_attributes
-        if delta > 0:
-            stats["exposed"] += 1
 
         promoted = rng.random() < promotion_probability(days, seconds_passed)
         if promoted:
             attrs = {**(attrs or {}), "state_of_being": next_being}
-            stats["promoted"] += 1
 
         if delta > 0 or promoted:
             await crud_dweller.update(db_session, dweller.id, DwellerUpdate(visual_attributes=attrs), commit=False)
             logger.info(f"Dweller {dweller.id} progression: {days} days, promoted={promoted}")
-
-    return stats

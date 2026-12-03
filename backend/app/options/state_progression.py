@@ -24,8 +24,9 @@ LADDERS: dict[RaceEnum, tuple[str, ...]] = {
 #: Minimum dose, per race, below which the promotion roll is pinned to zero.
 #: Ghouls are radiation-immune, so their stored radiation is always 0 and cannot
 #: gate anything: the gate reads the dose the event exposed them to instead.
-#: Only ghouls have a radiation channel; event 11 keeps super mutants out of it.
-_DOSE_FLOORS: dict[RaceEnum, int] = {RaceEnum.GHOUL: 5}
+#: Only ghouls have a radiation channel; event 11 keeps super mutants out of it,
+#: so there is no second entry to key this by.
+_GHOUL_DOSE_FLOOR = 5
 
 #: Exposure magnitude per qualifying event, keyed by the contract's event name.
 #: Events 1-3 do not read this table: they take the dose path
@@ -90,7 +91,7 @@ class StateProgressionTuning:
 
     base_probability: float = 0.05
     slope: float = 0.01
-    dose_floor: dict[RaceEnum, int] = field(default_factory=lambda: dict(_DOSE_FLOORS))
+    dose_floor: int = _GHOUL_DOSE_FLOOR
     dose_reference: int = 12
     ghoul_dose_magnitude: float = 3.0
     event_magnitudes: dict[str, float] = field(default_factory=lambda: dict(_EVENT_MAGNITUDES))

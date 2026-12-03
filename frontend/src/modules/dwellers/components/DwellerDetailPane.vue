@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import PageNavigation from '@/core/components/common/PageNavigation.vue'
+import { Button } from '@/core/components/ui/button'
+import { useToast } from '@/core/composables/useToast'
+import { getErrorMessage } from '@/core/utils/errorHandler'
+import { useAuthStore } from '@/modules/auth/stores/auth'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import DwellerCard from './cards/DwellerCard.vue'
 import DwellerPanel from './DwellerPanel.vue'
 import DwellerStatusBadge from './stats/DwellerStatusBadge.vue'
@@ -15,7 +20,12 @@ import DwellerIdentitySignal from './DwellerIdentitySignal.vue'
 import DwellerOverflowMenu from './DwellerOverflowMenu.vue'
 import DwellerRoleMatch from './DwellerRoleMatch.vue'
 import { RevivalSection } from './death'
-import { canUseRadaway, getActivitySummary, getDwellerDisplayName } from '../models/dweller'
+import {
+  canUseRadaway,
+  getActivitySummary,
+  getDwellerDisplayName,
+  isMature,
+} from '../models/dweller'
 import { useDwellerDetailContext } from './DwellerDetailContext'
 
 defineProps<{ embedded?: boolean }>()
@@ -31,6 +41,48 @@ const breadcrumbs = computed(() => [
   { label: 'Dwellers', to: `/vault/${ctx.vaultId.value}/dwellers` },
   { label: `${dweller.value.first_name} ${dweller.value.last_name ?? ''}`.trim() },
 ])
+
+const authStore = useAuthStore()
+const boardStore = usePetitionBoardStore()
+const toast = useToast()
+
+const board = computed(() => boardStore.boardFor(ctx.vaultId.value))
+const isOverseer = computed(() => board.value?.overseer?.dweller_id === dweller.value.id)
+// Unknown seat (no board yet) hides the action rather than offering a no-op appointment.
+const canAppoint = computed(
+  () => board.value !== null && !isDead.value && isMature(dweller.value) && !isOverseer.value
+)
+
+watch(
+  [() => ctx.vaultId.value, () => authStore.sessionGeneration],
+  () => {
+    const id = ctx.vaultId.value
+    if (id && !boardStore.boardFor(id)) void boardStore.fetchBoard(id)
+  },
+  { immediate: true }
+)
+
+async function appointOverseer() {
+  const id = ctx.vaultId.value
+  if (!id || boardStore.acting) return
+  try {
+    const seated = await boardStore.appoint(id, dweller.value.id)
+    toast.success(`${seated.name} takes the chair — authority ${seated.authority}.`)
+  } catch (error) {
+    toast.error(getErrorMessage(error))
+  }
+}
+
+async function recallOverseer() {
+  const id = ctx.vaultId.value
+  if (!id || boardStore.acting) return
+  try {
+    await boardStore.recall(id)
+    toast.success('The chair is vacant. Petitions run at one case until someone is appointed.')
+  } catch (error) {
+    toast.error(getErrorMessage(error))
+  }
+}
 </script>
 
 <template>
@@ -59,6 +111,28 @@ const breadcrumbs = computed(() => [
             <DwellerAlertLine />
             <DwellerResponseTeamStatus :dweller-id="dweller.id" :vault-id="ctx.vaultId.value" />
             <DwellerStatusBadge :status="dweller.status" :show-label="true" size="large" />
+            <Button
+              v-if="canAppoint"
+              variant="outline"
+              size="sm"
+              class="overseer-appoint"
+              :disabled="boardStore.acting"
+              aria-label="Appoint as Overseer"
+              @click="appointOverseer"
+            >
+              Appoint as Overseer
+            </Button>
+            <Button
+              v-else-if="isOverseer"
+              variant="outline"
+              size="sm"
+              class="overseer-recall"
+              :disabled="boardStore.acting"
+              aria-label="Recall Overseer"
+              @click="recallOverseer"
+            >
+              Recall
+            </Button>
             <DwellerOverflowMenu
               v-if="!isDead"
               @rename="ctx.actions.openRenameDialog()"

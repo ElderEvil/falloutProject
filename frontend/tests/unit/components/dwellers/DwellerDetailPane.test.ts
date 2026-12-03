@@ -1,7 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vite-plus/test'
+import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { createToastMock } from '../../helpers/mocks'
 import { ref } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
+import { ApiError } from '@/core/utils/api'
 import DwellerDetailPane from '@/modules/dwellers/components/DwellerDetailPane.vue'
 import {
   createMockDwellerDetailContext,
@@ -9,11 +12,23 @@ import {
 } from '../../helpers/dwellerDetailContext'
 import type { Dweller } from '@/modules/dwellers/models/dweller'
 
+const { getBoard, appoint } = vi.hoisted(() => ({ getBoard: vi.fn(), appoint: vi.fn() }))
+const mockToast = createToastMock()
+
+vi.mock('@/modules/social/api/petition', () => ({ petitionApi: { getBoard, rule: vi.fn() } }))
+vi.mock('@/modules/social/api/overseer', () => ({
+  overseerApi: { appoint, recall: vi.fn() },
+}))
+vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
+
 let pinia: ReturnType<typeof createPinia>
 
 beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
+  vi.clearAllMocks()
+  getBoard.mockResolvedValue({ capacity: 1, overseer: null, cases: [] })
+  appoint.mockReset()
   const flags = useFeatureFlagsStore()
   flags.raceMechanics = true
   flags.factionMechanics = true
@@ -44,7 +59,10 @@ const dweller = {
 } as unknown as Dweller
 
 function mountPane(currentDweller: Dweller = dweller, embedded = false) {
-  const ctx = createMockDwellerDetailContext({ dweller: ref(currentDweller) as never })
+  const ctx = createMockDwellerDetailContext({
+    dweller: ref(currentDweller) as never,
+    vaultId: ref('vault-1'),
+  } as never)
   return mountWithDwellerContext(DwellerDetailPane, {
     context: ctx,
     props: { embedded },
@@ -114,5 +132,48 @@ describe('DwellerDetailPane header lockup', () => {
       false
     )
     expect(wrapper.text()).not.toContain('Ageless · Radiation Immune')
+  })
+})
+
+describe('DwellerDetailPane overseer seat', () => {
+  it('offers the chair to a living adult', async () => {
+    const wrapper = mountPane()
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-appoint').exists()).toBe(true)
+  })
+
+  it('hides the chair from a child', async () => {
+    const wrapper = mountPane({ ...dweller, age_group: 'child' } as Dweller)
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-appoint').exists()).toBe(false)
+  })
+
+  it('offers Recall instead of appointing the seated holder', async () => {
+    getBoard.mockResolvedValue({
+      capacity: 2,
+      overseer: { dweller_id: dweller.id, name: 'Nora Vance', authority: 9 },
+      cases: [],
+    })
+    const wrapper = mountPane()
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-appoint').exists()).toBe(false)
+    expect(wrapper.find('.overseer-recall').exists()).toBe(true)
+  })
+
+  it('toasts a refused appointment instead of crashing', async () => {
+    appoint.mockRejectedValue(
+      new ApiError({ status: 400, detail: 'Only an adult can oversee the vault' })
+    )
+    const wrapper = mountPane()
+    await flushPromises()
+
+    await wrapper.find('.overseer-appoint').trigger('click')
+    await flushPromises()
+
+    expect(mockToast.error).toHaveBeenCalledWith('Only an adult can oversee the vault')
+    expect(wrapper.find('.overseer-appoint').attributes('disabled')).toBeUndefined()
   })
 })

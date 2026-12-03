@@ -10,7 +10,7 @@ export interface PetitionOption {
   cost_caps: number
 }
 
-/** The worst eligible tension pair, derived on read; null means nothing is open. */
+/** One tension pair the board will hear; the backend ranks and truncates the list. */
 export interface PetitionCase {
   relationship_id: string
   requester_id: string
@@ -18,6 +18,20 @@ export interface PetitionCase {
   tier: TensionTier
   quote: string
   options: PetitionOption[]
+}
+
+/** Who holds the chair, and the authority that sets the board's capacity. */
+export interface Overseer {
+  dweller_id: string
+  name: string
+  authority: number
+}
+
+/** The board envelope: capacity, the seat, and the cases that fit on it. */
+export interface PetitionBoard {
+  capacity: number
+  overseer: Overseer | null
+  cases: PetitionCase[]
 }
 
 export interface PetitionRuling {
@@ -31,4 +45,16 @@ export interface PetitionRuling {
 /** Cost chip copy; the backend prices each option so the UI never re-derives it. */
 export function petitionCostLabel(costCaps: number): string {
   return costCaps === 0 ? 'FREE' : `${costCaps} caps`
+}
+
+/** `1 case` / `2 cases`, so every board string pluralises the same way. */
+export function caseCountLabel(capacity: number): string {
+  return `${capacity} ${capacity === 1 ? 'case' : 'cases'}`
+}
+
+/** The oversight line: `OVERSIGHT · vacant · 1 case` or `… · NAME · authority 9 · 2 cases`. */
+export function oversightLabel(board: PetitionBoard): string {
+  const count = caseCountLabel(board.capacity)
+  if (!board.overseer) return `OVERSIGHT · vacant · ${count}`
+  return `OVERSIGHT · ${board.overseer.name} · authority ${board.overseer.authority} · ${count}`
 }

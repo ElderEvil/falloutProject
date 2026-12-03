@@ -15,7 +15,10 @@ import PageHeader from '@/core/components/common/PageHeader.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useDwellerManagementStore } from '@/modules/dwellers/stores/dwellerManagement'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useToast } from '@/core/composables/useToast'
+import { getErrorMessage } from '@/core/utils/errorHandler'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import RelationshipList from '../components/relationships/RelationshipList.vue'
@@ -128,6 +131,26 @@ usePolling(
 /** Navigate to the dweller detail page for the given dweller. */
 const navigateToDweller = (dwellerId: string) => {
   router.push(`/vault/${vaultId.value}/dwellers/${dwellerId}`)
+}
+
+const dwellerManagementStore = useDwellerManagementStore()
+const toast = useToast()
+
+/**
+ * The only verb a tension offers: move one dweller out of the shared room.
+ * The penalty stops; the tier stays frozen until they room together again.
+ */
+const separateDweller = async (dwellerId: string) => {
+  if (!authStore.token) return
+  const name =
+    dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
+  try {
+    await dwellerManagementStore.unassignDwellerFromRoom(dwellerId)
+    await relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
+    toast.success(`${name} left the room. The tension is frozen, not healed.`)
+  } catch (error) {
+    toast.error(getErrorMessage(error))
+  }
 }
 </script>
 
@@ -243,6 +266,7 @@ const navigateToDweller = (dwellerId: string) => {
               :vaultId="vaultId"
               stageFilter="tensions"
               @select-dweller="navigateToDweller"
+              @separate="separateDweller"
             />
           </TabsContent>
 

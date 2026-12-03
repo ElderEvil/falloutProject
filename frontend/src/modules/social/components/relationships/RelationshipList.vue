@@ -42,6 +42,7 @@
           :pregnancy="getPregnancy(entry.relationship)"
           :generation="getGeneration(entry.relationship)"
           @select-dweller="emit('select-dweller', $event)"
+          @separate="emit('separate', $event)"
           @initiate-romance="initiateRomance(entry.relationship.id)"
           @make-partners="makePartners(entry.relationship.id)"
           @marry="marry(entry.relationship.id)"
@@ -90,7 +91,10 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ (e: 'select-dweller', dwellerId: string): void }>()
+const emit = defineEmits<{
+  (e: 'select-dweller', dwellerId: string): void
+  (e: 'separate', dwellerId: string): void
+}>()
 
 const relationshipStore = useRelationshipStore()
 const pregnancyStore = usePregnancyStore()

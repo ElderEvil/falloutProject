@@ -45,6 +45,28 @@
           </span>
         </div>
         <p v-if="tensionNextLabel" class="text-theme-primary/70">{{ tensionNextLabel }}</p>
+        <div
+          v-if="relationship.shares_room === true"
+          class="flex flex-wrap items-center gap-1.5 pt-0.5"
+        >
+          <span class="text-theme-primary/60">Separate them:</span>
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-6 px-2 text-[0.65rem]"
+            @click="emit('separate', dweller1.id)"
+          >
+            Move {{ dweller1.first_name }}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-6 px-2 text-[0.65rem]"
+            @click="emit('separate', dweller2.id)"
+          >
+            Move {{ dweller2.first_name }}
+          </Button>
+        </div>
       </div>
       <div class="rounded border border-theme-primary/20 bg-surface-sunken p-3">
         <div class="flex items-center justify-between gap-2 text-xs">
@@ -261,6 +283,7 @@ const emit = defineEmits<{
   marry: []
   'break-up': []
   'select-dweller': [dwellerId: string]
+  separate: [dwellerId: string]
 }>()
 
 /** Preview a few children in the family strip, with access to the rest. */

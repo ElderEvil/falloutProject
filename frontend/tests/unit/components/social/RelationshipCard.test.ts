@@ -213,6 +213,28 @@ describe('RelationshipCard', () => {
     for (const text of absent) expect(wrapper.text()).not.toContain(text)
   })
 
+  it('offers one move per dweller while the pair shares a room', async () => {
+    const wrapper = mountCard({
+      relationship: { relationship_type: 'rival', tension_tier: 'rivalry', shares_room: true },
+    })
+
+    const moves = wrapper.findAll('button').filter((button) => button.text().startsWith('Move '))
+    expect(moves.map((button) => button.text())).toEqual(['Move Alice', 'Move Bob'])
+
+    await moves[1].trigger('click')
+    expect(wrapper.emitted('separate')).toEqual([['d2']])
+  })
+
+  it('offers no move once the pair is apart', () => {
+    const wrapper = mountCard({
+      relationship: { relationship_type: 'rival', tension_tier: 'feud', shares_room: false },
+    })
+
+    expect(
+      wrapper.findAll('button').filter((button) => button.text().startsWith('Move '))
+    ).toHaveLength(0)
+  })
+
   it('omits a time to next tier when the bond is not falling', () => {
     const wrapper = mountCard({
       relationship: {

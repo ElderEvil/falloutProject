@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.70.1 (2026-12-03)
+
+### Bug Fixes
+
+* **social:** give relationship portraits the themed tooltip ([#1677](https://github.com/ElderEvil/falloutProject/issues/1677)) 4526ed8
+
 ## 3.70.0 (2026-12-03)
 
 ### Features

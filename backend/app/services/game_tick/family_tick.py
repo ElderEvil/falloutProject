@@ -250,7 +250,7 @@ async def notify_open_petition(db_session: AsyncSession, vault_id: UUID) -> bool
     from app.services.notification_service import NotificationService
     from app.services.petition_service import petition_service
 
-    case = await petition_service.get_open_case(db_session, vault_id)
+    case = next(iter(await petition_service.get_open_cases(db_session, vault_id, limit=1)), None)
     if case is None:
         return False
     last_notified = await notification_crud.latest_for_vault(

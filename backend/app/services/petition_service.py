@@ -108,14 +108,14 @@ def _case_for(
 
 
 class PetitionService:
-    """Derive the open case and apply a ruling to the pair behind it."""
+    """Derive the open cases and apply a ruling to the pair behind one."""
 
     @staticmethod
-    async def get_open_case(db_session: AsyncSession, vault_id: UUID) -> PetitionCase | None:
-        """The worst eligible pair in the vault, or None when nothing is open."""
+    async def _open_cases(db_session: AsyncSession, vault_id: UUID) -> list[PetitionCase]:
+        """Every eligible pair in the vault, worst first."""
         pairs = await relationship_crud.get_by_vault(db_session, vault_id)
         if not pairs:
-            return None
+            return []
         dwellers = await dweller_crud.get_by_ids_in_vault(
             db_session,
             list({dweller_id for pair in pairs for dweller_id in (pair.dweller_1_id, pair.dweller_2_id)}),
@@ -124,13 +124,18 @@ class PetitionService:
         by_id = {dweller.id: dweller for dweller in dwellers}
         cutoff = utcnow() - timedelta(hours=CASE_COOLDOWN_HOURS)
         candidates = [candidate for pair in pairs if (candidate := _case_for(pair, by_id, cutoff)) is not None]
-        if not candidates:
-            return None
-        return min(candidates, key=operator.itemgetter(0))[1]
+        return [case for _key, case in sorted(candidates, key=operator.itemgetter(0))]
+
+    @staticmethod
+    async def get_open_cases(db_session: AsyncSession, vault_id: UUID, *, limit: int) -> list[PetitionCase]:
+        """The worst ``limit`` eligible pairs, worst first; ``limit`` is the board's capacity."""
+        if limit <= 0:
+            return []
+        return (await PetitionService._open_cases(db_session, vault_id))[:limit]
 
     @staticmethod
     async def rule(db_session: AsyncSession, vault_id: UUID, relationship_id: UUID, option_key: str) -> PetitionRuling:
-        """Apply one option to the open case; a stale pair is refused with a conflict."""
+        """Apply one option to an open case; a pair outside the board is refused with a conflict."""
         option = OPTIONS_BY_KEY.get(option_key)
         if option is None:
             msg = f"Unknown petition option: {option_key}"
@@ -150,8 +155,11 @@ class PetitionService:
         if len(dwellers) != 2:
             raise ResourceNotFoundException(Relationship, relationship_id)
 
-        case = await PetitionService.get_open_case(db_session, vault_id)
-        if case is None or case.relationship_id != pair.id:
+        case = next(
+            (case for case in await PetitionService._open_cases(db_session, vault_id) if case.relationship_id == pair.id),
+            None,
+        )
+        if case is None:
             msg = "That petition is no longer open"
             raise ResourceConflictException(detail=msg)
 

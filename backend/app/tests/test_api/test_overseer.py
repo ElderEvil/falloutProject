@@ -1,0 +1,96 @@
+"""Overseer endpoints: appointment, its refusals, recall and vault access."""
+
+from collections.abc import AsyncGenerator
+from uuid import uuid4
+
+import pytest_asyncio
+
+from app import crud
+from app.api.deps import get_current_active_user
+from app.core.enums import AgeGroupEnum, GenderEnum, RarityEnum
+from app.models.user import User
+from app.options.petitions import OVERSEER_AUTHORITY_THRESHOLD
+from app.schemas.dweller import DwellerCreate
+from app.utils.time import utcnow
+from main import app
+
+
+@pytest_asyncio.fixture(name="owner")
+async def owner_fixture(user: User) -> AsyncGenerator[User]:
+    app.dependency_overrides[get_current_active_user] = lambda: user
+    try:
+        yield user
+    finally:
+        app.dependency_overrides.pop(get_current_active_user, None)
+
+
+async def _dweller(
+    session, vault, first_name: str, *, age_group=AgeGroupEnum.ADULT, charisma: int = 5, dead: bool = False
+):
+    dweller = await crud.dweller.create(
+        session,
+        DwellerCreate(
+            first_name=first_name,
+            last_name="Tester",
+            gender=GenderEnum.FEMALE,
+            rarity=RarityEnum.COMMON,
+            age_group=age_group,
+            birth_date=utcnow(),
+            vault_id=vault.id,
+        ),
+    )
+    dweller.charisma = charisma
+    dweller.is_dead = dead
+    session.add(dweller)
+    await session.commit()
+    return dweller
+
+
+async def test_appoint_returns_the_seat_and_opening_the_board(async_client, owner, vault, async_session) -> None:
+    dweller = await _dweller(async_session, vault, "Ada", charisma=OVERSEER_AUTHORITY_THRESHOLD + 1)
+
+    response = await async_client.post(f"/overseer/vault/{vault.id}", json={"dweller_id": str(dweller.id)})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "dweller_id": str(dweller.id),
+        "name": "Ada Tester",
+        "authority": OVERSEER_AUTHORITY_THRESHOLD + 1,
+    }
+
+
+async def test_appoint_refuses_a_child_and_a_dead_dweller(async_client, owner, vault, async_session) -> None:
+    child = await _dweller(async_session, vault, "Ada", age_group=AgeGroupEnum.CHILD)
+    dead = await _dweller(async_session, vault, "Bea", dead=True)
+
+    for dweller in (child, dead):
+        response = await async_client.post(f"/overseer/vault/{vault.id}", json={"dweller_id": str(dweller.id)})
+        assert response.status_code == 400
+
+
+async def test_appoint_refuses_a_foreign_vault_and_an_unknown_dweller(
+    async_client, owner, vault, async_session, user_with_vault
+) -> None:
+    _other_user, other_vault = user_with_vault
+    stranger = await _dweller(async_session, other_vault, "Cid")
+
+    response = await async_client.post(f"/overseer/vault/{vault.id}", json={"dweller_id": str(stranger.id)})
+    assert response.status_code == 404
+
+    unknown = await async_client.post(f"/overseer/vault/{vault.id}", json={"dweller_id": str(uuid4())})
+    assert unknown.status_code == 404
+
+    forbidden = await async_client.post(f"/overseer/vault/{other_vault.id}", json={"dweller_id": str(stranger.id)})
+    assert forbidden.status_code == 403
+
+
+async def test_recall_clears_the_seat(async_client, owner, vault, async_session) -> None:
+    dweller = await _dweller(async_session, vault, "Ada")
+    await async_client.post(f"/overseer/vault/{vault.id}", json={"dweller_id": str(dweller.id)})
+
+    response = await async_client.delete(f"/overseer/vault/{vault.id}")
+
+    assert response.status_code == 204
+    await async_session.refresh(vault)
+    assert vault.overseer_id is None
+    assert (await async_client.delete(f"/overseer/vault/{vault.id}")).status_code == 204

@@ -9,10 +9,6 @@
       </div>
       <div class="flex items-center justify-center gap-2 text-theme-primary/70">
         <span class="h-px flex-1 bg-theme-primary/15" aria-hidden="true" />
-        <Icon
-          icon="mdi:heart"
-          class="h-4 w-4 [filter:drop-shadow(0_0_4px_var(--color-theme-glow))]"
-        />
         <Badge
           :variant="badgeVariant"
           class="relationship-badge text-[0.625rem]"

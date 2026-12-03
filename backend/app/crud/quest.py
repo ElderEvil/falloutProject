@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import case, update
 from sqlalchemy.orm import selectinload
 from sqlmodel import func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -238,9 +239,13 @@ class CRUDQuest(
 
         links_by_quest: dict[UUID, VaultQuestCompletionLink] = {}
         if quest_ids:
-            link_stmt = select(self.link_model).where(
-                self.link_model.quest_id.in_(quest_ids),
-                self.link_model.vault_id == vault_id,
+            link_stmt = (
+                select(self.link_model)
+                .where(
+                    self.link_model.quest_id.in_(quest_ids),
+                    self.link_model.vault_id == vault_id,
+                )
+                .execution_options(populate_existing=True)
             )
             link_result = await db_session.execute(link_stmt)
             links_by_quest = {link.quest_id: link for link in link_result.scalars().all()}
@@ -471,6 +476,37 @@ class CRUDQuest(
             .on_conflict_do_nothing(index_elements=["vault_id", "quest_id"])
         )
         await db_session.execute(stmt)
+
+    async def apply_visibility(self, db_session: AsyncSession, vault_id: UUID, visibility: Mapping[UUID, bool]) -> None:
+        """Persist the offer budget's visibility decision for the links that change.
+
+        The quest read decides visibility in Python (``services/progression/quests/offers.py``)
+        but may not write SQL itself, so the verdict lands here. One ``UPDATE ... CASE`` flips
+        the whole set: a vault-first lock keeps the same order as start and rotation, so a
+        budget pass cannot race a dispatch into hiding an active quest, and the CASE keeps
+        mixed true/false flips in a single statement instead of one per quest. The caller
+        commits, like every other CRUD write.
+        """
+        if not visibility:
+            return
+        true_ids = [quest_id for quest_id, is_visible in visibility.items() if is_visible]
+        # Same vault-first lock order as the backfill above and as start/rotation, so a budget
+        # pass cannot race a dispatch into hiding a quest whose party is already away.
+        await db_session.execute(select(Vault).where(Vault.id == vault_id).with_for_update())
+        await db_session.execute(
+            update(self.link_model)
+            .where(
+                self.link_model.vault_id == vault_id,
+                self.link_model.quest_id.in_(list(visibility)),
+            )
+            .values(
+                is_visible=case(
+                    (self.link_model.quest_id.in_(true_ids), True),
+                    else_=False,
+                )
+            )
+            .execution_options(synchronize_session=False)
+        )
 
     async def assign_to_vault(
         self,

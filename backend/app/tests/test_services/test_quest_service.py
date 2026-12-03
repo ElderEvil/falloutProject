@@ -556,13 +556,27 @@ async def test_failed_arrival_candidate_does_not_abort_the_sweep(async_session: 
 async def test_available_only_returns_full_page_past_locked_quests(async_session: AsyncSession) -> None:
     vault = await _vault_with_office(async_session)
     locked = [await _create_quest(async_session, title=f"Locked {i}", previous_quest_id=uuid4()) for i in range(3)]
-    available = [await _create_quest(async_session, title=f"Open {i}") for i in range(3)]
-    for quest in [*locked, *available]:
+    # Dailies are scheduler-owned and exempt from the single-stage offer queue, so they
+    # can fill a page while the budget hides most story/single rows.
+    scheduled = [
+        Quest(
+            title=f"Scheduled {i}",
+            short_description="Scheduler-owned quest",
+            long_description="Dailies bypass the single-stage offer queue.",
+            requirements="None",
+            rewards="10 caps",
+            quest_type=QuestType.DAILY,
+        )
+        for i in range(3)
+    ]
+    async_session.add_all(scheduled)
+    await async_session.commit()
+    for quest in [*locked, *scheduled]:
         await crud.quest_crud.assign_to_vault(async_session, quest.id, vault.id, is_visible=True)
     page = await quest_service.get_quests_for_vault(async_session, vault.id, 0, 3, available_only=True)
     assert len(page) == 3
-    assert all(not q.is_locked for q in page)
-    assert {q.title for q in page} == {"Open 0", "Open 1", "Open 2"}
+    assert all(not quest.is_locked for quest in page)
+    assert {quest.title for quest in page} == {"Scheduled 0", "Scheduled 1", "Scheduled 2"}
 
 
 async def test_dead_dweller_does_not_unlock_read_path_requirements(async_session: AsyncSession) -> None:

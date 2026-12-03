@@ -235,6 +235,34 @@ allows: it drains down as parties return, and only new starts are blocked.
 The frontend reads the office tier from the vault's room list, shows the used/limit count and mission-speed
 bonus as a header metric, disables timed start/party actions at capacity, and leaves state objectives usable.
 
+## Quest offer budget
+
+The quest read offers a handful of next steps instead of the whole catalog. `services/progression/quests/offers.py`
+computes the desired `is_visible` for every non-scheduler, non-state quest; the read path persists only the rows
+whose value changes, so a settled vault writes nothing on later reads. The rules are deterministic — no random
+draw or read-order reshuffle:
+
+- **Story chains** — exactly one chapter per chain: the chapter a party is running, returning from, or waiting to
+  claim, otherwise the lowest `chain_order` not completed. A tier-1, tier-2 or tier-3 office offers 2, 3 or 4
+  chains respectively (none without an office). Chains already in flight or progressed keep a slot first; the rest
+  are ordered by their first chapter's mandatory level requirement.
+- **Single-stage quests** — a one-card queue (`SINGLE_OFFER_SLOTS = 1`), ordered by level requirement then title.
+  An in-flight single holds the slot, so a second one does not appear while the party is away.
+- **Exempt** — dailies, weeklies/events and state objectives (building, population, training) keep the visibility
+  their rotation and backfill owners set. In-flight, returning, reward-ready and completed links also never lose
+  their card: a prerequisite lost after dispatch must not hide an active quest.
+
+The pacing copies the original game: blue single-stage quests are a queue with one shown at a time, story chains
+reveal a chapter at a time, and concurrency grows with the Overseer's Office rather than with the list size.
+
+Measured from `app/data/quests`: 196 quests (67 single-stage, 21 chains holding 129 chapters); 24 chapters in six
+chains carry no level requirement. Before the budget, a vault whose highest dweller is level 1 saw 43 cards, of
+which only 6 were startable (one per no-level-bar chain) and 37 were locked rows. Under the budget the same vault
+sees about 7 cards: 2 chain chapters, 1 single-stage quest, 3 dailies and 1 weekly.
+
+This is read-path only: no migration, schema or frontend change. `/available` and the start gate consume the same
+`is_visible` value, so they cannot disagree with the screen.
+
 ## Quest gates: one scope per requirement type
 
 Quest requirements gate on exactly one scope, on both the read path (`quest_availability`) and the start

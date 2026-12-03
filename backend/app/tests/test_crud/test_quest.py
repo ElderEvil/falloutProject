@@ -103,21 +103,21 @@ async def test_get_multi_for_vault(async_session: AsyncSession) -> None:
     )
     await async_session.commit()
     quest3 = await _quest(async_session, "Quest 3", requirements="Level 15", rewards="150 caps")
-    # All links begin visible; the requirement keeps quest2 locked until quest1 completes.
+    # The single-stage queue offers one card, so exactly one of these starts visible.
     for quest in (quest1, quest2, quest3):
         await _assign(async_session, quest, vault)
     quests = await quest_service.get_quests_for_vault(async_session, vault.id, 0, 100)
-    assert len(quests) == 3  # All three quests should be returned
+    assert len(quests) == 3  # Every linked quest is still returned for the completed filter.
     quest_dict = {q.title: q for q in quests}
     assert "Quest 1" in quest_dict
     assert quest_dict["Quest 1"].is_visible is True
     assert quest_dict["Quest 1"].duration_minutes == effective_quest_duration_minutes(quest1.duration_minutes)
     assert "Quest 2" in quest_dict
-    assert quest_dict["Quest 2"].is_visible is True  # Offered; the lock reason explains the chain gate
+    assert quest_dict["Quest 2"].is_visible is False  # Outside the offer budget, so it is hidden.
     assert quest_dict["Quest 2"].is_locked is True
     assert quest_dict["Quest 2"].previous_quest_id == quest1.id
     assert "Quest 3" in quest_dict
-    assert quest_dict["Quest 3"].is_visible is True
+    assert quest_dict["Quest 3"].is_visible is False
     quest_page_indexes = {}
     for page_index in range(3):
         page = await quest_service.get_quests_for_vault(async_session, vault.id, page_index, 1)
@@ -129,7 +129,11 @@ async def test_get_multi_for_vault(async_session: AsyncSession) -> None:
     quest1_link.is_completed = True
     await async_session.commit()
     unlocked_quests = await quest_service.get_quests_for_vault(async_session, vault.id, 0, 100)
-    assert {quest.title: quest.is_visible for quest in unlocked_quests}["Quest 2"] is True
+    unlocked = {quest.title: quest for quest in unlocked_quests}
+    # Completing the queue head advances the offer to the next unfinished single.
+    assert unlocked["Quest 2"].is_visible is True
+    assert unlocked["Quest 2"].is_locked is False
+    assert unlocked["Quest 3"].is_visible is False
     quest2_page = await quest_service.get_quests_for_vault(async_session, vault.id, quest_page_indexes["Quest 2"], 1)
     assert quest2_page[0].title == "Quest 2"
     assert quest2_page[0].is_visible is True
@@ -470,10 +474,9 @@ async def test_get_quests_for_vault_paginates_beyond_the_first_page(async_sessio
     ]
     async_session.add_all(quests)
     await async_session.commit()
-    offer, party, ready = quests[100], quests[101], quests[102]
+    party, ready = quests[100], quests[101]
     async_session.add_all(
         [
-            VaultQuestCompletionLink(vault_id=vault.id, quest_id=offer.id, is_visible=True),
             VaultQuestCompletionLink(
                 vault_id=vault.id, quest_id=party.id, is_visible=True, started_at=utcnow(), duration_minutes=60
             ),
@@ -484,13 +487,19 @@ async def test_get_quests_for_vault_paginates_beyond_the_first_page(async_sessio
     )
     await async_session.commit()
     first_page = await quest_service.get_quests_for_vault(async_session, vault.id, 0, 100)
-    assert len(first_page) == 100
     page_two = await quest_service.get_quests_for_vault(async_session, vault.id, 100, 100)
-    assert {quest_read.id for quest_read in page_two} == {quest.id for quest in quests[100:]}
+    first_ids = {quest_read.id for quest_read in first_page}
+    second_ids = {quest_read.id for quest_read in page_two}
+    assert len(first_page) == 100
+    assert len(page_two) == 50
+    assert first_ids.isdisjoint(second_ids)
+    # Continuity: the two pages partition the full linked set without repeats or skips,
+    # even though the offer budget hides most of these single-stage rows.
+    assert first_ids | second_ids == {quest.id for quest in quests}
     states = {quest_read.id: quest_read for quest_read in page_two}
-    assert states[offer.id].is_visible
-    assert states[offer.id].started_at is None
+    assert states[party.id].is_visible
     assert states[party.id].started_at is not None
+    assert states[ready.id].is_visible
     assert states[ready.id].is_reward_ready
 
 

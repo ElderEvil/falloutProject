@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.65.0 (2026-12-03)
+
+### Features
+
+* **chat:** protect the game, not the player's vocabulary ([#1666](https://github.com/ElderEvil/falloutProject/issues/1666)) fce12a8
+
 ## 3.64.1 (2026-12-03)
 
 ### Code Refactoring

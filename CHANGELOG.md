@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.62.0 (2026-12-03)
+
+### Features
+
+* **dwellers:** scaffolding for state-of-being progression ([#1660](https://github.com/ElderEvil/falloutProject/issues/1660)) 59c1009
+
+### Documentation
+
+* **dwellers:** contract for state-of-being progression ([#1658](https://github.com/ElderEvil/falloutProject/issues/1658)) 5cead3e
+
 ## 3.61.0 (2026-12-02)
 
 ### Features

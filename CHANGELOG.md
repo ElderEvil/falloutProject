@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.67.0 (2026-12-03)
+
+### Features
+
+* **radio:** attract rare and legendary dwellers by studio tier de03910
+
 ## 3.66.0 (2026-12-03)
 
 ### Features

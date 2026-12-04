@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.72.0 (2026-12-04)
+
+### Features
+
+* **social:** the overseer seat — capacity two ([#1679](https://github.com/ElderEvil/falloutProject/issues/1679)) cf91ec4
+
 ## 3.71.0 (2026-12-04)
 
 ### Features

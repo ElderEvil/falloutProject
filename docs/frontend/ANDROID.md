@@ -67,7 +67,9 @@ adb shell am start -n tech.evillab.fallout.debug/tech.evillab.fallout.MainActivi
 ```
 
 `gen/android` is a generated but committed project: `gen/android/.gitignore` keeps
-build output, `local.properties`, and Tauri's regenerated Kotlin sources out of git.
+build output, `local.properties`, and the `src/main/**/generated` Kotlin wrappers
+out of git. Other files, including `MainActivity.kt`, are tracked and can be
+rewritten by `android init`, so review the diff after regenerating.
 `local.properties` is not written here; the SDK comes from `ANDROID_HOME`.
 
 Landscape is set on `MainActivity` in

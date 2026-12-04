@@ -236,7 +236,7 @@ const handleKeyPress = (e: KeyboardEvent) => {
     }
 
     e.preventDefault()
-    toggle()
+    handleToggleClick()
     return
   }
 
@@ -580,8 +580,9 @@ watch(
       visibility 0s;
   }
 
-  .panel-surface:focus {
-    outline: none;
+  .panel-surface:focus-visible {
+    outline: 2px solid var(--color-theme-primary);
+    outline-offset: -2px;
   }
 
   /* Scanline overlay lives on the sliding surface while off-canvas. */
@@ -678,8 +679,9 @@ watch(
     z-index: 1;
   }
 
-  .side-panel.mobile-open .panel-surface:focus {
-    outline: none;
+  .side-panel.mobile-open .panel-surface:focus-visible {
+    outline: 2px solid var(--color-theme-primary);
+    outline-offset: -2px;
   }
 
   .side-panel.mobile-open .nav-items {

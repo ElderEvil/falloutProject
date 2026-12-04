@@ -212,8 +212,12 @@ interface DwellerDropPayload {
 }
 
 const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Promise<boolean> => {
-  const { dwellerId, firstName, lastName, currentRoomId } = data
+  const { dwellerId, firstName, lastName } = data
+  const dweller = roster.value.find((d) => d.id === dwellerId)
 
+  // The roster is the current source of truth; a selection captured before an
+  // earlier move can still point at the old room.
+  const currentRoomId = dweller?.room_id ?? data.currentRoomId
   if (currentRoomId === roomId) {
     return false
   }
@@ -223,7 +227,6 @@ const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Pr
   // Check room capacity. Youth apprentices sit outside worker capacity
   // (backend policy: one per production room) — gate adults on staffed
   // slots only; apprentices never count toward them.
-  const dweller = roster.value.find((d) => d.id === dwellerId)
   // A drop or tap could carry anyone a card was rendered for; the layer decides
   // who is on the floor.
   if (dweller) {
@@ -246,8 +249,14 @@ const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Pr
 
   await dwellerManagementStore.assignDwellerToRoom(dwellerId, roomId)
 
+  // The post already landed; a training start failure must not report the move
+  // as failed or leave the tap selection dangling.
   if (targetRoom?.category?.toLowerCase() === 'training') {
-    await trainingStore.startTraining(dwellerId, roomId)
+    try {
+      await trainingStore.startTraining(dwellerId, roomId)
+    } catch (error) {
+      notifyErrorOnce(error, 'Dweller assigned, but training did not start')
+    }
   }
 
   const action = currentRoomId ? 'moved' : 'assigned'
@@ -261,7 +270,8 @@ const handleDrop = async (event: DragEvent, roomId: string) => {
 
   try {
     const data = JSON.parse(event.dataTransfer!.getData('application/json'))
-    await assignDwellerToRoom(data, roomId)
+    const assigned = await assignDwellerToRoom(data, roomId)
+    if (assigned && selectedDweller.value?.id === data.dwellerId) clearSelection()
   } catch (error) {
     notifyErrorOnce(error, 'Failed to assign dweller to room')
   }
@@ -270,9 +280,8 @@ const handleDrop = async (event: DragEvent, roomId: string) => {
 const assignSelectedDweller = async (room: Room) => {
   const dweller = selectedDweller.value
   if (!dweller) return
-  clearSelection()
   try {
-    await assignDwellerToRoom(
+    const assigned = await assignDwellerToRoom(
       {
         dwellerId: dweller.id,
         firstName: dweller.firstName,
@@ -281,6 +290,8 @@ const assignSelectedDweller = async (room: Room) => {
       },
       room.id
     )
+    // A rejected destination leaves the pick active so another room can be tried.
+    if (assigned && selectedDweller.value?.id === dweller.id) clearSelection()
   } catch (error) {
     notifyErrorOnce(error, 'Failed to assign dweller to room')
   }

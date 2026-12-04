@@ -365,6 +365,16 @@ describe('SidePanel', () => {
       expect(wrapper.find('.side-panel.mobile-open').exists()).toBe(false)
     })
 
+    it('opens the drawer with Ctrl+B in drawer mode', async () => {
+      stubMatchMedia((query) => query.includes('max-height'))
+      const wrapper = mountPanel()
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true }))
+      await nextTick()
+
+      expect(wrapper.find('.side-panel.mobile-open').exists()).toBe(true)
+    })
+
     it('keeps the desktop collapse behaviour outside the mobile breakpoint', async () => {
       const wrapper = mountPanel()
 

@@ -71,6 +71,19 @@ const totalGameTime = computed(() => {
 const isShortViewport = useMediaQuery('(max-height: 620px)')
 const dockOpen = ref(false)
 
+// The summary's aria-label is the button's accessible name, so it has to carry the
+// mode/time/paused values that are visible as children on short viewports.
+const dockSummaryLabel = computed(() => {
+  const state = [
+    vault.value ? (isSurvival.value ? 'SURVIVAL' : 'STANDARD') : null,
+    totalGameTime.value,
+    isPaused.value ? 'PAUSED' : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return `${dockOpen.value ? 'Collapse' : 'Expand'} game controls: ${state}`
+})
+
 const togglePause = async () => {
   if (!authStore.token) return
 
@@ -217,7 +230,7 @@ onBeforeUnmount(() => {
       type="button"
       class="flex w-full items-center justify-between gap-3 rounded px-3 py-1.5 text-theme-primary"
       :aria-expanded="dockOpen"
-      :aria-label="dockOpen ? 'Collapse game controls' : 'Expand game controls'"
+      :aria-label="dockSummaryLabel"
       @click="dockOpen = !dockOpen"
     >
       <span class="flex min-w-0 items-center gap-2">
@@ -245,7 +258,7 @@ onBeforeUnmount(() => {
     <!-- The bar scrolls horizontally; the incident popup deliberately does not
          live in here, or the scroller's computed vertical overflow clips it. -->
     <div
-      v-if="!isShortViewport || dockOpen"
+      v-show="!isShortViewport || dockOpen"
       class="game-control-scroller flex flex-nowrap items-center gap-2 overflow-x-auto px-4 py-2"
     >
       <!-- Vault Mode -->

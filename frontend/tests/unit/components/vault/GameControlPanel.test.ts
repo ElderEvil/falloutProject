@@ -86,13 +86,19 @@ describe('GameControlPanel', () => {
     vi.mocked(useMediaQuery).mockReturnValue(ref(true))
     const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
 
-    expect(wrapper.find('.game-control-scroller').exists()).toBe(false)
+    expect((wrapper.get('.game-control-scroller').element as HTMLElement).style.display).toBe(
+      'none'
+    )
 
-    await wrapper.get('button[aria-label="Expand game controls"]').trigger('click')
-    expect(wrapper.find('.game-control-scroller').exists()).toBe(true)
+    await wrapper.get('button[aria-label^="Expand game controls"]').trigger('click')
+    expect((wrapper.get('.game-control-scroller').element as HTMLElement).style.display).not.toBe(
+      'none'
+    )
 
-    await wrapper.get('button[aria-label="Collapse game controls"]').trigger('click')
-    expect(wrapper.find('.game-control-scroller').exists()).toBe(false)
+    await wrapper.get('button[aria-label^="Collapse game controls"]').trigger('click')
+    expect((wrapper.get('.game-control-scroller').element as HTMLElement).style.display).toBe(
+      'none'
+    )
   })
 
   it('keeps pause and spawn controls inside the panel box', () => {

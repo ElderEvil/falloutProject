@@ -11,6 +11,7 @@ import { useTrainingStore } from '@/modules/progression/stores/training'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useToast } from '@/core/composables/useToast'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
 
@@ -155,6 +156,7 @@ const cellAt = (wrapper: VueWrapper, row: number, column: number) =>
 describe('RoomGrid', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    useDwellerTapMove().clear()
     delete useRoute().query.dweller
     const { toasts } = useToast()
     toasts.value = []
@@ -196,6 +198,50 @@ describe('RoomGrid', () => {
       'Empty room cell at row 1, column 1'
     )
     expect(wrapper.find('.room.empty').attributes('role')).toBe('img')
+  })
+
+  it('assigns a tapped dweller to the tapped room without opening the detail modal', async () => {
+    useRoomStore().rooms = [mockRoom]
+    const assignSpy = vi
+      .spyOn(useDwellerStore().management, 'assignDwellerToRoom')
+      .mockResolvedValue(undefined as never)
+    useDwellerTapMove().select(
+      { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
+      'other-room'
+    )
+
+    const wrapper = render()
+    expect(wrapper.text()).toContain('Moving Ada Lovelace')
+
+    await wrapper.get('.built-room').trigger('click')
+    await flushPromises()
+
+    expect(assignSpy).toHaveBeenCalledWith('dweller-1', 'room-123')
+    expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Moving Ada Lovelace')
+  })
+
+  it('unassigns the selected dweller from the tap-move banner', async () => {
+    useRoomStore().rooms = [mockRoom]
+    const unassignSpy = vi
+      .spyOn(useDwellerStore().management, 'unassignDwellerFromRoom')
+      .mockResolvedValue(undefined as never)
+    useDwellerTapMove().select(
+      { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
+      'room-123'
+    )
+
+    const wrapper = render()
+    const unassign = wrapper
+      .findAll('.touch-move-banner button')
+      .find((button) => button.text() === 'Unassign')
+    expect(unassign).toBeTruthy()
+
+    await unassign!.trigger('click')
+    await flushPromises()
+
+    expect(unassignSpy).toHaveBeenCalledWith('dweller-1')
+    expect(wrapper.find('.touch-move-banner').exists()).toBe(false)
   })
 
   it('defers the room detail modal until a room is opened', async () => {

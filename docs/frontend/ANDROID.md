@@ -100,6 +100,12 @@ Verified on the same device after the first playthrough:
   marketing hero is hidden, a single vault spans the row, metrics drop their
   labels, resources stay on one line, and the card actions use the small button.
   (`HomeView.vue`)
+- Drag-and-drop gets a touch fallback: tapping a dweller selects it, a sticky
+  banner shows the move, tapping a room assigns or moves them, and the banner
+  offers Unassign/Cancel. The wasteland dropzone exposes a send button while a
+  dweller is selected. Desktop drag is unchanged. (`useDwellerTapMove`,
+  `RoomGrid.vue`, `RoomDwellers.vue`, `UnassignedDwellers.vue`,
+  `WastelandDropzone.vue`)
 - The dweller bulk-action toolbar wraps instead of clipping its last buttons.
   (`DwellerBulkActions.vue`)
 - The chat modal grows to `90vh`, and below `max-height: 620px` the transcript

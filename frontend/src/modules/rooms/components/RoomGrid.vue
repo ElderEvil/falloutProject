@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useRoomStore } from '../stores/room'
@@ -16,6 +16,8 @@ import { useHoverPreview } from '../composables/useHoverPreview'
 import { useRoomRendering } from '@/core/composables/useRoomRendering'
 import { useToast } from '@/core/composables/useToast'
 import ComponentLoader from '@/core/components/common/ComponentLoader.vue'
+import { Button } from '@/core/components/ui/button'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 import { TooltipProvider } from '@/core/components/ui/tooltip'
 import { Icon } from '@iconify/vue'
 import type { Incident } from '@/modules/combat/models/incident'
@@ -62,6 +64,7 @@ const { filter: dwellerStore, management: dwellerManagementStore } = useDwellerS
 const roster = useVaultRoster()
 const trainingStore = useTrainingStore()
 const toast = useToast()
+const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()
 const rooms = computed(() => (Array.isArray(roomStore.rooms) ? roomStore.rooms : []))
 
 const powerRoomId = computed(() => findProductionRoom(rooms.value, 'power')?.id ?? null)
@@ -195,51 +198,92 @@ const handleDragLeave = () => {
   draggingOverRoomId.value = null
 }
 
+interface DwellerDropPayload {
+  dwellerId: string
+  firstName: string
+  lastName: string
+  currentRoomId?: string
+}
+
+const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Promise<boolean> => {
+  const { dwellerId, firstName, lastName, currentRoomId } = data
+
+  if (currentRoomId === roomId) {
+    return false
+  }
+
+  const targetRoom = rooms.value.find((r) => r.id === roomId)
+
+  // Check room capacity. Youth apprentices sit outside worker capacity
+  // (backend policy: one per production room) — gate adults on staffed
+  // slots only; apprentices never count toward them.
+  const dweller = roster.value.find((d) => d.id === dwellerId)
+  if (targetRoom && (!dweller || ADULT_AGE_GROUPS.has(dweller.age_group))) {
+    const capacity = getTrainingRoomCapacity(targetRoom)
+    const staffedDwellers = roster.value.filter(
+      (d) => d.room_id === roomId && !d.apprentice_stat
+    ).length
+    if (staffedDwellers >= capacity) {
+      toast.warning(`${targetRoom.name} is full (${staffedDwellers}/${capacity})`)
+      return false
+    }
+  }
+
+  await dwellerManagementStore.assignDwellerToRoom(dwellerId, roomId)
+
+  if (targetRoom?.category?.toLowerCase() === 'training') {
+    await trainingStore.startTraining(dwellerId, roomId)
+  }
+
+  const action = currentRoomId ? 'moved' : 'assigned'
+  toast.success(`${firstName} ${lastName} ${action} successfully!`)
+  return true
+}
+
 const handleDrop = async (event: DragEvent, roomId: string) => {
   event.preventDefault()
   draggingOverRoomId.value = null
 
   try {
     const data = JSON.parse(event.dataTransfer!.getData('application/json'))
-    const { dwellerId, firstName, lastName, currentRoomId } = data
-
-    // Check if moving to same room
-    if (currentRoomId === roomId) {
-      return
-    }
-
-    // Find the target room
-    const targetRoom = rooms.value.find((r) => r.id === roomId)
-
-    // Check room capacity. Youth apprentices sit outside worker capacity
-    // (backend policy: one per production room) — gate adults on staffed
-    // slots only; apprentices never count toward them.
-    const dweller = roster.value.find((d) => d.id === dwellerId)
-    if (targetRoom && (!dweller || ADULT_AGE_GROUPS.has(dweller.age_group))) {
-      const capacity = getTrainingRoomCapacity(targetRoom)
-      const staffedDwellers = roster.value.filter(
-        (d) => d.room_id === roomId && !d.apprentice_stat
-      ).length
-      if (staffedDwellers >= capacity) {
-        toast.warning(`${targetRoom.name} is full (${staffedDwellers}/${capacity})`)
-        return
-      }
-    }
-
-    // Assign dweller to room
-    await dwellerManagementStore.assignDwellerToRoom(dwellerId, roomId)
-
-    // If it's a training room, start a training session
-    if (targetRoom?.category?.toLowerCase() === 'training') {
-      await trainingStore.startTraining(dwellerId, roomId)
-    }
-
-    const action = currentRoomId ? 'moved' : 'assigned'
-    toast.success(`${firstName} ${lastName} ${action} successfully!`)
+    await assignDwellerToRoom(data, roomId)
   } catch (error) {
     notifyErrorOnce(error, 'Failed to assign dweller to room')
   }
 }
+
+const assignSelectedDweller = async (room: Room) => {
+  const dweller = selectedDweller.value
+  if (!dweller) return
+  clearSelection()
+  try {
+    await assignDwellerToRoom(
+      {
+        dwellerId: dweller.id,
+        firstName: dweller.firstName,
+        lastName: dweller.lastName,
+        currentRoomId: dweller.currentRoomId,
+      },
+      room.id
+    )
+  } catch (error) {
+    notifyErrorOnce(error, 'Failed to assign dweller to room')
+  }
+}
+
+const unassignSelectedDweller = async () => {
+  const dweller = selectedDweller.value
+  if (!dweller?.currentRoomId) return
+  try {
+    await dwellerManagementStore.unassignDwellerFromRoom(dweller.id)
+    toast.success(`${dweller.firstName} ${dweller.lastName} unassigned from room`)
+    clearSelection()
+  } catch (error) {
+    notifyErrorOnce(error, 'Failed to unassign dweller')
+  }
+}
+
+onBeforeUnmount(clearSelection)
 
 const getRoomIncident = (roomId: string) => {
   return (incidents ?? []).find((incident) => incident.room_id === roomId)
@@ -305,6 +349,11 @@ const handleRoomClick = (room: Room, event: MouseEvent | KeyboardEvent) => {
     return
   }
 
+  if (selectedDweller.value) {
+    void assignSelectedDweller(room)
+    return
+  }
+
   openRoomOverlay(room.id)
 }
 
@@ -345,9 +394,27 @@ const closeDetailModal = () => {
         @review-incidents="emit('reviewIncidents')"
       />
 
+      <div v-if="selectedDweller" class="touch-move-banner">
+        <Icon icon="mdi:account-arrow-right" class="h-5 w-5 shrink-0" />
+        <p class="min-w-0 flex-1">
+          Moving
+          <strong>{{ selectedDweller.firstName }} {{ selectedDweller.lastName }}</strong> — tap a
+          room to assign
+        </p>
+        <Button
+          v-if="selectedDweller.currentRoomId"
+          variant="outline"
+          size="xs"
+          @click.stop="unassignSelectedDweller"
+        >
+          Unassign
+        </Button>
+        <Button variant="ghost" size="xs" @click.stop="clearSelection">Cancel</Button>
+      </div>
+
       <div
         class="room-grid"
-        :class="{ 'critical-power': isPowerOutage }"
+        :class="{ 'critical-power': isPowerOutage, 'touch-assign-active': !!selectedDweller }"
         :style="{
           gridTemplateColumns: `repeat(${floorUnits}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${buildRowCount}, 104px) repeat(${lockedRowCount}, 60px)`,

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
@@ -6,6 +6,7 @@ import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { makeDweller } from '../../helpers/dwellerFixtures'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 // Mock Iconify
 vi.mock('@iconify/vue', () => createIconifyMock())
@@ -41,6 +42,14 @@ const mockToast = createToastMock()
 vi.mock('@/core/composables/useToast', () => ({
   useToast: () => mockToast,
 }))
+
+const setTouchPoints = (value: number) =>
+  Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value })
+
+afterEach(() => {
+  useDwellerTapMove().clear()
+  setTouchPoints(0)
+})
 
 const mockDweller = makeDweller({
   id: 'dweller-1',
@@ -93,6 +102,15 @@ describe('UnassignedDwellers', () => {
     expect(chip).toBeTruthy()
     await chip!.trigger('click')
   }
+
+  it('selects a dweller on tap for touch assignment', async () => {
+    setTouchPoints(1)
+    const wrapper = mountPanel([mockDweller])
+
+    await wrapper.get('.dweller-card').trigger('click')
+
+    expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+  })
 
   describe('rendering', () => {
     it('renders the panel header and description', () => {

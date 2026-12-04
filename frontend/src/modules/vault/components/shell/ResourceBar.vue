@@ -203,7 +203,7 @@ function handleKeydown(event: KeyboardEvent): void {
       <Tooltip>
         <TooltipTrigger as-child>
           <div
-            class="relative flex items-center space-x-2 rounded-md"
+            class="relative flex items-center space-x-1 rounded-md lg:space-x-2"
             :class="
               isInteractive &&
               'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary'
@@ -212,14 +212,14 @@ function handleKeydown(event: KeyboardEvent): void {
           >
             <Icon
               :icon="props.icon"
-              class="h-8 w-8 transition-colors duration-300"
+              class="h-6 w-6 transition-colors duration-300 lg:h-8 lg:w-8"
               :class="iconColor"
             />
 
             <div class="relative">
               <div
                 class="relative h-6 rounded-full border-2 border-border bg-surface-raised overflow-hidden"
-                :class="props.navbar ? 'w-20 xl:w-24 2xl:w-28' : 'w-40'"
+                :class="props.navbar ? 'w-[3.25rem] lg:w-20 xl:w-24 2xl:w-28' : 'w-40'"
               >
                 <!-- Filled part of the bar with smooth transition -->
                 <div
@@ -263,9 +263,12 @@ function handleKeydown(event: KeyboardEvent): void {
             </div>
 
             <!-- Label (optional) -->
-            <span v-if="label" class="text-xs text-muted-foreground" aria-hidden="true">{{
-              label
-            }}</span>
+            <span
+              v-if="label"
+              class="hidden text-xs text-muted-foreground lg:inline"
+              aria-hidden="true"
+              >{{ label }}</span
+            >
           </div>
         </TooltipTrigger>
         <TooltipContent side="bottom" class="whitespace-pre-line">{{ tooltipText }}</TooltipContent>

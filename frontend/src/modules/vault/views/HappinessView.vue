@@ -175,6 +175,7 @@ onMounted(() => {
 .happiness-view {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--color-terminal-background);
   color: var(--color-theme-primary);
   font-family: 'Courier New', monospace;
@@ -248,6 +249,7 @@ onMounted(() => {
 /* Dashboard */
 .dashboard-container {
   max-height: calc(100vh - 200px);
+  max-height: calc(100dvh - 200px);
   overflow-y: auto;
 }
 

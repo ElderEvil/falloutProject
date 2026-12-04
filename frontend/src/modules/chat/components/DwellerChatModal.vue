@@ -85,7 +85,7 @@ watch(
     :open="true"
     :title="title"
     size="3xl"
-    max-height="80"
+    max-height="90"
     :fullscreen-to="fullscreenTo"
     header-class="flex flex-shrink-0 flex-row items-center justify-between gap-3 border-b border-theme-primary/25 bg-theme-primary/5 p-6 pb-4"
     @close="emit('close')"

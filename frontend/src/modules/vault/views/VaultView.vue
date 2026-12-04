@@ -351,7 +351,9 @@ const retryLoad = () => {
 
       <!-- Main Content Area -->
       <div class="main-content flicker" :class="{ collapsed: isCollapsed }">
-        <div class="container mx-auto flex flex-col items-center justify-center px-4 py-8 lg:px-8">
+        <div
+          class="container mx-auto flex flex-col items-center justify-center px-4 pt-8 pb-28 lg:px-8"
+        >
           <GameControlPanel v-if="vaultId" :vaultId="vaultId">
             <!-- Build lives in the control bar's right rail: docked and separate,
                  instead of floating over the first row of rooms. -->
@@ -467,6 +469,7 @@ const retryLoad = () => {
 .vault-layout {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .main-content {

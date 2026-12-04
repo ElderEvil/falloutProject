@@ -80,6 +80,24 @@ android:screenOrientation="sensorLandscape"
 reinitialized. Use `userLandscape` instead if the app should honour the user's
 rotation lock.
 
+## Landscape layout pass (2026-12-04)
+
+Verified on the same device after the first playthrough:
+
+- The header keeps Power, Food, Water, and Caps visible by dropping the metric
+  labels and compacting bars below `lg`; the `Vaults` label is icon-only there.
+  (`NavBar.vue`, `ResourceBar.vue`)
+- The dweller bulk-action toolbar wraps instead of clipping its last buttons.
+  (`DwellerBulkActions.vue`)
+- The chat modal grows to `90vh`, and below `max-height: 620px` the transcript
+  shrinks (`min-height: 0`) and its chrome tightens, so the composer stays on
+  screen. (`DwellerChatModal.vue`, `DwellerChat.css`)
+- The vault page reserves bottom space so the fixed game-control bar no longer
+  covers the last card or locked row. (`VaultView.vue`)
+- `100dvh` replaces `100vh` in the shell and page heights, and the chat page
+  subtracts `--chrome-height` so it fits under the fixed navbar.
+- The dweller bulk toolbar has a unit regression guard for the wrapping class.
+
 ## Known gaps
 
 - **Dev loop**: `tauri.conf.json` uses `devUrl: http://127.0.0.1:5173` and
@@ -90,7 +108,8 @@ rotation lock.
   push needs FCM plus a backend sender.
 - **Voice chat**: `getUserMedia`/`MediaRecorder` need `RECORD_AUDIO` and a native
   permission handler in `WryActivity`; not wired yet.
-- **UI**: the shell assumes a 1280x800 desktop window. Login fits a phone; the vault,
-  nav, and modals need a responsive pass and touch-sized targets.
+- **UI**: landscape is usable after the pass above, but portrait is still locked out
+  and depth screens (quests, objectives) leave large empty columns at this width.
+  Touch-sized targets are already in place.
 - **OAuth**: still hidden on desktop and would need an App Links/deep-link return flow.
 - **Release**: no signing keystore, AAB, or Android CI job yet.

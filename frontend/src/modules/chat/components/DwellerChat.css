@@ -97,6 +97,26 @@
   min-height: 300px;
 }
 
+/* Landscape phones are shorter than the dialog chrome: let the transcript shrink
+   so the composer stays visible instead of being clipped below the modal. */
+@media (max-height: 620px) {
+  .chat-messages {
+    min-height: 0;
+  }
+
+  .chat-container {
+    max-height: none;
+  }
+
+  .chat-identity-header {
+    padding-block: 0.5rem;
+  }
+
+  .chat-input {
+    padding-block: 0.5rem;
+  }
+}
+
 .message-wrapper {
   display: flex;
   gap: 0.75rem;

@@ -46,6 +46,7 @@ const isFlickeringEnabled = inject('isFlickering', ref(false))
 .vault-page-shell {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .vault-page-main {

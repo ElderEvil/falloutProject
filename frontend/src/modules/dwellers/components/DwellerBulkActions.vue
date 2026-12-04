@@ -150,7 +150,7 @@ const handleAutoAssign = async (target: keyof typeof bulkAssignActions) => {
 </script>
 
 <template>
-  <div class="bulk-actions-toolbar">
+  <div class="bulk-actions-toolbar flex-wrap">
     <TooltipProvider :delay-duration="200">
       <Tooltip>
         <TooltipTrigger as-child>

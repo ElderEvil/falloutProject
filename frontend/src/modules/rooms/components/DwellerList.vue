@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
-import {
-  ADULT_AGE_GROUPS,
-  getAbilityConfig,
-  isAvailableUnassignedDweller,
-  type SpecialKey,
-} from '@/modules/dwellers/models/dweller'
+import { getAbilityConfig, type SpecialKey } from '@/modules/dwellers/models/dweller'
+import { eligibleDwellers } from '@/modules/dwellers/models/eligibility'
 import DwellerAssignmentRow from './DwellerAssignmentRow.vue'
 import { useRoomStore } from '../stores/room'
 
@@ -14,6 +10,12 @@ interface Props {
   ability: string | null
   title?: string
   emptyText?: string
+  /** Workers the room can hold in total. */
+  capacity?: number
+  /** Workers already posted there, so the picker can call the room full. */
+  staffed?: number
+  /** True when the room's single apprentice slot is already filled. */
+  apprenticeTaken?: boolean
 }
 
 const props = defineProps<Props>()
@@ -33,29 +35,19 @@ const abilityKey = computed<SpecialKey | null>(() => {
   return props.ability!.toLowerCase() as SpecialKey
 })
 
-const byAbilityThenName = (
-  a: (typeof dwellerStore.dwellers)[number],
-  b: (typeof dwellerStore.dwellers)[number]
-) => {
-  const key = abilityKey.value
-  if (key) {
-    const diff = (b[key] ?? 0) - (a[key] ?? 0)
-    if (diff !== 0) return diff
-  }
-  return `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`)
-}
+// Room rules and the room's own ranking both come from the shared layer.
+const roster = computed(() => {
+  const apprentice = assignmentMode.value === 'apprentice'
+  return eligibleDwellers(dwellerStore.dwellers, {
+    feature: apprentice ? 'room-apprentice' : 'room-worker',
+    preference: abilityKey.value,
+    slots: apprentice ? 1 : (props.capacity ?? Number.POSITIVE_INFINITY),
+    occupied: apprentice ? (props.apprenticeTaken ? 1 : 0) : (props.staffed ?? 0),
+  })
+})
 
-const availableDwellers = computed(() =>
-  dwellerStore.dwellers
-    .filter(
-      (dweller) =>
-        isAvailableUnassignedDweller(dweller) &&
-        (assignmentMode.value === 'apprentice'
-          ? !ADULT_AGE_GROUPS.has(dweller.age_group)
-          : ADULT_AGE_GROUPS.has(dweller.age_group))
-    )
-    .sort(byAbilityThenName)
-)
+const availableDwellers = computed(() => roster.value.candidates)
+const blockedDwellers = computed(() => roster.value.blocked)
 
 const pickDweller = (dwellerId: string) => {
   assignmentMode.value = null
@@ -94,7 +86,19 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
         @activate="pickDweller($event)"
       />
     </ul>
-    <p v-if="!availableDwellers.length" class="picker-empty">
+    <ul
+      v-if="blockedDwellers.length"
+      class="picker-blocked"
+      aria-label="Dwellers who cannot be picked"
+    >
+      <li v-for="entry in blockedDwellers" :key="entry.dweller.id" class="blocked-row">
+        <span class="blocked-name">
+          {{ entry.dweller.first_name }} {{ entry.dweller.last_name }}
+        </span>
+        <span class="blocked-reason">{{ entry.reason }}</span>
+      </li>
+    </ul>
+    <p v-if="!availableDwellers.length && !blockedDwellers.length" class="picker-empty">
       {{ emptyText ?? 'No available dwellers' }}
     </p>
   </div>
@@ -156,5 +160,38 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The refusals still belong on screen: a name that vanishes without a word is
+   what made room assignment feel arbitrary. */
+.picker-blocked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0 0;
+  border-top: 1px dashed var(--color-theme-glow);
+  list-style: none;
+}
+
+.blocked-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.7rem;
+  color: var(--color-gray-500);
+}
+
+.blocked-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blocked-reason {
+  flex-shrink: 0;
+  color: var(--color-gray-400);
+  font-style: italic;
 }
 </style>

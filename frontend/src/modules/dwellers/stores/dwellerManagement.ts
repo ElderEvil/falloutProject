@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as managementApi from '../api/management'
 import type { components } from '@/core/types/api.generated'
-import { isMature, type Dweller, type DwellerShort } from '../models/dweller'
+import { type Dweller, type DwellerShort } from '../models/dweller'
+import { exclusionReason } from '../models/eligibility'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { audioManager } from '@/core/audio/audioManager'
 import { useToast } from '@/core/composables/useToast'
@@ -120,7 +121,8 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
 
   /** Offer the chair to a dweller placed in the Office; the seat is never taken silently. */
   async function offerOverseerSeat(roomId: string, assigned: Dweller): Promise<void> {
-    if (!isMature(assigned)) return
+    // Same rule and same wording as every other roster surface.
+    if (exclusionReason(assigned, 'overseer')) return
     const vaultId = useVaultStore().activeVaultId
     if (!vaultId) return
     const identity = sessionIdentity()

@@ -126,6 +126,10 @@ const vaultDwellers = computed(() => dwellerStore.dwellers)
 
 const sceneCapacity = computed(() => (isElevatorRoom.value ? 1 : dwellerCapacity.value))
 
+// What the assignment picker needs to know before it can call a slot free.
+const workerCount = computed(() => assignedDwellers.value.filter((d) => !d.apprentice_stat).length)
+const hasApprentice = computed(() => assignedDwellers.value.some((d) => d.apprentice_stat))
+
 const { resourceIcon, roomImageUrl, roomGridImageUrl, productionInfo } = useRoomProduction(
   roomRef,
   assignedDwellers,
@@ -345,6 +349,9 @@ onUnmounted(() => {
             v-if="has('dwellerList') && !has('barbershop')"
             v-model:assignment-mode="assignmentMode"
             :ability="room.ability"
+            :capacity="dwellerCapacity"
+            :staffed="workerCount"
+            :apprentice-taken="hasApprentice"
             @assign-dweller="handleAssignDweller"
           />
 

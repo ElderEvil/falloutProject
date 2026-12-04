@@ -7,6 +7,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import { useQuestStore } from '@/modules/progression/stores/quest'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
+import { eligibleDwellers } from '@/modules/dwellers/models/eligibility'
 import type { VaultQuest } from '../models/quest'
 import { usePartySelection } from '../composables/usePartySelection'
 import PartySlots from './party/PartySlots.vue'
@@ -79,7 +80,7 @@ const {
   maxRadaways: () => maxRadaways,
 })
 
-const eligibleDwellers = ref<DwellerShort[]>([])
+const questEligibleDwellers = ref<DwellerShort[]>([])
 const eligibleDwellersError = ref<string | null>(null)
 const isLoadingEligible = ref(false)
 
@@ -95,7 +96,7 @@ watch(
         isLoadingEligible.value = true
         try {
           const eligible = await questStore.getEligibleDwellers(vaultId, quest.id)
-          eligibleDwellers.value = eligible
+          questEligibleDwellers.value = eligible
             .map((e) => {
               const fullDweller = dwellers.find((d) => d.id === e.id)
               if (fullDweller) return fullDweller
@@ -107,7 +108,7 @@ watch(
             .filter((d): d is DwellerShort => d !== undefined)
         } catch (error) {
           eligibleDwellersError.value = 'Failed to check eligibility'
-          eligibleDwellers.value = []
+          questEligibleDwellers.value = []
         } finally {
           isLoadingEligible.value = false
         }
@@ -116,34 +117,17 @@ watch(
   }
 )
 
-// Idle dwellers first (best quest candidates), then by level — status order:
-// idle, resting, working, everything else.
-const STATUS_ORDER: Record<string, number> = { idle: 0, resting: 1, working: 2 }
+// The rules live in models/eligibility: this modal supplies the pool and the cap.
+const roster = computed(() =>
+  eligibleDwellers(quest ? questEligibleDwellers.value : dwellers, {
+    feature: 'quest-party',
+    slots: maxPartySize,
+    selected: selectedDwellerIds.value,
+  })
+)
 
-const availableDwellers = computed(() => {
-  // Quest mode: only eligible dwellers from the API - no fallback to all dwellers.
-  // This enforces quest requirements (level, items, etc.).
-  // Dispatch mode (no quest): the caller's dweller list is the candidate pool.
-  const baseDwellers = quest
-    ? eligibleDwellers.value.length > 0
-      ? eligibleDwellers.value
-      : []
-    : dwellers
-
-  return baseDwellers
-    .filter((dweller) => {
-      // Include if already selected for this quest
-      if (selectedDwellerIds.value.includes(dweller.id)) return true
-
-      // Only show idle, working, or resting dwellers (not on other quests)
-      return ['idle', 'working', 'resting'].includes(dweller.status)
-    })
-    .sort((a, b) => {
-      const statusDiff = (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3)
-      if (statusDiff !== 0) return statusDiff
-      return (b.level ?? 0) - (a.level ?? 0)
-    })
-})
+const availableDwellers = computed(() => roster.value.candidates)
+const blockedDwellers = computed(() => roster.value.blocked)
 
 const selectionBlocker = computed(() => {
   if (canSubmit.value) return ''
@@ -228,10 +212,11 @@ const handleAssignAndStart = () => {
 
         <AvailableDwellers
           :dwellers="availableDwellers"
+          :blocked="blockedDwellers"
           :selected-ids="selectedDwellerIds"
           :max-party-size="maxPartySize"
           :is-loading="isLoadingEligible"
-          :show-eligible-badge="!!quest && eligibleDwellers.length > 0"
+          :show-eligible-badge="!!quest && roster.candidates.length > 0"
           :error="eligibleDwellersError"
           @toggle="toggleDweller"
         />

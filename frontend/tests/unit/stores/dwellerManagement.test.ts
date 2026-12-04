@@ -8,6 +8,7 @@ import { useDwellerManagementStore } from '@/modules/dwellers/stores/dwellerMana
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
@@ -411,6 +412,113 @@ describe('useDwellerManagementStore', () => {
       expect(mockToast.error).toHaveBeenCalledWith(message)
     }
   )
+})
+
+describe('overseer seat offer on assignment', () => {
+  const officeRoom = {
+    id: 'office-1',
+    name: "Overseer's Office",
+    category: 'quests',
+    tier: 2,
+  }
+
+  const assignInto = async (room: Record<string, unknown>, data: Record<string, unknown>) => {
+    vi.mocked(axios.post).mockResolvedValue({ data })
+    await useDwellerManagementStore().assignDwellerToRoom('d1', room.id as string)
+    return usePetitionBoardStore().seatOffer
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    useVaultStore().activeVaultId = 'vault-1'
+  })
+
+  it("offers the chair when an adult is posted to the Overseer's Office", async () => {
+    useRoomStore().rooms = [officeRoom] as never
+
+    const offer = await assignInto(officeRoom, {
+      id: 'd1',
+      first_name: 'Nora',
+      last_name: 'Vance',
+      age_group: 'adult',
+      room_id: 'office-1',
+    })
+
+    expect(offer).toEqual({ vaultId: 'vault-1', dwellerId: 'd1', name: 'Nora Vance' })
+  })
+
+  it('never offers the chair to a child', async () => {
+    useRoomStore().rooms = [officeRoom] as never
+
+    const offer = await assignInto(officeRoom, {
+      id: 'd1',
+      first_name: 'Timmy',
+      last_name: null,
+      age_group: 'child',
+      room_id: 'office-1',
+    })
+
+    expect(offer).toBeNull()
+  })
+
+  it('leaves an ordinary room assignment alone', async () => {
+    const reactor = { id: 'room-2', name: 'Power Generator', category: 'production', tier: 2 }
+    useRoomStore().rooms = [reactor] as never
+
+    const offer = await assignInto(reactor, {
+      id: 'd1',
+      first_name: 'Nora',
+      last_name: 'Vance',
+      age_group: 'adult',
+      room_id: 'room-2',
+    })
+
+    expect(offer).toBeNull()
+  })
+
+  it('reads the layout before deciding when the rooms are not loaded yet', async () => {
+    const rooms = useRoomStore()
+    rooms.rooms = [] as never
+    const fetchRooms = vi.spyOn(rooms, 'fetchRooms').mockImplementation(async () => {
+      rooms.rooms = [officeRoom] as never
+      return 'ok' as never
+    })
+
+    const offer = await assignInto(officeRoom, {
+      id: 'd1',
+      first_name: 'Nora',
+      last_name: 'Vance',
+      age_group: 'adult',
+      room_id: 'office-1',
+    })
+
+    expect(fetchRooms).toHaveBeenCalledWith('vault-1')
+    expect(offer).toEqual({ vaultId: 'vault-1', dwellerId: 'd1', name: 'Nora Vance' })
+  })
+
+  it('does not re-offer the chair to its sitting holder', async () => {
+    useRoomStore().rooms = [officeRoom] as never
+    const boardStore = usePetitionBoardStore()
+    vi.mocked(axios.get).mockResolvedValue({
+      data: {
+        capacity: 2,
+        overseer: { dweller_id: 'd1', name: 'Nora Vance', authority: 9 },
+        cases: [],
+      },
+    })
+    await boardStore.fetchBoard('vault-1')
+
+    const offer = await assignInto(officeRoom, {
+      id: 'd1',
+      first_name: 'Nora',
+      last_name: 'Vance',
+      age_group: 'adult',
+      room_id: 'office-1',
+    })
+
+    expect(offer).toBeNull()
+  })
 })
 
 function deferred<T>() {

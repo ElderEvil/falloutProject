@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as managementApi from '../api/management'
 import type { components } from '@/core/types/api.generated'
-import type { Dweller, DwellerShort } from '../models/dweller'
+import { isMature, type Dweller, type DwellerShort } from '../models/dweller'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { audioManager } from '@/core/audio/audioManager'
 import { useToast } from '@/core/composables/useToast'
@@ -11,6 +11,8 @@ import { useDwellerFilterStore } from './dwellerFilter'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { getLineage, type LineageResponse } from '../services/lineageService'
+import { isOverseersOffice } from '@/modules/rooms/models/roomParts'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 type AutoAssignResponse = components['schemas']['AutoAssignResponse']
@@ -107,6 +109,32 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     }
   }
 
+  /** Offer the chair to a dweller placed in the Office; the seat is never taken silently. */
+  async function offerOverseerSeat(roomId: string, assigned: Dweller): Promise<void> {
+    if (!isMature(assigned)) return
+    const vaultId = useVaultStore().activeVaultId
+    if (!vaultId) return
+    const rooms = useRoomStore()
+    const find = () => rooms.rooms.find((candidate) => candidate.id === roomId) ?? null
+    let room = find()
+    if (!room) {
+      // A move can land before the layout is loaded (chat, deep link); read it once rather
+      // than skipping the offer — once the chair has no button, silence is a dead end.
+      try {
+        await rooms.fetchRooms(vaultId)
+      } catch {
+        return
+      }
+      room = find()
+    }
+    if (!isOverseersOffice(room)) return
+    const boardStore = usePetitionBoardStore()
+    // The holder already sits there; re-offering the chair would be noise.
+    if (boardStore.boardFor(vaultId)?.overseer?.dweller_id === assigned.id) return
+    const name = `${assigned.first_name} ${assigned.last_name ?? ''}`.trim()
+    boardStore.offerSeat(vaultId, assigned.id, name)
+  }
+
   async function assignDwellerToRoom(dwellerId: string, roomId: string): Promise<Dweller> {
     const identity = sessionIdentity()
     scopeConfirmedAssignmentsToSession(identity)
@@ -133,6 +161,8 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       }
 
       audioManager.play('cardDrop', 'ui')
+
+      await offerOverseerSeat(roomId, data)
 
       return data
     } catch (error) {

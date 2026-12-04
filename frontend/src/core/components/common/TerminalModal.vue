@@ -48,8 +48,7 @@ const props = withDefaults(
     titleAsChild?: boolean
     /**
      * When set, the default slot and footer are wrapped in this class (the
-     * scrollable body). Some shells (PartySelection) nest the footer inside the
-     * scroll region rather than pinning it as a sibling.
+     * scrollable body). Leave unset to pin the footer outside the scroll region.
      */
     bodyClass?: string
     /** When set, a full-page button next to the close X navigates here. */

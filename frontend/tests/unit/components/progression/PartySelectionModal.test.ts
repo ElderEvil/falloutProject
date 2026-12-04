@@ -214,10 +214,15 @@ describe('PartySelectionModal', () => {
     await wrapper.setProps({ modelValue: true })
     await flushPromises()
 
+    const footer = wrapper.get('[data-slot="dialog-footer"]')
+    const status = footer.get('[role="status"]')
+    const startButton = footer.get('button.confirm')
+    expect(status.text()).toBe('Select a dweller to continue.')
+    expect(startButton.attributes('disabled')).toBeDefined()
+
     await wrapper.find('.dweller-item').trigger('click')
-    const startButton = wrapper.findAll('button').find((b) => b.text().includes('Start Quest'))
-    expect(startButton).toBeDefined()
-    await startButton!.trigger('click')
+    expect(status.text()).toBe('')
+    await startButton.trigger('click')
 
     expect(wrapper.emitted('assign')).toEqual([[['dweller-1'], { stimpaks: 0, radaways: 0 }]])
     expect(wrapper.emitted('start')).toEqual([[]])

@@ -20,6 +20,7 @@ const mountList = (props: Record<string, unknown> = {}) =>
     props: {
       dwellers: [],
       selectedIds: [],
+      maxPartySize: 3,
       isLoading: false,
       showEligibleBadge: false,
       error: null,
@@ -63,6 +64,28 @@ describe('AvailableDwellers', () => {
     await wrapper.find('.dweller-item').trigger(`keydown.${key}`)
 
     expect(wrapper.emitted('toggle')).toEqual([['a']])
+  })
+
+  it('blocks new selections at capacity and allows a swap after removing a dweller', async () => {
+    const wrapper = mountList({
+      dwellers: [dweller('a', 'Lucy'), dweller('b', 'Max')],
+      selectedIds: ['a'],
+      maxPartySize: 1,
+    })
+    const [selected, available] = wrapper.findAll('[role="checkbox"]')
+
+    expect(wrapper.get('[role="status"]').text()).toContain('Party full')
+    expect(available.attributes('aria-disabled')).toBe('true')
+    await available.trigger('click')
+    await available.trigger('keydown.space')
+    expect(wrapper.emitted('toggle')).toBeUndefined()
+
+    await selected.trigger('keydown.enter')
+    expect(wrapper.emitted('toggle')).toEqual([['a']])
+    await wrapper.setProps({ selectedIds: [] })
+    expect(available.attributes('aria-disabled')).toBeUndefined()
+    await available.trigger('click')
+    expect(wrapper.emitted('toggle')).toEqual([['a'], ['b']])
   })
 
   it('labels resting dwellers as Socializing', () => {

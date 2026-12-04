@@ -16,9 +16,15 @@ interface Props {
   staffed?: number
   /** True when the room's single apprentice slot is already filled. */
   apprenticeTaken?: boolean
+  /**
+   * False while the roster in hand is a filtered page: capacity counts cannot be trusted,
+   * so the picker refuses rather than offering a slot that may not be free.
+   */
+  occupancyKnown?: boolean
 }
 
-const props = defineProps<Props>()
+// Vue casts an absent Boolean prop to false, so the default must be explicit.
+const props = withDefaults(defineProps<Props>(), { occupancyKnown: true })
 
 const emit = defineEmits<{
   assignDweller: [dwellerId: string]
@@ -37,6 +43,16 @@ const abilityKey = computed<SpecialKey | null>(() => {
 
 // Room rules and the room's own ranking both come from the shared layer.
 const roster = computed(() => {
+  if (props.occupancyKnown === false) {
+    return {
+      candidates: [],
+      blocked: dwellerStore.dwellers.map((dweller) => ({
+        dweller,
+        reason: 'Room occupancy still loading',
+      })),
+    }
+  }
+
   const apprentice = assignmentMode.value === 'apprentice'
   return eligibleDwellers(dwellerStore.dwellers, {
     feature: apprentice ? 'room-apprentice' : 'room-worker',

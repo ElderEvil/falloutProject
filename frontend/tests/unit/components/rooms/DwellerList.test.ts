@@ -100,4 +100,13 @@ describe('DwellerList', () => {
 
     expect(wrapper.find('.blocked-reason').text()).toBe('Apprentice slot taken')
   })
+
+  it('refuses to offer anything while occupancy is unknown', () => {
+    useDwellerStore().filter.dwellers = [dweller({ id: 'a', first_name: 'Ann' })] as never
+
+    const wrapper = mountPicker({ capacity: 3, staffed: 0, occupancyKnown: false })
+
+    expect(wrapper.findAll('.dweller-list-row')).toHaveLength(0)
+    expect(wrapper.find('.blocked-reason').text()).toBe('Room occupancy still loading')
+  })
 })

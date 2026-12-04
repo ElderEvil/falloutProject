@@ -14,6 +14,7 @@ import { roomStyle, supportsRoomStyles } from '../models/room'
 import { useRoomStore } from '../stores/room'
 import { useRoomProduction } from '../composables/useRoomProduction'
 import { useRoomUpgrade } from '../composables/useRoomUpgrade'
+import { useVaultRosterComplete } from '@/modules/dwellers/composables/useVaultRoster'
 import { useRoomDwellers } from '../composables/useRoomDwellers'
 import { useRoomRush } from '../composables/useRoomRush'
 import { useRadioRoom } from '../composables/useRadioRoom'
@@ -129,6 +130,8 @@ const sceneCapacity = computed(() => (isElevatorRoom.value ? 1 : dwellerCapacity
 // What the assignment picker needs to know before it can call a slot free.
 const workerCount = computed(() => assignedDwellers.value.filter((d) => !d.apprentice_stat).length)
 const hasApprentice = computed(() => assignedDwellers.value.some((d) => d.apprentice_stat))
+// Only a whole-vault roster can tell whether a slot is free; a filtered page cannot.
+const rosterComplete = useVaultRosterComplete()
 
 const { resourceIcon, roomImageUrl, roomGridImageUrl, productionInfo } = useRoomProduction(
   roomRef,
@@ -352,6 +355,7 @@ onUnmounted(() => {
             :capacity="dwellerCapacity"
             :staffed="workerCount"
             :apprentice-taken="hasApprentice"
+            :occupancy-known="rosterComplete"
             @assign-dweller="handleAssignDweller"
           />
 

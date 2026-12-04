@@ -566,6 +566,27 @@ describe('overseer seat offer on assignment', () => {
 
     expect(offer).toBeNull()
   })
+
+  it('carries the apprentice slot the server assigned onto the roster entry', async () => {
+    const filter = useDwellerFilterStore()
+    const management = useDwellerManagementStore()
+    useVaultStore().activeVaultId = 'vault-1'
+    filter.dwellers = [{ id: 'd1', room_id: null, status: 'idle', age_group: 'child' }] as never
+    filter.allDwellers = [
+      { id: 'd1', room_id: null, status: 'idle', age_group: 'child', apprentice_stat: null },
+    ] as never
+
+    useRoomStore().rooms = [{ id: 'room-2', name: 'Weight Room', ability: 'strength' }] as never
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: { id: 'd1', room_id: 'room-2', status: 'working', age_group: 'child' },
+    })
+
+    await management.assignDwellerToRoom('d1', 'room-2')
+
+    // The room counts a worker by the absence of this field; a stale roster entry would let
+    // the picker call a half-full room full.
+    expect(filter.allDwellers[0]).toMatchObject({ apprentice_stat: 'strength' })
+  })
 })
 
 function deferred<T>() {

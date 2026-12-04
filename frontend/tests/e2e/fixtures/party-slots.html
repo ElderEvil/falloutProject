@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Party slots fixture</title>
+    <style>
+      /* A real party row is as wide as the quest panel; pin it so the measurement does
+         not depend on the viewport and the slots sit on one row as they do in game. */
+      #app {
+        width: 940px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import '../../../src/assets/tailwind.css'
+      import { createApp, h } from 'vue'
+      import PartySlots from '../../../src/modules/progression/components/party/PartySlots.vue'
+
+      const dweller = (id, first_name, last_name, level) => ({
+        id,
+        first_name,
+        last_name,
+        level,
+        age_group: 'adult',
+        gender: 'male',
+        status: 'idle',
+        room_id: null,
+        health: 100,
+      })
+
+      const selected = [
+        dweller('d1', 'Gruun', 'the Bonebreaker', 14),
+        dweller('d2', 'Stephen', 'Gordon', 11),
+      ]
+
+      createApp({
+        render: () =>
+          h('div', { class: 'p-6' }, [
+            h(PartySlots, { selectedDwellers: selected, selectedCount: 2, maxPartySize: 3 }),
+          ]),
+      }).mount('#app')
+    </script>
+  </body>
+</html>

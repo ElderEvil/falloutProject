@@ -13,6 +13,8 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
   const boardVaultId = ref<string | null>(null)
   /** One seat change at a time; only the change that claimed it may release it. */
   const acting = ref(false)
+  /** A dweller just moved into the Overseer's Office: the chair is offered, never taken silently. */
+  const seatOffer = ref<{ vaultId: string; dwellerId: string; name: string } | null>(null)
   /** The vault whose last read failed, so a pane can offer a retry instead of staying blank. */
   const failedVaultId = ref<string | null>(null)
   // Only the newest read may publish: a response for a previous vault or session is dropped.
@@ -28,6 +30,7 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
     board.value = null
     boardVaultId.value = null
     failedVaultId.value = null
+    seatOffer.value = null
     targetVaultId = null
     actingOwner = 0
     acting.value = false
@@ -71,6 +74,17 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
     return targetVaultId === vaultId && session === authStore.sessionGeneration
   }
 
+  /** Offer the chair to a dweller dropped into the Office; it is never seated without a yes. */
+  function offerSeat(vaultId: string, dwellerId: string, name: string): void {
+    if (!vaultId) return
+    seatOffer.value = { vaultId, dwellerId, name }
+  }
+
+  /** Dismiss the offer, whether it was accepted elsewhere or declined. */
+  function dismissSeatOffer(): void {
+    seatOffer.value = null
+  }
+
   /**
    * Seat a dweller, then re-read the board so capacity and the header move together.
    * Mutation failures propagate: the caller owns the toast copy.
@@ -83,6 +97,9 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
     acting.value = true
     try {
       const seated = await overseerApi.appoint(vaultId, dwellerId)
+      // Only the offer this appointment answered may be cleared; a newer one belongs to someone else.
+      const pending = seatOffer.value
+      if (pending?.vaultId === vaultId && pending.dwellerId === dwellerId) seatOffer.value = null
       if (stillCurrent(vaultId, session)) await fetchBoard(vaultId)
       return seated
     } finally {
@@ -109,9 +126,12 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
   return {
     board,
     acting,
+    seatOffer,
     boardFor,
     boardFailedFor,
     fetchBoard,
+    offerSeat,
+    dismissSeatOffer,
     appoint,
     recall,
     reset,

@@ -77,3 +77,36 @@ describe('petition board store seat changes', () => {
     expect(store.acting).toBe(false)
   })
 })
+
+describe('petition board seat offers', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  it('clears the offer the appointment answered', async () => {
+    const store = usePetitionBoardStore()
+    appoint.mockResolvedValue(seat('dweller-1'))
+    getBoard.mockResolvedValue(vacant)
+
+    store.offerSeat('vault-1', 'dweller-1', 'Nora')
+    await store.appoint('vault-1', 'dweller-1')
+
+    expect(store.seatOffer).toBeNull()
+  })
+
+  it('leaves a newer offer intact when the older appointment resolves', async () => {
+    const store = usePetitionBoardStore()
+    const pending = deferred<Overseer>()
+    appoint.mockReturnValue(pending.promise)
+    getBoard.mockResolvedValue(vacant)
+
+    store.offerSeat('vault-1', 'dweller-1', 'Nora')
+    const seating = store.appoint('vault-1', 'dweller-1')
+    store.offerSeat('vault-1', 'dweller-2', 'Hank')
+    pending.resolve(seat('dweller-1'))
+    await seating
+
+    expect(store.seatOffer).toEqual({ vaultId: 'vault-1', dwellerId: 'dweller-2', name: 'Hank' })
+  })
+})

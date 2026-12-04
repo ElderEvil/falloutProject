@@ -4,7 +4,6 @@ import { ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
-import { ApiError } from '@/core/utils/api'
 import DwellerDetailPane from '@/modules/dwellers/components/DwellerDetailPane.vue'
 import {
   createMockDwellerDetailContext,
@@ -136,21 +135,15 @@ describe('DwellerDetailPane header lockup', () => {
 })
 
 describe('DwellerDetailPane overseer seat', () => {
-  it('offers the chair to a living adult', async () => {
+  it('no longer offers the chair from the pane — assignment offers it instead', async () => {
     const wrapper = mountPane()
     await flushPromises()
 
-    expect(wrapper.find('.overseer-appoint').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Appoint as Overseer')
+    expect(wrapper.find('.overseer-recall').exists()).toBe(false)
   })
 
-  it('hides the chair from a child', async () => {
-    const wrapper = mountPane({ ...dweller, age_group: 'child' } as Dweller)
-    await flushPromises()
-
-    expect(wrapper.find('.overseer-appoint').exists()).toBe(false)
-  })
-
-  it('offers Recall instead of appointing the seated holder', async () => {
+  it('offers Recall to the seated holder', async () => {
     getBoard.mockResolvedValue({
       capacity: 2,
       overseer: { dweller_id: dweller.id, name: 'Nora Vance', authority: 9 },
@@ -159,36 +152,26 @@ describe('DwellerDetailPane overseer seat', () => {
     const wrapper = mountPane()
     await flushPromises()
 
-    expect(wrapper.find('.overseer-appoint').exists()).toBe(false)
     expect(wrapper.find('.overseer-recall').exists()).toBe(true)
   })
 
-  it('toasts a refused appointment instead of crashing', async () => {
-    appoint.mockRejectedValue(
-      new ApiError({ status: 400, detail: 'Only an adult can oversee the vault' })
-    )
-    const wrapper = mountPane()
-    await flushPromises()
-
-    await wrapper.find('.overseer-appoint').trigger('click')
-    await flushPromises()
-
-    expect(mockToast.error).toHaveBeenCalledWith('Only an adult can oversee the vault')
-    expect(wrapper.find('.overseer-appoint').attributes('disabled')).toBeUndefined()
-  })
-
-  it('reveals the chair after retrying a failed board read', async () => {
+  it('reveals the seat after retrying a failed board read', async () => {
     getBoard.mockRejectedValueOnce(new Error('board unavailable'))
+    getBoard.mockResolvedValueOnce({
+      capacity: 2,
+      overseer: { dweller_id: dweller.id, name: 'Nora Vance', authority: 9 },
+      cases: [],
+    })
     const wrapper = mountPane()
     await flushPromises()
 
-    expect(wrapper.find('.overseer-appoint').exists()).toBe(false)
+    expect(wrapper.find('.overseer-recall').exists()).toBe(false)
     expect(wrapper.find('.overseer-retry').exists()).toBe(true)
 
     await wrapper.find('.overseer-retry').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('.overseer-appoint').exists()).toBe(true)
+    expect(wrapper.find('.overseer-recall').exists()).toBe(true)
     expect(wrapper.find('.overseer-retry').exists()).toBe(false)
   })
 })

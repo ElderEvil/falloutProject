@@ -37,6 +37,11 @@ const DwellerDetailModal = defineAsyncComponent(
 const AdminTerminal = defineAsyncComponent(
   () => import('@/modules/console/components/AdminTerminal.vue')
 )
+// Moving a dweller into the Overseer's Office offers the chair; the prompt must sit above
+// every view that can assign, so it mounts once here rather than inside a vault screen.
+const OverseerSeatDialog = defineAsyncComponent(
+  () => import('@/modules/social/components/relationships/OverseerSeatDialog.vue')
+)
 
 const route = useRoute()
 const router = useRouter()
@@ -170,6 +175,9 @@ provide('availableThemes', availableThemes)
       :dweller-id="chatDwellerId"
       @close="closeChat"
     />
+
+    <!-- Seat prompt: fires when a dweller is posted to the Overseer's Office. -->
+    <OverseerSeatDialog v-if="authStore.isAuthenticated" />
 
     <!-- Easter Egg Overlays -->
     <GaryOverlay :show="isGaryMode" />

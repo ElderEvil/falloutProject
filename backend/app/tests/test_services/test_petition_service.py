@@ -4,9 +4,10 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select, update
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import (
@@ -19,6 +20,7 @@ from app.core.enums import (
     SPECIALEnum,
     TrainingStatus,
 )
+from app.core.game_config import game_config
 from app.models.notification import Notification
 from app.models.relationship import Relationship
 from app.models.vault import Vault
@@ -395,3 +397,96 @@ async def test_limit_truncates_the_ranked_board(async_session, vault) -> None:
     assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=1)) == [feud.id]
     assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=2)) == [feud.id, friction.id]
     assert await petition_service.get_open_cases(async_session, vault.id, limit=0) == []
+
+
+async def test_neglect_holds_through_the_grace_then_decays(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-90, room=room)
+    grace = game_config.relationship.petition_grace_ticks
+
+    for tick in range(1, grace + 1):
+        stats = await petition_service.tick_neglect(async_session, vault)
+        await async_session.refresh(pair)
+        assert (stats["ignored"], stats["soured"], stats["cleared"]) == (1, 0, 0)
+        assert (pair.neglected_ticks, pair.affinity) == (tick, -90), "grace holds"
+
+    stats = await petition_service.tick_neglect(async_session, vault)
+    await async_session.refresh(pair)
+    assert stats["soured"] == 1
+    assert pair.neglected_ticks == grace + 1
+    assert pair.affinity == -90 - game_config.relationship.neglected_case_affinity_decay, "decay starts at grace+1"
+
+    case = next(iter(await petition_service.get_open_cases(async_session, vault.id, limit=1)))
+    assert case.neglected_ticks == grace + 1, "the board carries the counter"
+
+
+async def test_ruling_clears_the_counter(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-90, room=room)
+    await petition_service.tick_neglect(async_session, vault)
+    await petition_service.tick_neglect(async_session, vault)
+
+    await petition_service.rule(async_session, vault.id, pair.id, "separate")
+
+    stats = await petition_service.tick_neglect(async_session, vault)
+    await async_session.refresh(pair)
+    assert (stats["ignored"], stats["cleared"]) == (0, 1)
+    assert pair.neglected_ticks == 0
+
+
+async def test_a_pair_that_heals_above_zero_is_cleared(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room)
+    await petition_service.tick_neglect(async_session, vault)
+    await petition_service.tick_neglect(async_session, vault)
+
+    pair.affinity = 0
+    async_session.add(pair)
+    await async_session.commit()
+
+    stats = await petition_service.tick_neglect(async_session, vault)
+    await async_session.refresh(pair)
+    assert (stats["ignored"], stats["cleared"]) == (0, 1)
+    assert pair.neglected_ticks == 0
+
+
+async def test_a_worse_pair_displaces_the_count_and_the_grace_restarts(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    dwellers = [await _adult(async_session, vault, name) for name in ("Ada", "Bea", "Cid", "Dee")]
+    mild = await _pair(async_session, dwellers[0], dwellers[1], affinity=-60, room=room)
+    await petition_service.tick_neglect(async_session, vault)
+    await petition_service.tick_neglect(async_session, vault)
+    await async_session.refresh(mild)
+    assert mild.neglected_ticks == 2
+
+    severe = await _pair(async_session, dwellers[2], dwellers[3], affinity=-90, room=room)
+    stats = await petition_service.tick_neglect(async_session, vault)
+    await async_session.refresh(mild)
+    await async_session.refresh(severe)
+    assert (stats["ignored"], stats["soured"], stats["cleared"]) == (1, 0, 1), "capacity is 1 with a vacant chair"
+    assert (mild.neglected_ticks, severe.neglected_ticks) == (0, 1), "the displaced pair starts over"
+
+
+async def test_a_vault_with_nothing_tense_writes_nothing(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    await _pair(async_session, first, second, affinity=0, room=room)
+
+    writes: list[str] = []
+    connection = await async_session.connection()
+
+    def record(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if statement.split(maxsplit=1)[0].upper() in {"UPDATE", "INSERT", "DELETE"}:
+            writes.append(statement)
+
+    event.listen(connection.sync_connection, "before_cursor_execute", record)
+    try:
+        stats = await petition_service.tick_neglect(async_session, vault)
+    finally:
+        event.remove(connection.sync_connection, "before_cursor_execute", record)
+
+    assert (stats["ignored"], stats["soured"], stats["cleared"]) == (0, 0, 0)
+    assert writes == []

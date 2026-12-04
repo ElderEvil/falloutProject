@@ -29,12 +29,14 @@ class PetitionCaseRead(SQLModel):
     tier: TensionTierKey
     quote: str
     options: list[PetitionOptionRead]
+    neglected_ticks: int
 
 
 class PetitionBoardRead(SQLModel):
     """The board envelope: how many cases fit, who holds the chair, and the cases themselves."""
 
     capacity: int
+    grace_ticks: int
     overseer: OverseerRead | None
     cases: list[PetitionCaseRead]
 

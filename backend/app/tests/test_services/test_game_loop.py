@@ -506,6 +506,9 @@ class TestUpdateRoomRelationships:
                 "app.services.game_tick.family_tick.notify_open_petition",
                 new_callable=AsyncMock,
                 return_value=False,
+                "app.services.petition_service.petition_service.tick_neglect",
+                new_callable=AsyncMock,
+                return_value={"ignored": 0, "soured": 0, "cleared": 0},
             ),
         ):
             result = await game_loop_service._update_room_relationships(async_session, vault.id)
@@ -532,6 +535,12 @@ class TestUpdateRoomRelationships:
         pair_lookup.assert_not_awaited()
         assert commit.await_count == 1
 
+    async def test_quiet_pass_still_reports_neglect(self, async_session, vault):
+        result = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        assert result["relationships_updated"] == 0
+        assert result["neglect"] == {"ignored": 0, "soured": 0, "cleared": 0}
+
     async def test_processes_pairs(self, async_session, vault):
         d1 = MagicMock(id="d-1", room_id="r-1")
         d2 = MagicMock(id="d-2", room_id="r-1")
@@ -548,6 +557,11 @@ class TestUpdateRoomRelationships:
                 "app.services.game_tick.family_tick.notify_open_petition",
                 new_callable=AsyncMock,
                 return_value=False,
+            ),
+            patch(
+                "app.services.petition_service.petition_service.tick_neglect",
+                new_callable=AsyncMock,
+                return_value={"ignored": 0, "soured": 0, "cleared": 0},
             ),
         ):
             result = await game_loop_service._update_room_relationships(async_session, vault.id)

@@ -332,6 +332,13 @@ async def update_room_relationships(
 
             await NotificationService.deliver_deferred_notifications(db_session)
 
+        # Deadline: grade the derived board once both affinity passes have run.
+        vault = await vault_crud.get_or_none(db_session, vault_id)
+        if vault is not None:
+            from app.services.petition_service import petition_service
+
+            stats["neglect"] = await petition_service.tick_neglect(db_session, vault)
+
     except SQLAlchemyError as e:
         await recover_session(db_session)
         logger.error(f"Database error updating relationships for vault {vault_id}: {e}", exc_info=True)
@@ -489,4 +496,5 @@ async def process_breeding(
         "births": pregnancy_stats["births"],
         "children_aged": aging_stats["children_aged"],
         "adoptions": len(adopted),
+        "neglect": relationship_stats.get("neglect", {"ignored": 0, "soured": 0, "cleared": 0}),
     }

@@ -30,6 +30,8 @@ class Relationship(BaseUUIDModel, RelationshipBase, TimeStampMixin, table=True):
     # Ruling state for a derived petition; not part of the public relationship payload.
     last_ruled_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     last_ruling: str | None = Field(default=None, sa_column=sa.Column(sa.String(16), nullable=True))
+    # Ticks the pair has sat on the petition board unruled; reset the moment it leaves.
+    neglected_ticks: int = Field(default=0, ge=0)
 
     dweller_1: "Dweller" = Relationship(
         sa_relationship_kwargs={

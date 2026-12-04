@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.73.0 (2026-12-04)
+
+### Features
+
+* **social:** an ignored petition sours the pair ([#1680](https://github.com/ElderEvil/falloutProject/issues/1680)) 16c00eb
+
 ## 3.72.0 (2026-12-04)
 
 ### Features

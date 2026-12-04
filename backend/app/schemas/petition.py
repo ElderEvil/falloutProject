@@ -37,6 +37,8 @@ class PetitionBoardRead(SQLModel):
 
     capacity: int
     grace_ticks: int
+    #: Whether an ignored case actually loses affinity; the counter climbs even when it does not.
+    souring_decays_affinity: bool
     overseer: OverseerRead | None
     cases: list[PetitionCaseRead]
 

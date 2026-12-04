@@ -70,11 +70,18 @@ const petitionCase = (id: string, requester: string, subject: string): PetitionC
   ],
 })
 
-const vacantBoard: PetitionBoard = { capacity: 1, grace_ticks: 3, overseer: null, cases: [] }
+const vacantBoard: PetitionBoard = {
+  capacity: 1,
+  grace_ticks: 3,
+  souring_decays_affinity: true,
+  overseer: null,
+  cases: [],
+}
 
 const seatedBoard = (capacity: number, cases: PetitionCase[]): PetitionBoard => ({
   capacity,
   grace_ticks: 3,
+  souring_decays_affinity: true,
   overseer: { dweller_id: 'holder', name: 'Nora', authority: capacity === 2 ? 9 : 7 },
   cases,
 })

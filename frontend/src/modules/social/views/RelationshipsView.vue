@@ -321,6 +321,7 @@ const recallOverseer = async () => {
               :vault-id="vaultId"
               :petition-case="openCase"
               :grace-ticks="board?.grace_ticks ?? 0"
+              :souring-decays-affinity="board?.souring_decays_affinity ?? false"
               :requester-name="dwellerName(openCase.requester_id)"
               :subject-name="dwellerName(openCase.subject_id)"
               @refresh="refreshAfterRuling"

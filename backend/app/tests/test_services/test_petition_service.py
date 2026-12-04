@@ -16,6 +16,7 @@ from app.core.enums import (
     GenderEnum,
     NotificationType,
     RarityEnum,
+    RelationshipTypeEnum,
     RoomTypeEnum,
     SPECIALEnum,
     TrainingStatus,
@@ -306,6 +307,41 @@ async def test_commit_failure_rolls_back_staged_caps_and_affinity(async_session,
     await async_session.commit()
 
 
+async def test_commit_failure_rolls_back_staged_neglect(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room)
+    # One tick from the decay, so the pass writes the counter, the affinity and the rivalry bios.
+    pair.neglected_ticks = game_config.relationship.petition_grace_ticks
+    async_session.add(pair)
+    await async_session.commit()
+    bios_before = [first.bio_entries, second.bio_entries]
+
+    await async_session.execute(
+        text(
+            """
+            CREATE TRIGGER reject_neglect_tick BEFORE UPDATE ON relationship
+            WHEN NEW.neglected_ticks > OLD.neglected_ticks
+            BEGIN SELECT RAISE(ABORT, 'late neglect failure'); END
+            """
+        )
+    )
+    await async_session.commit()
+
+    with pytest.raises(IntegrityError, match="late neglect failure"):
+        await petition_service.tick_neglect(async_session, vault)
+
+    await async_session.rollback()
+    await async_session.refresh(pair)
+    await async_session.refresh(first)
+    await async_session.refresh(second)
+    assert (pair.neglected_ticks, pair.affinity) == (game_config.relationship.petition_grace_ticks, -60)
+    assert pair.relationship_type == RelationshipTypeEnum.ACQUAINTANCE
+    assert [first.bio_entries, second.bio_entries] == bios_before, "the rivalry bios rolled back with the tick"
+    await async_session.execute(text("DROP TRIGGER reject_neglect_tick"))
+    await async_session.commit()
+
+
 async def test_stale_wrong_vault_and_unknown_option_are_refused(async_session, vault, user_with_vault) -> None:
     room = await _training_room(async_session, vault)
     first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
@@ -397,6 +433,54 @@ async def test_limit_truncates_the_ranked_board(async_session, vault) -> None:
     assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=1)) == [feud.id]
     assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=2)) == [feud.id, friction.id]
     assert await petition_service.get_open_cases(async_session, vault.id, limit=0) == []
+
+
+async def test_neglect_locks_the_vault_before_it_reads_the_board(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    await _pair(async_session, first, second, affinity=-90, room=room)
+
+    statements: list[str] = []
+    connection = await async_session.connection()
+
+    def record(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement.lower())
+
+    event.listen(connection.sync_connection, "before_cursor_execute", record)
+    try:
+        await petition_service.tick_neglect(async_session, vault)
+    finally:
+        event.remove(connection.sync_connection, "before_cursor_execute", record)
+
+    def first_from(table: str) -> int:
+        return next(index for index, statement in enumerate(statements) if f"from {table}" in statement)
+
+    assert first_from("vault") < first_from("relationship"), (
+        "the vault row lock is taken before the board is read, so a committed ruling cannot be overwritten"
+    )
+
+
+async def test_neglect_leaves_the_commit_to_the_caller(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-90, room=room)
+    grace = game_config.relationship.petition_grace_ticks
+    decay = game_config.relationship.neglected_case_affinity_decay
+
+    for _ in range(grace + 1):
+        await petition_service.tick_neglect(async_session, vault, commit=False)
+
+    await async_session.flush()
+    staged = (
+        await async_session.execute(
+            select(Relationship.neglected_ticks, Relationship.affinity).where(Relationship.id == pair.id)
+        )
+    ).one()
+    assert tuple(staged) == (grace + 1, -90 - decay), "written inside the caller's transaction"
+
+    await async_session.rollback()
+    await async_session.refresh(pair)
+    assert (pair.neglected_ticks, pair.affinity) == (0, -90), "nothing committed before the caller"
 
 
 async def test_neglect_holds_through_the_grace_then_decays(async_session, vault) -> None:

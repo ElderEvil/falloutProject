@@ -156,9 +156,15 @@ class PetitionService:
         The board is the ranking, so a case is "ignored" for exactly as long as it would be rendered.
         Affinity starts falling at ``grace + 1``; a pair that is ruled, climbs back above zero or is
         displaced by a worse one is reset to 0 — a returning pair serves its grace again.
+
+        The vault row lock is taken before the board is read: a ruling that committed an affinity gain
+        while this pass waited must not be overwritten by a decay computed from the pre-lock row.
         """
         config = game_config.relationship
-        overseer = await get_overseer(db_session, vault)
+        locked = await vault_crud.get_for_update(db_session, vault.id)
+        if locked is None:
+            raise ResourceNotFoundException(Vault, vault.id)
+        overseer = await get_overseer(db_session, locked)
         capacity = case_capacity(0 if overseer is None else authority(overseer))
         board = (await PetitionService._ranked_cases(db_session, vault.id))[:capacity]
 

@@ -34,6 +34,8 @@ export interface PetitionBoard {
   capacity: number
   /** Ticks an unruled case may sit before affinity starts falling. */
   grace_ticks: number
+  /** Whether an ignored case actually loses affinity; the counter climbs even when it does not. */
+  souring_decays_affinity: boolean
   overseer: Overseer | null
   cases: PetitionCase[]
 }
@@ -57,14 +59,22 @@ export function caseCountLabel(capacity: number): string {
 }
 
 /** Past the grace the pair is losing affinity, so the line takes the warning tone. */
-export function neglectSouring(ticks: number, graceTicks: number): boolean {
-  return ticks > graceTicks
+export function neglectSouring(
+  ticks: number,
+  graceTicks: number,
+  decaysAffinity: boolean
+): boolean {
+  return decaysAffinity && ticks > graceTicks
 }
 
 /** Silent at 0, a tick count inside the grace, then the warning copy once the grace is spent. */
-export function neglectLabel(ticks: number, graceTicks: number): string | null {
+export function neglectLabel(
+  ticks: number,
+  graceTicks: number,
+  decaysAffinity: boolean
+): string | null {
   if (ticks < 1) return null
-  if (neglectSouring(ticks, graceTicks)) return 'Souring — affinity is falling'
+  if (neglectSouring(ticks, graceTicks, decaysAffinity)) return 'Souring — affinity is falling'
   return `Ignored ${ticks} ${ticks === 1 ? 'tick' : 'ticks'}`
 }
 

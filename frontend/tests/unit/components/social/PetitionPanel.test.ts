@@ -36,12 +36,17 @@ const openCase: PetitionCase = {
   ],
 }
 
-const mountPanel = (petitionCase: PetitionCase = openCase, graceTicks = 3) =>
+const mountPanel = (
+  petitionCase: PetitionCase = openCase,
+  graceTicks = 3,
+  souringDecaysAffinity = true
+) =>
   mount(PetitionPanel, {
     props: {
       vaultId: 'vault-1',
       petitionCase,
       graceTicks,
+      souringDecaysAffinity,
       requesterName: 'Alice',
       subjectName: 'Bob',
     },
@@ -68,17 +73,25 @@ describe('PetitionPanel', () => {
   })
 
   it.each([
-    ['stays silent while the case is fresh', 0, 3, null],
-    ['counts one tick in the singular', 1, 3, 'Ignored 1 tick'],
-    ['counts the ticks inside the grace', 3, 3, 'Ignored 3 ticks'],
-    ['warns once the grace is spent', 4, 3, 'Souring — affinity is falling'],
-    ['warns from the first tick when the grace is 0', 1, 0, 'Souring — affinity is falling'],
-  ] as const)('neglect line %s', (_name, neglectedTicks, graceTicks, expected) => {
-    const wrapper = mountPanel({ ...openCase, neglected_ticks: neglectedTicks }, graceTicks)
-    const line = wrapper.get('.petition-neglect')
+    ['stays silent while the case is fresh', 0, 3, true, null],
+    ['counts one tick in the singular', 1, 3, true, 'Ignored 1 tick'],
+    ['counts the ticks inside the grace', 3, 3, true, 'Ignored 3 ticks'],
+    ['warns once the grace is spent', 4, 3, true, 'Souring — affinity is falling'],
+    ['warns from the first tick when the grace is 0', 1, 0, true, 'Souring — affinity is falling'],
+    ['counts without warning when decay is off', 4, 3, false, 'Ignored 4 ticks'],
+  ] as const)(
+    'neglect line %s',
+    (_name, neglectedTicks, graceTicks, souringDecaysAffinity, expected) => {
+      const wrapper = mountPanel(
+        { ...openCase, neglected_ticks: neglectedTicks },
+        graceTicks,
+        souringDecaysAffinity
+      )
+      const line = wrapper.get('.petition-neglect')
 
-    expect(line.text()).toBe(expected ?? '')
-  })
+      expect(line.text()).toBe(expected ?? '')
+    }
+  )
 
   it('disables both rulings while the request is in flight', async () => {
     rule.mockReturnValue(new Promise<PetitionRuling>(() => {}))

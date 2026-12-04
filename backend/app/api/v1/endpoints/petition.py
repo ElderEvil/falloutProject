@@ -54,6 +54,7 @@ async def get_petition_board(
     return PetitionBoardRead(
         capacity=capacity,
         grace_ticks=game_config.relationship.petition_grace_ticks,
+        souring_decays_affinity=game_config.relationship.neglected_case_affinity_decay > 0,
         overseer=None
         if overseer is None
         else OverseerRead(dweller_id=overseer.id, name=overseer.display_name, authority=authority(overseer)),

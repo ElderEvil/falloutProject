@@ -95,9 +95,18 @@ async def test_board_is_vacant_without_a_case(async_client, owner, vault) -> Non
     assert response.json() == {
         "capacity": 1,
         "grace_ticks": game_config.relationship.petition_grace_ticks,
+        "souring_decays_affinity": True,
         "overseer": None,
         "cases": [],
     }
+
+
+async def test_board_reports_when_souring_does_not_decay_affinity(async_client, owner, vault, monkeypatch) -> None:
+    monkeypatch.setattr(game_config.relationship, "neglected_case_affinity_decay", 0)
+
+    board = (await async_client.get(f"/petition/vault/{vault.id}")).json()
+
+    assert board["souring_decays_affinity"] is False, "the client must not warn when nothing decays"
 
 
 async def test_get_refuses_another_users_vault(async_client, owner, user_with_vault) -> None:

@@ -75,6 +75,7 @@ const props = defineProps<{
   vaultId: string
   petitionCase: PetitionCase
   graceTicks: number
+  souringDecaysAffinity: boolean
   requesterName: string
   subjectName: string
 }>()
@@ -87,9 +88,11 @@ const pendingKey = ref<PetitionOptionKey | null>(null)
 const options = computed(() => props.petitionCase.options)
 const quote = computed(() => props.petitionCase.quote)
 const tierLabel = computed(() => TENSION_TIER_LABEL[props.petitionCase.tier])
-const neglect = computed(() => neglectLabel(props.petitionCase.neglected_ticks, props.graceTicks))
+const neglect = computed(() =>
+  neglectLabel(props.petitionCase.neglected_ticks, props.graceTicks, props.souringDecaysAffinity)
+)
 const neglectClass = computed(() =>
-  neglectSouring(props.petitionCase.neglected_ticks, props.graceTicks)
+  neglectSouring(props.petitionCase.neglected_ticks, props.graceTicks, props.souringDecaysAffinity)
     ? 'text-warning'
     : 'text-theme-primary/60'
 )

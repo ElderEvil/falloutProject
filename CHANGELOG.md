@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.76.0 (2026-12-04)
+
+### Features
+
+* **dwellers:** one eligibility layer for every roster picker ([#1685](https://github.com/ElderEvil/falloutProject/issues/1685)) 6eaf91c
+
 ## 3.75.0 (2026-12-04)
 
 ### Features

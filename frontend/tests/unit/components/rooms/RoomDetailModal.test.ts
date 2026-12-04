@@ -234,6 +234,11 @@ const idleAdult = (
 const seedDwellers = (dwellers: unknown[] = mockDwellers, extra: Record<string, unknown> = {}) => {
   const filter = useDwellerStore().filter
   filter.dwellers = dwellers as never
+  // A loaded roster is the source the room pickers read, so seeding the page alone would
+  // leave them looking at an empty vault.
+  if (extra.allDwellersLoadedVaultId && !('allDwellers' in extra)) {
+    filter.allDwellers = dwellers as never
+  }
   Object.assign(filter, extra)
   return filter
 }

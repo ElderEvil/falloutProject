@@ -156,6 +156,8 @@ describe('UnassignedDwellers', () => {
       dwellerStore.setFilterRace('human')
       dwellerStore.dwellers = [human]
       dwellerStore.allDwellers = [human, ghoul]
+      // The tray reads the whole vault only once it is known to be the whole vault.
+      dwellerStore.allDwellersLoadedVaultId = 'vault-1'
 
       const wrapper = mount(UnassignedDwellers)
 

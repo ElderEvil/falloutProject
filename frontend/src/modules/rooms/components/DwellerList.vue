@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { getAbilityConfig, type SpecialKey } from '@/modules/dwellers/models/dweller'
 import { eligibleDwellers } from '@/modules/dwellers/models/eligibility'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import DwellerAssignmentRow from './DwellerAssignmentRow.vue'
 import { useRoomStore } from '../stores/room'
 
@@ -31,6 +32,9 @@ const emit = defineEmits<{
 }>()
 
 const { filter: dwellerStore } = useDwellerStore()
+// The whole vault where it is loaded, the filtered page otherwise: a roster filter must not
+// hide a candidate from the picker.
+const rosterSource = useVaultRoster()
 type AssignmentMode = 'worker' | 'apprentice'
 
 const assignmentMode = defineModel<AssignmentMode | null>('assignmentMode', { default: null })
@@ -43,25 +47,24 @@ const abilityKey = computed<SpecialKey | null>(() => {
 
 // Room rules and the room's own ranking both come from the shared layer.
 const roster = computed(() => {
-  if (props.occupancyKnown === false) {
-    return {
-      candidates: [],
-      blocked: dwellerStore.dwellers.map((dweller) => ({
-        dweller,
-        reason: 'Room occupancy still loading',
-      })),
-    }
-  }
-
   const apprentice = assignmentMode.value === 'apprentice'
-  return eligibleDwellers(dwellerStore.dwellers, {
+  // While the roster is a filtered page, a count can be short, so the picker does not claim a
+  // slot is free — it offers everyone the room rules allow and lets the server hold the line.
+  // Refusing the whole list instead was worse: the picker went empty on every cold open.
+  const known = props.occupancyKnown !== false
+  return eligibleDwellers(rosterSource.value, {
     feature: apprentice ? 'room-apprentice' : 'room-worker',
     preference: abilityKey.value,
-    slots: apprentice ? 1 : (props.capacity ?? Number.POSITIVE_INFINITY),
-    occupied: apprentice ? (props.apprenticeTaken ? 1 : 0) : (props.staffed ?? 0),
+    slots: known
+      ? apprentice
+        ? 1
+        : (props.capacity ?? Number.POSITIVE_INFINITY)
+      : Number.POSITIVE_INFINITY,
+    occupied: known ? (apprentice ? (props.apprenticeTaken ? 1 : 0) : (props.staffed ?? 0)) : 0,
   })
 })
 
+const occupancyUnknown = computed(() => props.occupancyKnown === false)
 const availableDwellers = computed(() => roster.value.candidates)
 const blockedDwellers = computed(() => roster.value.blocked)
 
@@ -92,6 +95,9 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
         ×
       </button>
     </div>
+    <p v-if="occupancyUnknown" class="picker-note">
+      Slot count still loading — the room will refuse if it is full
+    </p>
     <ul v-if="availableDwellers.length" class="picker-list">
       <DwellerAssignmentRow
         v-for="dweller in availableDwellers"
@@ -131,6 +137,13 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
   border-radius: 4px;
   max-height: 240px;
   overflow-y: auto;
+}
+
+.picker-note {
+  padding: 0.15rem 0.35rem;
+  font-size: 0.6875rem;
+  color: var(--color-theme-primary);
+  opacity: 0.7;
 }
 
 .picker-header {

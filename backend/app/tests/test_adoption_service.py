@@ -241,6 +241,7 @@ async def test_adoption_lookup_failure_does_not_abort_later_tick_phases(async_se
         "births": 0,
         "children_aged": 0,
         "adoptions": 0,
+        "neglect": {"ignored": 0, "soured": 0, "cleared": 0},
     }
     assert "arena" in result["updates"]
     assert "events" in result["updates"]

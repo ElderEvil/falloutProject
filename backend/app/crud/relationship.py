@@ -149,6 +149,40 @@ class CRUDRelationship(CRUDBase[Relationship, RelationshipCreate, RelationshipUp
         result = await db.execute(query)
         return list(result.scalars().all())
 
+    async def reset_neglected_ticks(self, db: AsyncSession, vault_id: UUID, *, keep: list[UUID]) -> int:
+        """Zero ``neglected_ticks`` for the vault's pairs outside ``keep``; returns the rows changed.
+
+        Set-based so a vault of any size costs one id lookup and, only when something is stale, one
+        UPDATE — never a load-and-save per pair.
+        """
+        from sqlalchemy.orm import aliased
+
+        from app.models.dweller import Dweller
+
+        first, second = aliased(Dweller), aliased(Dweller)
+        stale = (
+            select(Relationship.id)
+            .join(first, Relationship.dweller_1_id == first.id)
+            .join(second, Relationship.dweller_2_id == second.id)
+            .where(first.vault_id == vault_id, second.vault_id == vault_id)
+            .where(~first.is_deleted, ~second.is_deleted)
+            .where(Relationship.neglected_ticks > 0)
+        )
+        if keep:
+            stale = stale.where(Relationship.id.notin_(keep))
+        ids = list((await db.execute(stale)).scalars().all())
+        if not ids:
+            return 0
+        # synchronize_session=False: the loaded rows are never written again this tick, and fetching
+        # them back would double the statement count.
+        await db.execute(
+            sa_update(Relationship)
+            .where(Relationship.id.in_(ids))
+            .values(neglected_ticks=0)
+            .execution_options(synchronize_session=False)
+        )
+        return len(ids)
+
     async def get_involving_any(self, db: AsyncSession, dweller_ids: set[UUID] | list[UUID]) -> list[Relationship]:
         """Relationships where either side is one of the given dwellers."""
         query = select(Relationship).where(

@@ -63,16 +63,25 @@ const petitionCase = (id: string, requester: string, subject: string): PetitionC
   subject_id: subject,
   tier: 'rivalry',
   quote: 'They cannot share a room.',
+  neglected_ticks: 0,
   options: [
     { key: 'separate', label: 'Separate them', detail: 'Pull them out.', cost_caps: 0 },
     { key: 'reconcile', label: 'Reconcile', detail: 'Warm them up.', cost_caps: 50 },
   ],
 })
 
-const vacantBoard: PetitionBoard = { capacity: 1, overseer: null, cases: [] }
+const vacantBoard: PetitionBoard = {
+  capacity: 1,
+  grace_ticks: 3,
+  souring_decays_affinity: true,
+  overseer: null,
+  cases: [],
+}
 
 const seatedBoard = (capacity: number, cases: PetitionCase[]): PetitionBoard => ({
   capacity,
+  grace_ticks: 3,
+  souring_decays_affinity: true,
   overseer: { dweller_id: 'holder', name: 'Nora', authority: capacity === 2 ? 9 : 7 },
   cases,
 })

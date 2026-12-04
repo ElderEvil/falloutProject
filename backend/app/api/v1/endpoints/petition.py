@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter
 
 from app.api.deps import CurrentActiveUser, DBSession, get_user_vault_or_403
+from app.core.game_config import game_config
 from app.schemas.overseer import OverseerRead
 from app.schemas.petition import (
     PetitionBoardRead,
@@ -35,6 +36,7 @@ def _case_read(case: PetitionCase) -> PetitionCaseRead:
             )
             for option in case.options
         ],
+        neglected_ticks=case.neglected_ticks,
     )
 
 
@@ -51,6 +53,8 @@ async def get_petition_board(
     cases = await petition_service.get_open_cases(db_session, vault_id, limit=capacity)
     return PetitionBoardRead(
         capacity=capacity,
+        grace_ticks=game_config.relationship.petition_grace_ticks,
+        souring_decays_affinity=game_config.relationship.neglected_case_affinity_decay > 0,
         overseer=None
         if overseer is None
         else OverseerRead(dweller_id=overseer.id, name=overseer.display_name, authority=authority(overseer)),

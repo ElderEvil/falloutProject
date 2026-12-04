@@ -18,6 +18,8 @@ export interface PetitionCase {
   tier: TensionTier
   quote: string
   options: PetitionOption[]
+  /** Ticks this case has sat unruled; the server owns the count. */
+  neglected_ticks: number
 }
 
 /** Who holds the chair, and the authority that sets the board's capacity. */
@@ -30,6 +32,10 @@ export interface Overseer {
 /** The board envelope: capacity, the seat, and the cases that fit on it. */
 export interface PetitionBoard {
   capacity: number
+  /** Ticks an unruled case may sit before affinity starts falling. */
+  grace_ticks: number
+  /** Whether an ignored case actually loses affinity; the counter climbs even when it does not. */
+  souring_decays_affinity: boolean
   overseer: Overseer | null
   cases: PetitionCase[]
 }
@@ -50,6 +56,26 @@ export function petitionCostLabel(costCaps: number): string {
 /** `1 case` / `2 cases`, so every board string pluralises the same way. */
 export function caseCountLabel(capacity: number): string {
   return `${capacity} ${capacity === 1 ? 'case' : 'cases'}`
+}
+
+/** Past the grace the pair is losing affinity, so the line takes the warning tone. */
+export function neglectSouring(
+  ticks: number,
+  graceTicks: number,
+  decaysAffinity: boolean
+): boolean {
+  return decaysAffinity && ticks > graceTicks
+}
+
+/** Silent at 0, a tick count inside the grace, then the warning copy once the grace is spent. */
+export function neglectLabel(
+  ticks: number,
+  graceTicks: number,
+  decaysAffinity: boolean
+): string | null {
+  if (ticks < 1) return null
+  if (neglectSouring(ticks, graceTicks, decaysAffinity)) return 'Souring — affinity is falling'
+  return `Ignored ${ticks} ${ticks === 1 ? 'tick' : 'ticks'}`
 }
 
 /** The oversight line: `OVERSIGHT · vacant · 1 case` or `… · NAME · authority 9 · 2 cases`. */

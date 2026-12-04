@@ -7,6 +7,7 @@ import pytest_asyncio
 from app import crud
 from app.api.deps import get_current_active_user
 from app.core.enums import AgeGroupEnum, GenderEnum, RarityEnum, RoomTypeEnum, SPECIALEnum
+from app.core.game_config import game_config
 from app.models.relationship import Relationship
 from app.models.user import User
 from app.schemas.dweller import DwellerCreate
@@ -91,7 +92,21 @@ async def test_board_is_vacant_without_a_case(async_client, owner, vault) -> Non
     response = await async_client.get(f"/petition/vault/{vault.id}")
 
     assert response.status_code == 200
-    assert response.json() == {"capacity": 1, "overseer": None, "cases": []}
+    assert response.json() == {
+        "capacity": 1,
+        "grace_ticks": game_config.relationship.petition_grace_ticks,
+        "souring_decays_affinity": True,
+        "overseer": None,
+        "cases": [],
+    }
+
+
+async def test_board_reports_when_souring_does_not_decay_affinity(async_client, owner, vault, monkeypatch) -> None:
+    monkeypatch.setattr(game_config.relationship, "neglected_case_affinity_decay", 0)
+
+    board = (await async_client.get(f"/petition/vault/{vault.id}")).json()
+
+    assert board["souring_decays_affinity"] is False, "the client must not warn when nothing decays"
 
 
 async def test_get_refuses_another_users_vault(async_client, owner, user_with_vault) -> None:
@@ -129,6 +144,7 @@ async def test_open_case_prices_both_options_and_rejects_a_stale_rule(
     body = case.json()["cases"]
     assert [open_case["relationship_id"] for open_case in body] == [str(pair.id)]
     assert body[0]["tier"] == "feud"
+    assert body[0]["neglected_ticks"] == 0, "a fresh case has not been ignored yet"
     assert [option["cost_caps"] for option in body[0]["options"]] == [0, 50]
     assert "Ada" in body[0]["quote"]
 

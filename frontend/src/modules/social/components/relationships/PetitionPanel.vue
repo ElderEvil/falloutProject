@@ -84,10 +84,10 @@ const tierLabel = computed(() =>
 )
 
 /** Say what the ruling changed and what it cost, in the board's copy style. */
-function outcome(ruling: PetitionRuling): string {
+function outcome(ruling: PetitionRuling, subjectName: string): string {
   const cost = ruling.caps_spent === 0 ? 'No caps spent' : `−${ruling.caps_spent} caps`
   if (ruling.option_key === 'separate') {
-    return `${props.subjectName} moved out of the room. ${cost}.`
+    return `${subjectName} moved out of the room. ${cost}.`
   }
   return `They agreed to reconcile. ${cost}, affinity now ${ruling.affinity}.`
 }
@@ -95,10 +95,12 @@ function outcome(ruling: PetitionRuling): string {
 async function rule(option: PetitionOption) {
   const current = props.petitionCase
   if (!current || pendingKey.value !== null) return
+  // A poll can swap the case mid-request; name the subject that was ruled.
+  const subjectName = props.subjectName
   pendingKey.value = option.key
   try {
     const ruling = await petitionApi.rule(props.vaultId, current.relationship_id, option.key)
-    toast.success(outcome(ruling))
+    toast.success(outcome(ruling, subjectName))
     emit('refresh')
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {

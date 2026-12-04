@@ -325,9 +325,8 @@ async def update_room_relationships(
         stats["relationships_updated"] += await service._update_apart_relationships(
             db_session, processed_pairs, relationships_map, dwellers_by_id
         )
-        if stats["relationships_updated"]:
-            # A case can only open on a tick that moved an affinity, so a quiet tick costs no query.
-            await notify_open_petition(db_session, vault_id)
+        notified = await notify_open_petition(db_session, vault_id)
+        if notified or stats["relationships_updated"]:
             await db_session.commit()
             from app.services.notification_service import NotificationService
 

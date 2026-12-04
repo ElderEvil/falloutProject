@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import (
@@ -22,6 +23,7 @@ from app.models.relationship import Relationship
 from app.options.petitions import CASE_COOLDOWN_HOURS, RECONCILE_AFFINITY, RECONCILE_CAPS
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
+from app.services.game_loop_service import game_loop_service
 from app.services.game_tick.family_tick import notify_open_petition
 from app.services.petition_service import petition_service
 from app.services.training_service import training_service
@@ -207,6 +209,24 @@ async def test_reconcile_charges_caps_and_raises_affinity(async_session, vault) 
     assert pair.last_ruling == "reconcile"
 
 
+async def test_second_ruling_of_the_same_case_is_refused_and_charged_once(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room)
+    caps_before = vault.bottle_caps
+
+    await petition_service.rule(async_session, vault.id, pair.id, "reconcile")
+    with pytest.raises(ResourceConflictException):
+        await petition_service.rule(async_session, vault.id, pair.id, "reconcile")
+
+    await async_session.rollback()
+    await async_session.refresh(vault)
+    await async_session.refresh(pair)
+    assert vault.bottle_caps == caps_before - RECONCILE_CAPS, "charged once"
+    assert pair.affinity == -60 + RECONCILE_AFFINITY
+    assert pair.last_ruling == "reconcile"
+
+
 async def test_short_caps_leave_no_partial_write(async_session, vault) -> None:
     room = await _training_room(async_session, vault)
     first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
@@ -225,6 +245,32 @@ async def test_short_caps_leave_no_partial_write(async_session, vault) -> None:
     assert pair.last_ruled_at is None
     assert pair.last_ruling is None
     assert vault.bottle_caps == 10
+
+
+async def test_commit_failure_rolls_back_staged_caps_and_affinity(
+    async_session, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room)
+    caps_before = vault.bottle_caps
+    real_commit, real_flush = AsyncSession.commit, AsyncSession.flush
+
+    async def fail_after_flush(self) -> None:
+        await real_flush(self)
+        raise RuntimeError("late failure")
+
+    monkeypatch.setattr(AsyncSession, "commit", fail_after_flush)
+    with pytest.raises(RuntimeError, match="late failure"):
+        await petition_service.rule(async_session, vault.id, pair.id, "reconcile")
+    monkeypatch.setattr(AsyncSession, "commit", real_commit)
+
+    await async_session.rollback()
+    await async_session.refresh(vault)
+    await async_session.refresh(pair)
+    assert vault.bottle_caps == caps_before
+    assert pair.affinity == -60
+    assert (pair.last_ruled_at, pair.last_ruling) == (None, None)
 
 
 async def test_stale_wrong_vault_and_unknown_option_are_refused(async_session, vault, user_with_vault) -> None:
@@ -279,3 +325,28 @@ async def test_tick_writes_one_notification_per_cooldown(async_session, vault) -
     assert await notify_open_petition(async_session, vault.id) is True
     await async_session.commit()
     assert await _count() == 2
+
+
+async def test_quiet_tick_notifies_once_the_cooldown_lapses(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    pair = await _pair(async_session, first, second, affinity=-60, room=room, last_ruled_at=utcnow())
+
+    async def _notified() -> int:
+        rows = await async_session.execute(
+            select(Notification).where(
+                Notification.vault_id == vault.id,
+                Notification.notification_type == NotificationType.PETITION_OPENED.value,
+            )
+        )
+        return len(rows.scalars().all())
+
+    assert (await game_loop_service._update_room_relationships(async_session, vault.id))["relationships_updated"] == 0
+    assert await _notified() == 0, "inside the cooldown"
+
+    pair.last_ruled_at = utcnow() - timedelta(hours=CASE_COOLDOWN_HOURS + 1)
+    async_session.add(pair)
+    await async_session.commit()
+
+    assert (await game_loop_service._update_room_relationships(async_session, vault.id))["relationships_updated"] == 0
+    assert await _notified() == 1

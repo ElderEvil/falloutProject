@@ -135,6 +135,9 @@ class PetitionService:
             msg = f"Unknown petition option: {option_key}"
             raise ValidationException(detail=msg)
 
+        # Held until the commit: two rulings for one case would otherwise both pass the open-case check.
+        await dweller_crud.lock_vault(db_session, vault_id)
+
         pair = await relationship_crud.get(db_session, relationship_id)
         if pair is None:
             raise ResourceNotFoundException(Relationship, relationship_id)

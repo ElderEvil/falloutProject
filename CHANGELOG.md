@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.74.0 (2026-12-04)
+
+### Features
+
+* **social:** offer the overseer chair when a dweller joins the Office ([#1682](https://github.com/ElderEvil/falloutProject/issues/1682)) 32ad20e
+
 ## 3.73.0 (2026-12-04)
 
 ### Features

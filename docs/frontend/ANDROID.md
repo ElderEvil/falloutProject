@@ -1,0 +1,82 @@
+# Android (first attempt)
+
+The Tauri v2 shell now has a generated Android project at
+`frontend/src-tauri/gen/android`. A debug APK builds and launches on a real device.
+This is an exploratory branch: mobile UX, background notifications, and the dev loop
+are not settled yet.
+
+## Verified state (2026-12-04)
+
+- Device: Nothing A065, Android 16 (SDK 36), arm64-v8a, USB debugging.
+- Toolchain: Tauri CLI 2.12.6, Gradle 9.6.1, JDK 21.0.13.1 (Temurin), Android SDK 37,
+  Build-Tools 37.0.0, NDK 28.2.13676358, Rust 1.99.1.
+- `pnpm tauri android build --debug --apk --target aarch64` succeeds; the APK installs
+  and renders the login screen against the production API (`--mode desktop`).
+
+The generated project targets `compileSdk`/`targetSdk` 37 and `minSdk` 24, and keeps
+the `.debug` application-id suffix from `tauri.conf.json`.
+
+## Local toolchain (no root)
+
+The host had no Android SDK, `adb`, or `rustup`. A user-local install is enough:
+
+```bash
+# JDK 21 (the template's Gradle 9.6.1 rejects the host's Java 27)
+mkdir -p ~/.local/share/jdk-21
+curl -fsSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse?project=jdk" \
+  | tar -xz --strip-components=1 -C ~/.local/share/jdk-21
+
+# Android command-line tools + packages
+mkdir -p ~/Android/Sdk/cmdline-tools
+curl -fsSL -o /tmp/cmdline-tools.zip \
+  https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
+mv /tmp/cmdline-tools/cmdline-tools ~/Android/Sdk/cmdline-tools/latest
+export ANDROID_HOME="$HOME/Android/Sdk"
+yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+  "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358"
+
+# Rust Android targets
+curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.99.1 --no-modify-path
+~/.cargo/bin/rustup target add aarch64-linux-android armv7-linux-androideabi \
+  i686-linux-android x86_64-linux-android
+```
+
+Every Android command needs:
+
+```bash
+export JAVA_HOME="$HOME/.local/share/jdk-21"
+export ANDROID_HOME="$HOME/Android/Sdk"
+export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+export PATH="$HOME/.cargo/bin:$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
+```
+
+## Build and install
+
+```bash
+cd frontend
+pnpm tauri android init          # only when gen/android is missing
+pnpm tauri android build --debug --apk --target aarch64 --ci
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+adb shell am start -n tech.evillab.fallout.debug/tech.evillab.fallout.MainActivity
+```
+
+`gen/android` is a generated but committed project: `gen/android/.gitignore` keeps
+build output, `local.properties`, and Tauri's regenerated Kotlin sources out of git.
+`local.properties` is not written here; the SDK comes from `ANDROID_HOME`.
+
+## Known gaps
+
+- **Dev loop**: `tauri.conf.json` uses `devUrl: http://127.0.0.1:5173` and
+  `desktop:serve` binds 127.0.0.1. A phone needs a LAN-reachable dev server and a
+  mobile `beforeDevCommand`/`devUrl` override.
+- **Notifications**: Tauri's notification plugin delivers locally and only while the
+  process lives. The bell's SSE stream will not survive Android backgrounding; real
+  push needs FCM plus a backend sender.
+- **Voice chat**: `getUserMedia`/`MediaRecorder` need `RECORD_AUDIO` and a native
+  permission handler in `WryActivity`; not wired yet.
+- **UI**: the shell assumes a 1280x800 desktop window. Login fits a phone; the vault,
+  nav, and modals need a responsive pass and touch-sized targets.
+- **OAuth**: still hidden on desktop and would need an App Links/deep-link return flow.
+- **Release**: no signing keystore, AAB, or Android CI job yet.

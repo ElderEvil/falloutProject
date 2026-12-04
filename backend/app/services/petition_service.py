@@ -21,6 +21,7 @@ from app.crud import vault as vault_crud
 from app.crud.relationship import relationship_crud
 from app.models.dweller import Dweller
 from app.models.relationship import Relationship
+from app.models.vault import Vault
 from app.options.petitions import (
     CASE_COOLDOWN_HOURS,
     OPTIONS_BY_KEY,
@@ -136,7 +137,11 @@ class PetitionService:
             raise ValidationException(detail=msg)
 
         # Held until the commit: two rulings for one case would otherwise both pass the open-case check.
-        await dweller_crud.lock_vault(db_session, vault_id)
+        # get_for_update also refreshes past the identity-map copy the access dependency loaded, so a
+        # ruling that waited on the lock debits the committed balance instead of a stale one.
+        vault = await vault_crud.get_for_update(db_session, vault_id)
+        if vault is None:
+            raise ResourceNotFoundException(Vault, vault_id)
 
         pair = await relationship_crud.get(db_session, relationship_id)
         if pair is None:
@@ -154,7 +159,6 @@ class PetitionService:
         if option.key == "separate":
             await PetitionService._unassign_quietly(db_session, vault_id, case.subject_id)
         else:
-            vault = await vault_crud.get(db_session, vault_id)
             await vault_service.withdraw_caps(
                 db_session=db_session, vault_obj=vault, amount=RECONCILE_CAPS, commit=False
             )

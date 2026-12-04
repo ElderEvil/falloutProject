@@ -4,8 +4,9 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlmodel import select
-from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import select, update
 
 from app import crud
 from app.core.enums import (
@@ -20,6 +21,7 @@ from app.core.enums import (
 )
 from app.models.notification import Notification
 from app.models.relationship import Relationship
+from app.models.vault import Vault
 from app.options.petitions import CASE_COOLDOWN_HOURS, RECONCILE_AFFINITY, RECONCILE_CAPS
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
@@ -27,6 +29,7 @@ from app.services.game_loop_service import game_loop_service
 from app.services.game_tick.family_tick import notify_open_petition
 from app.services.petition_service import petition_service
 from app.services.training_service import training_service
+from app.services.vault_service import vault_service
 from app.utils.exceptions import (
     InsufficientResourcesException,
     ResourceConflictException,
@@ -227,6 +230,28 @@ async def test_second_ruling_of_the_same_case_is_refused_and_charged_once(async_
     assert pair.last_ruling == "reconcile"
 
 
+async def test_sequential_reconciles_debit_the_locked_balance(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    first_pair = await _pair(async_session, first, second, affinity=-90, room=room)
+    vault.bottle_caps = 600
+    async_session.add(vault)
+    await async_session.commit()
+    # Another writer's committed balance the access dependency's identity-map copy never saw.
+    await async_session.execute(
+        update(Vault).where(Vault.id == vault.id).values(bottle_caps=400).execution_options(synchronize_session=False)
+    )
+
+    await petition_service.rule(async_session, vault.id, first_pair.id, "reconcile")
+    third, fourth = await _adult(async_session, vault, "Cid"), await _adult(async_session, vault, "Dee")
+    second_pair = await _pair(async_session, third, fourth, affinity=-90, room=room)
+    await petition_service.rule(async_session, vault.id, second_pair.id, "reconcile")
+
+    # The stale copy (600) would leave 550 after the first ruling and 500 after the second.
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == 400 - 2 * RECONCILE_CAPS, "each ruling debited the locked balance, not the stale copy"
+
+
 async def test_short_caps_leave_no_partial_write(async_session, vault) -> None:
     room = await _training_room(async_session, vault)
     first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
@@ -247,23 +272,25 @@ async def test_short_caps_leave_no_partial_write(async_session, vault) -> None:
     assert vault.bottle_caps == 10
 
 
-async def test_commit_failure_rolls_back_staged_caps_and_affinity(
-    async_session, vault, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_commit_failure_rolls_back_staged_caps_and_affinity(async_session, vault) -> None:
     room = await _training_room(async_session, vault)
     first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
     pair = await _pair(async_session, first, second, affinity=-60, room=room)
     caps_before = vault.bottle_caps
-    real_commit, real_flush = AsyncSession.commit, AsyncSession.flush
+    # Caps and affinity flush first; the ruling's own update fails the final flush for real.
+    await async_session.execute(
+        text(
+            """
+            CREATE TRIGGER reject_reconcile_ruling BEFORE UPDATE ON relationship
+            WHEN NEW.last_ruling = 'reconcile'
+            BEGIN SELECT RAISE(ABORT, 'late ruling failure'); END
+            """
+        )
+    )
+    await async_session.commit()
 
-    async def fail_after_flush(self) -> None:
-        await real_flush(self)
-        raise RuntimeError("late failure")
-
-    monkeypatch.setattr(AsyncSession, "commit", fail_after_flush)
-    with pytest.raises(RuntimeError, match="late failure"):
+    with pytest.raises(IntegrityError, match="late ruling failure"):
         await petition_service.rule(async_session, vault.id, pair.id, "reconcile")
-    monkeypatch.setattr(AsyncSession, "commit", real_commit)
 
     await async_session.rollback()
     await async_session.refresh(vault)
@@ -271,6 +298,8 @@ async def test_commit_failure_rolls_back_staged_caps_and_affinity(
     assert vault.bottle_caps == caps_before
     assert pair.affinity == -60
     assert (pair.last_ruled_at, pair.last_ruling) == (None, None)
+    await async_session.execute(text("DROP TRIGGER reject_reconcile_ruling"))
+    await async_session.commit()
 
 
 async def test_stale_wrong_vault_and_unknown_option_are_refused(async_session, vault, user_with_vault) -> None:

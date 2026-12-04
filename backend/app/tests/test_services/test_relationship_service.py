@@ -160,6 +160,21 @@ async def test_affinity_queries_include_equipped_charisma(async_session, vault, 
     assert relationship.affinity == max(0, min(100, before + affinity_change(equipped, living[dweller_ids[1]])))
 
 
+async def test_vault_relationship_progress_skips_a_bond_with_a_missing_partner(monkeypatch):
+    """A partner deleted between the two reads leaves a bond that cannot be described; skip it."""
+    room_id = uuid4()
+    first = _stub_dweller(room_id=room_id, charisma=10)
+    gone = _stub_dweller(room_id=room_id, charisma=10)
+    second = _stub_dweller(room_id=room_id, charisma=10)
+    orphaned = Relationship(dweller_1_id=first.id, dweller_2_id=gone.id, affinity=50)
+    intact = Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=50)
+    _stub_progress(monkeypatch, [orphaned, intact], [first, second], by_ids=[first, second])
+
+    progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
+
+    assert [item.shares_room for item in progress] == [True]
+
+
 async def test_vault_relationship_progress_blocks_partner_when_committed(monkeypatch):
     room_id = uuid4()
     committed = _stub_dweller(room_id=room_id, gender=GenderEnum.FEMALE)

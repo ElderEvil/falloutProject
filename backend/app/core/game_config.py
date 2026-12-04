@@ -548,6 +548,12 @@ class RelationshipConfig(BaseSettings):
     apart_affinity_decay_per_tick: int = Field(
         default=1, description="Affinity lost per tick by pairs that do not share a room", ge=0
     )
+    petition_grace_ticks: int = Field(
+        default=3, description="Ticks a petition case may sit unruled before it costs affinity", ge=0
+    )
+    neglected_case_affinity_decay: int = Field(
+        default=2, description="Affinity lost per tick by an ignored case past the grace", ge=0
+    )
     charisma_affinity_rate: float = Field(
         default=0.08, description="Affinity multiplier change per effective Charisma point away from baseline 5", ge=0.0
     )

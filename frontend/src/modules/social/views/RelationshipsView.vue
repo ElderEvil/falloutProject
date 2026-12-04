@@ -24,6 +24,9 @@ import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import RelationshipList from '../components/relationships/RelationshipList.vue'
 import PregnancyTracker from '../components/pregnancy/PregnancyTracker.vue'
 import ChildrenList from '../components/relationships/ChildrenList.vue'
+import PetitionPanel from '../components/relationships/PetitionPanel.vue'
+import OversightHeader from '../components/relationships/OversightHeader.vue'
+import { usePetitionBoardStore } from '../stores/petitionBoard'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 
 const route = useRoute()
@@ -104,6 +107,28 @@ function setActiveStage(stage: string) {
   activeStage.value = stage as typeof activeStage.value
 }
 
+/** The board is derived on read; the store owns the fetch so the dweller pane shares it. */
+const boardStore = usePetitionBoardStore()
+const board = computed(() => boardStore.boardFor(vaultId.value))
+const boardCases = computed(() => board.value?.cases ?? [])
+
+const dwellerName = (dwellerId: string): string =>
+  dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
+
+const loadBoard = () => boardStore.fetchBoard(vaultId.value)
+
+/** A ruling changes the pair, so refetch the board and the (possibly new) open case. */
+async function refreshAfterRuling() {
+  try {
+    await Promise.all([
+      relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true }),
+      boardStore.fetchBoard(vaultId.value),
+    ])
+  } catch {
+    toast.warning('Ruled, but the board did not refresh. Reload to see the new state.')
+  }
+}
+
 onMounted(async () => {
   if (vaultId.value && authStore.token) {
     // The roster read is vault-guarded, so adopt this vault before loading.
@@ -115,6 +140,7 @@ onMounted(async () => {
       relationshipStore.fetchVaultRelationships(id),
       pregnancyStore.fetchVaultPregnancies(id),
       dwellerStore.fetchAllDwellers(id),
+      loadBoard(),
     ])
   }
 })
@@ -122,7 +148,11 @@ onMounted(async () => {
 usePolling(
   () => {
     if (vaultId.value && authStore.token) {
-      return relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
+      const id = vaultId.value
+      return Promise.all([
+        relationshipStore.fetchVaultRelationships(id, { silent: true }),
+        boardStore.fetchBoard(id),
+      ])
     }
   },
   { interval: 30_000, immediate: false }
@@ -156,6 +186,17 @@ const separateDweller = async (dwellerId: string) => {
     await relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
   } catch {
     toast.warning('Moved, but the board did not refresh. Reload to see the new state.')
+  }
+}
+
+/** Clear the chair; the seat store refetches the board so capacity drops back at once. */
+const recallOverseer = async () => {
+  if (!vaultId.value || boardStore.acting) return
+  try {
+    await boardStore.recall(vaultId.value)
+    toast.success('The chair is vacant. Petitions run at one case until someone is appointed.')
+  } catch (error) {
+    toast.error(getErrorMessage(error))
   }
 }
 </script>
@@ -268,6 +309,30 @@ const separateDweller = async (dwellerId: string) => {
                 the state, and affinity has to climb back over the leave threshold to clear it.
               </p>
             </div>
+            <OversightHeader
+              v-if="board"
+              :board="board"
+              :recalling="boardStore.acting"
+              @recall="recallOverseer"
+            />
+            <PetitionPanel
+              v-for="openCase in boardCases"
+              :key="openCase.relationship_id"
+              :vault-id="vaultId"
+              :petition-case="openCase"
+              :grace-ticks="board?.grace_ticks ?? 0"
+              :souring-decays-affinity="board?.souring_decays_affinity ?? false"
+              :requester-name="dwellerName(openCase.requester_id)"
+              :subject-name="dwellerName(openCase.subject_id)"
+              @refresh="refreshAfterRuling"
+            />
+            <p
+              v-if="board && boardCases.length === 0"
+              class="petition-empty text-sm leading-6 text-theme-primary/60"
+            >
+              No cases on the board. A tension pair files a petition here once the pair is eligible
+              for a ruling.
+            </p>
             <RelationshipList
               v-if="vaultId"
               :vaultId="vaultId"

@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import PageNavigation from '@/core/components/common/PageNavigation.vue'
+import { Button } from '@/core/components/ui/button'
+import { useToast } from '@/core/composables/useToast'
+import { getErrorMessage } from '@/core/utils/errorHandler'
+import { useAuthStore } from '@/modules/auth/stores/auth'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import DwellerCard from './cards/DwellerCard.vue'
 import DwellerPanel from './DwellerPanel.vue'
 import DwellerStatusBadge from './stats/DwellerStatusBadge.vue'
@@ -31,6 +36,41 @@ const breadcrumbs = computed(() => [
   { label: 'Dwellers', to: `/vault/${ctx.vaultId.value}/dwellers` },
   { label: `${dweller.value.first_name} ${dweller.value.last_name ?? ''}`.trim() },
 ])
+
+const authStore = useAuthStore()
+const boardStore = usePetitionBoardStore()
+const toast = useToast()
+
+const board = computed(() => boardStore.boardFor(ctx.vaultId.value))
+// A failed read leaves no board, so the seat stays hidden until the read is retried.
+const boardFailed = computed(() => boardStore.boardFailedFor(ctx.vaultId.value))
+const isOverseer = computed(() => board.value?.overseer?.dweller_id === dweller.value.id)
+
+watch(
+  [() => ctx.vaultId.value, () => authStore.sessionGeneration],
+  () => {
+    const id = ctx.vaultId.value
+    if (id && !boardStore.boardFor(id)) void boardStore.fetchBoard(id)
+  },
+  { immediate: true }
+)
+
+async function recallOverseer() {
+  const id = ctx.vaultId.value
+  if (!id || boardStore.acting) return
+  try {
+    await boardStore.recall(id)
+    toast.success('The chair is vacant. Petitions run at one case until someone is appointed.')
+  } catch (error) {
+    toast.error(getErrorMessage(error))
+  }
+}
+
+/** A transient read failure hides the seat for the visit; this brings it back in place. */
+function retryBoard(): void {
+  const id = ctx.vaultId.value
+  if (id) void boardStore.fetchBoard(id)
+}
 </script>
 
 <template>
@@ -59,6 +99,28 @@ const breadcrumbs = computed(() => [
             <DwellerAlertLine />
             <DwellerResponseTeamStatus :dweller-id="dweller.id" :vault-id="ctx.vaultId.value" />
             <DwellerStatusBadge :status="dweller.status" :show-label="true" size="large" />
+            <Button
+              v-if="isOverseer"
+              variant="outline"
+              size="sm"
+              class="overseer-recall"
+              :disabled="boardStore.acting"
+              aria-label="Recall Overseer"
+              @click="recallOverseer"
+            >
+              Recall
+            </Button>
+            <Button
+              v-else-if="boardFailed"
+              variant="outline"
+              size="sm"
+              class="overseer-retry"
+              :disabled="boardStore.acting"
+              aria-label="Retry loading the overseer seat"
+              @click="retryBoard"
+            >
+              Retry
+            </Button>
             <DwellerOverflowMenu
               v-if="!isDead"
               @rename="ctx.actions.openRenameDialog()"

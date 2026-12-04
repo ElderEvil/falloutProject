@@ -197,8 +197,10 @@ onBeforeUnmount(() => {
     @click="handleRootClick"
   >
     <!-- Short viewports get a summary dock; the full control row expands below it. -->
-    <button
+    <Button
       v-if="isShortViewport"
+      variant="ghost"
+      size="sm"
       type="button"
       class="flex w-full items-center justify-between gap-3 rounded px-3 py-1.5 text-theme-primary"
       :aria-expanded="dockOpen"
@@ -225,7 +227,7 @@ onBeforeUnmount(() => {
         <span v-if="isPaused" class="text-xs font-semibold text-warning">PAUSED</span>
       </span>
       <Icon :icon="dockOpen ? 'mdi:chevron-down' : 'mdi:chevron-up'" class="h-5 w-5 shrink-0" />
-    </button>
+    </Button>
 
     <!-- The bar scrolls horizontally; the incident popup deliberately does not
          live in here, or the scroller's computed vertical overflow clips it. -->

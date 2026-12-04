@@ -320,7 +320,12 @@ describe('RoomDetailModal', () => {
   })
 
   it("reads the Overseer's Office perk in the header, not among management actions", async () => {
-    const wrapper = mountRoom({ name: "Overseer's Office", category: 'quests', tier: 3, ability: null })
+    const wrapper = mountRoom({
+      name: "Overseer's Office",
+      category: 'quests',
+      tier: 3,
+      ability: null,
+    })
     await flushPromises()
 
     expect(wrapper.find('.header-perk').text()).toContain('3 quest slots · missions 20% faster')
@@ -331,7 +336,12 @@ describe('RoomDetailModal', () => {
     [1, '1 quest slot'],
     [2, '2 quest slots · missions 10% faster'],
   ])('states the Office perk for tier %s', async (tier, expected) => {
-    const wrapper = mountRoom({ name: "Overseer's Office", category: 'quests', tier, ability: null })
+    const wrapper = mountRoom({
+      name: "Overseer's Office",
+      category: 'quests',
+      tier,
+      ability: null,
+    })
     await flushPromises()
 
     expect(wrapper.find('.header-perk').text()).toBe(expected)
@@ -610,7 +620,7 @@ describe('RoomDetailModal', () => {
     it('assigns a dweller picked from the inline picker', async () => {
       useAuthStore().token = 'test-token'
       const assign = assignSpy()
-      seedDwellers([idleAdult()])
+      seedDwellers([idleAdult()], { allDwellersLoadedVaultId: 'vault-123' })
 
       const wrapper = mountRoom()
       await wrapper.get('.scene-empty-worker').trigger('click')
@@ -683,10 +693,13 @@ describe('RoomDetailModal', () => {
     it('assigns a youth through the dedicated apprentice action', async () => {
       useAuthStore().token = 'test-token'
       const assign = assignSpy()
-      seedDwellers([
-        { ...mockDwellers[0], room_id: null, status: 'idle' },
-        { ...mockDwellers[1], age_group: 'adult', room_id: null, status: 'idle' },
-      ])
+      seedDwellers(
+        [
+          { ...mockDwellers[0], room_id: null, status: 'idle' },
+          { ...mockDwellers[1], age_group: 'adult', room_id: null, status: 'idle' },
+        ],
+        { allDwellersLoadedVaultId: 'vault-123' }
+      )
 
       const wrapper = mountRoom()
       await wrapper.get('.scene-empty-apprentice').trigger('click')
@@ -698,10 +711,13 @@ describe('RoomDetailModal', () => {
     })
 
     it('offers dwellers sorted by the room stat, best first', async () => {
-      seedDwellers([
-        idleAdult({ id: 'low-str', first_name: 'Lowbie', strength: 2 }),
-        idleAdult({ id: 'high-str', first_name: 'Strong', strength: 10 }, mockDwellers[1]),
-      ])
+      seedDwellers(
+        [
+          idleAdult({ id: 'low-str', first_name: 'Lowbie', strength: 2 }),
+          idleAdult({ id: 'high-str', first_name: 'Strong', strength: 10 }, mockDwellers[1]),
+        ],
+        { allDwellersLoadedVaultId: 'vault-123' }
+      )
 
       const wrapper = mountRoom()
       await wrapper.get('.scene-empty-worker').trigger('click')

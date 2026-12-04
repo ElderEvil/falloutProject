@@ -3,10 +3,13 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import { Badge } from '@/core/components/ui/badge'
 import { getDwellerDisplayName, type DwellerShort } from '@/modules/dwellers/models/dweller'
+import type { BlockedDweller } from '@/modules/dwellers/models/eligibility'
 
 interface Props {
   /** Candidate dwellers to render (already filtered/sorted by the caller). */
   dwellers: DwellerShort[]
+  /** Dwellers the eligibility layer refused, each with the reason it gives. */
+  blocked?: BlockedDweller[]
   /** Ids currently selected in the party. */
   selectedIds: string[]
   maxPartySize: number
@@ -105,7 +108,24 @@ function toggle(dwellerId: string) {
       </div>
 
       <div
-        v-if="dwellers.length === 0"
+        v-for="entry in blocked"
+        :key="`blocked-${entry.dweller.id}`"
+        class="dweller-blocked flex min-w-0 items-center gap-2.5 rounded-md border border-dashed border-theme-primary/20 px-2.5 py-2"
+        aria-disabled="true"
+      >
+        <Icon icon="mdi:lock-outline" class="size-3.5 shrink-0 text-theme-primary/50" />
+        <div class="dweller-info flex min-w-0 flex-1 flex-col">
+          <span class="dweller-name wrap-anywhere text-sm text-theme-primary/75">{{
+            getDwellerName(entry.dweller)
+          }}</span>
+          <span class="dweller-blocked-reason text-xs text-theme-primary/55">{{
+            entry.reason
+          }}</span>
+        </div>
+      </div>
+
+      <div
+        v-if="dwellers.length === 0 && !blocked?.length"
         class="no-dwellers col-span-full flex flex-col items-center gap-2 py-6 text-theme-primary/50"
       >
         <Icon icon="mdi:account-off" class="no-dwellers-icon size-7" />

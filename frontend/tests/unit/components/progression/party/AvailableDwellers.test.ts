@@ -122,4 +122,20 @@ describe('AvailableDwellers', () => {
       '(Level Requirements Met)'
     )
   })
+
+  it('shows why a dweller is out instead of dropping the name', () => {
+    const blocked = dweller('c', 'Nora', 'questing')
+
+    const wrapper = mountList({ blocked: [{ dweller: blocked, reason: 'On a quest' }] })
+
+    expect(wrapper.findAll('.dweller-blocked')).toHaveLength(1)
+    expect(wrapper.find('.dweller-blocked-reason').text()).toBe('On a quest')
+    expect(wrapper.find('.no-dwellers').exists()).toBe(false)
+  })
+
+  it('keeps the empty state for a roster where nobody qualifies at all', () => {
+    const wrapper = mountList()
+
+    expect(wrapper.find('.no-dwellers').exists()).toBe(true)
+  })
 })

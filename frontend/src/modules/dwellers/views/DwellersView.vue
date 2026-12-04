@@ -803,6 +803,14 @@ const handleTreatIrradiated = async () => {
   margin-left: 64px;
 }
 
+/* Short landscape uses the off-canvas drawer, so the page needs no reserved rail. */
+@media (max-height: 620px) {
+  .main-content,
+  .main-content.collapsed {
+    margin-left: 0;
+  }
+}
+
 .happiness-overview > summary {
   list-style: none;
 }

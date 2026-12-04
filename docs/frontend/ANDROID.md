@@ -88,6 +88,10 @@ Verified on the same device after the first playthrough:
   progress bars, population/happiness/caps use the same pill treatment, and the
   `Vaults` label is icon-only. (`NavBar.vue`, `ResourceBar.vue`,
   `PageHeaderMetric.vue`)
+- Navigation becomes the existing off-canvas drawer on short viewports
+  (`max-height: 620px`, as well as `< 768px` width): the persistent rail and its
+  page margin are gone, the drawer shows labels and hotkeys, and a themed
+  scrollbar marks the entries below the fold. (`SidePanel.vue`)
 - The game-control row collapses behind a summary dock (mode, game time, pause
   state) below `max-height: 620px`; tapping it expands Pause/Radio/Build.
   (`GameControlPanel.vue`)

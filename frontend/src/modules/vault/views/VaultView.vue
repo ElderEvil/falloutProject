@@ -485,6 +485,14 @@ const retryLoad = () => {
   margin-left: 64px;
 }
 
+/* Short landscape uses the off-canvas drawer, so the page needs no reserved rail. */
+@media (max-height: 620px) {
+  .main-content,
+  .main-content.collapsed {
+    margin-left: 0;
+  }
+}
+
 /* Enhanced text styles */
 .main-content h1,
 .main-content h2,

@@ -154,8 +154,11 @@ const MOBILE_QUERY = '(max-width: 767.98px)'
 // Reactive so `toggleLabel`, `toggleIcon`, and `aria-expanded` follow the window
 // as it crosses the breakpoint instead of staying stale after a resize.
 const isMobile = useMediaQuery(MOBILE_QUERY)
-const isMobileViewport = () => isMobile.value
-const showLabels = computed(() => isMobile.value || !isCollapsed.value)
+// Landscape phones are wider than `md` but far too short for the persistent rail;
+// reuse the same off-canvas drawer instead of a 240px column.
+const isShortViewport = useMediaQuery('(max-height: 620px)')
+const isDrawerMode = computed(() => isMobile.value || isShortViewport.value)
+const showLabels = computed(() => isDrawerMode.value || !isCollapsed.value)
 
 const isMobileOpen = ref(false)
 const toggleButtonRef = ref<HTMLButtonElement | null>(null)
@@ -175,7 +178,7 @@ const closeMobile = () => {
 }
 
 const handleToggleClick = () => {
-  if (!isMobileViewport()) {
+  if (!isDrawerMode.value) {
     toggle()
     return
   }
@@ -187,14 +190,14 @@ const handleToggleClick = () => {
 }
 
 const toggleLabel = computed(() => {
-  if (isMobileViewport()) {
+  if (isDrawerMode.value) {
     return isMobileOpen.value ? 'Close navigation panel' : 'Open navigation panel'
   }
   return isCollapsed.value ? 'Expand navigation panel' : 'Collapse navigation panel'
 })
 
 const toggleIcon = computed(() => {
-  if (isMobileViewport()) {
+  if (isDrawerMode.value) {
     return isMobileOpen.value ? 'mdi:close' : 'mdi:menu'
   }
   return isCollapsed.value ? 'mdi:chevron-right' : 'mdi:chevron-left'
@@ -203,7 +206,7 @@ const toggleIcon = computed(() => {
 // Mirrors the button's label; Ctrl/Cmd+B only collapses the desktop panel, so
 // the shortcut hint would contradict the mobile drawer action.
 const toggleTooltip = computed(() =>
-  isMobileViewport() ? toggleLabel.value : `${toggleLabel.value} (Ctrl+B)`
+  isDrawerMode.value ? toggleLabel.value : `${toggleLabel.value} (Ctrl+B)`
 )
 
 // Shared editable-surface guard: number hotkeys and Ctrl/Cmd+B must not hijack
@@ -322,7 +325,7 @@ watch(
             type="button"
             class="toggle-btn"
             :aria-label="toggleLabel"
-            :aria-expanded="isMobileViewport() ? isMobileOpen : !isCollapsed"
+            :aria-expanded="isDrawerMode ? isMobileOpen : !isCollapsed"
             aria-controls="side-panel-nav"
             @click="handleToggleClick"
           >
@@ -359,6 +362,29 @@ watch(
 
 .side-panel.collapsed {
   width: 64px;
+}
+
+/* The rail is taller than a landscape phone; keep every entry reachable and show
+   a persistent thumb so the hidden items are discoverable. */
+.panel-surface {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-theme-primary) transparent;
+}
+
+.panel-surface::-webkit-scrollbar {
+  width: 6px;
+}
+
+.panel-surface::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.panel-surface::-webkit-scrollbar-thumb {
+  background: var(--color-theme-primary);
+  border-radius: 999px;
 }
 
 .toggle-btn {
@@ -509,7 +535,7 @@ watch(
    Below 768px the panel becomes an off-canvas drawer: the surface slides in
    from the left over a backdrop, while the toggle stays pinned under the
    navbar so it remains reachable while the drawer is closed. */
-@media (max-width: 767.98px) {
+@media (max-width: 767.98px), (max-height: 620px) {
   .side-panel,
   .side-panel.collapsed {
     width: 0;
@@ -590,9 +616,11 @@ watch(
   }
 
   .toggle-btn {
-    left: 10px;
+    left: 8px;
     right: auto;
-    top: 12px;
+    top: 8px;
+    width: 40px;
+    height: 40px;
   }
 
   .panel-backdrop {
@@ -604,7 +632,8 @@ watch(
   }
 }
 
-@media (max-width: 767.98px) and (prefers-reduced-motion: reduce) {
+@media (max-width: 767.98px) and (prefers-reduced-motion: reduce),
+  (max-height: 620px) and (prefers-reduced-motion: reduce) {
   .panel-surface {
     transition: none;
   }

@@ -46,10 +46,11 @@ const VAULT_PARAM_ROUTES = [
 
 // jsdom ships no working matchMedia; this stub records VueUse's `change`
 // listener so a test can drive the window across the breakpoint.
-const stubMatchMedia = (matches: boolean) => {
+const stubMatchMedia = (matches: boolean | ((query: string) => boolean)) => {
   const listeners = new Set<(event: { matches: boolean }) => void>()
+  const resolve = (query: string) => (typeof matches === 'function' ? matches(query) : matches)
   const mediaQueryList = {
-    matches,
+    matches: false,
     media: '',
     onchange: null,
     addListener: (listener: (event: { matches: boolean }) => void) => listeners.add(listener),
@@ -64,6 +65,7 @@ const stubMatchMedia = (matches: boolean) => {
     'matchMedia',
     vi.fn((query: string) => {
       mediaQueryList.media = query
+      mediaQueryList.matches = resolve(query)
       return mediaQueryList
     })
   )
@@ -257,6 +259,18 @@ describe('SidePanel', () => {
       await nextTick()
       expect(wrapper.find('.nav-label').exists()).toBe(false)
       expect(toggle.attributes('aria-label')).toBe('Expand navigation panel')
+    })
+
+    it('uses the drawer on short landscape viewports instead of the persistent rail', async () => {
+      stubMatchMedia((query) => query.includes('max-height'))
+      const wrapper = mountPanel()
+      const toggle = wrapper.find('button.toggle-btn')
+
+      expect(toggle.attributes('aria-label')).toBe('Open navigation panel')
+      await toggle.trigger('click')
+
+      expect(wrapper.find('.side-panel.mobile-open').exists()).toBe(true)
+      expect(wrapper.findAll('a.nav-item .nav-label')).toHaveLength(10)
     })
 
     it('tracks the mobile breakpoint reactively for the label, icon, and aria-expanded', async () => {

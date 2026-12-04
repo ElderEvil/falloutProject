@@ -158,8 +158,12 @@ class RelationshipService:
 
         result = []
         for relationship in relationships:
-            first = dwellers_by_id[relationship.dweller_1_id]
-            second = dwellers_by_id[relationship.dweller_2_id]
+            # A partner deleted between the two reads is simply gone: the listing is
+            # written from the dwellers, so a bond with a missing side cannot be described.
+            first = dwellers_by_id.get(relationship.dweller_1_id)
+            second = dwellers_by_id.get(relationship.dweller_2_id)
+            if first is None or second is None:
+                continue
             growing_together = (
                 first.id in living_quarters_ids and second.id in living_quarters_ids and first.room_id == second.room_id
             )

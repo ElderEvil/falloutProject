@@ -4,7 +4,8 @@ import { Icon } from '@iconify/vue'
 import type { Room } from '../models/room'
 import { roomStyle, roomStyleLabel } from '../models/room'
 import { getRoomSegmentCount, getTrainingRoomCapacity } from '../utils/room'
-import { isResponseStation, isTrainingRoom } from '../models/roomParts'
+import { isOverseersOffice, isResponseStation, isTrainingRoom } from '../models/roomParts'
+import { officeSpeedPercent } from '@/modules/progression/models/quest'
 
 interface Props {
   room: Room
@@ -28,6 +29,14 @@ const displayCapacity = computed(() =>
     ? getTrainingRoomCapacity(props.room)
     : props.room.capacity || 0
 )
+// The Office buys quests, so its perk reads as information up here — never among the
+// management actions, where it looked like a button that could be pressed.
+const officePerk = computed(() => {
+  if (!isOverseersOffice(props.room)) return null
+  const slots = `${props.room.tier} quest slot${props.room.tier === 1 ? '' : 's'}`
+  const speed = officeSpeedPercent(props.room.tier)
+  return speed > 0 ? `${slots} · missions ${speed}% faster` : slots
+})
 </script>
 
 <template>
@@ -56,6 +65,10 @@ const displayCapacity = computed(() =>
           >Position: ({{ room.coordinate_x }}, {{ room.coordinate_y }})</span
         >
       </div>
+      <p v-if="officePerk" class="header-perk">
+        <Icon icon="mdi:clipboard-text-clock" class="perk-icon" />
+        <span>{{ officePerk }}</span>
+      </p>
     </div>
   </div>
 </template>
@@ -108,6 +121,23 @@ const displayCapacity = computed(() =>
 
 .metadata-divider {
   color: color-mix(in srgb, var(--color-theme-primary) 35%, transparent);
+}
+
+.header-perk {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  color: color-mix(in srgb, var(--color-theme-primary) 80%, transparent);
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.perk-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: var(--color-terminal-green);
 }
 
 @media (max-width: 720px) {

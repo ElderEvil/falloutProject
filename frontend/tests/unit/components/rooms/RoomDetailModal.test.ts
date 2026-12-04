@@ -319,6 +319,24 @@ describe('RoomDetailModal', () => {
     expect(wrapper.find('.header-metadata').text()).toContain('Halloween theme')
   })
 
+  it("reads the Overseer's Office perk in the header, not among management actions", async () => {
+    const wrapper = mountRoom({ name: "Overseer's Office", category: 'quests', tier: 3, ability: null })
+    await flushPromises()
+
+    expect(wrapper.find('.header-perk').text()).toContain('3 quest slots · missions 20% faster')
+    expect(wrapper.find('.room-management').text()).not.toContain('quest slot')
+  })
+
+  it.each([
+    [1, '1 quest slot'],
+    [2, '2 quest slots · missions 10% faster'],
+  ])('states the Office perk for tier %s', async (tier, expected) => {
+    const wrapper = mountRoom({ name: "Overseer's Office", category: 'quests', tier, ability: null })
+    await flushPromises()
+
+    expect(wrapper.find('.header-perk').text()).toBe(expected)
+  })
+
   describe('Rendering', () => {
     it('shows vault status only in the Overseer’s Office', () => {
       const wrapper = mountRoom(

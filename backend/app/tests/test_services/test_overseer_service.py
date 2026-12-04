@@ -87,6 +87,29 @@ async def test_a_dead_holder_reads_as_vacant(async_session, vault) -> None:
     assert await get_overseer(async_session, vault) is None
 
 
+async def test_a_soft_deleted_holder_reads_as_vacant_and_loses_the_extra_case(async_session, vault) -> None:
+    dweller = await _dweller(async_session, vault, "Ada", charisma=OVERSEER_AUTHORITY_THRESHOLD + 1)
+    await appoint(async_session, vault, dweller.id)
+
+    await crud.dweller.delete(async_session, dweller.id)
+    await async_session.refresh(vault)
+
+    overseer = await get_overseer(async_session, vault)
+    assert overseer is None
+    assert case_capacity(0 if overseer is None else authority(overseer)) == CASE_CAPACITY_BASE
+
+
+async def test_appoint_refuses_a_soft_deleted_dweller(async_session, vault) -> None:
+    dweller = await _dweller(async_session, vault, "Ada")
+    await crud.dweller.delete(async_session, dweller.id)
+
+    with pytest.raises(ValidationException):
+        await appoint(async_session, vault, dweller.id)
+
+    await async_session.refresh(vault)
+    assert vault.overseer_id is None
+
+
 async def test_recall_clears_the_seat_and_is_idempotent(async_session, vault) -> None:
     dweller = await _dweller(async_session, vault, "Ada")
     await appoint(async_session, vault, dweller.id)

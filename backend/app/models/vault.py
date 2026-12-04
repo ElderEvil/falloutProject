@@ -66,8 +66,11 @@ class VaultBase(SQLModel):
 
 class Vault(BaseUUIDModel, VaultBase, TimeStampMixin, SoftDeleteMixin, table=True):
     user_id: UUID = Field(default=None, foreign_key="user.id", index=True)
-    # The Overseer seat. A dead holder is treated as vacant on read, so no cascade is needed.
-    overseer_id: UUID | None = Field(default=None, foreign_key="dweller.id", nullable=True, index=True)
+    # The Overseer seat. Deleting the holder nulls the chair (FK SET NULL); a dead or
+    # soft-deleted holder is vacancy the read path derives.
+    overseer_id: UUID | None = Field(
+        default=None, foreign_key="dweller.id", ondelete="SET NULL", nullable=True, index=True
+    )
     scenario_key: str | None = Field(default=None, max_length=64, exclude=True)
     last_exit_request_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
     arena_morale_awarded_at: datetime | None = Field(sa_type=UTCDateTime, default=None)

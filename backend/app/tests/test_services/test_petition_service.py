@@ -381,6 +381,8 @@ async def test_quiet_tick_notifies_once_the_cooldown_lapses(async_session, vault
 
     assert (await game_loop_service._update_room_relationships(async_session, vault.id))["relationships_updated"] == 0
     assert await _notified() == 1
+
+
 async def test_limit_truncates_the_ranked_board(async_session, vault) -> None:
     room = await _training_room(async_session, vault)
     dwellers = [await _adult(async_session, vault, name) for name in ("Ada", "Bea", "Cid", "Dee")]

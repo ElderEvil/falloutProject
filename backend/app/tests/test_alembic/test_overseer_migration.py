@@ -44,3 +44,21 @@ def test_upgrade_adds_the_seat_and_downgrade_removes_it() -> None:
 
         MIGRATION.downgrade()
         assert "overseer_id" not in column_names(connection, "vault")
+
+
+def test_hard_deleting_a_seated_dweller_succeeds_and_vacates_the_chair() -> None:
+    """ON DELETE SET NULL, not NO ACTION: deleting the holder must not be rejected by the FK."""
+    with sqlite_db(
+        "CREATE TABLE dweller (id CHAR(32) PRIMARY KEY)",
+        "CREATE TABLE vault (id CHAR(32) PRIMARY KEY, number INTEGER NOT NULL)",
+        foreign_keys=True,
+    ) as connection:
+        _install(connection)
+        MIGRATION.upgrade()
+        on_deletes = {row[6] for row in connection.exec_driver_sql("PRAGMA foreign_key_list(vault)")}
+        assert on_deletes == {"SET NULL"}
+
+        connection.exec_driver_sql("INSERT INTO dweller (id) VALUES ('d1')")
+        connection.exec_driver_sql("INSERT INTO vault (id, number, overseer_id) VALUES ('v1', 1, 'd1')")
+        connection.exec_driver_sql("DELETE FROM dweller WHERE id = 'd1'")
+        assert connection.exec_driver_sql("SELECT overseer_id FROM vault WHERE id = 'v1'").scalar() is None

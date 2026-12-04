@@ -1,7 +1,8 @@
 """Add the nullable Overseer seat to vaults.
 
-One nullable FK and its index; no enum, no cascade. A dead holder is vacancy the read path
-derives, so a stale id needs no cleanup job. Metadata-only in PostgreSQL.
+One nullable FK and its index; no enum. ON DELETE SET NULL lets a seated dweller be
+hard-deleted without clearing the seat first; a dead holder is vacancy the read path
+derives. Metadata-only in PostgreSQL.
 """
 
 from collections.abc import Sequence
@@ -20,7 +21,9 @@ def upgrade() -> None:
     # Batch mode: direct ALTER on PostgreSQL, copy-and-move on SQLite (no ALTER ADD CONSTRAINT).
     with op.batch_alter_table("vault") as batch_op:
         batch_op.add_column(sa.Column("overseer_id", sa.Uuid(), nullable=True))
-        batch_op.create_foreign_key("vault_overseer_id_fkey", "dweller", ["overseer_id"], ["id"])
+        batch_op.create_foreign_key(
+            "vault_overseer_id_fkey", "dweller", ["overseer_id"], ["id"], ondelete="SET NULL"
+        )
     op.create_index(op.f("ix_vault_overseer_id"), "vault", ["overseer_id"], unique=False)
 
 

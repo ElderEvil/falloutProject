@@ -62,8 +62,10 @@ async def test_appoint_returns_the_seat_and_opening_the_board(async_client, owne
 async def test_appoint_refuses_a_child_and_a_dead_dweller(async_client, owner, vault, async_session) -> None:
     child = await _dweller(async_session, vault, "Ada", age_group=AgeGroupEnum.CHILD)
     dead = await _dweller(async_session, vault, "Bea", dead=True)
+    deleted = await _dweller(async_session, vault, "Cid")
+    await crud.dweller.delete(async_session, deleted.id)
 
-    for dweller in (child, dead):
+    for dweller in (child, dead, deleted):
         response = await async_client.post(f"/overseer/vault/{vault.id}", json={"dweller_id": str(dweller.id)})
         assert response.status_code == 400
 

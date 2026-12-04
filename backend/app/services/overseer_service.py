@@ -32,7 +32,7 @@ def case_capacity(charisma: int) -> int:
 
 
 async def get_overseer(db_session: AsyncSession, vault: Vault) -> Dweller | None:
-    """The seated Overseer, or None when the chair is unset, dead, or owned by another vault."""
+    """The seated Overseer, or None when the chair is unset, dead, deleted, or owned by another vault."""
     if vault.overseer_id is None:
         return None
     dwellers = await dweller_crud.get_by_ids_in_vault(db_session, [vault.overseer_id], vault.id)
@@ -43,11 +43,15 @@ async def get_overseer(db_session: AsyncSession, vault: Vault) -> Dweller | None
 
 
 async def appoint(db_session: AsyncSession, vault: Vault, dweller_id: UUID, *, commit: bool = True) -> Dweller:
-    """Seat a living adult from this vault; re-appointing the holder is a no-op."""
-    dwellers = await dweller_crud.get_by_ids_in_vault(db_session, [dweller_id], vault.id)
+    """Seat a living, non-deleted adult from this vault; re-appointing the holder is a no-op."""
+    # Include deleted rows so a deleted candidate is refused (400), not reported missing (404).
+    dwellers = await dweller_crud.get_by_ids_in_vault(db_session, [dweller_id], vault.id, include_deleted=True)
     if not dwellers:
         raise ResourceNotFoundException(Dweller, dweller_id)
     dweller = dwellers[0]
+    if dweller.is_deleted:
+        msg = "A deleted dweller cannot oversee the vault"
+        raise ValidationException(detail=msg)
     if dweller.is_dead:
         msg = "A dead dweller cannot oversee the vault"
         raise ValidationException(detail=msg)

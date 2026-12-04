@@ -615,13 +615,17 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         )
         return list((await db_session.execute(query)).scalars().all())
 
-    async def get_by_ids_in_vault(self, db_session: AsyncSession, ids: list[UUID], vault_id: UUID) -> Sequence[Dweller]:
-        """Dwellers by ids scoped to one vault (no status filters)."""
+    async def get_by_ids_in_vault(
+        self, db_session: AsyncSession, ids: list[UUID], vault_id: UUID, *, include_deleted: bool = False
+    ) -> Sequence[Dweller]:
+        """Dwellers by ids scoped to one vault (no status filters; soft-deleted excluded by default)."""
         query = (
             select(self.model)
             .options(selectinload(self.model.outfit), selectinload(self.model.pet))
             .where(self.model.id.in_(ids), self.model.vault_id == vault_id)
         )
+        if not include_deleted:
+            query = query.where(~self.model.is_deleted)
         return (await db_session.execute(query)).scalars().all()
 
     @staticmethod

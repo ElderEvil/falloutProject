@@ -47,13 +47,24 @@ def load_migration(name: str, module_name: str, directory: Path = VERSIONS) -> M
 
 
 @contextmanager
-def sqlite_db(*ddl: str) -> Generator[sa.Connection]:
+def sqlite_db(*ddl: str, foreign_keys: bool = False) -> Generator[sa.Connection]:
     engine = sa.create_engine("sqlite://")
     try:
-        with engine.begin() as connection:
-            for statement in ddl:
-                connection.exec_driver_sql(statement)
+        connection = engine.connect()
+        try:
+            if foreign_keys:
+                # The pragma is a no-op once a transaction is open, so set it before any DDL.
+                connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+                for statement in ddl:
+                    connection.exec_driver_sql(statement)
+                connection.commit()
+            else:
+                connection.begin()
+                for statement in ddl:
+                    connection.exec_driver_sql(statement)
             yield connection
+        finally:
+            connection.close()
     finally:
         engine.dispose()
 

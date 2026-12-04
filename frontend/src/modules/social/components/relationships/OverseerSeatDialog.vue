@@ -32,6 +32,8 @@ async function confirm(): Promise<void> {
     const seated = await boardStore.appoint(pending.vaultId, pending.dwellerId)
     toast.success(`${seated.name} takes the chair — authority ${seated.authority}.`)
   } catch (caught) {
+    // A refusal belongs to the offer that asked; a replacement offer must not inherit it.
+    if (offer.value !== pending) return
     error.value = getErrorMessage(caught)
   }
 }

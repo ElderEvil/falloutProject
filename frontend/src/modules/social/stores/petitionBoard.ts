@@ -97,7 +97,9 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
     acting.value = true
     try {
       const seated = await overseerApi.appoint(vaultId, dwellerId)
-      seatOffer.value = null
+      // Only the offer this appointment answered may be cleared; a newer one belongs to someone else.
+      const pending = seatOffer.value
+      if (pending?.vaultId === vaultId && pending.dwellerId === dwellerId) seatOffer.value = null
       if (stillCurrent(vaultId, session)) await fetchBoard(vaultId)
       return seated
     } finally {

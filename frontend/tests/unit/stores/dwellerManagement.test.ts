@@ -432,6 +432,9 @@ describe('overseer seat offer on assignment', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     useVaultStore().activeVaultId = 'vault-1'
+    vi.mocked(axios.get).mockResolvedValue({
+      data: { capacity: 1, overseer: null, cases: [] },
+    })
   })
 
   it("offers the chair when an adult is posted to the Overseer's Office", async () => {
@@ -495,6 +498,50 @@ describe('overseer seat offer on assignment', () => {
 
     expect(fetchRooms).toHaveBeenCalledWith('vault-1')
     expect(offer).toEqual({ vaultId: 'vault-1', dwellerId: 'd1', name: 'Nora Vance' })
+  })
+
+  it('drops the offer when the assignment is undone while the layout loads', async () => {
+    const rooms = useRoomStore()
+    const filter = useDwellerFilterStore()
+    rooms.rooms = [] as never
+    filter.allDwellers = [{ id: 'd1', room_id: 'office-1' }] as never
+    vi.spyOn(rooms, 'fetchRooms').mockImplementation(async () => {
+      // The drop is undone (or outraced) before the layout comes back.
+      filter.allDwellers = [{ id: 'd1', room_id: null }] as never
+      rooms.rooms = [officeRoom] as never
+      return 'ok' as never
+    })
+
+    const offer = await assignInto(officeRoom, {
+      id: 'd1',
+      first_name: 'Nora',
+      last_name: 'Vance',
+      age_group: 'adult',
+      room_id: 'office-1',
+    })
+
+    expect(offer).toBeNull()
+  })
+
+  it('will not offer the chair while the board is unread, even to the sitting holder', async () => {
+    useRoomStore().rooms = [officeRoom] as never
+    vi.mocked(axios.get).mockResolvedValue({
+      data: {
+        capacity: 2,
+        overseer: { dweller_id: 'd1', name: 'Nora Vance', authority: 9 },
+        cases: [],
+      },
+    })
+
+    const offer = await assignInto(officeRoom, {
+      id: 'd1',
+      first_name: 'Nora',
+      last_name: 'Vance',
+      age_group: 'adult',
+      room_id: 'office-1',
+    })
+
+    expect(offer).toBeNull()
   })
 
   it('does not re-offer the chair to its sitting holder', async () => {

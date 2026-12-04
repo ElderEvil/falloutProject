@@ -109,11 +109,21 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     }
   }
 
+  /** Whether the roster has since moved this dweller out of the room it was posted to. */
+  function assignmentMovedOn(dwellerId: string, roomId: string): boolean {
+    const roster = filterStore.allDwellers.length ? filterStore.allDwellers : filterStore.dwellers
+    const entry = roster.find((candidate) => candidate.id === dwellerId)
+    // A roster that never tracked the dweller cannot disprove the move the server confirmed.
+    if (!entry) return false
+    return (entry.room_id ?? null) !== roomId
+  }
+
   /** Offer the chair to a dweller placed in the Office; the seat is never taken silently. */
   async function offerOverseerSeat(roomId: string, assigned: Dweller): Promise<void> {
     if (!isMature(assigned)) return
     const vaultId = useVaultStore().activeVaultId
     if (!vaultId) return
+    const identity = sessionIdentity()
     const rooms = useRoomStore()
     const find = () => rooms.rooms.find((candidate) => candidate.id === roomId) ?? null
     let room = find()
@@ -125,10 +135,15 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       } catch {
         return
       }
+      // The wait can outlive the assignment: a recall or a new session must not produce an offer.
+      if (sessionIdentity() !== identity || useVaultStore().activeVaultId !== vaultId) return
+      if (assignmentMovedOn(assigned.id, roomId)) return
       room = find()
     }
     if (!isOverseersOffice(room)) return
     const boardStore = usePetitionBoardStore()
+    // An unread board cannot tell the holder from a newcomer, so ask before offering.
+    if (!boardStore.boardFor(vaultId) && !(await boardStore.fetchBoard(vaultId))) return
     // The holder already sits there; re-offering the chair would be noise.
     if (boardStore.boardFor(vaultId)?.overseer?.dweller_id === assigned.id) return
     const name = `${assigned.first_name} ${assigned.last_name ?? ''}`.trim()

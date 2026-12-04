@@ -79,6 +79,29 @@ describe('OverseerSeatDialog', () => {
     expect(boardStore.seatOffer).not.toBeNull()
   })
 
+  it('keeps a refusal off a replacement offer', async () => {
+    let rejectAppoint!: (reason?: unknown) => void
+    appoint.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectAppoint = reject
+      })
+    )
+    const boardStore = usePetitionBoardStore()
+    boardStore.offerSeat('vault-1', 'd1', 'Nora Vance')
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await wrapper.find('.mock-confirm-btn').trigger('click')
+    // Another Office drop replaces the offer while the first appointment is still in flight.
+    boardStore.offerSeat('vault-1', 'd2', 'Hank')
+    await flushPromises()
+    rejectAppoint(new Error('Only an adult can oversee the vault'))
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'TerminalConfirmation' }).props('error')).toBeNull()
+    expect(wrapper.find('.mock-title').text()).toBe('Seat Hank as Overseer?')
+  })
+
   it('drops the offer on cancel so the drop stays a plain assignment', async () => {
     const boardStore = usePetitionBoardStore()
     boardStore.offerSeat('vault-1', 'd1', 'Nora Vance')

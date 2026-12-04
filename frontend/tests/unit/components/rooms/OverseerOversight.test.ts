@@ -101,12 +101,19 @@ describe('OverseerOversight', () => {
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('chair is vacant'))
   })
 
-  it('keeps the desk usable when the board read fails', async () => {
+  it('offers a retry in place when the board read fails', async () => {
     getBoard.mockRejectedValueOnce(new Error('board unavailable'))
     const wrapper = mountPanel()
     await flushPromises()
 
     expect(wrapper.find('.overseer-header').exists()).toBe(false)
-    expect(wrapper.find('.petition-panel').exists()).toBe(false)
+    expect(wrapper.find('.petition-failed').text()).toContain('The desk did not load')
+
+    getBoard.mockResolvedValue(board(true, []))
+    await wrapper.find('[aria-label="Retry loading the petition desk"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.petition-failed').exists()).toBe(false)
+    expect(wrapper.find('.overseer-header').exists()).toBe(true)
   })
 })

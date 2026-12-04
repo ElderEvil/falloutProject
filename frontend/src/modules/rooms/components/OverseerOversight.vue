@@ -26,11 +26,27 @@
       No petition on the desk. A tension pair files one here once it shares a room and its affinity
       drops far enough.
     </p>
+
+    <p
+      v-if="readFailed"
+      class="petition-failed flex flex-wrap items-center gap-3 text-sm text-theme-primary/70"
+    >
+      The desk did not load — the petitions are still on it.
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label="Retry loading the petition desk"
+        @click="loadBoard()"
+      >
+        Retry
+      </Button>
+    </p>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
+import { Button } from '@/core/components/ui/button'
 import { useToast } from '@/core/composables/useToast'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
@@ -48,6 +64,8 @@ const toast = useToast()
 // Tensions tab: the room that holds the chair is the room that resolves the case.
 const board = computed(() => boardStore.boardFor(props.vaultId))
 const cases = computed(() => board.value?.cases ?? [])
+// A failed read is recoverable in place; reopening the room must not be the only way back.
+const readFailed = computed(() => !board.value && boardStore.boardFailedFor(props.vaultId))
 
 const dwellerName = (dwellerId: string): string =>
   dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
@@ -62,16 +80,17 @@ onMounted(() => {
 watch(
   () => props.vaultId,
   () => {
-    if (props.vaultId && !boardStore.boardFor(props.vaultId)) void loadBoard()
+    // Always re-read: a cached board can belong to the vault we just came back from, and the
+    // pending read for the other vault would replace it anyway.
+    if (props.vaultId) void loadBoard()
   }
 )
 
 /** A ruling changes the pair behind the case, so re-read the board the panels came from. */
 async function refreshAfterRuling(): Promise<void> {
-  try {
-    await loadBoard()
-  } catch {
-    toast.warning('Ruled, but the desk did not refresh. Reopen the room to see the new state.')
+  // `fetchBoard` reports failure by return value, not by throwing.
+  if (!(await loadBoard())) {
+    toast.warning('Ruled, but the desk did not refresh. Retry to see the new state.')
   }
 }
 
@@ -81,6 +100,10 @@ async function recallOverseer(): Promise<void> {
   try {
     await boardStore.recall(props.vaultId)
     toast.success('The chair is vacant. Petitions run at one case until someone is appointed.')
+    // The Recall itself landed; only the follow-up read can fail, and the retry covers it.
+    if (!boardStore.boardFor(props.vaultId)) {
+      toast.warning('Seat cleared, but the desk did not refresh. Retry to see the new state.')
+    }
   } catch (error) {
     toast.error(getErrorMessage(error))
   }

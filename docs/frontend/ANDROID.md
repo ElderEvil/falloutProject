@@ -106,6 +106,9 @@ Verified on the same device after the first playthrough:
   dweller is selected. Desktop drag is unchanged. (`useDwellerTapMove`,
   `RoomGrid.vue`, `RoomDwellers.vue`, `UnassignedDwellers.vue`,
   `WastelandDropzone.vue`)
+- Room detail keeps its scene as a compact 148px strip on short viewports and
+  tightens the modal padding, so the management and stat sections stay reachable.
+  (`RoomDetailModal.vue`, `RoomPreviewSection.vue`)
 - The dweller bulk-action toolbar wraps instead of clipping its last buttons.
   (`DwellerBulkActions.vue`)
 - The chat modal grows to `90vh`, and below `max-height: 620px` the transcript

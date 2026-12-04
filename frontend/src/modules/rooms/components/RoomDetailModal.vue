@@ -254,7 +254,7 @@ onUnmounted(() => {
       <RoomDetailHeader v-if="room" :room="room" :resource-icon="resourceIcon" />
     </template>
 
-    <div class="flex-1 overflow-y-auto px-5 pt-5 pb-5">
+    <div class="room-modal-body flex-1 overflow-y-auto px-5 pt-5 pb-5">
       <div v-if="room" class="modal-content">
         <!-- Error display -->
         <div v-if="actionError && !has('incident') && !has('aftermath')" class="error-banner">
@@ -491,5 +491,15 @@ onUnmounted(() => {
   border-radius: 4px;
   color: var(--color-danger);
   font-size: 0.875rem;
+}
+</style>
+
+<style scoped>
+/* Short landscape: keep the room record inside the dialog instead of letting
+   the scene push the controls below the fold. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .room-modal-body {
+    padding: 0.75rem;
+  }
 }
 </style>

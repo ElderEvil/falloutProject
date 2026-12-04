@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.74.1 (2026-12-04)
+
+### Bug Fixes
+
+* unify map and quest party picker UX ([#1681](https://github.com/ElderEvil/falloutProject/issues/1681)) dbbb429
+
 ## 3.74.0 (2026-12-04)
 
 ### Features

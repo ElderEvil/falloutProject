@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.1 (2026-12-04)
+
+### Bug Fixes
+
+* **rooms:** stop the dweller picker from going empty on a cold open ([#1689](https://github.com/ElderEvil/falloutProject/issues/1689)) 4616ee6
+
 ## 3.77.0 (2026-12-04)
 
 ### Features

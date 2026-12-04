@@ -156,7 +156,11 @@ class PetitionService:
             raise ResourceNotFoundException(Relationship, relationship_id)
 
         case = next(
-            (case for case in await PetitionService._open_cases(db_session, vault_id) if case.relationship_id == pair.id),
+            (
+                case
+                for case in await PetitionService._open_cases(db_session, vault_id)
+                if case.relationship_id == pair.id
+            ),
             None,
         )
         if case is None:

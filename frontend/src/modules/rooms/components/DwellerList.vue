@@ -128,6 +128,10 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
 
 <style scoped>
 .dweller-picker {
+  /* One line per candidate at every width this picker is opened at. The row sheds the
+     room chip, then the ability label, then the condition badges — in that order, because
+     that is the order of what a chooser can do without. The name and the stat stay. */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -180,6 +184,35 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
   margin: 0;
   font-size: 0.75rem;
   color: var(--color-gray-400);
+}
+
+.dweller-picker :deep(.dweller-list-row) {
+  flex-wrap: nowrap;
+}
+
+.dweller-picker :deep(.dweller-identity) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dweller-picker :deep(.dweller-column-divider),
+.dweller-picker :deep(.dweller-meta-badges) {
+  flex-shrink: 0;
+}
+
+@container (max-width: 600px) {
+  /* Both live in DwellerAssignmentRow, so the scoped attr would not reach them. */
+  .dweller-picker :deep(.picker-current__room),
+  .dweller-picker :deep(.picker-room-stat__label) {
+    display: none;
+  }
+}
+
+@container (max-width: 470px) {
+  .dweller-picker :deep(.dweller-meta-badges),
+  .dweller-picker :deep(.dweller-column-divider) {
+    display: none;
+  }
 }
 
 .picker-list {

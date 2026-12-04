@@ -33,12 +33,21 @@
         room_id: null,
         health: 100,
         max_health: 100,
-        special: { strength, perception: 5, endurance: 5, charisma: 5, intelligence: 5, agility: 5, luck: 5 },
+        radiation: 0,
+        happiness: 80,
+        // DwellerReadLess carries SPECIAL flat, not nested.
+        strength,
+        perception: 5,
+        endurance: 5,
+        charisma: 5,
+        intelligence: 5,
+        agility: 5,
+        luck: 5,
       })
 
       const roster = [
         dweller('d1', 'Ann', 9),
-        dweller('d2', 'Bo', 7),
+        dweller('d2', 'Bartholomew', 7),
         dweller('d3', 'Cy', 3),
       ]
 

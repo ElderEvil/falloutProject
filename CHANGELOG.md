@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.71.0 (2026-12-04)
+
+### Features
+
+* **social:** petitions — rule on the worst tension pair ([#1678](https://github.com/ElderEvil/falloutProject/issues/1678)) 1a56749
+
 ## 3.70.1 (2026-12-03)
 
 ### Bug Fixes

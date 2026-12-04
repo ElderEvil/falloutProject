@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onClickOutside, useMediaQuery } from '@vueuse/core'
 import { Icon } from '@iconify/vue'
 import {
@@ -38,6 +38,7 @@ const showIncidentMenu = ref(false)
 const incidentMenuRoot = ref<HTMLElement | null>(null)
 const incidentMenu = ref<HTMLElement | null>(null)
 const incidentTrigger = ref<InstanceType<typeof Button> | null>(null)
+const dockToggleRef = ref<InstanceType<typeof Button> | null>(null)
 const vaultHasRadioRoom = computed(() => hasRadioRoom(roomStore.rooms))
 
 const vault = computed(() => vaultStore.loadedVaults[props.vaultId] ?? null)
@@ -121,6 +122,17 @@ const closeIncidentMenu = (options: { restoreFocus?: boolean } = {}) => {
   if (options.restoreFocus) triggerElement()?.focus()
 }
 
+// Collapsing the dock removes the incident trigger from the DOM; an open popup
+// must not outlive it, and focus should land on the summary that replaced it.
+watch([isShortViewport, dockOpen], () => {
+  if (!isShortViewport.value || dockOpen.value) return
+  const hadFocus = incidentMenu.value?.contains(document.activeElement) ?? false
+  closeIncidentMenu()
+  if (hadFocus) {
+    void nextTick(() => (dockToggleRef.value?.$el as HTMLElement | undefined)?.focus())
+  }
+})
+
 // Opening moves focus into the list, per the menu-button interaction contract;
 // closing with Escape or after a spawn returns it to the trigger.
 const toggleIncidentMenu = async () => {
@@ -199,6 +211,7 @@ onBeforeUnmount(() => {
     <!-- Short viewports get a summary dock; the full control row expands below it. -->
     <Button
       v-if="isShortViewport"
+      ref="dockToggleRef"
       variant="ghost"
       size="sm"
       type="button"

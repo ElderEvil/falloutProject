@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
 import { useMediaQuery } from '@vueuse/core'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -66,6 +66,20 @@ describe('GameControlPanel', () => {
     vi.mocked(useMediaQuery).mockReturnValue(ref(false))
     vaultStore.loadedVaults = {}
     roomStore.rooms = []
+  })
+
+  it('closes an open incident menu when the dock collapses it', async () => {
+    const shortViewport = ref(false)
+    vi.mocked(useMediaQuery).mockReturnValue(shortViewport)
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    await wrapper.get('.admin-incident-trigger').trigger('click')
+    expect(wrapper.find('[role="menu"]').exists()).toBe(true)
+
+    shortViewport.value = true
+    await nextTick()
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
   })
 
   it('folds the control row behind a summary dock on short viewports', async () => {

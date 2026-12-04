@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
 import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers.vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
@@ -43,13 +44,15 @@ vi.mock('@/core/composables/useToast', () => ({
   useToast: () => mockToast,
 }))
 
-const setTouchPoints = (value: number) =>
-  Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value })
-
 afterEach(() => {
   useDwellerTapMove().clear()
-  setTouchPoints(0)
 })
+
+const touchClick = (element: Element) => {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  Object.defineProperty(event, 'pointerType', { value: 'touch' })
+  element.dispatchEvent(event)
+}
 
 const mockDweller = makeDweller({
   id: 'dweller-1',
@@ -104,10 +107,18 @@ describe('UnassignedDwellers', () => {
   }
 
   it('selects a dweller on tap for touch assignment', async () => {
-    setTouchPoints(1)
     const wrapper = mountPanel([mockDweller])
 
-    await wrapper.get('.dweller-card').trigger('click')
+    touchClick(wrapper.get('.dweller-card').element)
+    await nextTick()
+
+    expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+  })
+
+  it('selects a dweller from the keyboard', async () => {
+    const wrapper = mountPanel([mockDweller])
+
+    await wrapper.get('.dweller-card').trigger('keydown', { key: 'Enter' })
 
     expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
   })

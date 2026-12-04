@@ -292,7 +292,7 @@ const unassignSelectedDweller = async () => {
   try {
     await dwellerManagementStore.unassignDwellerFromRoom(dweller.id)
     toast.success(`${dweller.firstName} ${dweller.lastName} unassigned from room`)
-    clearSelection()
+    if (selectedDweller.value?.id === dweller.id) clearSelection()
   } catch (error) {
     notifyErrorOnce(error, 'Failed to unassign dweller')
   }

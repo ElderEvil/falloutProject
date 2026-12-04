@@ -18,7 +18,7 @@ import { useVaultRoster } from '../composables/useVaultRoster'
 import { hasTension } from '@/modules/social/models/relationship'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
-import { useDwellerTapMove } from '../composables/useDwellerTapMove'
+import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
 
 interface Props {
   roomId: string
@@ -37,12 +37,16 @@ const roomDwellers = computed(() =>
   orderRoomDwellers(roster.value.filter((dweller) => dweller.room_id === props.roomId))
 )
 
-const { isTouchDevice, isSelected, select } = useDwellerTapMove()
+const { isSelected, select } = useDwellerTapMove()
 
 // A touch tap picks the dweller up; the room card's click handler owns the
 // actual assignment once another room is tapped.
-const handleTapSelect = (event: MouseEvent | KeyboardEvent, dweller: DwellerShort) => {
-  if (!isTouchDevice()) return
+const handleTapSelect = (
+  event: MouseEvent | KeyboardEvent,
+  dweller: DwellerShort,
+  fromKeyboard = false
+) => {
+  if (!fromKeyboard && !isTapActivation(event)) return
   event.stopPropagation()
   select(dweller, props.roomId)
 }
@@ -123,7 +127,8 @@ const handleDragEnd = () => {
           draggable="true"
           tabindex="0"
           @click="handleTapSelect($event, dweller)"
-          @keydown.enter.prevent="handleTapSelect($event, dweller)"
+          @keydown.enter.prevent="handleTapSelect($event, dweller, true)"
+          @keydown.space.prevent="handleTapSelect($event, dweller, true)"
           @dragstart="handleDragStart($event, dweller)"
           @dragend="handleDragEnd"
           :aria-label="`${getDwellerDisplayName(dweller)} (Lv${dweller.level})${

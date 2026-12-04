@@ -28,6 +28,7 @@ The host had no Android SDK, `adb`, or `rustup`. A user-local install is enough:
 mkdir -p ~/.local/share/jdk-21
 curl -fsSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse?project=jdk" \
   | tar -xz --strip-components=1 -C ~/.local/share/jdk-21
+export JAVA_HOME="$HOME/.local/share/jdk-21"
 
 # Android command-line tools + packages
 mkdir -p ~/Android/Sdk/cmdline-tools

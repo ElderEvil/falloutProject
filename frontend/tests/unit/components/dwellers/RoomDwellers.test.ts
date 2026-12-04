@@ -25,13 +25,15 @@ vi.mock('@iconify/vue', () => ({
 
 enableAutoUnmount(afterEach)
 
-const setTouchPoints = (value: number) =>
-  Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value })
-
 afterEach(() => {
   useDwellerTapMove().clear()
-  setTouchPoints(0)
 })
+
+const touchClick = (element: Element) => {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  Object.defineProperty(event, 'pointerType', { value: 'touch' })
+  element.dispatchEvent(event)
+}
 
 const alice = makeDweller({
   id: 'd1',
@@ -70,10 +72,10 @@ beforeEach(() => {
 })
 
 it('selects a dweller on tap for touch assignment', async () => {
-  setTouchPoints(1)
   const wrapper = mountDwellers()
 
-  await wrapper.get('.dweller-avatar').trigger('click')
+  touchClick(wrapper.get('.dweller-avatar').element)
+  await nextTick()
 
   expect(wrapper.find('.dweller-avatar--selected').exists()).toBe(true)
 })

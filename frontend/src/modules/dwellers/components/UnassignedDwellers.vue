@@ -22,7 +22,7 @@ import DwellerRarityBadge from './DwellerRarityBadge.vue'
 import DwellerFilterPanel from './DwellerFilterPanel.vue'
 import DwellerFilterGroup from './DwellerFilterGroup.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
-import { useDwellerTapMove } from '../composables/useDwellerTapMove'
+import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
 
 type RarityFilter = 'all' | components['schemas']['RarityEnum']
 type GenderFilter = 'all' | components['schemas']['GenderEnum']
@@ -90,11 +90,15 @@ const unassignedDwellers = computed(() => {
 
 const isDraggingOver = ref(false)
 
-const { isTouchDevice, isSelected, select } = useDwellerTapMove()
+const { isSelected, select } = useDwellerTapMove()
 
 // Coarse pointers pick the dweller up; the room grid owns the assignment.
-const handleTapSelect = (event: MouseEvent, dweller: DwellerShort) => {
-  if (!isTouchDevice()) return
+const handleTapSelect = (
+  event: MouseEvent | KeyboardEvent,
+  dweller: DwellerShort,
+  fromKeyboard = false
+) => {
+  if (!fromKeyboard && !isTapActivation(event)) return
   event.stopPropagation()
   select(dweller)
 }
@@ -265,7 +269,12 @@ const handleDropZoneDrop = async (event: DragEvent) => {
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           draggable="true"
+          role="button"
+          tabindex="0"
+          :aria-pressed="isSelected(dweller.id)"
           @click.stop="handleTapSelect($event, dweller)"
+          @keydown.enter.prevent="handleTapSelect($event, dweller, true)"
+          @keydown.space.prevent="handleTapSelect($event, dweller, true)"
           @dragstart="handleDragStart($event, dweller)"
           @dragend="handleDragEnd"
         >

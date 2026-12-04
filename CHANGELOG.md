@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.75.0 (2026-12-04)
+
+### Features
+
+* **social:** rule on petitions in the Office, and widen the relationship grid ([#1684](https://github.com/ElderEvil/falloutProject/issues/1684)) 2c9ef9b
+
 ## 3.74.1 (2026-12-04)
 
 ### Bug Fixes

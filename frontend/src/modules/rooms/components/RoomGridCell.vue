@@ -24,6 +24,7 @@ interface Props {
   rushOutcome?: 'success' | 'failure' | null
   incident?: Incident | null
   overseerAttentionCount?: number
+  petitionCaseCount?: number
   onboardingAnchor?: string
 }
 
@@ -86,6 +87,10 @@ const handleIncidentClick = (event: MouseEvent | KeyboardEvent) => {
 
 const attentionCount = computed(() =>
   props.room.name.toLowerCase() === "overseer's office" ? (props.overseerAttentionCount ?? 0) : 0
+)
+// The desk lives inside the Office, so the tile has to say that something is on it.
+const petitionCount = computed(() =>
+  props.room.name.toLowerCase() === "overseer's office" ? (props.petitionCaseCount ?? 0) : 0
 )
 
 // 1-unit cells (elevator, vault door, etc.) render icon-only — text would not fit.
@@ -184,6 +189,16 @@ function handleDragLeave(event: DragEvent): void {
         {{ attentionCount }}
         <span class="sr-only">items need attention</span>
       </span>
+      <TooltipLabel
+        v-if="petitionCount"
+        :label="`${petitionCount} ${petitionCount === 1 ? 'petition awaits' : 'petitions await'} a ruling`"
+      >
+        <span class="petition-badge">
+          <Icon icon="mdi:gavel" class="petition-badge-icon" />
+          {{ petitionCount }}
+          <span class="sr-only">petitions await a ruling</span>
+        </span>
+      </TooltipLabel>
       <div v-if="selected" class="room-actions">
         <TooltipLabel
           v-if="canUpgrade(room)"
@@ -419,6 +434,31 @@ function handleDragLeave(event: DragEvent): void {
   line-height: 1.25rem;
   text-align: center;
   z-index: 6;
+}
+
+/* Petitions sit bottom-left: the top-right corner already belongs to the tier,
+   the attention badge and the selected-room action row. */
+.petition-badge {
+  position: absolute;
+  left: 0.35rem;
+  bottom: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 75%, transparent);
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.75);
+  color: var(--color-danger);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.3rem;
+  z-index: 6;
+}
+
+.petition-badge-icon {
+  width: 0.8rem;
+  height: 0.8rem;
 }
 
 /* The alert badge shares the top-right corner with the tier badge, so drop it

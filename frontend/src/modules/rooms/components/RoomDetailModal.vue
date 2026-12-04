@@ -38,6 +38,7 @@ import IncidentAftermath from './IncidentAftermath.vue'
 import CraftingPanel from '@/modules/crafting/components/CraftingPanel.vue'
 import StorageMaintenancePanel from '@/modules/storage/components/StorageMaintenancePanel.vue'
 import OverseerBriefing from '@/modules/vault/components/shell/OverseerBriefing.vue'
+import OverseerOversight from './OverseerOversight.vue'
 import type { OverseerBriefingData } from '@/modules/vault/models/overseerBriefing'
 import { useSound } from '@/core/composables/useSound'
 import { getRoomAmbienceKey, isThemedRoomKey } from '@/core/audio/soundManifest'
@@ -346,6 +347,8 @@ onUnmounted(() => {
             :ability="room.ability"
             @assign-dweller="handleAssignDweller"
           />
+
+          <OverseerOversight v-if="has('overseerOversight')" :vault-id="vaultId" />
 
           <OverseerBriefing
             v-if="has('overseerBriefing') && overseerBriefing"

@@ -79,7 +79,7 @@ describe('getRoomDetailParts', () => {
     [
       "the Overseer's Office",
       room({ name: "Overseer's Office", category: 'misc.', ability: null }),
-      'preview,info,overseerBriefing,dwellerList,actions',
+      'preview,info,overseerBriefing,overseerOversight,dwellerList,actions',
     ],
     [
       'the vault door',

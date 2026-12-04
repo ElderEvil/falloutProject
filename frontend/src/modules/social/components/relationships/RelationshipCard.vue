@@ -1,9 +1,9 @@
 <template>
   <Card
-    class="relationship-card relationship-record--grid h-full min-h-96 gap-0 rounded-lg border-2 border-theme-primary/20 p-4 shadow-none ring-0"
+    class="relationship-card relationship-record--grid @container h-full gap-0 rounded-lg border-2 border-theme-primary/20 p-4 shadow-none ring-0"
   >
     <div class="flex flex-col gap-3">
-      <div class="grid min-w-0 grid-cols-1 items-stretch gap-2 sm:grid-cols-2">
+      <div class="grid min-w-0 grid-cols-1 items-stretch gap-2 @[26rem]:grid-cols-2">
         <RelationshipDweller :dweller="dweller1" @select="emit('select-dweller', $event)" />
         <RelationshipDweller :dweller="dweller2" @select="emit('select-dweller', $event)" />
       </div>

@@ -176,4 +176,19 @@ describe('DwellerDetailPane overseer seat', () => {
     expect(mockToast.error).toHaveBeenCalledWith('Only an adult can oversee the vault')
     expect(wrapper.find('.overseer-appoint').attributes('disabled')).toBeUndefined()
   })
+
+  it('reveals the chair after retrying a failed board read', async () => {
+    getBoard.mockRejectedValueOnce(new Error('board unavailable'))
+    const wrapper = mountPane()
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-appoint').exists()).toBe(false)
+    expect(wrapper.find('.overseer-retry').exists()).toBe(true)
+
+    await wrapper.find('.overseer-retry').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-appoint').exists()).toBe(true)
+    expect(wrapper.find('.overseer-retry').exists()).toBe(false)
+  })
 })

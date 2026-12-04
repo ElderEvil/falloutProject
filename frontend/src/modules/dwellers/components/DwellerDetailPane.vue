@@ -47,6 +47,8 @@ const boardStore = usePetitionBoardStore()
 const toast = useToast()
 
 const board = computed(() => boardStore.boardFor(ctx.vaultId.value))
+// A failed read leaves no board, so the seat stays hidden until the read is retried.
+const boardFailed = computed(() => boardStore.boardFailedFor(ctx.vaultId.value))
 const isOverseer = computed(() => board.value?.overseer?.dweller_id === dweller.value.id)
 // Unknown seat (no board yet) hides the action rather than offering a no-op appointment.
 const canAppoint = computed(
@@ -82,6 +84,12 @@ async function recallOverseer() {
   } catch (error) {
     toast.error(getErrorMessage(error))
   }
+}
+
+/** A transient read failure hides the seat for the visit; this brings it back in place. */
+function retryBoard(): void {
+  const id = ctx.vaultId.value
+  if (id) void boardStore.fetchBoard(id)
 }
 </script>
 
@@ -132,6 +140,17 @@ async function recallOverseer() {
               @click="recallOverseer"
             >
               Recall
+            </Button>
+            <Button
+              v-else-if="boardFailed"
+              variant="outline"
+              size="sm"
+              class="overseer-retry"
+              :disabled="boardStore.acting"
+              aria-label="Retry loading the overseer seat"
+              @click="retryBoard"
+            >
+              Retry
             </Button>
             <DwellerOverflowMenu
               v-if="!isDead"

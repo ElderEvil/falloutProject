@@ -19,6 +19,7 @@ const openCase: PetitionCase = {
   subject_id: 'd2',
   tier: 'rivalry',
   quote: "Alice can't work beside them any longer.",
+  neglected_ticks: 0,
   options: [
     {
       key: 'separate',
@@ -35,11 +36,12 @@ const openCase: PetitionCase = {
   ],
 }
 
-const mountPanel = (petitionCase: PetitionCase = openCase) =>
+const mountPanel = (petitionCase: PetitionCase = openCase, graceTicks = 3) =>
   mount(PetitionPanel, {
     props: {
       vaultId: 'vault-1',
       petitionCase,
+      graceTicks,
       requesterName: 'Alice',
       subjectName: 'Bob',
     },
@@ -63,6 +65,19 @@ describe('PetitionPanel', () => {
     expect(wrapper.text()).toContain('FREE')
     expect(wrapper.text()).toContain('Reconcile')
     expect(wrapper.text()).toContain('50 caps')
+  })
+
+  it.each([
+    ['stays silent while the case is fresh', 0, 3, null],
+    ['counts one tick in the singular', 1, 3, 'Ignored 1 tick'],
+    ['counts the ticks inside the grace', 3, 3, 'Ignored 3 ticks'],
+    ['warns once the grace is spent', 4, 3, 'Souring — affinity is falling'],
+    ['warns from the first tick when the grace is 0', 1, 0, 'Souring — affinity is falling'],
+  ] as const)('neglect line %s', (_name, neglectedTicks, graceTicks, expected) => {
+    const wrapper = mountPanel({ ...openCase, neglected_ticks: neglectedTicks }, graceTicks)
+    const line = wrapper.get('.petition-neglect')
+
+    expect(line.text()).toBe(expected ?? '')
   })
 
   it('disables both rulings while the request is in flight', async () => {

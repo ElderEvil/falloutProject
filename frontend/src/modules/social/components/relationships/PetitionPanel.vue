@@ -11,6 +11,10 @@
       </span>
     </div>
 
+    <p class="petition-neglect mt-1 h-4 text-xs leading-4" :class="neglectClass">
+      {{ neglect ?? '' }}
+    </p>
+
     <blockquote class="mt-2 border-l-2 border-danger/40 pl-3 text-sm text-theme-primary/80">
       {{ quote }}
     </blockquote>
@@ -57,6 +61,8 @@ import { ApiError } from '@/core/utils/api'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { petitionApi } from '../../api/petition'
 import {
+  neglectLabel,
+  neglectSouring,
   petitionCostLabel,
   type PetitionCase,
   type PetitionOption,
@@ -68,6 +74,7 @@ import { TENSION_TIER_LABEL } from '../../models/relationship'
 const props = defineProps<{
   vaultId: string
   petitionCase: PetitionCase
+  graceTicks: number
   requesterName: string
   subjectName: string
 }>()
@@ -80,6 +87,12 @@ const pendingKey = ref<PetitionOptionKey | null>(null)
 const options = computed(() => props.petitionCase.options)
 const quote = computed(() => props.petitionCase.quote)
 const tierLabel = computed(() => TENSION_TIER_LABEL[props.petitionCase.tier])
+const neglect = computed(() => neglectLabel(props.petitionCase.neglected_ticks, props.graceTicks))
+const neglectClass = computed(() =>
+  neglectSouring(props.petitionCase.neglected_ticks, props.graceTicks)
+    ? 'text-warning'
+    : 'text-theme-primary/60'
+)
 
 /** Say what the ruling changed and what it cost, in the board's copy style. */
 function outcome(ruling: PetitionRuling, subjectName: string): string {

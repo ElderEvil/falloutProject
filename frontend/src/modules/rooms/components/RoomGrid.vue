@@ -44,6 +44,7 @@ interface Props {
   openRoomId?: string | null
   overseerBriefing?: OverseerBriefingData
   overseerAttentionCount?: number
+  petitionCaseCount?: number
 }
 
 const { incidents, highlightedRoomId, openRoomId, overseerBriefing, overseerAttentionCount } =
@@ -362,6 +363,7 @@ const closeDetailModal = () => {
           :is-power-outage="isPowerOutage"
           :incident="getRoomIncident(room.id)"
           :overseer-attention-count="overseerAttentionCount"
+          :petition-case-count="petitionCaseCount"
           :selected="selectedRoomId === room.id"
           :is-inner-room="room.name.toLowerCase() !== 'elevator' && !isRoomAtRowEnd(rooms, room)"
           :is-dragging-over="draggingOverRoomId === room.id"

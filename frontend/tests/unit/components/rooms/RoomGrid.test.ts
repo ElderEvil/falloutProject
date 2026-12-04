@@ -245,6 +245,21 @@ describe('RoomGrid', () => {
       )
     })
 
+    it('shows a petition count on the Office tile only', () => {
+      useRoomStore().rooms = [
+        { ...mockRoom, id: 'office-123', name: "Overseer's Office" },
+        mockRoom,
+      ]
+
+      const wrapper = render({ petitionCaseCount: 2 })
+
+      expect(wrapper.findAll('.petition-badge')).toHaveLength(1)
+      expect(wrapper.find('.petition-badge').text()).toBe('2 petitions await a ruling')
+
+      useRoomStore().rooms = [mockRoom]
+      expect(render({ petitionCaseCount: 2 }).find('.petition-badge').exists()).toBe(false)
+    })
+
     it.each([
       ['room-123', null, true],
       ['different-room-id', null, false],

@@ -102,6 +102,16 @@ const router = createRouter({
             },
             component: () => import('@/core/views/AssetGalleryView.vue'),
           },
+          {
+            path: '/dev/map-marker-card',
+            name: 'map-marker-card-preview',
+            meta: {
+              public: true,
+              devTitle: 'Map marker card',
+              devDescription: 'Inspect the site detail card and its dispatch roster.',
+            },
+            component: () => import('@/modules/map/views/MapMarkerCardPreview.vue'),
+          },
         ]
       : []),
     {

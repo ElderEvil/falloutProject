@@ -145,6 +145,14 @@ const availableDwellers = computed(() => {
     })
 })
 
+const selectionBlocker = computed(() => {
+  if (canSubmit.value) return ''
+  if (isLoadingEligible.value) return 'Checking dweller eligibility…'
+  if (eligibleDwellersError.value) return eligibleDwellersError.value
+  if (!availableDwellers.value.length) return 'No available dwellers.'
+  return 'Select a dweller to continue.'
+})
+
 const close = () => {
   emit('update:modelValue', false)
 }
@@ -170,7 +178,7 @@ const handleAssignAndStart = () => {
     size="5xl"
     max-height="80"
     header-class="flex flex-shrink-0 flex-row items-center gap-3 border-b border-theme-primary/25 bg-theme-primary/5 p-6 pb-4 pr-12"
-    body-class="flex-1 overflow-y-auto px-5 pt-5 pb-5"
+    footer-class="flex shrink-0 flex-col gap-2 border-t border-theme-primary/25 bg-surface-sunken/40 px-5 py-3 sm:flex-col"
     @update:open="emit('update:modelValue', $event)"
   >
     <template #header-extra>
@@ -209,43 +217,53 @@ const handleAssignAndStart = () => {
       </div>
     </template>
 
-    <div class="party-modal-content">
-      <PartySlots
-        :selected-dwellers="selectedDwellers"
-        :selected-count="selectedDwellerIds.length"
-        :max-party-size="maxPartySize"
-        @remove="toggleDweller"
-      />
+    <div class="flex-1 overflow-y-auto overscroll-y-contain px-5 py-5">
+      <div class="party-modal-content">
+        <PartySlots
+          :selected-dwellers="selectedDwellers"
+          :selected-count="selectedDwellerIds.length"
+          :max-party-size="maxPartySize"
+          @remove="toggleDweller"
+        />
 
-      <AvailableDwellers
-        :dwellers="availableDwellers"
-        :selected-ids="selectedDwellerIds"
-        :is-loading="isLoadingEligible"
-        :show-eligible-badge="!!quest && eligibleDwellers.length > 0"
-        :error="eligibleDwellersError"
-        @toggle="toggleDweller"
-      />
+        <AvailableDwellers
+          :dwellers="availableDwellers"
+          :selected-ids="selectedDwellerIds"
+          :max-party-size="maxPartySize"
+          :is-loading="isLoadingEligible"
+          :show-eligible-badge="!!quest && eligibleDwellers.length > 0"
+          :error="eligibleDwellersError"
+          @toggle="toggleDweller"
+        />
 
-      <!-- Quest Duration Info -->
-      <div v-if="quest && quest.duration_minutes" class="quest-duration">
-        <Icon icon="mdi:clock-outline" class="inline-icon" />
-        Estimated Duration: {{ quest.duration_minutes }} minutes
+        <!-- Quest Duration Info -->
+        <div v-if="quest && quest.duration_minutes" class="quest-duration">
+          <Icon icon="mdi:clock-outline" class="inline-icon" />
+          Estimated Duration: {{ quest.duration_minutes }} minutes
+        </div>
       </div>
+
+      <SupplySliders
+        v-if="showSupplies"
+        :selected-stimpaks="selectedStimpaks"
+        :selected-radaways="selectedRadaways"
+        :max-stimpaks="maxStimpaks"
+        :max-radaways="maxRadaways"
+        :stimpak-max="stimpakMax"
+        :radaway-max="radawayMax"
+        @update:stimpaks="setStimpaks"
+        @update:radaways="setRadaways"
+      />
     </div>
 
-    <SupplySliders
-      v-if="showSupplies"
-      :selected-stimpaks="selectedStimpaks"
-      :selected-radaways="selectedRadaways"
-      :max-stimpaks="maxStimpaks"
-      :max-radaways="maxRadaways"
-      :stimpak-max="stimpakMax"
-      :radaway-max="radawayMax"
-      @update:stimpaks="setStimpaks"
-      @update:radaways="setRadaways"
-    />
-
     <template #footer>
+      <p
+        role="status"
+        class="text-xs text-theme-primary/80"
+        :class="{ 'sr-only': !selectionBlocker }"
+      >
+        {{ selectionBlocker }}
+      </p>
       <TerminalModalActions
         cancel-label="Cancel"
         :confirm-label="quest ? 'Start Quest' : 'Dispatch'"

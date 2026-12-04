@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { formatPower, getClearanceOutlook, sumCombatPower } from '../utils/clearanceOutlook'
 import { riskLabel } from '../utils/dangerStyle'
-import { computed, nextTick, watch } from 'vue'
+import { computed, nextTick, useId, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
-import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
-import { formatDate } from '@/core/utils/format'
 import { formatRemaining } from '@/core/utils/time'
 import { useCountdown } from '@/core/composables/useCountdown'
 import { usePartySelection } from '@/modules/progression/composables/usePartySelection'
@@ -114,19 +112,9 @@ const description = computed(() => {
   return ''
 })
 
-const coordinates = computed(() => {
-  const marker = props.location ?? props.vaultMarker ?? props.site
-  return marker ? `${marker.coord_x}, ${marker.coord_y}` : 'Unavailable'
-})
-
 const recordStatus = computed(() => {
   if (isVaultMarker.value) return 'SIGNAL DETECTED'
   return props.location && isKnownLocation(props.location) ? 'SURVEYED' : 'UNVERIFIED'
-})
-
-const recordedAt = computed(() => {
-  if (!props.location?.created_at) return 'NO DATE LOGGED'
-  return formatDate(props.location.created_at)
 })
 
 const linkedDwellers = computed(() => {
@@ -153,6 +141,23 @@ const badgeClass = computed(() =>
   placeType.value === 'discovery' ? 'bg-warning text-black border-warning' : ''
 )
 
+// The clear state is the status a raider cares about; the survey record only
+// earns the badge on points that cannot be cleared.
+const identityStatus = computed(() => {
+  if (!isClearable.value) return recordStatus.value
+  return isCleared.value ? `CLEARED ×${clearState.value?.clear_count ?? 0}` : 'UNCLAIMED'
+})
+const identityStatusVariant = computed<'default' | 'secondary' | 'destructive' | 'outline'>(() => {
+  if (isClearable.value) return isCleared.value ? 'default' : 'outline'
+  return isVaultMarker.value ? 'destructive' : 'secondary'
+})
+const identityStatusClass = computed(() => {
+  if (!isClearable.value) return ''
+  return isCleared.value
+    ? 'border-theme-primary bg-theme-primary/10 text-theme-primary'
+    : 'border-warning/60 text-warning'
+})
+
 const isLocked = computed(() => props.location !== null && isHintLocation(props.location))
 
 // Clear-state projection for clearable map points (issue 772).
@@ -173,9 +178,9 @@ const reclearCountdown = computed(() =>
 )
 const lootTableLabel = computed(() => clearState.value?.loot_table ?? '')
 const lootPreview = computed(() => clearState.value?.loot_preview ?? [])
-const signatureEntry = computed(() => lootPreview.value.find((entry) => entry.signature) ?? null)
-const incidentalEntries = computed(() => lootPreview.value.filter((entry) => !entry.signature))
 const xpPerSurvivor = computed(() => clearState.value?.xp_per_survivor ?? 0)
+
+const lootSummary = computed(() => lootPreview.value.map(lootEntryLabel).join(', '))
 
 // Caravan offer (issue 1493): one material, a flat fee, and the single reason it is refused.
 const caravan = computed(() => props.location?.caravan ?? null)
@@ -320,9 +325,16 @@ const showOutlook = computed(
     (outlook.value !== null || partyTooSmall.value)
 )
 const outlookBand = computed(() => outlook.value?.band ?? (partyTooSmall.value ? 'blocked' : null))
-const outlookShortfall = computed(
-  () => outlook.value?.shortfall ?? Math.max(0, (minParty.value ?? 0) - partyCount.value)
-)
+const dispatchStatusId = useId()
+const dispatchBlocker = computed(() => {
+  if (props.suppliesLoading) return 'Loading available dwellers…'
+  if (!props.dwellers.length) return 'No available dwellers.'
+  if (partyTooSmall.value) {
+    const shortfall = (minParty.value ?? 0) - partyCount.value
+    return `Need ${shortfall} more dweller${shortfall === 1 ? '' : 's'} to dispatch.`
+  }
+  return canSubmit.value ? '' : 'Select a dweller to continue.'
+})
 const outlookMessage = computed(() => {
   switch (outlookBand.value) {
     case 'clean':
@@ -331,8 +343,6 @@ const outlookMessage = computed(() => {
       return 'Injuries expected; the site clears if the party survives.'
     case 'repelled':
       return 'Turned back; the party takes injuries and the site stays uncleared.'
-    case 'blocked':
-      return `Need ${outlookShortfall.value} more dweller${outlookShortfall.value === 1 ? '' : 's'} to dispatch.`
     default:
       return ''
   }
@@ -367,7 +377,7 @@ function closeModal() {
 }
 
 function confirmDispatch() {
-  if (!canSubmit.value || partyTooSmall.value) return
+  if (!actionable.value || dispatchBlocker.value) return
   emit('dispatch', {
     dwellerIds: [...selectedDwellerIds.value],
     supplies: suppliesPayload(),
@@ -433,10 +443,10 @@ function dwellerDisplayName(first: string, last: string | null) {
     :size="actionable ? '3xl' : 'xl'"
     max-height="75"
     :show-footer="actionable"
-    footer-class="flex flex-row flex-shrink-0 justify-end gap-3 border-t border-theme-primary/25 bg-surface-sunken/40 px-5 pt-3 pb-5"
+    footer-class="flex shrink-0 flex-col items-stretch gap-2 border-t border-theme-primary/25 bg-surface-sunken/40 px-5 py-3 sm:flex-row sm:items-center"
     @update:open="isOpen = $event"
   >
-    <div class="flex-1 overflow-y-auto px-5 pt-5 pb-5">
+    <div class="flex-1 overflow-y-auto overscroll-y-contain px-5 pt-5 pb-5">
       <div v-if="isLocked" class="flex flex-col items-center py-6 text-center">
         <Icon icon="mdi:lock-question" class="h-16 w-16 text-theme-primary/40" />
         <h3 class="mt-4 text-lg font-bold text-theme-primary">Unknown Location</h3>
@@ -459,37 +469,25 @@ function dwellerDisplayName(first: string, last: string | null) {
           </button>
         </div>
       </div>
-      <div v-else-if="isSite" class="space-y-5">
+      <div v-else-if="isSite" class="space-y-4">
         <section class="rounded border border-theme-primary/20 bg-surface-sunken p-4">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <p class="text-xs font-bold tracking-[0.14em] text-theme-primary/60">
-                EXPEDITION SITE
-              </p>
-              <p class="mt-1 text-sm font-bold text-theme-primary">{{ siteStatus }}</p>
-            </div>
-            <Badge variant="outline">expedition_site</Badge>
-          </div>
-          <div class="mt-4 grid grid-cols-2 gap-3">
-            <TerminalMetric
-              icon="mdi:map-marker"
-              label="MAP COORDINATES"
-              :value="coordinates"
-              compact
-            />
-            <TerminalMetric
-              icon="mdi:shield-star"
-              label="MIN DWELLER LEVEL"
-              :value="props.site?.min_dweller_level ?? 0"
-              compact
-            />
-            <TerminalMetric
-              icon="mdi:door"
-              label="ROOMS"
-              :value="props.site?.room_total ?? 0"
-              compact
-            />
-            <TerminalMetric icon="mdi:radar" label="STATUS" :value="siteStatus" compact />
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p class="text-xs font-bold tracking-[0.14em] text-theme-primary/60">EXPEDITION SITE</p>
+            <Badge :variant="siteCleared ? 'default' : 'outline'" class="text-xs">{{
+              siteStatus
+            }}</Badge>
+            <span
+              class="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-theme-primary/85"
+            >
+              <Icon icon="mdi:shield-star" class="size-4" />
+              Min Lv {{ props.site?.min_dweller_level ?? 0 }}+
+            </span>
+            <span
+              class="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-theme-primary/85"
+            >
+              <Icon icon="mdi:door" class="size-4" />
+              {{ props.site?.room_total ?? 0 }} room{{ props.site?.room_total === 1 ? '' : 's' }}
+            </span>
           </div>
         </section>
 
@@ -499,134 +497,63 @@ function dwellerDisplayName(first: string, last: string | null) {
         </section>
 
         <section v-if="siteCleared" class="border-t border-theme-primary/20 pt-4">
-          <div class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">CLEAR STATUS</p>
             <Badge
               variant="default"
-              class="w-fit border-theme-primary bg-theme-primary/10 text-theme-primary terminal-glow"
+              class="border-theme-primary bg-theme-primary/10 text-theme-primary terminal-glow"
             >
               CLEARED
             </Badge>
-            <p
+            <span
               v-if="siteCooldownCountdown"
-              class="flex items-center gap-1.5 text-xs text-theme-primary/70"
+              class="flex items-center gap-2 text-sm text-theme-primary/75"
             >
-              <Icon icon="mdi:clock-outline" class="h-3.5 w-3.5" />
+              <Icon icon="mdi:clock-outline" class="size-4" />
               Cooldown: {{ siteCooldownCountdown }}
-            </p>
+            </span>
           </div>
         </section>
       </div>
-      <div v-else class="space-y-5">
+      <div v-else class="space-y-4">
+        <!-- Identity: archetype, tier, state. Survey trivia does not earn card space. -->
         <section class="rounded border border-theme-primary/20 bg-surface-sunken p-4">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <p class="text-xs font-bold tracking-[0.14em] text-theme-primary/60">
-                WASTELAND FIELD REPORT
-              </p>
-              <p class="mt-1 text-sm font-bold text-theme-primary">{{ recordStatus }}</p>
-            </div>
-            <div class="flex flex-col items-end gap-1.5">
-              <Badge :variant="badgeVariant" :class="badgeClass">{{ placeTypeLabel }}</Badge>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 sm:justify-between">
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+              <Badge v-if="!placeGroup" :variant="badgeVariant" :class="badgeClass">{{
+                placeTypeLabel
+              }}</Badge>
               <span
                 v-if="placeGroup"
-                class="flex items-center gap-1 text-xs text-theme-primary/70"
+                class="flex items-center gap-1.5 text-sm font-semibold text-theme-primary/85"
                 :title="placeGroup.description"
               >
-                <Icon :icon="placeGroup.icon" class="h-3.5 w-3.5" />
+                <Icon :icon="placeGroup.icon" class="size-4 shrink-0" />
                 {{ placeGroup.label }}
               </span>
               <span
                 v-if="
                   !isLocked && placeGroup && riskLabel(placeGroup.risk, placeGroup.base_difficulty)
                 "
-                class="text-xs text-theme-primary/70"
+                class="text-xs text-theme-primary/65"
               >
-                {{ riskLabel(placeGroup.risk, placeGroup.base_difficulty) }}
+                · {{ riskLabel(placeGroup.risk, placeGroup.base_difficulty) }}
               </span>
             </div>
-          </div>
-          <div class="mt-4 grid grid-cols-2 gap-3">
-            <TerminalMetric
-              icon="mdi:map-marker"
-              label="MAP COORDINATES"
-              :value="coordinates"
-              compact
-            />
-            <TerminalMetric icon="mdi:radar" label="STATUS" :value="recordStatus" compact />
-            <TerminalMetric
-              icon="mdi:calendar-outline"
-              label="RECORDED"
-              :value="recordedAt"
-              compact
-            />
-            <TerminalMetric
-              :icon="isVaultMarker ? 'mdi:radio-tower' : 'mdi:account-group'"
-              :label="isVaultMarker ? 'MARKER TYPE' : 'KNOWN DWELLERS'"
-              :value="isVaultMarker ? 'VAULT SIGNAL' : (linkedDwellers?.length ?? 0)"
-              compact
-            />
-          </div>
-        </section>
-
-        <section class="border-l-2 border-theme-primary/50 bg-surface p-4">
-          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">SITE NOTES</p>
-          <p class="mt-2 text-sm leading-6 text-theme-primary/85">{{ description }}</p>
-          <p
-            v-if="isVaultMarker"
-            class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"
-          >
-            No overseer is recorded for this signal. It is not a travel destination — exhibition
-            duels are arranged from your vault's raid board.
-          </p>
-        </section>
-
-        <section v-if="isClearable" class="border-t border-theme-primary/20 pt-4">
-          <div class="flex items-center justify-between gap-3">
-            <div class="flex flex-col gap-2">
-              <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">CLEAR STATUS</p>
-              <div class="flex flex-wrap items-center gap-2">
-                <Badge
-                  v-if="isCleared"
-                  variant="default"
-                  class="border-theme-primary bg-theme-primary/10 text-theme-primary terminal-glow"
-                >
-                  CLEARED ×{{ clearState?.clear_count }}
-                </Badge>
-                <Badge v-else variant="outline" class="border-warning/60 text-warning">
-                  UNCLAIMED
-                </Badge>
-                <span
-                  class="flex items-center gap-1 text-xs text-theme-primary/70"
-                  :title="lootTableLabel || undefined"
-                >
-                  <Icon icon="mdi:shield-alert" class="h-3.5 w-3.5" />
-                  Tier {{ clearState?.tier }}
-                </span>
-              </div>
+            <div class="flex items-center gap-3">
+              <span
+                v-if="isClearable"
+                class="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-theme-primary/85"
+                :title="lootTableLabel || undefined"
+              >
+                <Icon icon="mdi:shield-alert" class="size-4" />
+                Tier {{ clearState?.tier }}
+              </span>
+              <Badge class="text-xs" :variant="identityStatusVariant" :class="identityStatusClass">
+                {{ identityStatus }}
+              </Badge>
             </div>
           </div>
-          <div class="mt-3 space-y-1 text-xs text-theme-primary/75">
-            <p v-if="signatureEntry" class="flex items-center gap-1.5">
-              <Icon icon="mdi:package-variant-closed-check" class="h-3.5 w-3.5" />
-              Signature roll: {{ lootEntryLabel(signatureEntry) }}
-            </p>
-            <p v-if="incidentalEntries.length" class="flex items-center gap-1.5">
-              <Icon icon="mdi:package-variant" class="h-3.5 w-3.5" />
-              Also rolls: {{ incidentalEntries.map(lootEntryLabel).join(', ') }}
-            </p>
-            <p v-if="xpPerSurvivor > 0" class="flex items-center gap-1.5">
-              <Icon icon="mdi:star-four-points" class="h-3.5 w-3.5" />
-              Base XP per survivor: {{ xpPerSurvivor }}
-            </p>
-          </div>
-          <p
-            v-if="isCleared && reclearCountdown"
-            class="mt-2 flex items-center gap-1.5 text-xs text-theme-primary/70"
-          >
-            <Icon icon="mdi:clock-outline" class="h-3.5 w-3.5" />
-            Re-clear available: {{ reclearCountdown }}
-          </p>
         </section>
 
         <!-- Caravan offer (issue 1493): the settlement's own material for a flat fee. -->
@@ -702,10 +629,19 @@ function dwellerDisplayName(first: string, last: string | null) {
           Party en route — dispatch again when they return
         </p>
 
-        <section v-if="actionable" class="space-y-4 border-t border-theme-primary/20 pt-4">
-          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
-            {{ isSalvage ? 'SEND A SCAVENGER' : isTrade ? 'SEND A CARAVAN' : 'SEND TEAM' }}
-          </p>
+        <!-- Dispatch first: choosing the dwellers is the reason the card is open. -->
+        <section v-if="actionable" class="space-y-3 border-t border-theme-primary/20 pt-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
+              {{ isSalvage ? 'SEND A SCAVENGER' : isTrade ? 'SEND A CARAVAN' : 'SEND TEAM' }}
+            </p>
+            <span
+              v-if="clearanceAction && minParty !== null"
+              class="text-sm font-semibold text-theme-primary/65"
+            >
+              {{ minParty }} required
+            </span>
+          </div>
           <PartySlots
             :selected-dwellers="selectedDwellers"
             :selected-count="selectedDwellerIds.length"
@@ -713,53 +649,40 @@ function dwellerDisplayName(first: string, last: string | null) {
             @remove="toggleDweller"
           />
           <section v-if="showOutlook" class="rounded border border-theme-primary/20 bg-surface p-3">
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
                 CLEARANCE OUTLOOK
               </p>
               <Badge :class="outlookBadgeClass">{{ outlookBand?.toUpperCase() }}</Badge>
             </div>
-            <div class="mt-3 grid grid-cols-2 gap-3">
-              <TerminalMetric
-                icon="mdi:sword-cross"
-                label="POWER"
-                :value="partyPower === null ? '—' : formatPower(partyPower)"
-                compact
-              />
-              <TerminalMetric
-                icon="mdi:shield-alert"
-                label="REQUIRED"
-                :value="requiredPower === null ? '—' : formatPower(requiredPower)"
-                compact
-              />
-              <TerminalMetric
-                icon="mdi:shield-check"
-                label="CLEAN AT"
-                :value="completePower === null ? '—' : formatPower(completePower)"
-                compact
-              />
-              <TerminalMetric
-                icon="mdi:account-group"
-                label="MIN PARTY"
-                :value="minParty ?? '—'"
-                compact
-              />
+            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-theme-primary/80">
+              <span class="inline-flex items-center gap-1.5">
+                <Icon icon="mdi:sword-cross" class="size-4" />
+                Estimated power {{ partyPower === null ? '—' : formatPower(partyPower) }}
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <Icon icon="mdi:shield-alert" class="size-4" />
+                Required {{ requiredPower === null ? '—' : formatPower(requiredPower) }}
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <Icon icon="mdi:shield-check" class="size-4" />
+                Clean at {{ completePower === null ? '—' : formatPower(completePower) }}
+              </span>
             </div>
             <p
-              class="mt-2 text-xs leading-5 text-theme-primary/75"
+              class="mt-2 text-sm leading-6 text-theme-primary/80"
+              :class="{ 'sr-only': !outlookMessage }"
               role="status"
               aria-live="polite"
               aria-atomic="true"
             >
-              {{ outlookBand?.toUpperCase() }} — {{ outlookMessage }}
-            </p>
-            <p class="mt-1 text-[10px] uppercase tracking-wider text-theme-primary/40">
-              Approximate values; the band is authoritative
+              {{ outlookBand?.toUpperCase() }}{{ outlookMessage ? ` — ${outlookMessage}` : '' }}
             </p>
           </section>
           <AvailableDwellers
             :dwellers="dwellers"
             :selected-ids="selectedDwellerIds"
+            :max-party-size="partyCap"
             :is-loading="suppliesLoading"
             :show-eligible-badge="false"
             :error="null"
@@ -778,19 +701,69 @@ function dwellerDisplayName(first: string, last: string | null) {
           />
         </section>
 
-        <section v-if="linkedDwellers" class="border-t border-theme-primary/20 pt-4">
-          <h4 class="mb-2 text-sm font-bold uppercase text-theme-primary">Linked Dwellers</h4>
-          <ul class="space-y-1.5">
+        <!-- Dossier: rewards, site notes, and known dwellers. -->
+        <section
+          v-if="
+            isClearable && (lootSummary || xpPerSurvivor > 0 || (isCleared && reclearCountdown))
+          "
+          class="border-t border-theme-primary/20 pt-4"
+        >
+          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">CLEAR STATUS</p>
+          <p
+            v-if="lootSummary"
+            class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-theme-primary/80"
+          >
+            <Icon icon="mdi:package-variant-closed-check" class="size-4 shrink-0" />
+            <span>Possible loot: {{ lootSummary }}</span>
+            <span v-if="xpPerSurvivor > 0" class="text-theme-primary/55"
+              >· {{ xpPerSurvivor }} XP per survivor</span
+            >
+          </p>
+          <p
+            v-else-if="xpPerSurvivor > 0"
+            class="mt-2 flex items-center gap-2 text-sm text-theme-primary/80"
+          >
+            <Icon icon="mdi:star-four-points" class="size-4 shrink-0" />
+            {{ xpPerSurvivor }} XP per survivor
+          </p>
+          <p
+            v-if="isCleared && reclearCountdown"
+            class="mt-2 flex items-center gap-2 text-sm text-theme-primary/75"
+          >
+            <Icon icon="mdi:clock-outline" class="size-4 shrink-0" />
+            Re-clear available: {{ reclearCountdown }}
+          </p>
+        </section>
+
+        <section class="border-l-2 border-theme-primary/50 bg-surface p-4">
+          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">SITE NOTES</p>
+          <p class="mt-2 text-sm leading-6 text-theme-primary/85">{{ description }}</p>
+          <p
+            v-if="isVaultMarker"
+            class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"
+          >
+            No overseer is recorded for this signal. It is not a travel destination — exhibition
+            duels are arranged from your vault's raid board.
+          </p>
+        </section>
+
+        <section v-if="linkedDwellers" class="border-t border-theme-primary/20 pt-3">
+          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">KNOWN DWELLERS</p>
+          <ul
+            class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-theme-primary/85"
+          >
             <li v-for="d in linkedDwellers" :key="d.dweller_id">
               <button
                 type="button"
-                class="dweller-entry flex w-full items-center justify-between gap-3 rounded border border-theme-primary/20 bg-surface px-3 py-2 text-left transition-colors hover:border-theme-primary/60 hover:bg-surface-hover focus:outline-none focus:ring-2 focus:ring-theme-primary/50"
+                class="dweller-entry rounded px-1 py-1 text-left transition-colors hover:text-theme-primary focus-visible:outline-2 focus-visible:outline-theme-primary"
                 @click="goToDweller(d.dweller_id)"
               >
-                <span class="text-sm text-theme-primary underline underline-offset-2">{{
-                  dwellerDisplayName(d.first_name, d.last_name)
-                }}</span>
-                <span class="text-xs text-theme-primary/60">{{ d.relation }}</span>
+                <span class="underline underline-offset-2">
+                  {{ dwellerDisplayName(d.first_name, d.last_name) }}
+                </span>
+                <span class="ml-1 text-xs text-theme-primary/65">
+                  {{ d.relation === 'origin' ? 'Origin' : 'Visited' }}
+                </span>
               </button>
             </li>
           </ul>
@@ -799,19 +772,29 @@ function dwellerDisplayName(first: string, last: string | null) {
     </div>
 
     <template #footer>
-      <Button variant="secondary" size="sm" @click="closeModal">Cancel</Button>
-      <Button
-        size="sm"
-        class="border-theme-primary/40 bg-theme-primary/10 text-theme-primary hover:bg-theme-primary/20"
-        :disabled="!canSubmit || suppliesLoading || partyTooSmall"
-        @click="confirmDispatch"
+      <p
+        :id="dispatchStatusId"
+        role="status"
+        class="text-xs text-theme-primary/80 sm:mr-auto"
+        :class="{ 'sr-only': !dispatchBlocker }"
       >
-        <Icon
-          :icon="isSalvage ? 'mdi:magnify' : isTrade ? 'mdi:cart-outline' : 'mdi:send'"
-          class="h-4 w-4"
-        />
-        {{ isSalvage ? 'Search' : isTrade ? 'Send caravan' : 'Dispatch' }}
-      </Button>
+        {{ dispatchBlocker }}
+      </p>
+      <div class="flex shrink-0 justify-end gap-3">
+        <Button variant="secondary" size="sm" @click="closeModal">Cancel</Button>
+        <Button
+          size="sm"
+          :disabled="!!dispatchBlocker"
+          :aria-describedby="dispatchBlocker ? dispatchStatusId : undefined"
+          @click="confirmDispatch"
+        >
+          <Icon
+            :icon="isSalvage ? 'mdi:magnify' : isTrade ? 'mdi:cart-outline' : 'mdi:send'"
+            class="h-4 w-4"
+          />
+          {{ isSalvage ? 'Search' : isTrade ? 'Send caravan' : 'Dispatch' }}
+        </Button>
+      </div>
     </template>
   </TerminalModal>
 </template>

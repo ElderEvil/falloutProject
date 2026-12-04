@@ -74,20 +74,20 @@ describe('MarkerDetailModal', () => {
       )
     })
 
-    it('renders the place name, badge, description, coordinates and linked dwellers', () => {
+    it('renders the place name, badge, description and linked dwellers', () => {
       const wrapper = mountModal({ location: loc() })
       expect(wrapper.text()).toContain('Megaton')
-      expect(wrapper.text()).toContain('origin')
+      expect(wrapper.text()).toContain('Origin')
       expect(wrapper.text()).toContain('A town built around an unexploded atomic bomb')
-      expect(wrapper.text()).toContain('MAP COORDINATES')
-      expect(wrapper.text()).toContain('50, 50')
       expect(wrapper.text()).toContain('KNOWN DWELLERS')
-      expect(wrapper.text()).toContain('Linked Dwellers')
+      expect(wrapper.text()).toContain('John Doe')
 
       const buttons = wrapper.findAll('button.dweller-entry')
       expect(buttons).toHaveLength(2)
       expect(buttons[0].text()).toContain('John Doe')
+      expect(buttons[0].text()).toContain('Origin')
       expect(buttons[1].text()).toContain('Jane')
+      expect(buttons[1].text()).toContain('Visited')
     })
 
     it('should render the site-type group when the catalog has it', () => {
@@ -111,7 +111,7 @@ describe('MarkerDetailModal', () => {
       expect(buttons).toHaveLength(2)
       expect(buttons[0].text()).toContain('John Doe')
       expect(buttons[1].text()).toContain('Jane')
-      expect(wrapper.text()).toContain('Linked Dwellers')
+      expect(wrapper.text()).toContain('KNOWN DWELLERS')
     })
   })
 
@@ -128,7 +128,7 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.text()).toContain('vault')
       expect(wrapper.text()).toContain('No overseer is recorded')
       expect(wrapper.text()).toContain("vault's raid board")
-      expect(wrapper.text()).not.toContain('Linked Dwellers')
+      expect(wrapper.text()).not.toContain('KNOWN DWELLERS')
     })
   })
 
@@ -145,9 +145,7 @@ describe('MarkerDetailModal', () => {
 
   describe('Empty/missing dwellers (failure case)', () => {
     it('should NOT render dweller section when dwellers array is empty', () => {
-      expect(mountModal({ location: loc({ dwellers: [] }) }).text()).not.toContain(
-        'Linked Dwellers'
-      )
+      expect(mountModal({ location: loc({ dwellers: [] }) }).text()).not.toContain('KNOWN DWELLERS')
     })
 
     it('should show fallback description when location description is null', () => {
@@ -183,7 +181,7 @@ describe('MarkerDetailModal', () => {
     it('should NOT show locked placeholder when location is unlocked', () => {
       const wrapper = mountModal({ location: loc({ is_unlocked: true }) })
       expect(wrapper.text()).not.toContain('Unknown Location')
-      expect(wrapper.text()).toContain('origin')
+      expect(wrapper.text()).toContain('Origin')
     })
   })
 
@@ -217,7 +215,6 @@ describe('MarkerDetailModal', () => {
 
     it('shows a Dispatch button for a clearable, not-yet-cleared point', () => {
       const wrapper = mountWithClearState(clearableState)
-      expect(wrapper.text()).toContain('CLEAR STATUS')
       expect(wrapper.text()).toContain('UNCLAIMED')
       expect(wrapper.text()).toContain('Tier 2')
       expect(findButton(wrapper, 'Dispatch')).toBeDefined()
@@ -252,9 +249,8 @@ describe('MarkerDetailModal', () => {
           },
         ],
       }).text()
-      expect(text).toContain('Signature roll: Adhesive')
-      expect(text).toContain('Also rolls: Steel / Leather, Outfit')
-      expect(text).toContain('Base XP per survivor: 34')
+      expect(text).toContain('Possible loot: Adhesive, Steel / Leather, Outfit')
+      expect(text).toContain('34 XP per survivor')
     })
 
     it('hides dispatch and explains while a party is en route', () => {
@@ -368,13 +364,12 @@ describe('MarkerDetailModal', () => {
       expect(mountModal({ location: null }).text()).not.toContain('EXPEDITION SITE')
     })
 
-    it('renders the site name, flavor, level, room count and coordinates', () => {
+    it('renders the site name, flavor, level and room count', () => {
       const text = mountSite(site()).text()
       expect(text).toContain('Red Rocket Gas Station')
       expect(text).toContain('A roadside fuel stop with a working pump.')
-      expect(text).toContain('MIN DWELLER LEVEL')
-      expect(text).toContain('ROOMS')
-      expect(text).toContain('60, 70')
+      expect(text).toContain('Min Lv 5+')
+      expect(text).toContain('3 rooms')
     })
 
     it.each([
@@ -592,10 +587,12 @@ describe('MarkerDetailModal', () => {
       const text = wrapper.text()
       expect(text).toContain('CLEARANCE OUTLOOK')
       expect(text).toContain('BLOCKED')
-      expect(text).toContain('Need 2 more dwellers to dispatch.')
+      expect(wrapper.get('[data-slot="dialog-footer"] [role="status"]').text()).toContain(
+        'Need 2 more dwellers to dispatch.'
+      )
+      expect(text).toContain('Estimated power')
       expect(text).toContain('~10')
       expect(text).toContain('~13')
-      expect(text).toContain('Approximate values; the band is authoritative')
       expect(dispatchButton(wrapper).attributes('disabled')).toBeDefined()
     })
 

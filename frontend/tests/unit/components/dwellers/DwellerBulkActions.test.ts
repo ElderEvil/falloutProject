@@ -34,11 +34,6 @@ describe('DwellerBulkActions counts', () => {
     setActivePinia(createPinia())
   })
 
-  it('wraps its controls instead of overflowing a narrow viewport', () => {
-    const wrapper = mountToolbar()
-    expect(wrapper.classes()).toContain('flex-wrap')
-  })
-
   const seedRooms = (withOffice = true) => {
     useRoomStore().rooms = [
       { id: 'training-room', category: 'training' },

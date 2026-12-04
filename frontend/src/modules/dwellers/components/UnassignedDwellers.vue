@@ -15,6 +15,7 @@ import {
   type DwellerShort,
 } from '../models/dweller'
 import { eligibleDwellers } from '../models/eligibility'
+import { useVaultRoster } from '../composables/useVaultRoster'
 import DwellerAgeBadge from './DwellerAgeBadge.vue'
 import DwellerGenderBadge from './DwellerGenderBadge.vue'
 import DwellerRarityBadge from './DwellerRarityBadge.vue'
@@ -58,10 +59,14 @@ const GENDER_FILTERS: { value: GenderFilter; label: string; icon: string; accent
   })),
 ]
 
+// The whole vault where it is loaded, the server-filtered page otherwise — the tray must not
+// sit empty because the rooms view never loaded the full roster.
+const roster = useVaultRoster()
+
 // Who may be posted at all — the same rule the room pickers use, so the tray cannot offer
 // someone the picker would refuse.
 const assignableDwellers = computed(
-  () => eligibleDwellers(dwellerStore.allDwellers, { feature: 'roster-assignment' }).candidates
+  () => eligibleDwellers(roster.value, { feature: 'roster-assignment' }).candidates
 )
 
 const hasAnyUnassigned = computed(() => assignableDwellers.value.length > 0)

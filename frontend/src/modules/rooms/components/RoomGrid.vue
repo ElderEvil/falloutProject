@@ -104,6 +104,10 @@ const lockedRowCount = computed(() => Math.max(yMax.value - buildYMax.value, 0))
 
 onMounted(() => {
   if (authStore.token) roomStore.fetchGridConfig()
+  // Room occupancy — how many workers a room holds, whether its apprentice slot is taken —
+  // is counted from the roster, so the rooms view needs the whole vault rather than the
+  // filtered page the dwellers view happens to have left behind.
+  if (authStore.token && vaultId.value) void dwellerStore.fetchAllDwellers(vaultId.value)
 })
 
 // Guards against a second build starting before the previous request settles,

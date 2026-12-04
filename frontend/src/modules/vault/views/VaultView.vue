@@ -485,11 +485,11 @@ const retryLoad = () => {
   margin-left: 64px;
 }
 
-/* Short landscape uses the off-canvas drawer, so the page needs no reserved rail. */
-@media (max-height: 620px) {
+/* Short landscape keeps the compact icon rail, so reserve just its width. */
+@media (min-width: 768px) and (max-height: 620px) {
   .main-content,
   .main-content.collapsed {
-    margin-left: 0;
+    margin-left: 64px;
   }
 }
 

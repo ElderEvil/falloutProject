@@ -261,16 +261,27 @@ describe('SidePanel', () => {
       expect(toggle.attributes('aria-label')).toBe('Expand navigation panel')
     })
 
-    it('uses the drawer on short landscape viewports instead of the persistent rail', async () => {
+    it('keeps a compact icon rail that opens the drawer on short landscape viewports', async () => {
       stubMatchMedia((query) => query.includes('max-height'))
       const wrapper = mountPanel()
       const toggle = wrapper.find('button.toggle-btn')
 
+      // Closed: icons only, but every entry is still mounted and reachable.
+      expect(wrapper.findAll('a.nav-item')).toHaveLength(10)
+      expect(wrapper.find('.nav-label').exists()).toBe(false)
       expect(toggle.attributes('aria-label')).toBe('Open navigation panel')
+
       await toggle.trigger('click')
 
       expect(wrapper.find('.side-panel.mobile-open').exists()).toBe(true)
       expect(wrapper.findAll('a.nav-item .nav-label')).toHaveLength(10)
+    })
+
+    it('hides keyboard shortcut badges on Android', () => {
+      vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 16) Mobile' })
+      const wrapper = mountPanel()
+
+      expect(wrapper.findAll('.hotkey-badge')).toHaveLength(0)
     })
 
     it('tracks the mobile breakpoint reactively for the label, icon, and aria-expanded', async () => {

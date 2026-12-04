@@ -155,12 +155,16 @@ const MOBILE_QUERY = '(max-width: 767.98px)'
 // as it crosses the breakpoint instead of staying stale after a resize.
 const isMobile = useMediaQuery(MOBILE_QUERY)
 // Landscape phones are wider than `md` but far too short for the persistent rail;
-// reuse the same off-canvas drawer instead of a 240px column.
+// keep a compact icon rail and open the labelled drawer over it on demand.
 const isShortViewport = useMediaQuery('(max-height: 620px)')
 const isDrawerMode = computed(() => isMobile.value || isShortViewport.value)
-const showLabels = computed(() => isDrawerMode.value || !isCollapsed.value)
+const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 
 const isMobileOpen = ref(false)
+const showLabels = computed(() => {
+  if (isDrawerMode.value) return isMobileOpen.value
+  return !isCollapsed.value
+})
 const toggleButtonRef = ref<HTMLButtonElement | null>(null)
 const panelSurfaceRef = ref<HTMLElement | null>(null)
 
@@ -288,7 +292,7 @@ watch(
                 :class="{ active: isActive(item.path) }"
                 :aria-label="showLabels ? undefined : item.label"
                 :aria-current="isActive(item.path) ? 'page' : undefined"
-                :aria-keyshortcuts="item.hotkey"
+                :aria-keyshortcuts="isAndroid ? undefined : item.hotkey"
               >
                 <Icon :icon="item.icon" class="nav-icon" />
                 <span v-if="showLabels" class="nav-label">{{ item.label }}</span>
@@ -301,7 +305,7 @@ watch(
                   </Tooltip>
                 </TooltipProvider>
                 <span
-                  v-else-if="showLabels && item.hotkey"
+                  v-else-if="showLabels && item.hotkey && !isAndroid"
                   class="hotkey-badge"
                   aria-hidden="true"
                   >{{ item.hotkey }}</span
@@ -309,7 +313,7 @@ watch(
               </RouterLink>
             </TooltipTrigger>
             <TooltipContent>{{
-              `${item.label}${item.hotkey ? ' (Shortcut: ' + item.hotkey + ')' : ''}`
+              `${item.label}${!isAndroid && item.hotkey ? ' (Shortcut: ' + item.hotkey + ')' : ''}`
             }}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -535,7 +539,7 @@ watch(
    Below 768px the panel becomes an off-canvas drawer: the surface slides in
    from the left over a backdrop, while the toggle stays pinned under the
    navbar so it remains reachable while the drawer is closed. */
-@media (max-width: 767.98px), (max-height: 620px) {
+@media (max-width: 767.98px) {
   .side-panel,
   .side-panel.collapsed {
     width: 0;
@@ -632,8 +636,93 @@ watch(
   }
 }
 
-@media (max-width: 767.98px) and (prefers-reduced-motion: reduce),
-  (max-height: 620px) and (prefers-reduced-motion: reduce) {
+/* === Short landscape (>= md, max-height 620px) ===
+   Keep a compact icon rail; the toggle opens the labelled drawer over the
+   content without reserving the 240px column. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .side-panel {
+    width: 64px;
+  }
+
+  .side-panel .nav-items {
+    padding: 16px 0;
+    gap: 4px;
+  }
+
+  .side-panel .nav-item {
+    justify-content: center;
+    padding: 10px 8px;
+  }
+
+  .side-panel .nav-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .side-panel .nav-label,
+  .side-panel .hotkey-badge {
+    display: none;
+  }
+
+  .side-panel.mobile-open .panel-surface {
+    position: fixed;
+    top: var(--chrome-height);
+    bottom: 0;
+    left: 0;
+    width: 240px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: rgba(0, 0, 0, 0.95);
+    border-right: 2px solid var(--color-theme-primary);
+    box-shadow: var(--glow-1);
+    z-index: 1;
+  }
+
+  .side-panel.mobile-open .panel-surface:focus {
+    outline: none;
+  }
+
+  .side-panel.mobile-open .nav-items {
+    padding-top: 64px;
+    gap: 8px;
+  }
+
+  .side-panel.mobile-open .nav-item {
+    justify-content: flex-start;
+    padding: 12px 16px;
+  }
+
+  .side-panel.mobile-open .nav-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .side-panel.mobile-open .nav-label {
+    display: block;
+  }
+
+  .side-panel.mobile-open .hotkey-badge {
+    display: inline-block;
+  }
+
+  .side-panel.mobile-open .toggle-btn {
+    left: 8px;
+    right: auto;
+    top: 8px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .side-panel.mobile-open .panel-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgba(0, 0, 0, 0.6);
+  }
+}
+
+@media (max-width: 767.98px) and (prefers-reduced-motion: reduce) {
   .panel-surface {
     transition: none;
   }

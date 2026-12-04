@@ -1,16 +1,19 @@
-"""Petition endpoints: the derived open case and its ruling."""
+"""Petition endpoints: the derived board and its rulings."""
 
 from uuid import UUID
 
 from fastapi import APIRouter
 
 from app.api.deps import CurrentActiveUser, DBSession, get_user_vault_or_403
+from app.schemas.overseer import OverseerRead
 from app.schemas.petition import (
+    PetitionBoardRead,
     PetitionCaseRead,
     PetitionOptionRead,
     PetitionRuleRequest,
     PetitionRulingRead,
 )
+from app.services.overseer_service import authority, case_capacity, get_overseer
 from app.services.petition_service import PetitionCase, petition_service
 
 router = APIRouter(prefix="/petition", tags=["Petition"])
@@ -35,16 +38,24 @@ def _case_read(case: PetitionCase) -> PetitionCaseRead:
     )
 
 
-@router.get("/vault/{vault_id}", response_model=PetitionCaseRead | None)
-async def get_open_petition(
+@router.get("/vault/{vault_id}", response_model=PetitionBoardRead)
+async def get_petition_board(
     vault_id: UUID,
     user: CurrentActiveUser,
     db_session: DBSession,
-) -> PetitionCaseRead | None:
-    """Return the vault's open petition, or null when no pair qualifies."""
-    await get_user_vault_or_403(vault_id, user, db_session)
-    case = await petition_service.get_open_case(db_session, vault_id)
-    return None if case is None else _case_read(case)
+) -> PetitionBoardRead:
+    """Return the board: capacity, the seated Overseer, and up to that many open cases."""
+    vault = await get_user_vault_or_403(vault_id, user, db_session)
+    overseer = await get_overseer(db_session, vault)
+    capacity = case_capacity(0 if overseer is None else authority(overseer))
+    cases = await petition_service.get_open_cases(db_session, vault_id, limit=capacity)
+    return PetitionBoardRead(
+        capacity=capacity,
+        overseer=None
+        if overseer is None
+        else OverseerRead(dweller_id=overseer.id, name=overseer.display_name, authority=authority(overseer)),
+        cases=[_case_read(case) for case in cases],
+    )
 
 
 @router.post("/vault/{vault_id}/rule", response_model=PetitionRulingRead)
@@ -54,7 +65,7 @@ async def rule_petition(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> PetitionRulingRead:
-    """Rule on the open petition; a stale pair is refused with 409."""
+    """Rule on one open case; a pair outside the board is refused with 409."""
     await get_user_vault_or_403(vault_id, user, db_session)
     ruling = await petition_service.rule(db_session, vault_id, payload.relationship_id, payload.option_key)
     return PetitionRulingRead.model_validate(ruling)

@@ -25,8 +25,8 @@ import RelationshipList from '../components/relationships/RelationshipList.vue'
 import PregnancyTracker from '../components/pregnancy/PregnancyTracker.vue'
 import ChildrenList from '../components/relationships/ChildrenList.vue'
 import PetitionPanel from '../components/relationships/PetitionPanel.vue'
-import { petitionApi } from '../api/petition'
-import type { PetitionCase } from '../models/petition'
+import OversightHeader from '../components/relationships/OversightHeader.vue'
+import { usePetitionBoardStore } from '../stores/petitionBoard'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 
 const route = useRoute()
@@ -107,37 +107,22 @@ function setActiveStage(stage: string) {
   activeStage.value = stage as typeof activeStage.value
 }
 
-/** The open petition is derived on read, so the view owns the fetch and its refetch. */
-const petitionCase = ref<PetitionCase | null>(null)
+/** The board is derived on read; the store owns the fetch so the dweller pane shares it. */
+const boardStore = usePetitionBoardStore()
+const board = computed(() => boardStore.boardFor(vaultId.value))
+const boardCases = computed(() => board.value?.cases ?? [])
 
-async function loadPetition() {
-  const id = vaultId.value
-  if (!id || !authStore.token) return
-  const session = authStore.sessionGeneration
-  try {
-    const next = await petitionApi.getCase(id)
-    // Ignore a response that lands after a vault or account switch.
-    if (vaultId.value === id && session === authStore.sessionGeneration) petitionCase.value = next
-  } catch {
-    // A failed read must not take the board down; the next poll retries.
-  }
-}
+const dwellerName = (dwellerId: string): string =>
+  dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
 
-const petitionNames = computed(() => {
-  const nameOf = (dwellerId: string | undefined) =>
-    dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
-  return {
-    requester: nameOf(petitionCase.value?.requester_id),
-    subject: nameOf(petitionCase.value?.subject_id),
-  }
-})
+const loadBoard = () => boardStore.fetchBoard(vaultId.value)
 
 /** A ruling changes the pair, so refetch the board and the (possibly new) open case. */
 async function refreshAfterRuling() {
   try {
     await Promise.all([
       relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true }),
-      loadPetition(),
+      boardStore.fetchBoard(vaultId.value),
     ])
   } catch {
     toast.warning('Ruled, but the board did not refresh. Reload to see the new state.')
@@ -155,7 +140,7 @@ onMounted(async () => {
       relationshipStore.fetchVaultRelationships(id),
       pregnancyStore.fetchVaultPregnancies(id),
       dwellerStore.fetchAllDwellers(id),
-      loadPetition(),
+      loadBoard(),
     ])
   }
 })
@@ -166,7 +151,7 @@ usePolling(
       const id = vaultId.value
       return Promise.all([
         relationshipStore.fetchVaultRelationships(id, { silent: true }),
-        loadPetition(),
+        boardStore.fetchBoard(id),
       ])
     }
   },
@@ -201,6 +186,17 @@ const separateDweller = async (dwellerId: string) => {
     await relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
   } catch {
     toast.warning('Moved, but the board did not refresh. Reload to see the new state.')
+  }
+}
+
+/** Clear the chair; the seat store refetches the board so capacity drops back at once. */
+const recallOverseer = async () => {
+  if (!vaultId.value || boardStore.acting) return
+  try {
+    await boardStore.recall(vaultId.value)
+    toast.success('The chair is vacant. Petitions run at one case until someone is appointed.')
+  } catch (error) {
+    toast.error(getErrorMessage(error))
   }
 }
 </script>
@@ -313,14 +309,28 @@ const separateDweller = async (dwellerId: string) => {
                 the state, and affinity has to climb back over the leave threshold to clear it.
               </p>
             </div>
+            <OversightHeader
+              v-if="board"
+              :board="board"
+              :recalling="boardStore.acting"
+              @recall="recallOverseer"
+            />
             <PetitionPanel
-              v-if="vaultId"
+              v-for="openCase in boardCases"
+              :key="openCase.relationship_id"
               :vault-id="vaultId"
-              :petition-case="petitionCase"
-              :requester-name="petitionNames.requester"
-              :subject-name="petitionNames.subject"
+              :petition-case="openCase"
+              :requester-name="dwellerName(openCase.requester_id)"
+              :subject-name="dwellerName(openCase.subject_id)"
               @refresh="refreshAfterRuling"
             />
+            <p
+              v-if="board && boardCases.length === 0"
+              class="petition-empty text-sm leading-6 text-theme-primary/60"
+            >
+              No cases on the board. A tension pair files a petition here once the pair is eligible
+              for a ruling.
+            </p>
             <RelationshipList
               v-if="vaultId"
               :vaultId="vaultId"

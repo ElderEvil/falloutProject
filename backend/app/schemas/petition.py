@@ -8,6 +8,7 @@ from sqlmodel.main import SQLModelConfig
 from app.core.enums import RelationshipTypeEnum
 from app.options.petitions import PetitionOptionKey
 from app.options.tensions import TensionTierKey
+from app.schemas.overseer import OverseerRead
 
 
 class PetitionOptionRead(SQLModel):
@@ -20,7 +21,7 @@ class PetitionOptionRead(SQLModel):
 
 
 class PetitionCaseRead(SQLModel):
-    """The open case, or null when no eligible pair exists."""
+    """One open case on the board."""
 
     relationship_id: UUID
     requester_id: UUID
@@ -28,6 +29,14 @@ class PetitionCaseRead(SQLModel):
     tier: TensionTierKey
     quote: str
     options: list[PetitionOptionRead]
+
+
+class PetitionBoardRead(SQLModel):
+    """The board envelope: how many cases fit, who holds the chair, and the cases themselves."""
+
+    capacity: int
+    overseer: OverseerRead | None
+    cases: list[PetitionCaseRead]
 
 
 class PetitionRuleRequest(SQLModel):

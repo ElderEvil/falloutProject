@@ -20,6 +20,7 @@ from app.api.v1.endpoints import (
     oauth,
     objective,
     outfit,
+    overseer,
     pet,
     petition,
     pregnancy,
@@ -62,6 +63,7 @@ api_router.include_router(objective.router)
 api_router.include_router(outfit.router)
 api_router.include_router(pet.router)
 api_router.include_router(petition.router)
+api_router.include_router(overseer.router)
 api_router.include_router(pregnancy.router)
 api_router.include_router(quest.router)
 api_router.include_router(arena.router)

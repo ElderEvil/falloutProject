@@ -101,7 +101,7 @@ async def test_no_tension_pair_means_no_case(async_session, vault) -> None:
     first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
     await _pair(async_session, first, second, affinity=0, room=room)
 
-    assert await petition_service.get_open_case(async_session, vault.id) is None
+    assert await petition_service.get_open_cases(async_session, vault.id, limit=1) == []
 
 
 async def test_pair_apart_or_dead_is_not_eligible(async_session, vault) -> None:
@@ -109,14 +109,16 @@ async def test_pair_apart_or_dead_is_not_eligible(async_session, vault) -> None:
     first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
     await _pair(async_session, first, second, affinity=-60)
 
-    assert await petition_service.get_open_case(async_session, vault.id) is None, "no shared room"
+    assert await petition_service.get_open_cases(async_session, vault.id, limit=1) == [], "no shared room"
 
     first.room_id = room.id
     second.room_id = room.id
     first.is_dead = True
     async_session.add_all([first, second])
     await async_session.commit()
-    assert await petition_service.get_open_case(async_session, vault.id) is None, "a dead dweller cannot petition"
+    assert await petition_service.get_open_cases(async_session, vault.id, limit=1) == [], (
+        "a dead dweller cannot petition"
+    )
 
 
 async def test_ruling_cooldown_hides_the_case(async_session, vault) -> None:
@@ -124,12 +126,12 @@ async def test_ruling_cooldown_hides_the_case(async_session, vault) -> None:
     first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
     pair = await _pair(async_session, first, second, affinity=-60, room=room, last_ruled_at=utcnow())
 
-    assert await petition_service.get_open_case(async_session, vault.id) is None, "inside the cooldown"
+    assert await petition_service.get_open_cases(async_session, vault.id, limit=1) == [], "inside the cooldown"
 
     pair.last_ruled_at = utcnow() - timedelta(hours=CASE_COOLDOWN_HOURS + 1)
     async_session.add(pair)
     await async_session.commit()
-    assert await petition_service.get_open_case(async_session, vault.id) is not None
+    assert await petition_service.get_open_cases(async_session, vault.id, limit=1) != []
 
 
 async def test_ranking_is_tier_then_affinity_then_id(async_session, vault) -> None:
@@ -139,7 +141,7 @@ async def test_ranking_is_tier_then_affinity_then_id(async_session, vault) -> No
     rivalry = await _pair(async_session, dwellers[2], dwellers[3], affinity=-60, room=room)
     feud = await _pair(async_session, dwellers[4], dwellers[5], affinity=-90, room=room)
 
-    case = await petition_service.get_open_case(async_session, vault.id)
+    case = next(iter(await petition_service.get_open_cases(async_session, vault.id, limit=1)))
     assert case is not None
     assert case.relationship_id == feud.id, "feud beats rivalry and friction"
 
@@ -149,7 +151,7 @@ async def test_ranking_is_tier_then_affinity_then_id(async_session, vault) -> No
     async_session.add_all([feud, rivalry, friction])
     await async_session.commit()
 
-    case = await petition_service.get_open_case(async_session, vault.id)
+    case = next(iter(await petition_service.get_open_cases(async_session, vault.id, limit=1)))
     assert case is not None
     assert case.relationship_id == rivalry.id, "equal tiers tie-break on affinity"
 
@@ -163,7 +165,7 @@ async def test_ranking_is_tier_then_affinity_then_id(async_session, vault) -> No
     async_session.add_all([feud, fire])
     await async_session.commit()
 
-    case = await petition_service.get_open_case(async_session, vault.id)
+    case = next(iter(await petition_service.get_open_cases(async_session, vault.id, limit=1)))
     assert case is not None
     assert case.relationship_id == FIRST, "equal rank falls back to id order"
 
@@ -176,7 +178,7 @@ async def test_separate_unassigns_the_subject_and_cancels_training(async_session
     training = await training_service.start_training(async_session, subject.id, room.id)
     caps_before = vault.bottle_caps
 
-    case = await petition_service.get_open_case(async_session, vault.id)
+    case = next(iter(await petition_service.get_open_cases(async_session, vault.id, limit=1)))
     assert case is not None
     assert (case.requester_id, case.subject_id) == (requester.id, subject.id)
 
@@ -379,3 +381,17 @@ async def test_quiet_tick_notifies_once_the_cooldown_lapses(async_session, vault
 
     assert (await game_loop_service._update_room_relationships(async_session, vault.id))["relationships_updated"] == 0
     assert await _notified() == 1
+
+
+async def test_limit_truncates_the_ranked_board(async_session, vault) -> None:
+    room = await _training_room(async_session, vault)
+    dwellers = [await _adult(async_session, vault, name) for name in ("Ada", "Bea", "Cid", "Dee")]
+    friction = await _pair(async_session, dwellers[0], dwellers[1], affinity=-10, room=room)
+    feud = await _pair(async_session, dwellers[2], dwellers[3], affinity=-90, room=room)
+
+    def ids(cases):
+        return [case.relationship_id for case in cases]
+
+    assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=1)) == [feud.id]
+    assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=2)) == [feud.id, friction.id]
+    assert await petition_service.get_open_cases(async_session, vault.id, limit=0) == []

@@ -11,6 +11,11 @@ CASE_COOLDOWN_HOURS = 12
 RECONCILE_CAPS = 50
 RECONCILE_AFFINITY = 15
 
+#: The Overseer is a capacity buff: an empty chair still lets one case through.
+CASE_CAPACITY_BASE = 1
+CASE_CAPACITY_WITH_OVERSEER = 2
+OVERSEER_AUTHORITY_THRESHOLD = 8
+
 PetitionOptionKey = Literal["separate", "reconcile"]
 
 

@@ -1,6 +1,5 @@
 <template>
   <Card
-    v-if="petitionCase"
     class="petition-panel gap-0 rounded-lg border-2 border-danger/30 bg-danger/5 p-4 shadow-none ring-0"
   >
     <div class="flex flex-wrap items-center gap-2">
@@ -68,20 +67,19 @@ import { TENSION_TIER_LABEL } from '../../models/relationship'
 
 const props = defineProps<{
   vaultId: string
-  petitionCase: PetitionCase | null
+  petitionCase: PetitionCase
   requesterName: string
   subjectName: string
 }>()
 
 const emit = defineEmits<{ (e: 'refresh'): void }>()
 const toast = useToast()
+// In-flight state is per panel: a ruling on one case must not freeze its neighbours.
 const pendingKey = ref<PetitionOptionKey | null>(null)
 
-const options = computed(() => props.petitionCase?.options ?? [])
-const quote = computed(() => props.petitionCase?.quote ?? '')
-const tierLabel = computed(() =>
-  props.petitionCase ? TENSION_TIER_LABEL[props.petitionCase.tier] : ''
-)
+const options = computed(() => props.petitionCase.options)
+const quote = computed(() => props.petitionCase.quote)
+const tierLabel = computed(() => TENSION_TIER_LABEL[props.petitionCase.tier])
 
 /** Say what the ruling changed and what it cost, in the board's copy style. */
 function outcome(ruling: PetitionRuling, subjectName: string): string {
@@ -94,7 +92,7 @@ function outcome(ruling: PetitionRuling, subjectName: string): string {
 
 async function rule(option: PetitionOption) {
   const current = props.petitionCase
-  if (!current || pendingKey.value !== null) return
+  if (pendingKey.value !== null) return
   // A poll can swap the case mid-request; name the subject that was ruled.
   const subjectName = props.subjectName
   pendingKey.value = option.key

@@ -35,7 +35,7 @@ const openCase: PetitionCase = {
   ],
 }
 
-const mountPanel = (petitionCase: PetitionCase | null = openCase) =>
+const mountPanel = (petitionCase: PetitionCase = openCase) =>
   mount(PetitionPanel, {
     props: {
       vaultId: 'vault-1',
@@ -63,13 +63,6 @@ describe('PetitionPanel', () => {
     expect(wrapper.text()).toContain('FREE')
     expect(wrapper.text()).toContain('Reconcile')
     expect(wrapper.text()).toContain('50 caps')
-  })
-
-  it('renders nothing while no case is open', () => {
-    const wrapper = mountPanel(null)
-
-    expect(wrapper.find('.petition-panel').exists()).toBe(false)
-    expect(wrapper.text()).toBe('')
   })
 
   it('disables both rulings while the request is in flight', async () => {

@@ -677,6 +677,17 @@ describe('RoomGrid', () => {
 
       expect(assign).toHaveBeenCalledWith('adult-3', 'production-room-123')
     })
+
+    it('refuses a drop for someone who is away, with the reason on screen', async () => {
+      setupDrop([dwellerIn({ id: 'raider-1', room_id: null, status: 'raiding' })])
+      const assign = assignSpyFor('raider-1')
+
+      await dropOn(render(), 'raider-1')
+
+      expect(assign).not.toHaveBeenCalled()
+      const warning = useToast().toasts.value.find((toast) => toast.variant === 'warning')
+      expect(warning?.message).toContain('cannot be moved')
+    })
   })
 
   describe('Slot and row geometry', () => {

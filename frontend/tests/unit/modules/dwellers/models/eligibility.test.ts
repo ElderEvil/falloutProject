@@ -193,4 +193,37 @@ describe('eligibleDwellers', () => {
       expect(roster.map((d) => d.id)).toEqual(before)
     })
   })
+
+  describe('roster surfaces', () => {
+    it('keeps children in the assignment pool but not the posted ones', () => {
+      const roster = [
+        dweller({ id: '1', first_name: 'Adult' }),
+        dweller({ id: '2', first_name: 'Child', age_group: 'child' }),
+        dweller({ id: '3', first_name: 'Posted', room_id: 'room-1' }),
+      ]
+
+      const { candidates, blocked } = eligibleDwellers(roster, {
+        feature: 'roster-assignment',
+      })
+
+      expect(candidates.map((d) => d.first_name)).toEqual(['Adult', 'Child'])
+      expect(blocked).toEqual([{ dweller: roster[2], reason: 'Already posted to a room' }])
+    })
+
+    it('never blocks a move for the room someone already sits in', () => {
+      const roster = [dweller({ id: '1', first_name: 'Mover', room_id: 'room-1' })]
+
+      const { candidates } = eligibleDwellers(roster, { feature: 'room-move' })
+
+      expect(candidates).toHaveLength(1)
+    })
+
+    it('still refuses a move for someone who is away', () => {
+      const roster = [dweller({ id: '1', first_name: 'Raider', status: 'raiding' })]
+
+      const { blocked } = eligibleDwellers(roster, { feature: 'room-move' })
+
+      expect(blocked[0]!.reason).toBe('On a raid')
+    })
+  })
 })

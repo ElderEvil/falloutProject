@@ -17,6 +17,10 @@ export type RosterFeature =
   | 'quest-party'
   | 'room-worker'
   | 'room-apprentice'
+  /** May be posted to some room at all: present, and not already posted somewhere. */
+  | 'roster-assignment'
+  /** May be moved into a room from wherever they are now — an existing post is no bar. */
+  | 'room-move'
   | 'overseer'
   | 'departure'
 
@@ -60,6 +64,8 @@ const FULL_REASONS: Record<RosterFeature, string> = {
   'quest-party': 'Party is full',
   'room-worker': 'Room is full',
   'room-apprentice': 'Apprentice slot taken',
+  'roster-assignment': 'No free slot',
+  'room-move': 'Room is full',
   overseer: 'The chair is taken',
   departure: 'No free slot',
 }
@@ -85,6 +91,16 @@ export function exclusionReason(dweller: RosterSubject, feature: RosterFeature):
   switch (feature) {
     case 'quest-party':
       // A party may take anyone on the floor: idle, working or socializing.
+      return away
+
+    case 'roster-assignment':
+      // The tray and the drag sources: children belong here too, since a child posted to a
+      // production room takes its apprentice slot.
+      if (away) return away
+      return dweller.room_id ? 'Already posted to a room' : null
+
+    case 'room-move':
+      // Moving from one room to another: where they are now is irrelevant, only their state.
       return away
 
     case 'room-worker':

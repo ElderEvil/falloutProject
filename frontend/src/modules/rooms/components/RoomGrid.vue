@@ -9,6 +9,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useTrainingStore } from '@/modules/progression/stores/training'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import { useRoomInteractions } from '../composables/useRoomInteractions'
@@ -216,6 +217,14 @@ const handleDrop = async (event: DragEvent, roomId: string) => {
     // (backend policy: one per production room) — gate adults on staffed
     // slots only; apprentices never count toward them.
     const dweller = roster.value.find((d) => d.id === dwellerId)
+    // A drop could carry anyone a card was rendered for; the layer decides who is on the floor.
+    if (dweller) {
+      const blocked = exclusionReason(dweller, 'room-move')
+      if (blocked) {
+        toast.warning(`${firstName} ${lastName} cannot be moved: ${blocked.toLowerCase()}`)
+        return
+      }
+    }
     if (targetRoom && (!dweller || ADULT_AGE_GROUPS.has(dweller.age_group))) {
       const capacity = getTrainingRoomCapacity(targetRoom)
       const staffedDwellers = roster.value.filter(

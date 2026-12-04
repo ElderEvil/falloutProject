@@ -24,6 +24,9 @@ import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import RelationshipList from '../components/relationships/RelationshipList.vue'
 import PregnancyTracker from '../components/pregnancy/PregnancyTracker.vue'
 import ChildrenList from '../components/relationships/ChildrenList.vue'
+import PetitionPanel from '../components/relationships/PetitionPanel.vue'
+import { petitionApi } from '../api/petition'
+import type { PetitionCase } from '../models/petition'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 
 const route = useRoute()
@@ -104,6 +107,43 @@ function setActiveStage(stage: string) {
   activeStage.value = stage as typeof activeStage.value
 }
 
+/** The open petition is derived on read, so the view owns the fetch and its refetch. */
+const petitionCase = ref<PetitionCase | null>(null)
+
+async function loadPetition() {
+  const id = vaultId.value
+  if (!id || !authStore.token) return
+  const session = authStore.sessionGeneration
+  try {
+    const next = await petitionApi.getCase(id)
+    // Ignore a response that lands after a vault or account switch.
+    if (vaultId.value === id && session === authStore.sessionGeneration) petitionCase.value = next
+  } catch {
+    // A failed read must not take the board down; the next poll retries.
+  }
+}
+
+const petitionNames = computed(() => {
+  const nameOf = (dwellerId: string | undefined) =>
+    dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
+  return {
+    requester: nameOf(petitionCase.value?.requester_id),
+    subject: nameOf(petitionCase.value?.subject_id),
+  }
+})
+
+/** A ruling changes the pair, so refetch the board and the (possibly new) open case. */
+async function refreshAfterRuling() {
+  try {
+    await Promise.all([
+      relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true }),
+      loadPetition(),
+    ])
+  } catch {
+    toast.warning('Ruled, but the board did not refresh. Reload to see the new state.')
+  }
+}
+
 onMounted(async () => {
   if (vaultId.value && authStore.token) {
     // The roster read is vault-guarded, so adopt this vault before loading.
@@ -115,6 +155,7 @@ onMounted(async () => {
       relationshipStore.fetchVaultRelationships(id),
       pregnancyStore.fetchVaultPregnancies(id),
       dwellerStore.fetchAllDwellers(id),
+      loadPetition(),
     ])
   }
 })
@@ -122,7 +163,11 @@ onMounted(async () => {
 usePolling(
   () => {
     if (vaultId.value && authStore.token) {
-      return relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
+      const id = vaultId.value
+      return Promise.all([
+        relationshipStore.fetchVaultRelationships(id, { silent: true }),
+        loadPetition(),
+      ])
     }
   },
   { interval: 30_000, immediate: false }
@@ -268,6 +313,14 @@ const separateDweller = async (dwellerId: string) => {
                 the state, and affinity has to climb back over the leave threshold to clear it.
               </p>
             </div>
+            <PetitionPanel
+              v-if="vaultId"
+              :vault-id="vaultId"
+              :petition-case="petitionCase"
+              :requester-name="petitionNames.requester"
+              :subject-name="petitionNames.subject"
+              @refresh="refreshAfterRuling"
+            />
             <RelationshipList
               v-if="vaultId"
               :vaultId="vaultId"

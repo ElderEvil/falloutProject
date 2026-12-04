@@ -21,6 +21,7 @@ from app.api.v1.endpoints import (
     objective,
     outfit,
     pet,
+    petition,
     pregnancy,
     pvp_duel,
     quest,
@@ -60,6 +61,7 @@ api_router.include_router(notifications.router)
 api_router.include_router(objective.router)
 api_router.include_router(outfit.router)
 api_router.include_router(pet.router)
+api_router.include_router(petition.router)
 api_router.include_router(pregnancy.router)
 api_router.include_router(quest.router)
 api_router.include_router(arena.router)

@@ -502,6 +502,11 @@ class TestUpdateRoomRelationships:
             patch.object(async_session, "execute", new_callable=AsyncMock, return_value=mock_result),
             patch("app.services.game_tick.family_tick.group_dwellers_by_room", return_value={"r-1": [md]}),
             patch.object(game_loop_service, "_fetch_existing_relationships", new_callable=AsyncMock, return_value=[]),
+            patch(
+                "app.services.game_tick.family_tick.notify_open_petition",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
         ):
             result = await game_loop_service._update_room_relationships(async_session, vault.id)
         assert result["relationships_updated"] == 0
@@ -539,6 +544,11 @@ class TestUpdateRoomRelationships:
             patch.object(game_loop_service, "_build_relationships_map", return_value={}),
             patch.object(game_loop_service, "_update_pair_affinity", new_callable=AsyncMock, return_value=0),
             patch.object(game_loop_service, "_create_new_relationships", new_callable=AsyncMock, return_value=1),
+            patch(
+                "app.services.game_tick.family_tick.notify_open_petition",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
         ):
             result = await game_loop_service._update_room_relationships(async_session, vault.id)
         assert result["relationships_updated"] == 1

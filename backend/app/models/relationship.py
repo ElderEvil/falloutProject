@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -6,6 +7,7 @@ from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.enums import RelationshipTypeEnum
 from app.models.base import BaseUUIDModel, TimeStampMixin
+from app.utils.types import UTCDateTime
 
 if TYPE_CHECKING:
     from app.models.dweller import Dweller
@@ -24,6 +26,10 @@ class RelationshipBase(SQLModel):
 
 class Relationship(BaseUUIDModel, RelationshipBase, TimeStampMixin, table=True):
     """Tracks relationships between two dwellers."""
+
+    # Ruling state for a derived petition; not part of the public relationship payload.
+    last_ruled_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    last_ruling: str | None = Field(default=None, sa_column=sa.Column(sa.String(16), nullable=True))
 
     dweller_1: "Dweller" = Relationship(
         sa_relationship_kwargs={

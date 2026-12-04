@@ -28,6 +28,7 @@ NOTIFICATION_CATEGORY_BY_TYPE: dict[NotificationType, NotificationCategory | Non
     NotificationType.RECIPE_UNLOCKED: NotificationCategory.CRAFTING,
     NotificationType.ROOM_UNLOCKED: NotificationCategory.ADVANCEMENT,
     NotificationType.RELATIONSHIP_FORMED: NotificationCategory.SOCIAL_ACTIVITY,
+    NotificationType.PETITION_OPENED: NotificationCategory.SOCIAL_ACTIVITY,
     NotificationType.PREGNANCY_DETECTED: NotificationCategory.SOCIAL_ACTIVITY,
     NotificationType.BABY_BORN: NotificationCategory.SOCIAL_ACTIVITY,
     NotificationType.RADIO_NEW_DWELLER: NotificationCategory.VAULT_ACTIVITY,

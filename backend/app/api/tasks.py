@@ -166,6 +166,16 @@ async def _refresh_vault_tick_lock(redis: Redis, vault_id: str, token: str, ttl:
     return bool(refreshed)
 
 
+async def acquire_vault_tick_lock(redis: Redis, vault_id: str) -> str | None:
+    """Public handle on the per-vault tick lease: one tick at a time, whoever asks for it."""
+    return await _acquire_vault_tick_lock(redis, vault_id)
+
+
+async def release_vault_tick_lock(redis: Redis, vault_id: str, token: str) -> None:
+    """Give the lease back; only the holder's token releases it."""
+    await _release_vault_tick_lock(redis, vault_id, token)
+
+
 async def _release_vault_tick_lock(redis: Redis, vault_id: str, token: str) -> None:
     await redis.eval(VAULT_TICK_LOCK_RELEASE_SCRIPT, 1, f"{VAULT_TICK_LOCK_PREFIX}{vault_id}", token)
 

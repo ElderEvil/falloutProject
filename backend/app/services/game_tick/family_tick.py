@@ -5,6 +5,7 @@ intercepting.
 """
 
 import logging
+from datetime import timedelta
 from types import ModuleType
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -15,11 +16,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.enums import PARTNER_LINKED_STAGES, RelationshipTypeEnum
 from app.core.game_config import game_config
 from app.crud import dweller as crud_dweller
+from app.crud.notification import notification as notification_crud
 from app.crud.relationship import relationship_crud as crud_relationship
 from app.crud.vault import vault as vault_crud
 from app.models.dweller import Dweller
 from app.models.game_state import GameState
 from app.models.relationship import Relationship
+from app.options.petitions import CASE_COOLDOWN_HOURS
 from app.services.family.adoption_service import adoption_service
 from app.services.game_tick.guard import recover_session
 from app.services.game_tick.tick_results import (
@@ -33,6 +36,7 @@ from app.services.vault_service import vault_service
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
 from app.utils.dweller_roster import group_dwellers_by_room
 from app.utils.exceptions import NoLivingSpaceError
+from app.utils.time import as_utc, utcnow
 
 if TYPE_CHECKING:
     from app.services.game_loop_service import GameLoopService
@@ -236,6 +240,42 @@ async def create_new_relationships(db_session: AsyncSession, new_relationships: 
     return len(new_relationships)
 
 
+async def notify_open_petition(db_session: AsyncSession, vault_id: UUID) -> bool:
+    """Open one PETITION_OPENED notification for a derived case, at most once per cooldown.
+
+    The newest notification of this type is the idempotency guard: no flag column, and no
+    second ping while the same cooldown that gates rulings is still running.
+    """
+    from app.core.enums import NotificationPriority, NotificationType
+    from app.services.notification_service import NotificationService
+    from app.services.petition_service import petition_service
+
+    case = await petition_service.get_open_case(db_session, vault_id)
+    if case is None:
+        return False
+    last_notified = await notification_crud.latest_for_vault(
+        db_session, vault_id, NotificationType.PETITION_OPENED.value
+    )
+    if last_notified is not None and as_utc(last_notified) > utcnow() - timedelta(hours=CASE_COOLDOWN_HOURS):
+        return False
+
+    vault = await vault_crud.get(db_session, vault_id)
+    if not vault or not vault.user_id:
+        return False
+    await NotificationService.create_and_send(
+        db_session,
+        user_id=vault.user_id,
+        notification_type=NotificationType.PETITION_OPENED,
+        title="A petition awaits",
+        message=case.quote,
+        vault_id=vault_id,
+        priority=NotificationPriority.NORMAL,
+        meta_data={"relationship_id": str(case.relationship_id), "tier": case.tier},
+        commit=False,
+    )
+    return True
+
+
 async def update_room_relationships(
     service: "GameLoopService", db_session: AsyncSession, vault_id: UUID
 ) -> RelationshipsStats:
@@ -285,7 +325,8 @@ async def update_room_relationships(
         stats["relationships_updated"] += await service._update_apart_relationships(
             db_session, processed_pairs, relationships_map, dwellers_by_id
         )
-        if stats["relationships_updated"]:
+        notified = await notify_open_petition(db_session, vault_id)
+        if notified or stats["relationships_updated"]:
             await db_session.commit()
             from app.services.notification_service import NotificationService
 

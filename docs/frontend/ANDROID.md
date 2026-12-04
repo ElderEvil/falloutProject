@@ -96,6 +96,10 @@ Verified on the same device after the first playthrough:
   (`GameControlPanel.vue`)
 - Android runs immersive full-screen: system bars are hidden on start and when
   focus returns; swiping from an edge reveals them transiently. (`MainActivity.kt`)
+- The vault selection cards collapse to a denser record on short viewports: the
+  marketing hero is hidden, a single vault spans the row, metrics drop their
+  labels, resources stay on one line, and the card actions use the small button.
+  (`HomeView.vue`)
 - The dweller bulk-action toolbar wraps instead of clipping its last buttons.
   (`DwellerBulkActions.vue`)
 - The chat modal grows to `90vh`, and below `max-height: 620px` the transcript

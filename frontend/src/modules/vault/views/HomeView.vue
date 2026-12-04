@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, inject, onMounted, onScopeDispose, ref } from 'vue'
-import { useConfirmDialog } from '@vueuse/core'
+import { useConfirmDialog, useMediaQuery } from '@vueuse/core'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { MAX_USER_VAULTS, useVaultStore } from '../stores/vault'
@@ -37,6 +37,8 @@ const markCreatedVault = (id: string) => patchOnboarding(id, { created: true })
 
 // Inject visual effects
 const isFlickering = inject('isFlickering', ref(true))
+// Landscape phones get a denser vault board: smaller records side by side.
+const isCompactLayout = useMediaQuery('(min-width: 768px) and (max-height: 620px)')
 
 const creationKey = ref(0)
 const showCreation = ref(false)
@@ -146,7 +148,7 @@ onMounted(async () => {
   <div class="relative min-h-screen bg-terminal-background font-mono text-theme-primary">
     <PageContentRail width="narrow" class="flex flex-col items-center justify-center">
       <div class="flex w-full flex-col items-center" :class="{ flicker: isFlickering }">
-        <PageHeader title="Welcome to Fallout Shelter" centered />
+        <PageHeader v-if="!isCompactLayout" title="Welcome to Fallout Shelter" centered />
 
         <Alert
           v-if="loadingVaults"
@@ -185,20 +187,39 @@ onMounted(async () => {
         />
 
         <div v-if="sortedVaults.length && !showCreation" class="order-1 w-full max-w-4xl">
-          <h2 class="mb-4 text-2xl font-bold text-theme-primary">Your Vaults</h2>
-          <ul class="flex flex-col gap-4">
+          <h2
+            class="font-bold text-theme-primary"
+            :class="isCompactLayout ? 'mb-2 text-lg' : 'mb-4 text-2xl'"
+          >
+            Your Vaults
+          </h2>
+          <ul
+            :class="
+              isCompactLayout
+                ? 'grid grid-cols-[repeat(auto-fit,minmax(22rem,1fr))] gap-3'
+                : 'flex flex-col gap-4'
+            "
+          >
             <li
               v-for="vault in sortedVaults"
               :key="vault.id"
               @click="selectVault(vault.id)"
-              class="cursor-pointer overflow-hidden rounded-lg border border-theme-primary/30 bg-surface shadow-md transition duration-200 hover:border-theme-primary hover:bg-surface-raised"
+              class="vault-card cursor-pointer overflow-hidden rounded-lg border border-theme-primary/30 bg-surface shadow-md transition duration-200 hover:border-theme-primary hover:bg-surface-raised"
               :class="{
                 'border-theme-primary bg-surface-raised shadow-glow-lg':
                   selectedVaultId === vault.id,
               }"
             >
-              <div class="grid gap-4 p-4 md:grid-cols-[11.25rem_1fr]">
+              <div
+                class="grid"
+                :class="
+                  isCompactLayout
+                    ? 'grid-cols-1 gap-2 p-2'
+                    : 'gap-4 p-4 md:grid-cols-[11.25rem_1fr]'
+                "
+              >
                 <section
+                  v-if="!isCompactLayout"
                   class="min-h-48 overflow-hidden rounded-md border border-theme-primary bg-surface-sunken p-4 md:min-h-0"
                   :aria-label="`Vault ${vault.number} terminal`"
                 >
@@ -232,21 +253,57 @@ onMounted(async () => {
                 </section>
 
                 <section class="min-w-0">
-                  <header class="mb-4 flex items-start justify-between gap-4">
+                  <header
+                    class="flex items-start justify-between"
+                    :class="isCompactLayout ? 'mb-2 gap-2' : 'mb-4 gap-4'"
+                  >
                     <div>
-                      <p class="text-[0.65rem] font-bold tracking-[0.12em] text-theme-primary">
+                      <p
+                        v-if="!isCompactLayout"
+                        class="text-[0.65rem] font-bold tracking-[0.12em] text-theme-primary"
+                      >
                         VAULT RECORD
                       </p>
-                      <h3 class="mt-1 text-xl font-bold text-theme-primary">
-                        Vault {{ vault.number }}
-                      </h3>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <h3
+                          class="font-bold text-theme-primary"
+                          :class="isCompactLayout ? 'text-base' : 'mt-1 text-xl'"
+                        >
+                          Vault {{ vault.number }}
+                        </h3>
+                        <span
+                          v-if="isCompactLayout"
+                          class="flex items-center gap-1 text-[0.55rem] font-bold tracking-[0.08em]"
+                          :class="
+                            vault.runtime_state === 'paused' ? 'text-warning' : 'text-theme-primary'
+                          "
+                        >
+                          <Icon
+                            :icon="
+                              vault.runtime_state === 'paused'
+                                ? 'mdi:pause-circle'
+                                : 'mdi:check-circle'
+                            "
+                            class="h-3 w-3"
+                          />
+                          {{ vaultRuntimeLabel(vault) }}
+                        </span>
+                      </div>
                     </div>
-                    <p class="text-right text-xs text-theme-primary/60">
+                    <p
+                      class="text-right text-theme-primary/60"
+                      :class="isCompactLayout ? 'text-[0.6rem]' : 'text-xs'"
+                    >
                       Updated {{ formatDateTime(vault.updated_at) }}
                     </p>
                   </header>
 
-                  <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                  <div
+                    class="vault-metrics grid"
+                    :class="
+                      isCompactLayout ? 'grid-cols-4 gap-1' : 'grid-cols-2 gap-2 lg:grid-cols-4'
+                    "
+                  >
                     <TerminalMetric
                       icon="mdi:coins"
                       label="Caps"
@@ -274,9 +331,14 @@ onMounted(async () => {
                   </div>
 
                   <div
-                    class="mt-4 grid grid-cols-2 gap-3 border-t border-theme-primary/20 pt-4 lg:grid-cols-3"
+                    class="vault-resources grid border-t border-theme-primary/20"
+                    :class="
+                      isCompactLayout
+                        ? 'mt-2 grid-cols-3 gap-2 pt-2'
+                        : 'mt-4 grid-cols-2 gap-3 pt-4 lg:grid-cols-3'
+                    "
                   >
-                    <div class="grid gap-1.5">
+                    <div class="vault-resource grid gap-0.5">
                       <span><Icon icon="mdi:flash" /> Power</span
                       ><strong>{{ vault.power }} / {{ vault.power_max }}</strong>
                       <Progress
@@ -284,7 +346,7 @@ onMounted(async () => {
                         class="h-1.5"
                       />
                     </div>
-                    <div class="grid gap-1.5">
+                    <div class="vault-resource grid gap-0.5">
                       <span><Icon icon="mdi:silverware" /> Food</span
                       ><strong>{{ vault.food }} / {{ vault.food_max }}</strong>
                       <Progress
@@ -292,7 +354,7 @@ onMounted(async () => {
                         class="h-1.5"
                       />
                     </div>
-                    <div class="grid gap-1.5">
+                    <div class="vault-resource grid gap-0.5">
                       <span><Icon icon="mdi:water" /> Water</span
                       ><strong>{{ vault.water }} / {{ vault.water_max }}</strong>
                       <Progress
@@ -306,12 +368,14 @@ onMounted(async () => {
 
               <!-- Action Buttons -->
               <div
-                class="flex items-center gap-2 border-t border-theme-primary/20 px-4 pb-4 pt-4 max-sm:flex-col"
+                class="flex items-center border-t border-theme-primary/20 max-sm:flex-col"
+                :class="isCompactLayout ? 'gap-1 p-2' : 'gap-2 px-4 pb-4 pt-4'"
               >
                 <Button
                   v-if="selectedVaultId !== vault.id"
                   variant="outline"
                   class="w-full"
+                  :size="isCompactLayout ? 'sm' : 'default'"
                   @click.stop="selectVault(vault.id)"
                 >
                   Select Vault
@@ -320,6 +384,7 @@ onMounted(async () => {
                   <Button
                     variant="default"
                     class="basis-3/4 border-2 border-theme-primary shadow-glow-sm hover:shadow-glow-md"
+                    :size="isCompactLayout ? 'sm' : 'default'"
                     @click.stop="loadVault(vault.id)"
                   >
                     Load Vault
@@ -327,6 +392,7 @@ onMounted(async () => {
                   <Button
                     variant="destructive"
                     class="basis-1/4 border-dashed border-danger/70 bg-transparent text-danger hover:bg-danger/10"
+                    :size="isCompactLayout ? 'sm' : 'default'"
                     :disabled="deletingVault === vault.id"
                     @click.stop="deleteVault(vault.id)"
                   >
@@ -338,7 +404,11 @@ onMounted(async () => {
           </ul>
         </div>
 
-        <div v-if="canCreateVault && sortedVaults.length" class="order-2 mt-6">
+        <div
+          v-if="canCreateVault && sortedVaults.length"
+          class="order-2"
+          :class="isCompactLayout ? 'mt-3' : 'mt-6'"
+        >
           <Button
             variant="ghost"
             size="sm"
@@ -364,3 +434,27 @@ onMounted(async () => {
   />
   <FirstRunSetupModal v-if="showFirstRunSetup" />
 </template>
+
+<style scoped>
+/* Short landscape keeps only the metric values; the four columns are too narrow
+   for the labels, and the icons already carry their identity. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .vault-metrics :deep(.terminal-metric p:first-child) {
+    display: none;
+  }
+
+  .vault-resources {
+    gap: 0.375rem;
+  }
+
+  .vault-resource span,
+  .vault-resource strong {
+    font-size: 0.75rem;
+  }
+
+  .vault-resource span :deep(svg) {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+}
+</style>

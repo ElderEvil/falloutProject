@@ -16,6 +16,7 @@ export type RoomPart =
   | 'dwellerList'
   | 'arena'
   | 'overseerBriefing'
+  | 'overseerOversight'
   | 'actions'
   | 'radioControls'
   | 'training'
@@ -126,7 +127,7 @@ export function getRoomDetailParts(
 
   const parts: RoomPart[] = ['preview', 'info']
   if (isBarbershop(room)) parts.push('barbershop')
-  if (isOverseersOffice(room)) parts.push('overseerBriefing')
+  if (isOverseersOffice(room)) parts.push('overseerBriefing', 'overseerOversight')
   if (isStorageRoom(room)) parts.push('storageMaintenance')
   if (isRadioRoom(room)) parts.push('radioStats')
   else if (producesResources(room)) parts.push('productionStats')

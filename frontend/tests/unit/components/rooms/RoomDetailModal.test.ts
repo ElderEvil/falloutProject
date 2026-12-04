@@ -361,6 +361,16 @@ describe('RoomDetailModal', () => {
       expect(wrapper.text()).toContain('1 INCIDENT REQUIRES RESPONSE')
     })
 
+    it('keeps the petition desk in the Office and out of every other room', async () => {
+      const office = mountRoom({ name: "Overseer's Office", ability: null })
+      await flushPromises()
+      expect(office.find('.overseer-oversight').exists()).toBe(true)
+
+      const diner = mountRoom({ name: 'Diner', category: 'production' })
+      await flushPromises()
+      expect(diner.find('.overseer-oversight').exists()).toBe(false)
+    })
+
     it.each([true, false])('renders the dialog body only while open=%s', (open) => {
       const wrapper = mountRoom({}, { modelValue: open })
 

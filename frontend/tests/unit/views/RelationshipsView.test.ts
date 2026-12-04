@@ -9,21 +9,9 @@ import { usePregnancyStore } from '@/modules/social/stores/pregnancy'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
-import type { PetitionBoard, PetitionCase } from '@/modules/social/models/petition'
 
 // Mock Iconify
 vi.mock('@iconify/vue', () => createIconifyMock())
-
-const { getBoard, recallOverseer, rule } = vi.hoisted(() => ({
-  getBoard: vi.fn(),
-  recallOverseer: vi.fn(),
-  rule: vi.fn(),
-}))
-
-vi.mock('@/modules/social/api/petition', () => ({ petitionApi: { getBoard, rule } }))
-vi.mock('@/modules/social/api/overseer', () => ({
-  overseerApi: { appoint: vi.fn(), recall: recallOverseer },
-}))
 
 // Mock the components
 vi.mock('@/core/components/common/SidePanel.vue', () => ({
@@ -56,35 +44,6 @@ const mockToast = createToastMock()
 vi.mock('@/core/composables/useToast', () => ({
   useToast: () => mockToast,
 }))
-
-const petitionCase = (id: string, requester: string, subject: string): PetitionCase => ({
-  relationship_id: id,
-  requester_id: requester,
-  subject_id: subject,
-  tier: 'rivalry',
-  quote: 'They cannot share a room.',
-  neglected_ticks: 0,
-  options: [
-    { key: 'separate', label: 'Separate them', detail: 'Pull them out.', cost_caps: 0 },
-    { key: 'reconcile', label: 'Reconcile', detail: 'Warm them up.', cost_caps: 50 },
-  ],
-})
-
-const vacantBoard: PetitionBoard = {
-  capacity: 1,
-  grace_ticks: 3,
-  souring_decays_affinity: true,
-  overseer: null,
-  cases: [],
-}
-
-const seatedBoard = (capacity: number, cases: PetitionCase[]): PetitionBoard => ({
-  capacity,
-  grace_ticks: 3,
-  souring_decays_affinity: true,
-  overseer: { dweller_id: 'holder', name: 'Nora', authority: capacity === 2 ? 9 : 7 },
-  cases,
-})
 
 describe('RelationshipsView', () => {
   let router: ReturnType<typeof createRouter>
@@ -123,8 +82,6 @@ describe('RelationshipsView', () => {
     dwellerStore.allDwellers = []
     authStore.user = { is_superuser: false } as never
     authStore.token = 'mock-token'
-    getBoard.mockReset().mockResolvedValue(vacantBoard)
-    recallOverseer.mockReset().mockResolvedValue(undefined)
 
     router = createRouter({
       history: createMemoryHistory(),
@@ -285,73 +242,29 @@ describe('RelationshipsView', () => {
       expect(relationshipStore.fetchVaultRelationships).toHaveBeenCalledWith('test-vault-id')
       expect(pregnancyStore.fetchVaultPregnancies).toHaveBeenCalledWith('test-vault-id')
       expect(dwellerStore.fetchAllDwellers).toHaveBeenCalledWith('test-vault-id')
-      expect(getBoard).toHaveBeenCalledWith('test-vault-id')
     })
   })
 
-  describe('Tensions board', () => {
+  describe('Tensions tab', () => {
     const openTensions = async (wrapper: Awaited<ReturnType<typeof mountView>>) => {
       await wrapper.findAll('[role="tab"]')[1]!.trigger('mousedown')
       await flushPromises()
     }
 
-    const oversightCases: [string, PetitionBoard, string][] = [
-      ['a vacant chair', vacantBoard, 'OVERSIGHT · vacant · 1 case'],
-      ['a seat at base capacity', seatedBoard(1, []), 'OVERSIGHT · Nora · authority 7 · 1 case'],
-      [
-        'a seat that opens two cases',
-        seatedBoard(2, [petitionCase('rel-1', 'd1', 'd2'), petitionCase('rel-2', 'd3', 'd4')]),
-        'OVERSIGHT · Nora · authority 9 · 2 cases',
-      ],
-    ]
-
-    it.each(oversightCases)('writes the oversight line for %s', async (_state, board, copy) => {
-      getBoard.mockResolvedValue(board)
+    it("points rulings at the Overseer's Office instead of ruling from the tab", async () => {
       const wrapper = await mountView()
       await openTensions(wrapper)
 
-      expect(wrapper.find('.overseer-label').text()).toBe(copy)
-      expect(wrapper.findAll('.overseer-recall')).toHaveLength(board.overseer ? 1 : 0)
-    })
-
-    it('renders one panel per case on the board', async () => {
-      getBoard.mockResolvedValue(
-        seatedBoard(2, [petitionCase('rel-1', 'd1', 'd2'), petitionCase('rel-2', 'd3', 'd4')])
-      )
-      dwellerStore.allDwellers = [
-        { id: 'd1', first_name: 'Alice' },
-        { id: 'd2', first_name: 'Bob' },
-        { id: 'd3', first_name: 'Cleo' },
-        { id: 'd4', first_name: 'Dee' },
-      ] as never
-
-      const wrapper = await mountView()
-      await openTensions(wrapper)
-
-      expect(wrapper.findAll('.petition-panel')).toHaveLength(2)
-      expect(wrapper.text()).toContain('Alice vs Bob')
-      expect(wrapper.text()).toContain('Cleo vs Dee')
-    })
-
-    it('shows the empty state when the board has no cases', async () => {
-      const wrapper = await mountView()
-      await openTensions(wrapper)
-
+      expect(wrapper.find('.tensions-rulings').text()).toContain("Overseer's Office")
+      expect(wrapper.find('.overseer-header').exists()).toBe(false)
       expect(wrapper.findAll('.petition-panel')).toHaveLength(0)
-      expect(wrapper.find('.petition-empty').text()).toContain('No cases on the board')
     })
 
-    it('recalls the seat and refetches the board', async () => {
-      getBoard.mockResolvedValue(seatedBoard(1, []))
+    it('no longer reads the petition board itself', async () => {
       const wrapper = await mountView()
       await openTensions(wrapper)
 
-      await wrapper.find('.overseer-recall').trigger('click')
-      await flushPromises()
-
-      expect(recallOverseer).toHaveBeenCalledWith('test-vault-id')
-      expect(getBoard).toHaveBeenCalledTimes(2)
-      expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('chair is vacant'))
+      expect(wrapper.find('.petition-empty').exists()).toBe(false)
     })
   })
 })

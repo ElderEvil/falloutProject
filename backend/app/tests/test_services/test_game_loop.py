@@ -506,6 +506,8 @@ class TestUpdateRoomRelationships:
                 "app.services.game_tick.family_tick.notify_open_petition",
                 new_callable=AsyncMock,
                 return_value=False,
+            ),
+            patch(
                 "app.services.petition_service.petition_service.tick_neglect",
                 new_callable=AsyncMock,
                 return_value={"ignored": 0, "soured": 0, "cleared": 0},

@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 
 from app import crud
+from app.api.tasks import VAULT_TICK_LOCK_PREFIX
 from app.core.config import settings
 from app.core.enums import IncidentType
 from app.crud.storage import storage as storage_crud
@@ -98,6 +99,22 @@ async def test_manual_tick(async_client, async_session, superuser_token_headers,
     await async_session.refresh(vault)
     # Dwellers produce; food or water must rise even if power is consumed.
     assert vault.food > initial_food or vault.water > initial_water
+
+
+async def test_manual_tick_refuses_while_a_tick_is_already_running(
+    async_client, async_session, superuser_token_headers, superuser, _shared_fake_redis
+):
+    """The manual tick shares the scheduler's per-vault lease; overlapping it would double the tick."""
+    vault = await vault_service.initiate_vault(
+        db_session=async_session, obj_in=VaultNumber(number=995), user_id=superuser.id
+    )
+    await _shared_fake_redis.set(f"{VAULT_TICK_LOCK_PREFIX}{vault.id}", "held", nx=True, ex=60)
+
+    response = await async_client.post(f"/game/vaults/{vault.id}/tick", headers=superuser_token_headers)
+
+    assert response.status_code == 409
+    # The refused call must not release someone else's lease.
+    assert await _shared_fake_redis.get(f"{VAULT_TICK_LOCK_PREFIX}{vault.id}") == "held"
 
 
 async def test_manual_tick_denies_a_vault_owner(async_client, async_session, normal_user_token_headers):

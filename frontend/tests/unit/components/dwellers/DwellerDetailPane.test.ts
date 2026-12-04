@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vite-plus/test'
+import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { createToastMock } from '../../helpers/mocks'
 import { ref } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import DwellerDetailPane from '@/modules/dwellers/components/DwellerDetailPane.vue'
@@ -9,11 +11,23 @@ import {
 } from '../../helpers/dwellerDetailContext'
 import type { Dweller } from '@/modules/dwellers/models/dweller'
 
+const { getBoard, appoint } = vi.hoisted(() => ({ getBoard: vi.fn(), appoint: vi.fn() }))
+const mockToast = createToastMock()
+
+vi.mock('@/modules/social/api/petition', () => ({ petitionApi: { getBoard, rule: vi.fn() } }))
+vi.mock('@/modules/social/api/overseer', () => ({
+  overseerApi: { appoint, recall: vi.fn() },
+}))
+vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
+
 let pinia: ReturnType<typeof createPinia>
 
 beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
+  vi.clearAllMocks()
+  getBoard.mockResolvedValue({ capacity: 1, overseer: null, cases: [] })
+  appoint.mockReset()
   const flags = useFeatureFlagsStore()
   flags.raceMechanics = true
   flags.factionMechanics = true
@@ -44,7 +58,10 @@ const dweller = {
 } as unknown as Dweller
 
 function mountPane(currentDweller: Dweller = dweller, embedded = false) {
-  const ctx = createMockDwellerDetailContext({ dweller: ref(currentDweller) as never })
+  const ctx = createMockDwellerDetailContext({
+    dweller: ref(currentDweller) as never,
+    vaultId: ref('vault-1'),
+  } as never)
   return mountWithDwellerContext(DwellerDetailPane, {
     context: ctx,
     props: { embedded },
@@ -114,5 +131,47 @@ describe('DwellerDetailPane header lockup', () => {
       false
     )
     expect(wrapper.text()).not.toContain('Ageless · Radiation Immune')
+  })
+})
+
+describe('DwellerDetailPane overseer seat', () => {
+  it('no longer offers the chair from the pane — assignment offers it instead', async () => {
+    const wrapper = mountPane()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Appoint as Overseer')
+    expect(wrapper.find('.overseer-recall').exists()).toBe(false)
+  })
+
+  it('offers Recall to the seated holder', async () => {
+    getBoard.mockResolvedValue({
+      capacity: 2,
+      overseer: { dweller_id: dweller.id, name: 'Nora Vance', authority: 9 },
+      cases: [],
+    })
+    const wrapper = mountPane()
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-recall').exists()).toBe(true)
+  })
+
+  it('reveals the seat after retrying a failed board read', async () => {
+    getBoard.mockRejectedValueOnce(new Error('board unavailable'))
+    getBoard.mockResolvedValueOnce({
+      capacity: 2,
+      overseer: { dweller_id: dweller.id, name: 'Nora Vance', authority: 9 },
+      cases: [],
+    })
+    const wrapper = mountPane()
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-recall').exists()).toBe(false)
+    expect(wrapper.find('.overseer-retry').exists()).toBe(true)
+
+    await wrapper.find('.overseer-retry').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-recall').exists()).toBe(true)
+    expect(wrapper.find('.overseer-retry').exists()).toBe(false)
   })
 })

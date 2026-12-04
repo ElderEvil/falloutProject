@@ -14,6 +14,7 @@ import { roomStyle, supportsRoomStyles } from '../models/room'
 import { useRoomStore } from '../stores/room'
 import { useRoomProduction } from '../composables/useRoomProduction'
 import { useRoomUpgrade } from '../composables/useRoomUpgrade'
+import { useVaultRosterComplete } from '@/modules/dwellers/composables/useVaultRoster'
 import { useRoomDwellers } from '../composables/useRoomDwellers'
 import { useRoomRush } from '../composables/useRoomRush'
 import { useRadioRoom } from '../composables/useRadioRoom'
@@ -38,6 +39,7 @@ import IncidentAftermath from './IncidentAftermath.vue'
 import CraftingPanel from '@/modules/crafting/components/CraftingPanel.vue'
 import StorageMaintenancePanel from '@/modules/storage/components/StorageMaintenancePanel.vue'
 import OverseerBriefing from '@/modules/vault/components/shell/OverseerBriefing.vue'
+import OverseerOversight from './OverseerOversight.vue'
 import type { OverseerBriefingData } from '@/modules/vault/models/overseerBriefing'
 import { useSound } from '@/core/composables/useSound'
 import { getRoomAmbienceKey, isThemedRoomKey } from '@/core/audio/soundManifest'
@@ -124,6 +126,12 @@ const { filter: dwellerStore } = useDwellerStore()
 const vaultDwellers = computed(() => dwellerStore.dwellers)
 
 const sceneCapacity = computed(() => (isElevatorRoom.value ? 1 : dwellerCapacity.value))
+
+// What the assignment picker needs to know before it can call a slot free.
+const workerCount = computed(() => assignedDwellers.value.filter((d) => !d.apprentice_stat).length)
+const hasApprentice = computed(() => assignedDwellers.value.some((d) => d.apprentice_stat))
+// Only a whole-vault roster can tell whether a slot is free; a filtered page cannot.
+const rosterComplete = useVaultRosterComplete()
 
 const { resourceIcon, roomImageUrl, roomGridImageUrl, productionInfo } = useRoomProduction(
   roomRef,
@@ -344,8 +352,14 @@ onUnmounted(() => {
             v-if="has('dwellerList') && !has('barbershop')"
             v-model:assignment-mode="assignmentMode"
             :ability="room.ability"
+            :capacity="dwellerCapacity"
+            :staffed="workerCount"
+            :apprentice-taken="hasApprentice"
+            :occupancy-known="rosterComplete"
             @assign-dweller="handleAssignDweller"
           />
+
+          <OverseerOversight v-if="has('overseerOversight')" :vault-id="vaultId" />
 
           <OverseerBriefing
             v-if="has('overseerBriefing') && overseerBriefing"

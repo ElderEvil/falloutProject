@@ -21,142 +21,48 @@ const getDwellerLevel = (dweller: DwellerShort) => dweller.level || 1
 </script>
 
 <template>
-  <div class="party-slots">
-    <div class="slots-label">
-      <Icon icon="mdi:account-group" class="inline-icon" />
+  <div class="party-slots rounded-lg border border-theme-primary/25 bg-surface p-3">
+    <div
+      class="slots-label mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.08em] text-theme-primary/70"
+    >
+      <Icon icon="mdi:account-group" class="size-4" />
       Party Slots ({{ selectedCount }} / {{ maxPartySize }})
     </div>
-    <div class="slots-grid">
+    <div class="slots-grid flex flex-wrap gap-2">
       <div
         v-for="slot in maxPartySize"
         :key="slot"
-        class="party-slot"
-        :class="{ filled: selectedDwellers[slot - 1] }"
+        class="party-slot flex h-11 min-w-0 max-w-full flex-auto items-center justify-center rounded-md border-2 border-dashed border-theme-primary/30 px-2.5 transition-colors"
+        :class="{
+          'filled border-solid border-theme-primary/60 bg-theme-primary/5':
+            selectedDwellers[slot - 1],
+        }"
       >
-        <div v-if="selectedDwellers[slot - 1]" class="slot-dweller">
-          <Icon icon="mdi:account" class="slot-icon" />
-          <div class="slot-info">
-            <span class="slot-name">{{ getDwellerName(selectedDwellers[slot - 1]) }}</span>
-            <span class="slot-level">Lv. {{ getDwellerLevel(selectedDwellers[slot - 1]) }}</span>
-          </div>
+        <div v-if="selectedDwellers[slot - 1]" class="slot-dweller flex w-full items-center gap-2">
+          <span class="slot-name min-w-0 truncate text-sm font-bold text-theme-primary">{{
+            getDwellerName(selectedDwellers[slot - 1])
+          }}</span>
+          <!-- The level belongs to the end of the row, not glued to the name. -->
+          <span class="slot-level ml-auto shrink-0 text-xs tabular-nums text-theme-primary/55"
+            >Lv. {{ getDwellerLevel(selectedDwellers[slot - 1]) }}</span
+          >
           <button
             type="button"
-            class="slot-remove"
+            class="slot-remove -mr-1.5 grid size-7 shrink-0 place-items-center rounded text-danger transition-colors hover:bg-danger/20 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary"
             :aria-label="`Remove ${getDwellerName(selectedDwellers[slot - 1])} from party`"
             @click="emit('remove', selectedDwellers[slot - 1].id)"
           >
-            <Icon icon="mdi:close" />
+            <Icon icon="mdi:close" class="size-4" />
           </button>
         </div>
-        <div v-else class="slot-empty">
-          <Icon icon="mdi:account-plus" class="slot-icon" />
-          <span>Empty Slot</span>
+        <div
+          v-else
+          class="slot-empty flex h-full w-full items-center justify-center gap-1.5 text-theme-primary/55"
+        >
+          <Icon icon="mdi:account-plus" class="size-4 shrink-0" />
+          <span class="text-xs">Empty Slot</span>
         </div>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.party-slots {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--color-theme-glow);
-  border-radius: 8px;
-  padding: 16px;
-}
-
-.slots-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.9rem;
-  font-weight: bold;
-  color: var(--color-theme-accent);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 12px;
-}
-
-.inline-icon {
-  font-size: 1.2rem;
-}
-
-.slots-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-
-.party-slot {
-  background: rgba(0, 0, 0, 0.4);
-  border: 2px dashed var(--color-theme-primary);
-  border-radius: 8px;
-  padding: 16px;
-  min-height: 80px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-}
-
-.party-slot.filled {
-  border-style: solid;
-  border-color: var(--color-theme-accent);
-  background: rgba(var(--color-theme-primary-rgb), 0.05);
-}
-
-.slot-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-theme-primary);
-  opacity: 0.5;
-}
-
-.slot-icon {
-  font-size: 2rem;
-}
-
-.slot-dweller {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.slot-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.slot-name {
-  font-weight: bold;
-  font-size: 0.85rem;
-  color: var(--color-theme-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.slot-level {
-  font-size: 0.75rem;
-  color: var(--color-theme-accent);
-}
-
-.slot-remove {
-  background: none;
-  border: none;
-  color: var(--color-danger);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  transition: all 0.2s;
-}
-
-.slot-remove:hover {
-  background: rgba(255, 68, 68, 0.2);
-}
-</style>

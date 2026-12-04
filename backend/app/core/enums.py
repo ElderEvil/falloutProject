@@ -548,6 +548,7 @@ class NotificationType(StrEnum):
     STORAGE_ITEM_UPGRADED = "storage_item_upgraded"
 
     RELATIONSHIP_FORMED = "relationship_formed"
+    PETITION_OPENED = "petition_opened"
     PREGNANCY_DETECTED = "pregnancy_detected"
     BABY_BORN = "baby_born"
 

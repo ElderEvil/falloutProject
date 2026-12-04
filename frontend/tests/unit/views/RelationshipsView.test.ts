@@ -244,4 +244,27 @@ describe('RelationshipsView', () => {
       expect(dwellerStore.fetchAllDwellers).toHaveBeenCalledWith('test-vault-id')
     })
   })
+
+  describe('Tensions tab', () => {
+    const openTensions = async (wrapper: Awaited<ReturnType<typeof mountView>>) => {
+      await wrapper.findAll('[role="tab"]')[1]!.trigger('mousedown')
+      await flushPromises()
+    }
+
+    it("points rulings at the Overseer's Office instead of ruling from the tab", async () => {
+      const wrapper = await mountView()
+      await openTensions(wrapper)
+
+      expect(wrapper.find('.tensions-rulings').text()).toContain("Overseer's Office")
+      expect(wrapper.find('.overseer-header').exists()).toBe(false)
+      expect(wrapper.findAll('.petition-panel')).toHaveLength(0)
+    })
+
+    it('no longer reads the petition board itself', async () => {
+      const wrapper = await mountView()
+      await openTensions(wrapper)
+
+      expect(wrapper.find('.petition-empty').exists()).toBe(false)
+    })
+  })
 })

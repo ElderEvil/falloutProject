@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as managementApi from '../api/management'
 import type { components } from '@/core/types/api.generated'
-import type { Dweller, DwellerShort } from '../models/dweller'
+import { isMature, type Dweller, type DwellerShort } from '../models/dweller'
+import { exclusionReason } from '../models/eligibility'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { audioManager } from '@/core/audio/audioManager'
 import { useToast } from '@/core/composables/useToast'
@@ -11,6 +12,8 @@ import { useDwellerFilterStore } from './dwellerFilter'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { getLineage, type LineageResponse } from '../services/lineageService'
+import { isOverseersOffice } from '@/modules/rooms/models/roomParts'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 type AutoAssignResponse = components['schemas']['AutoAssignResponse']
@@ -24,7 +27,11 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
   const assignmentMutations = new Map<string, { sequence: number; pending: number }>()
   const confirmedAssignments = new Map<
     string,
-    { roomId: string | null; status: Dweller['status'] | undefined }
+    {
+      roomId: string | null
+      status: Dweller['status'] | undefined
+      apprenticeStat?: DwellerShort['apprentice_stat']
+    }
   >()
   let confirmedSession: string | null = null
 
@@ -63,6 +70,12 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     confirmedSession = identity
   }
 
+  // The server writes the room's ability straight into `apprentice_stat`, so the room's
+  // own value is the truth until the roster is reloaded.
+  function apprenticeStatForRoom(roomId: string | null): DwellerShort['apprentice_stat'] {
+    return (roomFor(roomId)?.ability ?? null) as DwellerShort['apprentice_stat']
+  }
+
   function roomFor(roomId: string | null) {
     return roomId ? (roomStore.rooms.find((room) => room.id === roomId) ?? null) : null
   }
@@ -70,22 +83,31 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
   function assignmentBaseline(dwellerId: string): {
     roomId: string | null
     status: Dweller['status'] | undefined
+    apprenticeStat: DwellerShort['apprentice_stat']
   } {
     const dweller =
       filterStore.dwellers.find((d) => d.id === dwellerId) ??
       filterStore.allDwellers.find((d) => d.id === dwellerId)
-    return { roomId: dweller?.room_id ?? null, status: dweller?.status }
+    return {
+      roomId: dweller?.room_id ?? null,
+      status: dweller?.status,
+      apprenticeStat: (dweller?.apprentice_stat ?? null) as DwellerShort['apprentice_stat'],
+    }
   }
 
   function patchRoomAssignment(
     dwellerId: string,
     roomId: string | null,
-    status?: Dweller['status']
+    status?: Dweller['status'],
+    apprenticeStat?: DwellerShort['apprentice_stat']
   ): void {
+    // The apprentice slot decides whether the room counts this dweller as a worker, so it
+    // travels with the assignment instead of waiting for the next roster load.
     const patchListing = (dweller: DwellerShort): DwellerShort => ({
       ...dweller,
       room_id: roomId,
       ...(status ? { status } : {}),
+      ...(apprenticeStat !== undefined ? { apprentice_stat: apprenticeStat } : {}),
     })
     const index = filterStore.dwellers.findIndex((d) => d.id === dwellerId)
     const current = filterStore.dwellers[index]
@@ -107,6 +129,48 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     }
   }
 
+  /** Whether the roster has since moved this dweller out of the room it was posted to. */
+  function assignmentMovedOn(dwellerId: string, roomId: string): boolean {
+    const roster = filterStore.allDwellers.length ? filterStore.allDwellers : filterStore.dwellers
+    const entry = roster.find((candidate) => candidate.id === dwellerId)
+    // A roster that never tracked the dweller cannot disprove the move the server confirmed.
+    if (!entry) return false
+    return (entry.room_id ?? null) !== roomId
+  }
+
+  /** Offer the chair to a dweller placed in the Office; the seat is never taken silently. */
+  async function offerOverseerSeat(roomId: string, assigned: Dweller): Promise<void> {
+    // Same rule and same wording as every other roster surface.
+    if (exclusionReason(assigned, 'overseer')) return
+    const vaultId = useVaultStore().activeVaultId
+    if (!vaultId) return
+    const identity = sessionIdentity()
+    const rooms = useRoomStore()
+    const find = () => rooms.rooms.find((candidate) => candidate.id === roomId) ?? null
+    let room = find()
+    if (!room) {
+      // A move can land before the layout is loaded (chat, deep link); read it once rather
+      // than skipping the offer — once the chair has no button, silence is a dead end.
+      try {
+        await rooms.fetchRooms(vaultId)
+      } catch {
+        return
+      }
+      // The wait can outlive the assignment: a recall or a new session must not produce an offer.
+      if (sessionIdentity() !== identity || useVaultStore().activeVaultId !== vaultId) return
+      if (assignmentMovedOn(assigned.id, roomId)) return
+      room = find()
+    }
+    if (!isOverseersOffice(room)) return
+    const boardStore = usePetitionBoardStore()
+    // An unread board cannot tell the holder from a newcomer, so ask before offering.
+    if (!boardStore.boardFor(vaultId) && !(await boardStore.fetchBoard(vaultId))) return
+    // The holder already sits there; re-offering the chair would be noise.
+    if (boardStore.boardFor(vaultId)?.overseer?.dweller_id === assigned.id) return
+    const name = `${assigned.first_name} ${assigned.last_name ?? ''}`.trim()
+    boardStore.offerSeat(vaultId, assigned.id, name)
+  }
+
   async function assignDwellerToRoom(dwellerId: string, roomId: string): Promise<Dweller> {
     const identity = sessionIdentity()
     scopeConfirmedAssignmentsToSession(identity)
@@ -122,23 +186,36 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       confirmedAssignments.set(dwellerId, {
         roomId,
         status: data.status,
+        apprenticeStat: isMature(data) ? null : apprenticeStatForRoom(roomId),
       })
       if (!ownsAssignmentMutation(dwellerId, mutation)) {
         return data
       }
 
-      patchRoomAssignment(dwellerId, roomId, data.status)
+      patchRoomAssignment(
+        dwellerId,
+        roomId,
+        data.status,
+        isMature(data) ? null : apprenticeStatForRoom(roomId)
+      )
       if (dwellerId in filterStore.detailedDwellers) {
         filterStore.detailedDwellers[dwellerId] = data
       }
 
       audioManager.play('cardDrop', 'ui')
 
+      await offerOverseerSeat(roomId, data)
+
       return data
     } catch (error) {
       if (ownsAssignmentMutation(dwellerId, mutation) && sessionIdentity() === identity) {
         const confirmed = confirmedAssignments.get(dwellerId)
-        patchRoomAssignment(dwellerId, confirmed?.roomId ?? null, confirmed?.status)
+        patchRoomAssignment(
+          dwellerId,
+          confirmed?.roomId ?? null,
+          confirmed?.status,
+          confirmed?.apprenticeStat
+        )
       }
       handleStoreError(error, `Failed to assign dweller ${dwellerId} to room ${roomId}`)
       throw error
@@ -222,7 +299,12 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     } catch (error) {
       if (ownsAssignmentMutation(dwellerId, mutation) && sessionIdentity() === identity) {
         const confirmed = confirmedAssignments.get(dwellerId)
-        patchRoomAssignment(dwellerId, confirmed?.roomId ?? null, confirmed?.status)
+        patchRoomAssignment(
+          dwellerId,
+          confirmed?.roomId ?? null,
+          confirmed?.status,
+          confirmed?.apprenticeStat
+        )
       }
       handleStoreError(error, `Failed to unassign dweller ${dwellerId}`)
       throw error

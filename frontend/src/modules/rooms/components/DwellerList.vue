@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
-import {
-  ADULT_AGE_GROUPS,
-  getAbilityConfig,
-  isAvailableUnassignedDweller,
-  type SpecialKey,
-} from '@/modules/dwellers/models/dweller'
+import { getAbilityConfig, type SpecialKey } from '@/modules/dwellers/models/dweller'
+import { eligibleDwellers } from '@/modules/dwellers/models/eligibility'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import DwellerAssignmentRow from './DwellerAssignmentRow.vue'
 import { useRoomStore } from '../stores/room'
 
@@ -14,15 +11,30 @@ interface Props {
   ability: string | null
   title?: string
   emptyText?: string
+  /** Workers the room can hold in total. */
+  capacity?: number
+  /** Workers already posted there, so the picker can call the room full. */
+  staffed?: number
+  /** True when the room's single apprentice slot is already filled. */
+  apprenticeTaken?: boolean
+  /**
+   * False while the roster in hand is a filtered page: capacity counts cannot be trusted,
+   * so the picker refuses rather than offering a slot that may not be free.
+   */
+  occupancyKnown?: boolean
 }
 
-const props = defineProps<Props>()
+// Vue casts an absent Boolean prop to false, so the default must be explicit.
+const props = withDefaults(defineProps<Props>(), { occupancyKnown: true })
 
 const emit = defineEmits<{
   assignDweller: [dwellerId: string]
 }>()
 
 const { filter: dwellerStore } = useDwellerStore()
+// The whole vault where it is loaded, the filtered page otherwise: a roster filter must not
+// hide a candidate from the picker.
+const rosterSource = useVaultRoster()
 type AssignmentMode = 'worker' | 'apprentice'
 
 const assignmentMode = defineModel<AssignmentMode | null>('assignmentMode', { default: null })
@@ -33,29 +45,28 @@ const abilityKey = computed<SpecialKey | null>(() => {
   return props.ability!.toLowerCase() as SpecialKey
 })
 
-const byAbilityThenName = (
-  a: (typeof dwellerStore.dwellers)[number],
-  b: (typeof dwellerStore.dwellers)[number]
-) => {
-  const key = abilityKey.value
-  if (key) {
-    const diff = (b[key] ?? 0) - (a[key] ?? 0)
-    if (diff !== 0) return diff
-  }
-  return `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`)
-}
+// Room rules and the room's own ranking both come from the shared layer.
+const roster = computed(() => {
+  const apprentice = assignmentMode.value === 'apprentice'
+  // While the roster is a filtered page, a count can be short, so the picker does not claim a
+  // slot is free — it offers everyone the room rules allow and lets the server hold the line.
+  // Refusing the whole list instead was worse: the picker went empty on every cold open.
+  const known = props.occupancyKnown !== false
+  return eligibleDwellers(rosterSource.value, {
+    feature: apprentice ? 'room-apprentice' : 'room-worker',
+    preference: abilityKey.value,
+    slots: known
+      ? apprentice
+        ? 1
+        : (props.capacity ?? Number.POSITIVE_INFINITY)
+      : Number.POSITIVE_INFINITY,
+    occupied: known ? (apprentice ? (props.apprenticeTaken ? 1 : 0) : (props.staffed ?? 0)) : 0,
+  })
+})
 
-const availableDwellers = computed(() =>
-  dwellerStore.dwellers
-    .filter(
-      (dweller) =>
-        isAvailableUnassignedDweller(dweller) &&
-        (assignmentMode.value === 'apprentice'
-          ? !ADULT_AGE_GROUPS.has(dweller.age_group)
-          : ADULT_AGE_GROUPS.has(dweller.age_group))
-    )
-    .sort(byAbilityThenName)
-)
+const occupancyUnknown = computed(() => props.occupancyKnown === false)
+const availableDwellers = computed(() => roster.value.candidates)
+const blockedDwellers = computed(() => roster.value.blocked)
 
 const pickDweller = (dwellerId: string) => {
   assignmentMode.value = null
@@ -84,6 +95,9 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
         ×
       </button>
     </div>
+    <p v-if="occupancyUnknown" class="picker-note">
+      Slot count still loading — the room will refuse if it is full
+    </p>
     <ul v-if="availableDwellers.length" class="picker-list">
       <DwellerAssignmentRow
         v-for="dweller in availableDwellers"
@@ -94,7 +108,19 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
         @activate="pickDweller($event)"
       />
     </ul>
-    <p v-if="!availableDwellers.length" class="picker-empty">
+    <ul
+      v-if="blockedDwellers.length"
+      class="picker-blocked"
+      aria-label="Dwellers who cannot be picked"
+    >
+      <li v-for="entry in blockedDwellers" :key="entry.dweller.id" class="blocked-row">
+        <span class="blocked-name">
+          {{ entry.dweller.first_name }} {{ entry.dweller.last_name }}
+        </span>
+        <span class="blocked-reason">{{ entry.reason }}</span>
+      </li>
+    </ul>
+    <p v-if="!availableDwellers.length && !blockedDwellers.length" class="picker-empty">
       {{ emptyText ?? 'No available dwellers' }}
     </p>
   </div>
@@ -111,6 +137,13 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
   border-radius: 4px;
   max-height: 240px;
   overflow-y: auto;
+}
+
+.picker-note {
+  padding: 0.15rem 0.35rem;
+  font-size: 0.6875rem;
+  color: var(--color-theme-primary);
+  opacity: 0.7;
 }
 
 .picker-header {
@@ -156,5 +189,38 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The refusals still belong on screen: a name that vanishes without a word is
+   what made room assignment feel arbitrary. */
+.picker-blocked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0 0;
+  border-top: 1px dashed var(--color-theme-glow);
+  list-style: none;
+}
+
+.blocked-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.7rem;
+  color: var(--color-gray-500);
+}
+
+.blocked-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blocked-reason {
+  flex-shrink: 0;
+  color: var(--color-gray-400);
+  font-style: italic;
 }
 </style>

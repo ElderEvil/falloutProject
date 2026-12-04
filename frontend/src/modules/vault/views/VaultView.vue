@@ -20,6 +20,7 @@ import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.
 import WorldEventBanner from '@/modules/world-event/components/WorldEventBanner.vue'
 import RaidBanner from '@/modules/pvp/components/RaidBanner.vue'
 import { getOverseerAttentionCount } from '@/modules/vault/models/overseerBriefing'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers.vue'
 import WastelandPanel from '@/modules/exploration/components/WastelandPanel.vue'
 import IncidentAlert from '@/modules/combat/components/incidents/IncidentAlert.vue'
@@ -121,6 +122,13 @@ const overseerBriefing = computed(() => ({
 }))
 const overseerAttentionCount = computed(() => getOverseerAttentionCount(overseerBriefing.value))
 
+// The Office tile announces the petitions waiting inside it; without this the desk is only
+// discoverable by opening the room.
+const petitionBoardStore = usePetitionBoardStore()
+const petitionCaseCount = computed(
+  () => petitionBoardStore.boardFor(vaultId.value)?.cases.length ?? 0
+)
+
 const activeIncidents = computed(() => incidentStore.activeIncidents)
 const pendingIncidentReports = computed(() =>
   [...incidentStore.aftermaths.values()].filter((report) =>
@@ -197,6 +205,10 @@ const loadVaultData = async (id: string) => {
     } catch (error) {
       // Game state not available, continuing without it
     }
+    if (stale()) return
+
+    // The Office tile carries the open-case count; the read cannot fail the page.
+    void petitionBoardStore.fetchBoard(id)
     if (stale()) return
 
     // Start incident polling
@@ -407,6 +419,7 @@ const retryLoad = () => {
               :open-room-id="openRoomId"
               :overseer-briefing="overseerBriefing"
               :overseer-attention-count="overseerAttentionCount"
+              :petition-case-count="petitionCaseCount"
               @room-opened="openRoomId = null"
               @review-incidents="reviewActiveIncidents"
             />

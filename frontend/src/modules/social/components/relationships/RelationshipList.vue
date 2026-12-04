@@ -28,7 +28,7 @@
       :description="emptyHint"
     />
 
-    <div v-else class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
+    <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
       <div
         v-for="entry in resolvedRelationships"
         :key="entry.relationship.id"

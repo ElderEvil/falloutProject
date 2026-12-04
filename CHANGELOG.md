@@ -2,6 +2,64 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.1 (2026-12-04)
+
+### Bug Fixes
+
+* **rooms:** stop the dweller picker from going empty on a cold open ([#1689](https://github.com/ElderEvil/falloutProject/issues/1689)) 4616ee6
+
+## 3.77.0 (2026-12-04)
+
+### Features
+
+* **dwellers:** put the tray and the drop target on the eligibility layer ([#1686](https://github.com/ElderEvil/falloutProject/issues/1686)) 9769822
+
+### Bug Fixes
+
+* **quests:** give party slots one height and move the level off the name ([#1687](https://github.com/ElderEvil/falloutProject/issues/1687)) 71cadd7
+
+## 3.76.0 (2026-12-04)
+
+### Features
+
+* **dwellers:** one eligibility layer for every roster picker ([#1685](https://github.com/ElderEvil/falloutProject/issues/1685)) 6eaf91c
+
+## 3.75.0 (2026-12-04)
+
+### Features
+
+* **social:** rule on petitions in the Office, and widen the relationship grid ([#1684](https://github.com/ElderEvil/falloutProject/issues/1684)) 2c9ef9b
+
+## 3.74.1 (2026-12-04)
+
+### Bug Fixes
+
+* unify map and quest party picker UX ([#1681](https://github.com/ElderEvil/falloutProject/issues/1681)) dbbb429
+
+## 3.74.0 (2026-12-04)
+
+### Features
+
+* **social:** offer the overseer chair when a dweller joins the Office ([#1682](https://github.com/ElderEvil/falloutProject/issues/1682)) 32ad20e
+
+## 3.73.0 (2026-12-04)
+
+### Features
+
+* **social:** an ignored petition sours the pair ([#1680](https://github.com/ElderEvil/falloutProject/issues/1680)) 16c00eb
+
+## 3.72.0 (2026-12-04)
+
+### Features
+
+* **social:** the overseer seat — capacity two ([#1679](https://github.com/ElderEvil/falloutProject/issues/1679)) cf91ec4
+
+## 3.71.0 (2026-12-04)
+
+### Features
+
+* **social:** petitions — rule on the worst tension pair ([#1678](https://github.com/ElderEvil/falloutProject/issues/1678)) 1a56749
+
 ## 3.70.1 (2026-12-03)
 
 ### Bug Fixes

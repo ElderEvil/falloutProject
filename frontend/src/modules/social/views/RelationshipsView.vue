@@ -122,7 +122,8 @@ onMounted(async () => {
 usePolling(
   () => {
     if (vaultId.value && authStore.token) {
-      return relationshipStore.fetchVaultRelationships(vaultId.value, { silent: true })
+      const id = vaultId.value
+      return relationshipStore.fetchVaultRelationships(id, { silent: true })
     }
   },
   { interval: 30_000, immediate: false }
@@ -268,6 +269,10 @@ const separateDweller = async (dwellerId: string) => {
                 the state, and affinity has to climb back over the leave threshold to clear it.
               </p>
             </div>
+            <p class="tensions-rulings text-sm leading-6 text-theme-primary/60">
+              Rulings are not made from here: open the Overseer's Office to read the petitions on
+              its desk and rule on them.
+            </p>
             <RelationshipList
               v-if="vaultId"
               :vaultId="vaultId"

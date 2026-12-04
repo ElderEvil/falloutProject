@@ -120,7 +120,7 @@ const notificationCategories = [
   {
     key: 'social_activity',
     label: 'Social Activity',
-    description: 'Relationships, pregnancies, and births',
+    description: 'Relationships, pregnancies, births, and petitions',
   },
   { key: 'crafting', label: 'Crafting', description: 'Crafting completion updates' },
   {

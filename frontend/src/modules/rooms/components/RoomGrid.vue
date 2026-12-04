@@ -9,6 +9,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useTrainingStore } from '@/modules/progression/stores/training'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import { useRoomInteractions } from '../composables/useRoomInteractions'
@@ -46,6 +47,7 @@ interface Props {
   openRoomId?: string | null
   overseerBriefing?: OverseerBriefingData
   overseerAttentionCount?: number
+  petitionCaseCount?: number
 }
 
 const { incidents, highlightedRoomId, openRoomId, overseerBriefing, overseerAttentionCount } =
@@ -105,6 +107,10 @@ const lockedRowCount = computed(() => Math.max(yMax.value - buildYMax.value, 0))
 
 onMounted(() => {
   if (authStore.token) roomStore.fetchGridConfig()
+  // Room occupancy — how many workers a room holds, whether its apprentice slot is taken —
+  // is counted from the roster, so the rooms view needs the whole vault rather than the
+  // filtered page the dwellers view happens to have left behind.
+  if (authStore.token && vaultId.value) void dwellerStore.fetchAllDwellers(vaultId.value)
 })
 
 // Guards against a second build starting before the previous request settles,
@@ -218,6 +224,15 @@ const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Pr
   // (backend policy: one per production room) — gate adults on staffed
   // slots only; apprentices never count toward them.
   const dweller = roster.value.find((d) => d.id === dwellerId)
+  // A drop or tap could carry anyone a card was rendered for; the layer decides
+  // who is on the floor.
+  if (dweller) {
+    const blocked = exclusionReason(dweller, 'room-move')
+    if (blocked) {
+      toast.warning(`${firstName} ${lastName} cannot be moved: ${blocked.toLowerCase()}`)
+      return false
+    }
+  }
   if (targetRoom && (!dweller || ADULT_AGE_GROUPS.has(dweller.age_group))) {
     const capacity = getTrainingRoomCapacity(targetRoom)
     const staffedDwellers = roster.value.filter(
@@ -429,6 +444,7 @@ const closeDetailModal = () => {
           :is-power-outage="isPowerOutage"
           :incident="getRoomIncident(room.id)"
           :overseer-attention-count="overseerAttentionCount"
+          :petition-case-count="petitionCaseCount"
           :selected="selectedRoomId === room.id"
           :is-inner-room="room.name.toLowerCase() !== 'elevator' && !isRoomAtRowEnd(rooms, room)"
           :is-dragging-over="draggingOverRoomId === room.id"

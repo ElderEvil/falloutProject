@@ -4,8 +4,16 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from redis.asyncio import Redis
 
-from app.api.deps import CurrentActiveUser, CurrentSuperuser, DBSession, get_user_vault_or_403
+from app.api.deps import (
+    CurrentActiveUser,
+    CurrentSuperuser,
+    DBSession,
+    get_redis_client,
+    get_user_vault_or_403,
+)
+from app.api.tasks import acquire_vault_tick_lock, release_vault_tick_lock
 from app.core.enums import IncidentType
 from app.core.game_config import game_config
 from app.models.vault import Vault
@@ -33,6 +41,7 @@ from app.services.combat.incident_service import incident_service
 from app.services.game_loop_service import game_loop_service
 from app.services.vault.population import summarize as summarize_population
 from app.services.vault.vitals import get_history
+from app.utils.exceptions import ResourceConflictException
 from app.utils.serialize import serialize_optional_utc_datetime
 
 router = APIRouter(prefix="/game", tags=["Game"])
@@ -206,13 +215,23 @@ async def manual_tick(
     _: CurrentSuperuser,
     vault: Annotated[Vault, Depends(get_user_vault_or_403)],
     db_session: DBSession,
+    redis: Annotated[Redis, Depends(get_redis_client)],
 ) -> dict[str, Any]:
     """Manually trigger a game tick for a vault.
 
     Superuser only: this runs the full production tick, so a vault owner must not
-    be able to accelerate their own vault by calling it.
+    be able to accelerate their own vault by calling it. It takes the same per-vault
+    lease as the scheduled tick, because two overlapping ticks would both read the
+    notification guard as clear and both open the same petition ping.
     """
-    result = await game_loop_service.process_vault_tick(db_session, vault.id)
+    lease = await acquire_vault_tick_lock(redis, str(vault.id))
+    if lease is None:
+        msg = "A tick is already running for this vault."
+        raise ResourceConflictException(detail=msg)
+    try:
+        result = await game_loop_service.process_vault_tick(db_session, vault.id)
+    finally:
+        await release_vault_tick_lock(redis, str(vault.id), lease)
 
     return {
         "message": "Manual tick processed successfully",

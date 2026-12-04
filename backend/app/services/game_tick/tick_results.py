@@ -52,8 +52,17 @@ class EventsStats(TypedDict, total=False):
     events: list[dict[str, Any]]
 
 
+class NeglectStats(TypedDict):
+    """One tick of the petition deadline: cases counted, cases soured, cases cleared."""
+
+    ignored: int
+    soured: int
+    cleared: int
+
+
 class RelationshipsStats(TypedDict, total=False):
     relationships_updated: int
+    neglect: NeglectStats
 
 
 class PregnancyStats(TypedDict, total=False):
@@ -71,6 +80,7 @@ class BreedingStats(TypedDict, total=False):
     births: int
     children_aged: int
     adoptions: int
+    neglect: NeglectStats
 
 
 class ResourcesStats(TypedDict, total=False):

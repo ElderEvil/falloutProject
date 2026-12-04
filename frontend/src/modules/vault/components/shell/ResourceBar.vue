@@ -203,7 +203,7 @@ function handleKeydown(event: KeyboardEvent): void {
       <Tooltip>
         <TooltipTrigger as-child>
           <div
-            class="relative flex items-center space-x-1 rounded-md lg:space-x-2"
+            class="relative flex items-center rounded-md border border-theme-primary/25 bg-theme-primary/5 px-1.5 py-0.5 lg:space-x-2 lg:border-0 lg:bg-transparent lg:p-0"
             :class="
               isInteractive &&
               'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary'
@@ -212,11 +212,19 @@ function handleKeydown(event: KeyboardEvent): void {
           >
             <Icon
               :icon="props.icon"
-              class="h-6 w-6 transition-colors duration-300 lg:h-8 lg:w-8"
+              class="h-4 w-4 transition-colors duration-300 lg:h-8 lg:w-8"
               :class="iconColor"
             />
 
-            <div class="relative">
+            <!-- Short viewports read the value directly; the bar returns at lg. -->
+            <span
+              class="ml-0.5 font-mono text-xs font-bold tabular-nums lg:hidden"
+              aria-hidden="true"
+            >
+              {{ props.current }}/{{ props.max }}
+            </span>
+
+            <div class="relative ml-1 hidden lg:block">
               <div
                 class="relative h-6 rounded-full border-2 border-border bg-surface-raised overflow-hidden"
                 :class="props.navbar ? 'w-[3.25rem] lg:w-20 xl:w-24 2xl:w-28' : 'w-40'"

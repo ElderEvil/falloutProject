@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { ref } from 'vue'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
+import { useMediaQuery } from '@vueuse/core'
 import { flushPromises, mount } from '@vue/test-utils'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
 
@@ -44,6 +46,10 @@ vi.mock('@/core/utils/errorHandler', async (importOriginal) => ({
   handleStoreError: vi.fn(),
 }))
 vi.mock('@iconify/vue', () => createIconifyMock({ template: '<span />', props: [] }))
+vi.mock('@vueuse/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@vueuse/core')>()),
+  useMediaQuery: vi.fn(() => ref(false)),
+}))
 
 const broadcast = {
   id: 'broadcast-1',
@@ -57,8 +63,22 @@ const broadcast = {
 describe('GameControlPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useMediaQuery).mockReturnValue(ref(false))
     vaultStore.loadedVaults = {}
     roomStore.rooms = []
+  })
+
+  it('folds the control row behind a summary dock on short viewports', async () => {
+    vi.mocked(useMediaQuery).mockReturnValue(ref(true))
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    expect(wrapper.find('.game-control-scroller').exists()).toBe(false)
+
+    await wrapper.get('button[aria-label="Expand game controls"]').trigger('click')
+    expect(wrapper.find('.game-control-scroller').exists()).toBe(true)
+
+    await wrapper.get('button[aria-label="Collapse game controls"]').trigger('click')
+    expect(wrapper.find('.game-control-scroller').exists()).toBe(false)
   })
 
   it('keeps pause and spawn controls inside the panel box', () => {

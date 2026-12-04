@@ -352,7 +352,7 @@ const retryLoad = () => {
       <!-- Main Content Area -->
       <div class="main-content flicker" :class="{ collapsed: isCollapsed }">
         <div
-          class="container mx-auto flex flex-col items-center justify-center px-4 pt-8 pb-28 lg:px-8"
+          class="container mx-auto flex flex-col items-center justify-center px-4 pt-8 pb-36 lg:px-8"
         >
           <GameControlPanel v-if="vaultId" :vaultId="vaultId">
             <!-- Build lives in the control bar's right rail: docked and separate,

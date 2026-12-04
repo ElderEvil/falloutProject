@@ -76,27 +76,33 @@ Landscape is set on `MainActivity` in
 android:screenOrientation="sensorLandscape"
 ```
 
-`android init` regenerates that manifest; re-apply the attribute if the project is
-reinitialized. Use `userLandscape` instead if the app should honour the user's
-rotation lock.
+`android init` regenerates that manifest and `MainActivity.kt`; re-apply the
+orientation attribute and the immersive-mode code if the project is reinitialized.
+Use `userLandscape` instead if the app should honour the user's rotation lock.
 
 ## Landscape layout pass (2026-12-04)
 
 Verified on the same device after the first playthrough:
 
-- The header keeps Power, Food, Water, and Caps visible by dropping the metric
-  labels and compacting bars below `lg`; the `Vaults` label is icon-only there.
-  (`NavBar.vue`, `ResourceBar.vue`)
+- Compact HUD below `lg`: resource metrics render as icon+value pills without the
+  progress bars, population/happiness/caps use the same pill treatment, and the
+  `Vaults` label is icon-only. (`NavBar.vue`, `ResourceBar.vue`,
+  `PageHeaderMetric.vue`)
+- The game-control row collapses behind a summary dock (mode, game time, pause
+  state) below `max-height: 620px`; tapping it expands Pause/Radio/Build.
+  (`GameControlPanel.vue`)
+- Android runs immersive full-screen: system bars are hidden on start and when
+  focus returns; swiping from an edge reveals them transiently. (`MainActivity.kt`)
 - The dweller bulk-action toolbar wraps instead of clipping its last buttons.
   (`DwellerBulkActions.vue`)
 - The chat modal grows to `90vh`, and below `max-height: 620px` the transcript
   shrinks (`min-height: 0`) and its chrome tightens, so the composer stays on
   screen. (`DwellerChatModal.vue`, `DwellerChat.css`)
-- The vault page reserves bottom space so the fixed game-control bar no longer
-  covers the last card or locked row. (`VaultView.vue`)
+- The vault page reserves bottom space so the control dock no longer covers the
+  last card or locked row. (`VaultView.vue`)
 - `100dvh` replaces `100vh` in the shell and page heights, and the chat page
   subtracts `--chrome-height` so it fits under the fixed navbar.
-- The dweller bulk toolbar has a unit regression guard for the wrapping class.
+- The collapsed dock has a unit regression guard that toggles it open and closed.
 
 ## Known gaps
 
@@ -108,8 +114,7 @@ Verified on the same device after the first playthrough:
   push needs FCM plus a backend sender.
 - **Voice chat**: `getUserMedia`/`MediaRecorder` need `RECORD_AUDIO` and a native
   permission handler in `WryActivity`; not wired yet.
-- **UI**: landscape is usable after the pass above, but portrait is still locked out
-  and depth screens (quests, objectives) leave large empty columns at this width.
-  Touch-sized targets are already in place.
+- **UI**: portrait is still locked out, and depth screens (quests, objectives) leave
+  large empty columns at this width. Touch-sized targets are already in place.
 - **OAuth**: still hidden on desktop and would need an App Links/deep-link return flow.
 - **Release**: no signing keystore, AAB, or Android CI job yet.

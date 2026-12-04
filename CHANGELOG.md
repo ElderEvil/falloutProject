@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.0 (2026-12-04)
+
+### Features
+
+* **dwellers:** put the tray and the drop target on the eligibility layer ([#1686](https://github.com/ElderEvil/falloutProject/issues/1686)) 9769822
+
+### Bug Fixes
+
+* **quests:** give party slots one height and move the level off the name ([#1687](https://github.com/ElderEvil/falloutProject/issues/1687)) 71cadd7
+
 ## 3.76.0 (2026-12-04)
 
 ### Features

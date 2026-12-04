@@ -12,6 +12,9 @@ are not settled yet.
   Build-Tools 37.0.0, NDK 28.2.13676358, Rust 1.99.1.
 - `pnpm tauri android build --debug --apk --target aarch64` succeeds; the APK installs
   and renders the login screen against the production API (`--mode desktop`).
+- The activity is locked to `sensorLandscape` and rotates between landscape and reverse
+  landscape; the generated `configChanges` already covers `orientation|screenSize`, so
+  rotating does not recreate the activity.
 
 The generated project targets `compileSdk`/`targetSdk` 37 and `minSdk` 24, and keeps
 the `.debug` application-id suffix from `tauri.conf.json`.
@@ -65,6 +68,17 @@ adb shell am start -n tech.evillab.fallout.debug/tech.evillab.fallout.MainActivi
 `gen/android` is a generated but committed project: `gen/android/.gitignore` keeps
 build output, `local.properties`, and Tauri's regenerated Kotlin sources out of git.
 `local.properties` is not written here; the SDK comes from `ANDROID_HOME`.
+
+Landscape is set on `MainActivity` in
+`app/src/main/AndroidManifest.xml`:
+
+```xml
+android:screenOrientation="sensorLandscape"
+```
+
+`android init` regenerates that manifest; re-apply the attribute if the project is
+reinitialized. Use `userLandscape` instead if the app should honour the user's
+rotation lock.
 
 ## Known gaps
 

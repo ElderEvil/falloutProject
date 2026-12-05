@@ -22,7 +22,7 @@ from app.services.ai_service import get_ai_service
 from app.services.bio_service import bio_service, compile_bio, truncate_bio
 from app.services.dweller_service import dweller_service
 from app.services.elevenlabs_service import get_elevenlabs_tts_service
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.services.openrouter_tts_service import get_openrouter_tts_service
 from app.services.prompt_service import get_instructions, get_provider_model_snapshot
 from app.services.quota_service import quota_service
@@ -99,7 +99,7 @@ class DwellerAIService:
     ) -> bool:
         """Register bio-extracted places on the world map — best-effort, never raises."""
         try:
-            return await map_service.register_bio_places(
+            return await bio_registration.register_bio_places(
                 db_session,
                 dweller_obj,
                 origin_place=origin_place,
@@ -242,7 +242,7 @@ class DwellerAIService:
         )
         await db_session.commit()
         if not registered:
-            await map_service.notify_bio_registration_failure(db_session, dweller_obj)
+            await bio_registration.notify_bio_registration_failure(db_session, dweller_obj)
 
         return dweller_obj
 
@@ -311,7 +311,7 @@ class DwellerAIService:
         )
         await db_session.commit()
         if not registered:
-            await map_service.notify_bio_registration_failure(db_session, dweller_obj)
+            await bio_registration.notify_bio_registration_failure(db_session, dweller_obj)
 
         return await dweller_crud.get_full_info(db_session, dweller_id)
 

@@ -12,19 +12,21 @@ from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreate
 from app.services.collectible_service import collectible_service
 from app.services.dweller_service import dweller_service
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.services.world_snapshot_service import world_snapshot_service
 
 
 async def test_get_vault_map_includes_bio_places(
     async_client, async_session, superuser_token_headers, vault, dweller
 ) -> None:
-    await map_service.register_bio_places(
+    await bio_registration.register_bio_places(
         async_session, dweller, origin_place="Megaton", visited_places=["Rivet City", "Tenpenny Tower"]
     )
     # Second dweller also from Megaton (use create_random for full defaults)
     dw2 = await dweller_service.create_random_dweller(async_session, vault.id)
-    await map_service.register_bio_places(async_session, dw2, origin_place="Megaton", visited_places=["Tenpenny Tower"])
+    await bio_registration.register_bio_places(
+        async_session, dw2, origin_place="Megaton", visited_places=["Tenpenny Tower"]
+    )
 
     response = await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)
     assert response.status_code == 200
@@ -64,7 +66,7 @@ async def test_get_vault_map_includes_discoverable_player_vaults(
 async def test_get_location_detail_with_dwellers(
     async_client, async_session, superuser_token_headers, vault, dweller
 ) -> None:
-    await map_service.register_bio_places(async_session, dweller, origin_place="Rivet City", visited_places=[])
+    await bio_registration.register_bio_places(async_session, dweller, origin_place="Rivet City", visited_places=[])
     loc = await wl_crud.get_registry_by_normalized(async_session, "rivet city")
     assert loc is not None
     response = await async_client.get(f"/map/vault/{vault.id}/locations/{loc.id}", headers=superuser_token_headers)

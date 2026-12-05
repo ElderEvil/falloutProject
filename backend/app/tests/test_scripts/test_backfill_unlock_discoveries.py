@@ -10,7 +10,7 @@ from app.models.vault import Vault
 from app.models.world_location import DwellerLocation
 from app.services.discovery_backfill_service import discovery_backfill_service
 from app.services.exploration_service import exploration_service
-from app.services.map_service import map_service
+from app.services.map import discovery
 
 
 async def test_backfill_unlocks_discoveries_and_is_idempotent(
@@ -18,7 +18,7 @@ async def test_backfill_unlocks_discoveries_and_is_idempotent(
 ) -> None:
     exploration = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4)
     await async_session.refresh(exploration)
-    location = await map_service.register_discovery(
+    location = await discovery.register_discovery(
         async_session, vault.id, exploration.id, dweller.id, "Abandoned Bunker"
     )
     assert location is not None

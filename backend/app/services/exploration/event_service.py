@@ -55,15 +55,15 @@ async def _register_event_discovery(
         return None
 
     try:
-        from app.services.map_service import map_service
+        from app.services.map import discovery
 
         if exploration.heading_degrees is None:
-            return await map_service.register_discovery(
+            return await discovery.register_discovery(
                 db_session, exploration.vault_id, exploration.id, exploration.dweller_id, location_name
             )
         if exploration.pos_x is None or exploration.pos_y is None:
             return None
-        return await map_service.register_spatial_discovery(
+        return await discovery.register_spatial_discovery(
             db_session,
             exploration.vault_id,
             exploration.id,

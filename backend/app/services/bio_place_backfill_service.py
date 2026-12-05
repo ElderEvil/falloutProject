@@ -12,7 +12,7 @@ import re
 from typing import TYPE_CHECKING, cast
 
 from app.crud.dweller import dweller as dweller_crud
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.services.place_seed_service import get_origin_places, get_visited_places
 
 if TYPE_CHECKING:
@@ -103,7 +103,7 @@ class BioPlaceBackfillService:
             if not origin and not visited:
                 continue
 
-            registered = await map_service.register_bio_places(
+            registered = await bio_registration.register_bio_places(
                 db_session,
                 cast("_MapDwellerLike", dweller),
                 origin_place=origin or "",

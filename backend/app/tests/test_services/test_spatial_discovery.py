@@ -16,7 +16,6 @@ from app.schemas.exploration_event import DiscoveryEventSchema
 from app.services.exploration.event_generator import event_generator
 from app.services.exploration_service import exploration_service
 from app.services.map import discovery
-from app.services.map_service import map_service
 from app.services.world_snapshot_service import world_snapshot_service
 from app.utils import world_terrain
 from app.utils.places import normalize_place_name, schematic_coords
@@ -171,7 +170,7 @@ class TestSpatialDiscovery:
         exploration, _origin, snapshot = await _depart(async_session, vault, dweller)
 
         async def register(coords):
-            return await map_service.register_spatial_discovery(
+            return await discovery.register_spatial_discovery(
                 async_session, vault.id, exploration.id, dweller.id, "Echo Cave", coords, snapshot.generator_version
             )
 

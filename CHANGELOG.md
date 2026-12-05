@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.7 (2026-12-05)
+
+### Bug Fixes
+
+* **vault:** reject server-derived fields on the player vault PUT ([#1699](https://github.com/ElderEvil/falloutProject/issues/1699)) ([#1711](https://github.com/ElderEvil/falloutProject/issues/1711)) eda7489
+
 ## 3.77.6 (2026-12-05)
 
 ### Bug Fixes

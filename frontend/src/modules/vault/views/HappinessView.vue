@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useVaultStore } from '../stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
-import { isSeverelyIrradiated } from '@/modules/dwellers/models/dweller'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useSidePanel } from '@/core/composables/useSidePanel'
@@ -11,21 +10,20 @@ import { useAsyncAction } from '@/core/composables/useAsyncAction'
 import SidePanel from '@/core/components/common/SidePanel.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import HappinessDashboard from '../components/HappinessDashboard.vue'
-import { happinessService } from '@/modules/dwellers/services/happinessService'
 import { useActivateRadio } from '../composables/useActivateRadio'
+import { useHappinessDashboard } from '../composables/useHappinessDashboard'
 import { Button } from '@/core/components/ui/button'
 import { Icon } from '@iconify/vue'
 
 const { isCollapsed } = useSidePanel()
-const route = useRoute()
 const router = useRouter()
 const vaultStore = useVaultStore()
-const { filter: dwellerStore, medical: medicalStore } = useDwellerStore()
+const { filter: dwellerStore } = useDwellerStore()
 const incidentStore = useIncidentStore()
 const authStore = useAuthStore()
 
-const vaultId = computed(() => route.params.id as string)
-const currentVault = computed(() => (vaultId.value ? vaultStore.loadedVaults[vaultId.value] : null))
+const { vaultId, happinessDashboardData, treatingDwellers, handleTreatIrradiated } =
+  useHappinessDashboard({ dwellers: () => dwellerStore.dwellers })
 const isInitialLoad = ref(true)
 const errorMessage = ref<string | null>(null)
 const { run: runLoadData, isLoading: isLoadingRequest } = useAsyncAction(
@@ -43,34 +41,6 @@ const { run: runLoadData, isLoading: isLoadingRequest } = useAsyncAction(
   { context: 'Failed to load happiness data', showToast: false }
 )
 const isLoading = computed(() => isInitialLoad.value || isLoadingRequest.value)
-
-const happinessDashboardData = computed(() => {
-  if (!currentVault.value) return null
-
-  const allDwellers = dwellerStore.dwellers
-  const distribution = happinessService.calculateDistribution(allDwellers)
-  const activeIncidents = incidentStore.activeIncidents
-
-  // Count idle dwellers
-  const idleDwellers = allDwellers.filter((d) => d.status === 'idle')
-
-  // Count low resource types
-  const lowResourceCount = [
-    currentVault.value.power / currentVault.value.power_max < 0.3,
-    currentVault.value.food / currentVault.value.food_max < 0.3,
-    currentVault.value.water / currentVault.value.water_max < 0.3,
-  ].filter(Boolean).length
-
-  return {
-    vaultHappiness: currentVault.value.happiness || 0,
-    dwellerCount: currentVault.value.dweller_count || 0,
-    distribution,
-    idleDwellerCount: idleDwellers.length,
-    activeIncidentCount: activeIncidents.length,
-    lowResourceCount,
-    radioHappinessMode: currentVault.value.radio_mode === 'happiness',
-  }
-})
 
 const loadData = async () => {
   if (!vaultId.value || !authStore.token) {
@@ -95,21 +65,6 @@ const { isActivatingRadio, handleActivateRadio } = useActivateRadio(vaultId)
 
 const handleViewLowHappiness = () => {
   router.push(`/vault/${vaultId.value}/dwellers?sortBy=happiness&order=asc`)
-}
-
-const severelyIrradiatedDwellerCount = computed(
-  () => dwellerStore.dwellers.filter((d) => isSeverelyIrradiated(d.radiation, d.max_health)).length
-)
-const isTreatingDwellers = ref(false)
-
-const handleTreatIrradiated = async () => {
-  if (!vaultId.value || !authStore.token || isTreatingDwellers.value) return
-  isTreatingDwellers.value = true
-  try {
-    await medicalStore.distributeRecoverySupplies(vaultId.value)
-  } finally {
-    isTreatingDwellers.value = false
-  }
 }
 
 onMounted(() => {
@@ -158,8 +113,10 @@ onMounted(() => {
             :activeIncidentCount="happinessDashboardData.activeIncidentCount"
             :lowResourceCount="happinessDashboardData.lowResourceCount"
             :radioHappinessMode="happinessDashboardData.radioHappinessMode"
-            :severelyIrradiatedDwellerCount="severelyIrradiatedDwellerCount"
-            :treatingDwellers="isTreatingDwellers"
+            :severelyIrradiatedDwellerCount="
+              happinessDashboardData.severelyIrradiatedDwellerCount
+            "
+            :treatingDwellers="treatingDwellers"
             @assign-idle="handleAssignIdle"
             @activate-radio="handleActivateRadio"
             @view-low-happiness="handleViewLowHappiness"

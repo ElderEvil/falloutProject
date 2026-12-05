@@ -20,6 +20,7 @@ import { useExplorationStore } from '@/modules/exploration/stores/exploration'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import { happinessService } from '@/modules/dwellers/services/happinessService'
 import { useActivateRadio } from '@/modules/vault/composables/useActivateRadio'
+import { useHappinessDashboard } from '@/modules/vault/composables/useHappinessDashboard'
 import type { Room } from '@/modules/rooms/models/room'
 import { findProductionRoom, type ResourceName } from '@/modules/rooms/models/roomParts'
 import SidePanel from '@/core/components/common/SidePanel.vue'
@@ -40,7 +41,6 @@ import {
   isDwellerStatus,
   isSortDirection,
 } from '../stores/dweller'
-import { needsCare, isSeverelyIrradiated } from '../models/dweller'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import DwellerFilterPanel from '../components/DwellerFilterPanel.vue'
 import DwellerDisplayControls from '../components/DwellerDisplayControls.vue'
@@ -61,7 +61,6 @@ const authStore = useAuthStore()
 const {
   filter: dwellerStore,
   management: dwellerManagementStore,
-  medical: dwellerMedicalStore,
   death: dwellerDeathStore,
 } = useDwellerStore()
 const featureFlags = useFeatureFlagsStore()
@@ -81,8 +80,6 @@ const recentlyDepartedOpen = ref(false)
 const showDetailModal = ref(false)
 const selectedRoomForDetail = ref<Room | null>(null)
 
-const vaultId = computed(() => route.params.id as string)
-const currentVault = computed(() => (vaultId.value ? vaultStore.loadedVaults[vaultId.value] : null))
 const revivingDwellers = ref<Record<string, boolean>>({})
 const isDeadFilter = computed(() => dwellerStore.filterStatus === 'dead')
 
@@ -232,14 +229,6 @@ const distributionCache = shallowRef<ReturnType<
 const vaultLoadError = ref<string | null>(null)
 const isRetryingVaultLoad = ref(false)
 
-const isDashboardLoading = computed(
-  () =>
-    vaultStore.isLoading ||
-    isAllDwellersLoading.value ||
-    isIncidentsLoading.value ||
-    !currentVault.value
-)
-
 /**
  * Distribution with stable identity: the game-tick SSE replaces the vault
  * object every tick, which would otherwise recreate this object (and re-render
@@ -260,38 +249,16 @@ watch(
   { immediate: true }
 )
 
-const happinessDashboardData = computed(() => {
-  if (!currentVault.value) return null
+const { vaultId, currentVault, happinessDashboardData, treatingDwellers, handleTreatIrradiated } =
+  useHappinessDashboard({ dwellers: livingDwellers, distribution })
 
-  const population = livingDwellers.value
-  const activeIncidents = incidentStore.activeIncidents
-
-  // Count idle dwellers
-  const idleDwellers = population.filter((d) => d.status === 'idle')
-
-  // Count low resource types
-  const lowResourceCount = [
-    currentVault.value.power / currentVault.value.power_max < 0.3,
-    currentVault.value.food / currentVault.value.food_max < 0.3,
-    currentVault.value.water / currentVault.value.water_max < 0.3,
-  ].filter(Boolean).length
-
-  return {
-    vaultHappiness: currentVault.value.happiness || 0,
-    dwellerCount: currentVault.value.dweller_count || 0,
-    distribution: distribution.value,
-    idleDwellerCount: idleDwellers.length,
-    activeIncidentCount: activeIncidents.length,
-    lowResourceCount,
-    radioHappinessMode: currentVault.value.radio_mode === 'happiness',
-    irradiatedDwellerCount: population.filter((d) => d.radiation > 0).length,
-    severelyIrradiatedDwellerCount: population.filter((d) =>
-      isSeverelyIrradiated(d.radiation, d.max_health)
-    ).length,
-    // Union of the hurt (health below the radiation-reduced ceiling) and the irradiated.
-    careDwellerCount: population.filter(needsCare).length,
-  }
-})
+const isDashboardLoading = computed(
+  () =>
+    vaultStore.isLoading ||
+    isAllDwellersLoading.value ||
+    isIncidentsLoading.value ||
+    !currentVault.value
+)
 
 const RESOURCE_LABELS: Record<ResourceName, string> = {
   power: 'Power',
@@ -583,19 +550,6 @@ const { isActivatingRadio, handleActivateRadio } = useActivateRadio(vaultId)
 const handleViewLowHappiness = () => {
   happinessOverviewOpen.value = false
   void router.push({ query: attentionQuery('low_happiness') })
-}
-
-const treatingDwellers = ref(false)
-
-const handleTreatIrradiated = async () => {
-  if (!vaultId.value || !authStore.token || treatingDwellers.value) return
-
-  treatingDwellers.value = true
-  try {
-    await dwellerMedicalStore.distributeRecoverySupplies(vaultId.value)
-  } finally {
-    treatingDwellers.value = false
-  }
 }
 </script>
 

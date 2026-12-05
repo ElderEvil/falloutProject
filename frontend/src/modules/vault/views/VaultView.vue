@@ -365,13 +365,14 @@ const retryLoad = () => {
       <div class="main-content flicker" :class="{ collapsed: isCollapsed }">
         <div class="container mx-auto flex flex-col items-center justify-center px-4 py-8 lg:px-8">
           <GameControlPanel v-if="vaultId" :vaultId="vaultId">
-            <!-- Build lives in the control bar's right rail: docked and separate,
-                 instead of floating over the first row of rooms. -->
+            <!-- Build owns one button in the fixed control bar, set apart from the clock
+                 and pause controls by the rail divider. It stays mounted in both states,
+                 so the way out of build mode never scrolls off with the grid. -->
             <template #actions-end>
-              <div v-if="!buildModeActive" class="build-control">
+              <div class="build-control">
                 <BuildModeButton
                   compact
-                  :buildModeActive="false"
+                  :buildModeActive="buildModeActive"
                   @toggleBuildMode="toggleBuildMode"
                 />
               </div>
@@ -423,10 +424,13 @@ const retryLoad = () => {
             />
           </div>
 
-          <!-- Build dock: docked below the grid so the destructive control never
-               covers a placement cell. Incident surfaces collapse to chips here. -->
+          <!-- Build dock: docked below the grid so the folded incident surfaces never
+               cover a placement cell. Cancel Building stays in the fixed control bar,
+               where it cannot scroll out of view. -->
           <div
-            v-if="buildModeActive"
+            v-if="
+              buildModeActive && (activeIncidents.length > 0 || pendingIncidentReports.length > 0)
+            "
             class="build-toolbar border-t border-dashed border-theme-primary/20"
           >
             <div class="build-dock-incidents">
@@ -461,7 +465,6 @@ const retryLoad = () => {
                 </span>
               </Button>
             </div>
-            <BuildModeButton :buildModeActive="true" @toggleBuildMode="toggleBuildMode" />
           </div>
 
           <!-- Build Menu -->
@@ -510,7 +513,8 @@ const retryLoad = () => {
 }
 
 /* Build Control */
-/* Docked below the grid: incident chips left, Cancel Building right. */
+/* Below the grid while building: folded incident chips only. Cancel Building sits in
+   the fixed control bar, so the dock never has to be scrolled into view. */
 .build-toolbar {
   display: flex;
   width: 100%;

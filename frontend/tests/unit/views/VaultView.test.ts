@@ -290,6 +290,8 @@ describe('VaultView', () => {
       expect(roomStore.fetchBuildableRooms).toHaveBeenCalledWith('vault-1')
       expect(buildDialog(wrapper).exists()).toBe(true)
       expect(wrapper.findComponent(BuildModeButton).text()).toContain('Cancel Building')
+      // The way out stays in the always-visible control bar, not only in the dock.
+      expect(wrapper.find('.build-control').exists()).toBe(true)
 
       await wrapper.findComponent(BuildModeButton).find('button').trigger('click')
       await flushPromises()
@@ -299,7 +301,7 @@ describe('VaultView', () => {
       expect(wrapper.findComponent(BuildModeButton).text()).toContain('Build')
     })
 
-    it('docks the build control below the grid and folds the incident surfaces', async () => {
+    it('folds the incident surfaces into a dock below the grid while building', async () => {
       useRoomStore().rooms = [{ id: 'room-1', vault_id: 'vault-1' }] as never
       useIncidentStore().aftermaths.set('room-1', {
         incidentId: 'incident-1',
@@ -327,7 +329,9 @@ describe('VaultView', () => {
 
       const dock = wrapper.find('.build-toolbar')
       expect(dock.exists()).toBe(true)
-      expect(wrapper.find('.build-control').exists()).toBe(false)
+      // The dock now only carries folded surfaces; the escape stays in the control bar.
+      expect(wrapper.find('.build-control').text()).toContain('Cancel Building')
+      expect(dock.text()).not.toContain('Cancel Building')
       expect(wrapper.find('.build-mode-grid').exists()).toBe(true)
 
       // The dock is a sibling that follows the grid wrapper, so it never floats over a cell.
@@ -340,7 +344,6 @@ describe('VaultView', () => {
       expect(wrapper.text()).not.toContain('Review incident report')
       const fold = dock.find('.dock-fold')
       expect(fold.text()).toContain('1 report')
-      expect(dock.text()).toContain('Cancel Building')
 
       await fold.trigger('click')
       expect(wrapper.findComponent({ name: 'RoomGrid' }).props('openRoomId')).toBe('room-1')

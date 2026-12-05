@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.78.1 (2026-12-05)
+
+### Bug Fixes
+
+* **dwellers:** clamp the ageless RadAway offload to medical capacity ([#1705](https://github.com/ElderEvil/falloutProject/issues/1705)) ([#1709](https://github.com/ElderEvil/falloutProject/issues/1709)) fd17b42
+
 ## 3.78.0 (2026-12-05)
 
 ### Features

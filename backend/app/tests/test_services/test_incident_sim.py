@@ -278,9 +278,17 @@ def test_synthetic_defenders_are_formula_locked():
     for profile in profiles:
         # unarmed stat weights sum to 0.8; weapon damage and level bonus add on top.
         assert profile.power == pytest.approx(4.0 * 0.8 + 10.0 + 5 * 2)
-        assert profile.max_health == 50 + (5 - 1) * 5
+        assert (
+            profile.max_health
+            == game_config.leveling.base_max_health + (5 - 1) * game_config.leveling.hp_gain_per_level
+        )
         assert profile.reductions_physical.apply(10) == 10
         assert profile.reductions_fire.apply(10) == 10
+
+
+def test_synthetic_level_one_health_is_game_config_base() -> None:
+    profile = synthetic_defenders(1, avg_special=4.0, avg_weapon_damage=10.0, avg_level=1)[0]
+    assert profile.max_health == game_config.leveling.base_max_health
 
 
 def test_synthetic_fire_team_wears_catalog_firefighter_suit():
@@ -341,6 +349,22 @@ async def test_snapshot_vault_defenders_only_healthy_adults(async_session: Async
     assert profiles[0].max_health == adult.effective_max_health
     loaded = await crud.dweller.get(async_session, adult.id)
     assert profiles[0].power == pytest.approx(combat_power(loaded))
+
+
+async def test_synthetic_and_snapshot_rosters_share_max_health_rule(async_session: AsyncSession, vault, dweller):
+    # Same level, no radiation or pet: both roster sources report one max health (#1707).
+    level = 5
+    max_health = game_config.leveling.base_max_health + (level - 1) * game_config.leveling.hp_gain_per_level
+    dweller.level = level
+    dweller.radiation = 0
+    dweller.max_health = max_health
+    dweller.health = max_health
+    async_session.add(dweller)
+    await async_session.commit()
+
+    snapshot = await snapshot_vault_defenders(async_session, vault.id)
+    synthetic = _synth(1)
+    assert [profile.max_health for profile in snapshot] == [profile.max_health for profile in synthetic] == [max_health]
 
 
 def test_defended_fight_continues_past_no_responder_deadline():

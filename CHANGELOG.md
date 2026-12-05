@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.6 (2026-12-05)
+
+### Bug Fixes
+
+* **combat:** derive synthetic defender health from the shared level rule ([#1707](https://github.com/ElderEvil/falloutProject/issues/1707)) ([#1710](https://github.com/ElderEvil/falloutProject/issues/1710)) 9a49d8d
+
 ## 3.77.5 (2026-12-05)
 
 ### Bug Fixes

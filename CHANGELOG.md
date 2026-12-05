@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.8 (2026-12-05)
+
+### Bug Fixes
+
+* **game-loop:** commit the dispatch marker with the tick boundary ([#1701](https://github.com/ElderEvil/falloutProject/issues/1701)) ([#1714](https://github.com/ElderEvil/falloutProject/issues/1714)) 488b6a3
+* **game-loop:** scale work XP to the catch-up window ([#1706](https://github.com/ElderEvil/falloutProject/issues/1706)) ([#1717](https://github.com/ElderEvil/falloutProject/issues/1717)) d116fe3
+* **resources:** keep stored medical supplies when their producer is gone ([#1702](https://github.com/ElderEvil/falloutProject/issues/1702)) ([#1712](https://github.com/ElderEvil/falloutProject/issues/1712)) 1dd72a4
+* **vault:** place ENDURANCE production rooms and validate ability before charging ([#1700](https://github.com/ElderEvil/falloutProject/issues/1700)) ([#1713](https://github.com/ElderEvil/falloutProject/issues/1713)) 4c0d88e
+
 ## 3.77.7 (2026-12-05)
 
 ### Bug Fixes

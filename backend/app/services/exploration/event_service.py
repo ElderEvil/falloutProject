@@ -31,7 +31,7 @@ from app.schemas.exploration_event import (
 from app.services import catalog_service as data_loader
 from app.services.exploration.event_generator import describe_discovery, event_generator
 from app.services.notification_service import notification_service
-from app.utils.combat import expedition_combat_profile
+from app.utils.combat import expedition_combat_profile, weapon_average_damage
 from app.utils.item_factory import build_catalog_item
 from app.utils.radiation import (
     apply_health_gain,
@@ -443,7 +443,7 @@ class EventService:
 
         match item_type:
             case "weapon" if isinstance(item_schema, WeaponSchema):
-                new_score = ((item_schema.damage_min + item_schema.damage_max) / 2,)
+                new_score = (weapon_average_damage(item_schema),)
             case _:
                 new_score = (self._rarity_priority(item_schema.rarity), item_schema.value or 0)
 
@@ -523,7 +523,7 @@ class EventService:
         """Comparable strength score so weapon and outfit candidates rank uniformly."""
         match item:
             case Weapon():
-                return ((item.damage_min + item.damage_max) / 2,)
+                return (weapon_average_damage(item),)
             case Outfit():
                 return (self._rarity_priority(item.rarity), item.value or 0)
             case _:

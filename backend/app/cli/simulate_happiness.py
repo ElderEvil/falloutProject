@@ -14,19 +14,15 @@ from typing import Annotated, Any
 import typer
 
 from app.cli.simulate_common import (
-    CurvesMixin,
-    banner,
+    BatchResult,
+    Curve,
+    KeyedSeries,
+    Metric,
+    Scenario,
+    Section,
+    config_section,
     fmt_stats,
-    run_simulate_command,
-)
-from app.cli.simulate_common import (
-    print_sweep_report as shared_print_sweep_report,
-)
-from app.cli.simulate_common import (
-    run_parameter_sweep as shared_run_parameter_sweep,
-)
-from app.cli.simulate_common import (
-    stats as _stats,
+    run_lifecycle,
 )
 from app.core.game_config import game_config
 from app.utils.happiness import (
@@ -326,117 +322,33 @@ class HappinessSimulator:
         return 0.5 + happiness / 200.0
 
 
-BatchResult = dict[str, Any]
+HAPPINESS_METRICS = (
+    Metric("final_happiness", lambda r: r.final_happiness),
+    Metric("mean_happiness", lambda r: r.mean_happiness),
+    Metric("min_happiness", lambda r: r.min_happiness),
+    Metric("max_happiness", lambda r: r.max_happiness),
+    Metric("mean_productivity", lambda r: r.mean_productivity),
+    Metric("time_below_20", lambda r: r.time_below_20_pct),
+    Metric("time_below_50", lambda r: r.time_below_50_pct),
+    Metric("time_below_75", lambda r: r.time_below_75_pct),
+    Metric("time_above_90", lambda r: r.time_above_90_pct),
+    Metric("total_happiness_delta", lambda r: r.total_happiness_delta),
+)
 
-
-@dataclasses.dataclass
-class _Aggregates:
-    final_happiness: list[float] = dataclasses.field(default_factory=list)
-    mean_happiness: list[float] = dataclasses.field(default_factory=list)
-    min_happiness: list[float] = dataclasses.field(default_factory=list)
-    max_happiness: list[float] = dataclasses.field(default_factory=list)
-    mean_productivity: list[float] = dataclasses.field(default_factory=list)
-    below_20: list[float] = dataclasses.field(default_factory=list)
-    below_50: list[float] = dataclasses.field(default_factory=list)
-    below_75: list[float] = dataclasses.field(default_factory=list)
-    above_90: list[float] = dataclasses.field(default_factory=list)
-    total_delta: list[float] = dataclasses.field(default_factory=list)
-
-    def collect(self, result: SimulationResult) -> None:
-        self.final_happiness.append(result.final_happiness)
-        self.mean_happiness.append(result.mean_happiness)
-        self.min_happiness.append(result.min_happiness)
-        self.max_happiness.append(result.max_happiness)
-        self.mean_productivity.append(result.mean_productivity)
-        self.below_20.append(result.time_below_20_pct)
-        self.below_50.append(result.time_below_50_pct)
-        self.below_75.append(result.time_below_75_pct)
-        self.above_90.append(result.time_above_90_pct)
-        self.total_delta.append(result.total_happiness_delta)
-
-
-@dataclasses.dataclass
-class _Curves(CurvesMixin):
-    happiness: list[float] = dataclasses.field(default_factory=list)
-    productivity: list[float] = dataclasses.field(default_factory=list)
-    power: list[float] = dataclasses.field(default_factory=list)
-    food: list[float] = dataclasses.field(default_factory=list)
-    water: list[float] = dataclasses.field(default_factory=list)
-    incidents: list[float] = dataclasses.field(default_factory=list)
-
-    def add_result(self, result: SimulationResult, hours: int) -> None:
-        for h in range(hours):
-            self.happiness[h] += result.happiness_by_hour[h]
-            self.productivity[h] += result.productivity_by_hour[h]
-            self.power[h] += result.power_pct_by_hour[h]
-            self.food[h] += result.food_pct_by_hour[h]
-            self.water[h] += result.water_pct_by_hour[h]
-            self.incidents[h] += result.incidents_by_hour[h]
-
-
-def run_monte_carlo(config: HappinessConfig, simulation_hours: int, runs: int) -> BatchResult:
-    sim = HappinessSimulator(config)
-    ag = _Aggregates()
-    curves = _Curves.zeroed(simulation_hours)
-    delta_totals: dict[str, list[float]] = {}
-
-    for i in range(runs):
-        result = sim.run(simulation_hours, seed=i)
-        ag.collect(result)
-        curves.add_result(result, simulation_hours)
-        for key, value in result.delta_breakdown.items():
-            if key not in delta_totals:
-                # Backfill runs that predate this component with zero, or the mean skews high.
-                delta_totals[key] = [0.0] * i
-            delta_totals[key].append(value)
-        for key, samples in delta_totals.items():
-            if key not in result.delta_breakdown:
-                samples.append(0.0)
-
-    curves.divide(runs)
-
-    return {
-        "config": config,
-        "runs": runs,
-        "simulation_hours": simulation_hours,
-        "final_happiness": _stats(ag.final_happiness),
-        "mean_happiness": _stats(ag.mean_happiness),
-        "min_happiness": _stats(ag.min_happiness),
-        "max_happiness": _stats(ag.max_happiness),
-        "mean_productivity": _stats(ag.mean_productivity),
-        "time_below_20": _stats(ag.below_20),
-        "time_below_50": _stats(ag.below_50),
-        "time_below_75": _stats(ag.below_75),
-        "time_above_90": _stats(ag.above_90),
-        "total_happiness_delta": _stats(ag.total_delta),
-        "delta_breakdown": {k: _stats(v) for k, v in delta_totals.items()},
-        "happiness_curve": curves.happiness,
-        "productivity_curve": curves.productivity,
-        "power_curve": curves.power,
-        "food_curve": curves.food,
-        "water_curve": curves.water,
-        "incidents_curve": curves.incidents,
-    }
-
+HAPPINESS_CURVES = (
+    Curve("happiness_curve", lambda r, h: r.happiness_by_hour[h]),
+    Curve("productivity_curve", lambda r, h: r.productivity_by_hour[h]),
+    Curve("power_curve", lambda r, h: r.power_pct_by_hour[h]),
+    Curve("food_curve", lambda r, h: r.food_pct_by_hour[h]),
+    Curve("water_curve", lambda r, h: r.water_pct_by_hour[h]),
+    Curve("incidents_curve", lambda r, h: r.incidents_by_hour[h]),
+)
 
 SWEEP_RANGES: dict[str, list[Any]] = {
     "working_ratio": [0.3, 0.5, 0.7, 0.9],
     "incident_chance_per_tick": [0.0, 0.01, 0.02, 0.05, 0.10],
     "resource_drift": [0.0, 0.02, 0.05, 0.10],
 }
-
-
-def run_parameter_sweep(
-    param_name: str, baseline: HappinessConfig, simulation_hours: int, runs: int
-) -> list[BatchResult]:
-    return shared_run_parameter_sweep(
-        param_name,
-        baseline,
-        simulation_hours,
-        runs,
-        sweep_ranges=SWEEP_RANGES,
-        run_monte_carlo=run_monte_carlo,
-    )
 
 
 def _print_params(cfg: HappinessConfig) -> None:
@@ -492,7 +404,8 @@ def _print_delta_breakdown(batch: BatchResult) -> None:
     print()
 
 
-def _print_hourly_curves(batch: BatchResult, hours: int) -> None:
+def _print_hourly_curves(batch: BatchResult) -> None:
+    hours = batch["simulation_hours"]
     if hours > 24:
         return
     print("Hourly curves (average per run):")
@@ -529,36 +442,6 @@ def _print_balance(batch: BatchResult) -> None:
     print()
 
 
-def print_report(batch: BatchResult, detailed: bool = False) -> None:
-    cfg: HappinessConfig = batch["config"]
-    hours = batch["simulation_hours"]
-    runs = batch["runs"]
-
-    print()
-    print(banner(f"Happiness Simulation: {hours}h x {runs} runs"))
-    print()
-    _print_params(cfg)
-    _print_happiness_distribution(batch)
-    _print_time_bands(batch)
-    _print_productivity(batch)
-    _print_delta_breakdown(batch)
-    if detailed:
-        _print_hourly_curves(batch, hours)
-    _print_balance(batch)
-
-
-def print_sweep_report(results: list[BatchResult], param_name: str) -> None:
-    shared_print_sweep_report(
-        results,
-        param_name,
-        header=(
-            f"{'Value':>12} | {'Happy':>5} | {'Prod%':>5} | {'<20':>5} | {'<50':>5} | "
-            f"{'<75':>5} | {'>90':>5} | {'Min':>5} | {'Max':>5} | Verdict"
-        ),
-        render_row=_render_sweep_row,
-    )
-
-
 def _render_sweep_row(value: str, r: BatchResult) -> str:
     happy = r["mean_happiness"]["mean"]
     prod = r["mean_productivity"]["mean"] * 100
@@ -583,6 +466,32 @@ def _render_sweep_row(value: str, r: BatchResult) -> str:
     line = f"{value:>12} | {happy:>5.1f} | {prod:>5.1f} | {b20:>5.1f} | {b50:>5.1f}"
     line += f" | {b75:>5.1f} | {a90:>5.1f} | {mn:>5.1f} | {mx:>5.1f} | {verdict}"
     return line
+
+
+SCENARIO = Scenario(
+    name="happiness",
+    title="Happiness Simulation",
+    config_type=HappinessConfig,
+    simulate=lambda config, hours, seed: HappinessSimulator(config).run(hours, seed=seed),
+    metrics=HAPPINESS_METRICS,
+    curves=HAPPINESS_CURVES,
+    sections=(
+        config_section(_print_params),
+        Section(_print_happiness_distribution),
+        Section(_print_time_bands),
+        Section(_print_productivity),
+        Section(_print_delta_breakdown),
+        Section(_print_hourly_curves, detailed_only=True),
+        Section(_print_balance),
+    ),
+    sweep_ranges=SWEEP_RANGES,
+    sweep_header=(
+        f"{'Value':>12} | {'Happy':>5} | {'Prod%':>5} | {'<20':>5} | {'<50':>5} | "
+        f"{'<75':>5} | {'>90':>5} | {'Min':>5} | {'Max':>5} | Verdict"
+    ),
+    render_sweep_row=_render_sweep_row,
+    collectors=lambda: (("delta_breakdown", KeyedSeries(lambda result: result.delta_breakdown)),),
+)
 
 
 app = typer.Typer(help="Simulate happiness balance for the Fallout Shelter game.")
@@ -617,19 +526,7 @@ def simulate(
         resource_drift=resource_drift,
     )
 
-    run_simulate_command(
-        hours=hours,
-        runs=runs,
-        seed=seed,
-        sweep=sweep,
-        detailed=detailed,
-        sweep_ranges=SWEEP_RANGES,
-        baseline=baseline,
-        run_monte_carlo=run_monte_carlo,
-        run_parameter_sweep=run_parameter_sweep,
-        print_report=print_report,
-        print_sweep_report=print_sweep_report,
-    )
+    run_lifecycle(SCENARIO, baseline, hours=hours, runs=runs, sweep=sweep, seed=seed, detailed=detailed)
 
 
 def main() -> None:

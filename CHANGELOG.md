@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.78.2 (2026-12-05)
+
+### Code Refactoring
+
+* **cli:** share one simulation harness across the three simulators ([#1720](https://github.com/ElderEvil/falloutProject/issues/1720)) 58ab7e1, closes #1708
+* **frontend:** share the envoy dispatch dialog and the happiness dashboard derivation ([#1719](https://github.com/ElderEvil/falloutProject/issues/1719)) 3c08a06
+
 ## 3.78.1 (2026-12-05)
 
 ### Bug Fixes

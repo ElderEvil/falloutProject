@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.5 (2026-12-05)
+
+### Bug Fixes
+
+* **vault:** name the way out inside the room picker ([#1698](https://github.com/ElderEvil/falloutProject/issues/1698)) fe43d1f
+
 ## 3.77.4 (2026-12-05)
 
 ### Bug Fixes

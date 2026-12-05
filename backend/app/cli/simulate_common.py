@@ -110,6 +110,9 @@ class Scenario:
     seed_for: Callable[[int, int | None], int | None] = _seed_by_index
     collectors: Callable[[], tuple[tuple[str, Collector], ...]] = _no_collectors
     sweep_config: Callable[[Any, str, Any], Any] | None = None
+    # Applied by the generic `--scenario` door, and by nothing else: run_batch and
+    # run_sweep take the config they are handed. A caller driving the harness
+    # directly must normalise first, as each simulator's own command already does.
     normalise_config: Callable[[Any], Any] | None = None
 
 

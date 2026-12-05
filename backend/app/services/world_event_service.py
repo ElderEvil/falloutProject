@@ -14,7 +14,7 @@ from app.crud import world_event as world_event_crud
 from app.models.world_event import WorldEvent, WorldEventParticipation
 from app.schemas.world_event import WorldEventClaimRead, WorldEventRead
 from app.services.notification_service import NotificationService
-from app.services.reward_service import reward_service
+from app.services.rewards import settlement
 from app.utils.exceptions import ResourceConflictException, ValidationException
 from app.utils.reward_delivery import defer_reward_delivery
 from app.utils.time import utcnow
@@ -163,7 +163,7 @@ class WorldEventService:
         try:
             async with defer_reward_delivery(db_session):
                 for reward in event.reward or []:
-                    await reward_service.grant(db_session, vault_id, reward)
+                    await settlement.grant_reward(db_session, vault_id, reward)
                 participation.reward_claimed_at = utcnow()
                 db_session.add(participation)
                 await db_session.commit()

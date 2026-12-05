@@ -15,7 +15,7 @@ from app.schemas.quest import QuestCompleteResponse
 from app.schemas.rewards import format_reward_summary, granted_reward_adapter
 from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
-from app.services.reward_service import reward_service
+from app.services.rewards import items, lunchbox, resources
 from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import create_fake_vault
 from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException
@@ -34,14 +34,14 @@ async def _vault_with_storage(async_session: AsyncSession, max_space: int = 100)
 
 async def test_caps_grant_matches_contract(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
-    granted = _contract.validate_python(await reward_service.grant_caps(async_session, vault.id, 50))
+    granted = _contract.validate_python(await resources.grant_caps(async_session, vault.id, 50))
     assert (granted.reward_type, granted.amount) == ("caps", 50)
 
 
 async def test_generic_lunchbox_item_grant_matches_contract(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
     granted = _contract.validate_python(
-        await reward_service.grant_item(async_session, vault.id, {"item_type": "lunchbox", "name": "Lunchbox"})
+        await items.grant_item(async_session, vault.id, {"item_type": "lunchbox", "name": "Lunchbox"})
     )
     assert granted.reward_type == "item"
     assert granted.item_id is not None
@@ -52,7 +52,7 @@ async def test_generic_lunchbox_item_grant_matches_contract(async_session: Async
 
 async def test_lunchbox_reward_mints_unopened_item(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
-    result = await reward_service.grant_lunchbox(async_session, vault.id)
+    result = await lunchbox.grant_lunchbox(async_session, vault.id)
     assert _contract.validate_python(result).reward_type == "item"
     rows = (await async_session.execute(select(Item))).scalars().all()
     assert [item.item_type for item in rows] == ["lunchbox"]
@@ -71,10 +71,10 @@ async def test_complete_response_rejects_unshaped_grant() -> None:
 
 async def test_format_reward_summary_covers_variants(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
-    caps = _contract.validate_python(await reward_service.grant_caps(async_session, vault.id, 25))
-    food = _contract.validate_python(await reward_service.grant_resource(async_session, vault.id, "food", 10))
+    caps = _contract.validate_python(await resources.grant_caps(async_session, vault.id, 25))
+    food = _contract.validate_python(await resources.grant_resource(async_session, vault.id, "food", 10))
     box = _contract.validate_python(
-        await reward_service.grant_item(async_session, vault.id, {"item_type": "lunchbox", "name": "Lunchbox"})
+        await items.grant_item(async_session, vault.id, {"item_type": "lunchbox", "name": "Lunchbox"})
     )
     assert format_reward_summary(caps) == "25 caps"
     assert format_reward_summary(food) == "10 food"
@@ -85,45 +85,45 @@ async def test_format_reward_summary_covers_variants(async_session: AsyncSession
 async def test_open_lunchbox_rejects_unknown_foreign_and_non_lunchbox_items(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
     other = await _vault_with_storage(async_session)
-    minted = await reward_service.grant_lunchbox(async_session, vault.id)
-    nuka = await reward_service.grant_item(async_session, vault.id, {"item_type": "consumable", "name": "Nuka-Cola"})
+    minted = await lunchbox.grant_lunchbox(async_session, vault.id)
+    nuka = await items.grant_item(async_session, vault.id, {"item_type": "consumable", "name": "Nuka-Cola"})
     with pytest.raises(ResourceNotFoundException):
-        await reward_service.open_lunchbox(async_session, vault.id, uuid4())
+        await lunchbox.open_lunchbox(async_session, vault.id, uuid4())
     with pytest.raises(ResourceNotFoundException):
-        await reward_service.open_lunchbox(async_session, other.id, UUID(minted["item_id"]))
+        await lunchbox.open_lunchbox(async_session, other.id, UUID(minted["item_id"]))
     with pytest.raises(ResourceNotFoundException):
-        await reward_service.open_lunchbox(async_session, vault.id, UUID(nuka["item_id"]))
+        await lunchbox.open_lunchbox(async_session, vault.id, UUID(nuka["item_id"]))
 
 
 async def test_open_lunchbox_full_storage_409(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session, max_space=1)
-    minted = await reward_service.grant_lunchbox(async_session, vault.id)
+    minted = await lunchbox.grant_lunchbox(async_session, vault.id)
     with pytest.raises(ResourceConflictException):
-        await reward_service.open_lunchbox(async_session, vault.id, UUID(minted["item_id"]))
+        await lunchbox.open_lunchbox(async_session, vault.id, UUID(minted["item_id"]))
     remaining = (await async_session.execute(select(Item))).scalars().all()
     assert [item.item_type for item in remaining] == ["lunchbox"]
 
 
 async def test_open_lunchbox_twice_second_404(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
-    minted = await reward_service.grant_lunchbox(async_session, vault.id)
-    opened = await reward_service.open_lunchbox(async_session, vault.id, UUID(minted["item_id"]))
+    minted = await lunchbox.grant_lunchbox(async_session, vault.id)
+    opened = await lunchbox.open_lunchbox(async_session, vault.id, UUID(minted["item_id"]))
     assert len(opened["items"]) == 3
     with pytest.raises(ResourceNotFoundException):
-        await reward_service.open_lunchbox(async_session, vault.id, UUID(minted["item_id"]))
+        await lunchbox.open_lunchbox(async_session, vault.id, UUID(minted["item_id"]))
 
 
 async def test_open_lunchbox_needs_only_net_two_slots(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session, max_space=3)
-    minted = await reward_service.grant_lunchbox(async_session, vault.id)
-    opened = await reward_service.open_lunchbox(async_session, vault.id, UUID(minted["item_id"]))
+    minted = await lunchbox.grant_lunchbox(async_session, vault.id)
+    opened = await lunchbox.open_lunchbox(async_session, vault.id, UUID(minted["item_id"]))
     assert len(opened["items"]) == 3
 
 
 async def test_rarity_junk_placeholders_settle_into_catalog_valuables(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
     for name, rarity, canonical in (("Rare junk", "rare", "Globe"), ("Legendary junk", "legendary", "Gold watch")):
-        granted = await reward_service.grant_item(
+        granted = await items.grant_item(
             async_session, vault.id, {"item_type": "junk", "name": name, "rarity": rarity}
         )
         junk = await async_session.get(Junk, UUID(granted["item_id"]))
@@ -133,7 +133,7 @@ async def test_rarity_junk_placeholders_settle_into_catalog_valuables(async_sess
         assert junk.value is not None
         assert junk.image_url is not None
         assert granted["name"] == name  # The claim response keeps the authored reward text.
-    desk_fan = await reward_service.grant_item(
+    desk_fan = await items.grant_item(
         async_session, vault.id, {"item_type": "junk", "name": "Desk fan", "rarity": "common"}
     )
     fan = await async_session.get(Junk, UUID(desk_fan["item_id"]))
@@ -147,10 +147,10 @@ async def test_deferred_junk_grant_emits_no_collection_event(async_session: Asyn
     junk = {"item_type": "junk", "name": "Duct tape", "rarity": "common", "quantity": 2}
     with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
         async with defer_reward_delivery(async_session):
-            await reward_service.grant_item(async_session, vault.id, junk)
+            await items.grant_item(async_session, vault.id, junk)
         assert [call for call in emit.await_args_list if call.args and call.args[0] == GameEvent.ITEM_COLLECTED] == []
     with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
-        await reward_service.grant_item(async_session, vault.id, junk)
+        await items.grant_item(async_session, vault.id, junk)
     collected = [
         call.args[2] for call in emit.await_args_list if call.args and call.args[0] == GameEvent.ITEM_COLLECTED
     ]

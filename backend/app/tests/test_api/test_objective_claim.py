@@ -10,8 +10,7 @@ from app.api.deps import get_current_active_user
 from app.models.objective import Objective
 from app.models.vault_objective import VaultObjectiveProgressLink
 from app.schemas.user import UserCreate
-from app.services.reward_service import reward_service
-from app.services.rewards import settlement
+from app.services.rewards import resources, settlement
 from app.tests.factory.users import create_fake_user
 from main import app
 
@@ -138,7 +137,7 @@ async def test_failed_claim_rolls_back_reward_and_keeps_objective_claimable(
     vault_id, objective_id = vault.id, objective.id
 
     async def fail_after_credit(db_session, target_vault_id, _link):
-        await reward_service.grant_caps(db_session, target_vault_id, 50)
+        await resources.grant_caps(db_session, target_vault_id, 50)
         raise RuntimeError("reward delivery failed")
 
     with (

@@ -1,7 +1,6 @@
 """Lunchbox minting, rolling, and opening; contents roll only on open.
 
-Opening verifies storage space before consuming the box and settles in one deferred transaction. Public
-entry points go through the reward_service facade.
+Opening verifies storage space before consuming the box and settles in one deferred transaction.
 """
 
 import logging

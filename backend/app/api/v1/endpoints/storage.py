@@ -140,11 +140,11 @@ async def open_lunchbox(
         HTTPException: 404 for unknown, foreign-vault, or non-lunchbox rows.
         HTTPException: 409 when storage cannot fit the rolled contents.
     """
-    from app.services.reward_service import reward_service
+    from app.services.rewards import lunchbox
 
     vault = await get_user_vault_or_403(vault_id, current_user, db_session)
 
-    opened = await reward_service.open_lunchbox(db_session, vault.id, request.item_id)
+    opened = await lunchbox.open_lunchbox(db_session, vault.id, request.item_id)
     return LunchboxOpened.model_validate(opened)
 
 
@@ -164,11 +164,11 @@ async def open_pet_carrier(
         HTTPException: 404 for unknown, foreign-vault, or non-carrier rows.
         HTTPException: 400 when the pet catalog has no eligible pet.
     """
-    from app.services.reward_service import reward_service
+    from app.services.rewards import pet_carrier
 
     vault = await get_user_vault_or_403(vault_id, current_user, db_session)
 
-    opened = await reward_service.open_pet_carrier(db_session, vault.id, request.item_id)
+    opened = await pet_carrier.open_pet_carrier(db_session, vault.id, request.item_id)
     return PetCarrierOpened.model_validate(opened)
 
 

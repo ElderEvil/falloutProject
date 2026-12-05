@@ -1,6 +1,7 @@
 """Dweller-phase tick logic for the game loop; GameLoopService keeps same-named thin delegates."""
 
 import logging
+import math
 import random
 from functools import partial
 from types import ModuleType
@@ -209,13 +210,18 @@ async def _process_single_exploration(db_session: AsyncSession, stats: Explorati
         stats["events_generated"] += 1
 
 
-async def award_work_xp(db_session: AsyncSession, dweller, room) -> WorkXpStats:
-    """Award work XP to a dweller and check for level-up."""
+async def award_work_xp(db_session: AsyncSession, dweller, room, *, seconds_passed: int | None = None) -> WorkXpStats:
+    """Award work XP for a window of game time and check for level-up.
+
+    XP accrues per tick of game time, so a catch-up window pays what replaying it as live ticks would; the
+    fraction short of a whole tick waits for a later window.
+    """
     from app.services.leveling_service import leveling_service
 
     stats: WorkXpStats = {"xp_awarded": 0, "leveled_up": 0}
 
-    if room.category != RoomTypeEnum.PRODUCTION:
+    window_seconds = game_config.game_loop.tick_interval if seconds_passed is None else seconds_passed
+    if room.category != RoomTypeEnum.PRODUCTION or window_seconds <= 0:
         return stats
 
     # Base XP per tick
@@ -227,6 +233,8 @@ async def award_work_xp(db_session: AsyncSession, dweller, room) -> WorkXpStats:
         # If SPECIAL >= 7, give efficiency bonus
         if dweller_stat >= 7:
             xp_to_award = int(xp_to_award * game_config.leveling.work_efficiency_bonus)
+
+    xp_to_award = max(0, math.floor(xp_to_award * window_seconds / game_config.game_loop.tick_interval + 1e-9))
 
     # Award XP (ensure it never goes negative)
     dweller.experience = max(0, dweller.experience + xp_to_award)
@@ -304,6 +312,11 @@ async def process_dwellers(
             rooms = await crud_room.get_by_ids(list(working_room_ids), db_session)
             rooms_map = {room.id: room for room in rooms}
 
+        # A rolled-back resource window is replayed by the next tick, so it must not pay for itself twice.
+        xp_window = 0
+        if boundary_advanced:
+            xp_window = game_config.game_loop.tick_interval if seconds_passed is None else seconds_passed
+
         # Process each dweller
         for dweller in dwellers:
             if dweller.is_dead:
@@ -318,7 +331,7 @@ async def process_dwellers(
             if dweller.status == DwellerStatusEnum.WORKING and dweller.room_id:
                 room = rooms_map.get(dweller.room_id)
                 if room:
-                    dweller_stats = await award_work_xp(db_session, dweller, room)
+                    dweller_stats = await award_work_xp(db_session, dweller, room, seconds_passed=xp_window)
                     stats["xp_awarded"] += dweller_stats["xp_awarded"]
                     stats["leveled_up"] += dweller_stats["leveled_up"]
 

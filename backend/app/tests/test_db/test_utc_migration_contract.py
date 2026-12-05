@@ -92,7 +92,8 @@ async def test_timestamp_inventory_matches_migrated_schema(utc_connection: Async
     # migration adds pvpduel.stake_settled_at; stake_caps is an integer and never a UTC producer.
     # The raid migration adds the raid table's created_at, resolves_at and resolved_at: three UTC
     # columns and one more producing table. The petition migration adds relationship.last_ruled_at.
-    assert len(expected) == 174
+    # The spread-clock migration adds incident.last_spread_time: one UTC column, no new table.
+    assert len(expected) == 175
     assert len({table for table, _ in expected}) == 51
     rows = await utc_connection.execute(
         text(

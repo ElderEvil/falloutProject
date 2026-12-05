@@ -256,10 +256,22 @@ def test_no_defenders_fails_on_first_round_without_spread():
     assert outcome.deaths == 0
 
 
-def test_no_defenders_consumes_full_duration_only_while_spread_may_occur():
-    outcome = resolve_incident(IncidentType.FIRE, 1, [], dt=2, duration=30, max_spread_count=1)
-    assert outcome.failed
-    assert outcome.ticks == 30
+def test_no_defenders_consumes_grace_and_one_window_per_allowed_spread():
+    """An unopposed incident fails after the grace period plus one window per spread it was allowed.
+
+    ``effective_duration`` is ``response_grace_seconds + duration * max_spread_count`` — the grace
+    period is not a spread window, so it is added once, not multiplied.
+    """
+    no_spread = resolve_incident(
+        IncidentType.FIRE, 1, [], dt=2, duration=30, max_spread_count=0, response_grace_seconds=40
+    )
+    one_spread = resolve_incident(
+        IncidentType.FIRE, 1, [], dt=2, duration=30, max_spread_count=1, response_grace_seconds=40
+    )
+    assert no_spread.failed
+    assert one_spread.failed
+    assert no_spread.ticks == 21  # 40s grace, closed on the tick that crosses it
+    assert one_spread.ticks == 35  # 40s grace + one 30s spread window
 
 
 def test_outcome_depends_on_responder_power_not_population():

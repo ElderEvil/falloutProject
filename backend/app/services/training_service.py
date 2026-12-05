@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.enums import DwellerStatusEnum, RoomTypeEnum, TrainingStatus
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
+from app.crud import game_state_crud
 from app.crud import training as training_crud
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.room import room as room_crud
@@ -242,8 +243,15 @@ class TrainingService:
     ) -> Training:
         """Update training progress based on elapsed time.
         Auto-completes training if duration has elapsed.
+
+        A paused vault freezes its clock, so the row is returned untouched: no completion, no progress
+        write and no commit. The resume sweep shifts the deadlines of the rounds still active.
         """
         if not training.is_active():
+            return training
+
+        game_state = await game_state_crud.get_by_vault_id(db_session, training.vault_id)
+        if game_state is not None and game_state.is_paused:
             return training
 
         now = utcnow()

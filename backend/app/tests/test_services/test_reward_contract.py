@@ -123,9 +123,7 @@ async def test_open_lunchbox_needs_only_net_two_slots(async_session: AsyncSessio
 async def test_rarity_junk_placeholders_settle_into_catalog_valuables(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
     for name, rarity, canonical in (("Rare junk", "rare", "Globe"), ("Legendary junk", "legendary", "Gold watch")):
-        granted = await items.grant_item(
-            async_session, vault.id, {"item_type": "junk", "name": name, "rarity": rarity}
-        )
+        granted = await items.grant_item(async_session, vault.id, {"item_type": "junk", "name": name, "rarity": rarity})
         junk = await async_session.get(Junk, UUID(granted["item_id"]))
         assert junk is not None
         assert junk.name == canonical

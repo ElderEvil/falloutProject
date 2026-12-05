@@ -617,9 +617,7 @@ def test_reward_junk_falls_back_to_valuables_and_name_keyed_art() -> None:
 async def test_grant_item_nuka_cola_succeeds_with_full_storage(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     storage = await _storage_with_filler(async_session, vault)
-    result = await items.grant_item(
-        async_session, vault.id, {"item_type": "consumable", "name": "Nuka-Cola Quantum"}
-    )
+    result = await items.grant_item(async_session, vault.id, {"item_type": "consumable", "name": "Nuka-Cola Quantum"})
     await async_session.commit()
     assert (result["item_type"], result["item_id"] is not None) == ("consumable", True)
     stored = await crud.storage.count_storage_items(async_session, storage.id)

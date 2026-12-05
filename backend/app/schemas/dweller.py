@@ -151,7 +151,7 @@ class DwellerTemplate(DwellerBase):
     """Curated dweller JSON template: persistable fields plus creation-only map metadata.
 
     origin_place/visited_places are not Dweller columns — callers pass them to
-    map_service.register_bio_places. visual_attributes may be null (companions).
+    bio_registration.register_bio_places. visual_attributes may be null (companions).
     """
 
     template_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")

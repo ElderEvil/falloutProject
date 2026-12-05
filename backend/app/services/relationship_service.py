@@ -569,7 +569,7 @@ class RelationshipService:
         for dweller_id in (dweller_1_id, dweller_2_id):
             dweller = await dweller_crud.get(db_session, dweller_id)
             bonus = game_config.relationship.partner_happiness_bonus + game_config.relationship.married_happiness_bonus
-            dweller.happiness = clamp_happiness(dweller.happiness + bonus)
+            dweller.happiness = int(clamp_happiness(dweller.happiness + bonus))
             db_session.add(dweller)
         if commit:
             await db_session.commit()

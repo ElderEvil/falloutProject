@@ -381,7 +381,12 @@ class GameLoopService:
                 paused_since = max(game_state.paused_at, incident.start_time)
                 if resumed_at > paused_since:
                     incident.start_time += resumed_at - paused_since
-                    db_session.add(incident)
+                # The spread clock is clipped to its own start so a pre-pause spread keeps its remaining window.
+                if incident.last_spread_time is not None:
+                    spread_since = max(game_state.paused_at, incident.last_spread_time)
+                    if resumed_at > spread_since:
+                        incident.last_spread_time += resumed_at - spread_since
+                db_session.add(incident)
         game_state = await game_state_crud.resume(db_session, vault_id)
         self.logger.info(f"Vault {vault_id} resumed")
         return game_state

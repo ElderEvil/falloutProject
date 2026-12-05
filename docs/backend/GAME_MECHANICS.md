@@ -311,6 +311,10 @@ are not rotated; seasonal scheduling is future work.
 - Pause stops incident ticks and preserves the remaining response/spread time on resume. Repeated
   pause/resume requests do not reset or double-count the stopped time, including incidents spawned
   while a vault was already paused.
+- An undefended incident spreads at most once per `spread_duration`: each spread (`last_spread_time`)
+  restarts the escalation window, and it fails one full window after its last spread. A window that
+  closes with the cap reached or no adjacent room left fails it immediately; the total is
+  `spread_duration * (1 + max_spread_count)`, the same contract `incident_sim.effective_duration` uses.
 - Completed incident reports remain reachable from the vault overview until dismissed in the room
   aftermath. Room splitting remains a separate feature; these fixes do not alter automatic merging.
 

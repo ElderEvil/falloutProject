@@ -104,6 +104,9 @@ class IncidentBase(SQLModel):
     status: IncidentStatus = Field(default=IncidentStatus.ACTIVE, index=True)
     difficulty: int = Field(ge=1, le=10, description="Difficulty level of the incident")
     start_time: datetime = Field(sa_type=UTCDateTime, default_factory=utcnow)
+    #: When the incident last spread; NULL before the first spread. Starts a fresh escalation window,
+    #: so ``start_time`` keeps meaning "when this incident spawned".
+    last_spread_time: datetime | None = Field(sa_type=UTCDateTime, default=None)
     end_time: datetime | None = Field(sa_type=UTCDateTime, default=None)
     duration: int = Field(default=60, ge=10, description="Duration in seconds before auto-spreading")
 
@@ -145,9 +148,13 @@ class Incident(BaseUUIDModel, IncidentBase, TimeStampMixin, table=True):
         """Calculate elapsed time since incident started."""
         return int((utcnow() - self.start_time).total_seconds())
 
+    def time_since_spread(self) -> int:
+        """Seconds into the current escalation window: since the last spread, or since spawn."""
+        return int((utcnow() - (self.last_spread_time or self.start_time)).total_seconds())
+
     def should_spread(self) -> bool:
         """Check if incident should spread to adjacent rooms."""
-        return self.is_active() and self.elapsed_time() >= self.duration
+        return self.is_active() and self.time_since_spread() >= self.duration
 
     def resolve(self, success: bool = True) -> None:
         """Resolve the incident."""
@@ -155,11 +162,12 @@ class Incident(BaseUUIDModel, IncidentBase, TimeStampMixin, table=True):
         self.end_time = utcnow()
 
     def spread_to_room(self, room_id: str) -> None:
-        """Mark incident as spreading to a new room."""
+        """Mark incident as spreading to a new room, starting a fresh escalation window."""
         if room_id not in self.rooms_affected:
             self.rooms_affected.append(room_id)
             self.spread_count += 1
             self.status = IncidentStatus.SPREADING
+            self.last_spread_time = utcnow()
 
 
 class IncidentParticipant(BaseUUIDModel, TimeStampMixin, table=True):

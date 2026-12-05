@@ -55,30 +55,30 @@ async def no_defender_outcome(db_session: AsyncSession, incident: Incident) -> I
         # Fresh incident: give the player time to respond instead of failing on the first no-defender round. Nothing
         # mutated, nothing to commit.
         return IncidentRoundResult(no_defenders=True)
-    if (
-        incident.elapsed_time() >= incident.duration
-        and incident.spread_count < game_config.incident.max_spread_count
-        and await spread_incident(db_session, incident)
-    ):
+    # The escalation clock restarts at each spread, so an incident escalates once per duration rather than once per
+    # round; a round inside the window changes nothing.
+    if incident.time_since_spread() < incident.duration:
+        return IncidentRoundResult(no_defenders=True)
+    if incident.spread_count < game_config.incident.max_spread_count and await spread_incident(db_session, incident):
         await db_session.commit()
         await incident_publishing.publish_sse(incident, "incident_spreading")
         return IncidentRoundResult(no_defenders=True)
 
-    if incident.spread_count >= game_config.incident.max_spread_count or incident.elapsed_time() >= incident.duration:
-        incident.resolve(success=False)
-        incident_publishing.record_event(
-            db_session,
-            incident,
-            "failed",
-            f"Failed to {get_incident_definition(incident.type).objective.value} before escalation.",
-        )
-        db_session.add(incident)
-        vault = await vault_crud.get(db_session, incident.vault_id)
-        if vault is not None:
-            await profile_crud.increment_statistic(db_session, vault.user_id, "total_incidents_lost", commit=False)
-        await db_session.commit()
-        await incident_publishing.publish_sse(incident, "incident_resolved", success=False)
-        await incident_publishing.notify_resolution(db_session, incident, success=False)
+    # The window closed and the incident could not grow: spread cap reached or no room left to take.
+    incident.resolve(success=False)
+    incident_publishing.record_event(
+        db_session,
+        incident,
+        "failed",
+        f"Failed to {get_incident_definition(incident.type).objective.value} before escalation.",
+    )
+    db_session.add(incident)
+    vault = await vault_crud.get(db_session, incident.vault_id)
+    if vault is not None:
+        await profile_crud.increment_statistic(db_session, vault.user_id, "total_incidents_lost", commit=False)
+    await db_session.commit()
+    await incident_publishing.publish_sse(incident, "incident_resolved", success=False)
+    await incident_publishing.notify_resolution(db_session, incident, success=False)
     return IncidentRoundResult(no_defenders=True)
 
 

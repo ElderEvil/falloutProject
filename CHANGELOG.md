@@ -2,6 +2,8 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.2 (2026-12-05)
+
 ## 3.77.1 (2026-12-04)
 
 ### Bug Fixes

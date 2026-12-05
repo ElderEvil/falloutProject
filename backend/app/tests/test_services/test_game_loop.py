@@ -858,6 +858,87 @@ async def test_process_vault_tick_dedupes_report_arena_and_preserves_paused_cont
     assert paused == {"status": "paused"}
 
 
+async def test_normal_dispatch_advances_one_tick_interval(async_session, vault):
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    state.last_tick_time = utcnow() - timedelta(seconds=game_config.game_loop.tick_interval)
+    await async_session.commit()
+
+    result = await game_loop_service.process_vault_tick(async_session, vault.id, tick_id="dispatch-window")
+
+    await async_session.refresh(state)
+    assert result["seconds_passed"] == game_config.game_loop.tick_interval
+    assert state.total_game_time == game_config.game_loop.tick_interval
+    assert list(state.recent_tick_ids) == ["dispatch-window"]
+
+
+async def test_retried_tick_after_a_late_failure_grants_no_extra_time_or_progress(async_session, vault):
+    room = await _make_room(
+        async_session, vault, name="Power Gen", category=RoomTypeEnum.PRODUCTION, capacity=4, size=2
+    )
+    dweller = await _make_dweller(
+        async_session,
+        vault,
+        age_group=AgeGroupEnum.ADULT,
+        strength=5,
+        level=1,
+        experience=0,
+        health=100,
+        radiation=0,
+    )
+    await dweller_service.move_to_room(async_session, dweller.id, room.id)
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    state.last_tick_time = utcnow() - timedelta(seconds=game_config.game_loop.tick_interval)
+    await async_session.commit()
+
+    # Fail after the resource window, XP and happiness have committed, as a Dramatiq retry would see them.
+    with (
+        patch.object(game_loop_service, "_process_breeding", new=AsyncMock(side_effect=RuntimeError("breeding"))),
+        pytest.raises(RuntimeError, match="breeding"),
+    ):
+        await game_loop_service.process_vault_tick(async_session, vault.id, tick_id="dispatch-retried")
+
+    await async_session.refresh(state)
+    await async_session.refresh(dweller)
+    crashed = (state.total_game_time, state.last_tick_time, dweller.experience, dweller.happiness)
+    assert crashed[0] == game_config.game_loop.tick_interval
+    assert crashed[2] > 0
+    assert list(state.recent_tick_ids) == ["dispatch-retried"]
+
+    retried = await game_loop_service.process_vault_tick(async_session, vault.id, tick_id="dispatch-retried")
+
+    assert retried == {"status": "duplicate"}
+    await async_session.refresh(state)
+    await async_session.refresh(dweller)
+    assert (state.total_game_time, state.last_tick_time, dweller.experience, dweller.happiness) == crashed
+    assert list(state.recent_tick_ids) == ["dispatch-retried"]
+
+
+async def test_failed_resource_window_leaves_the_dispatch_replayable(async_session, vault):
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    state.last_tick_time = utcnow() - timedelta(seconds=game_config.game_loop.tick_interval)
+    await async_session.commit()
+    vault_id = vault.id
+
+    with patch.object(
+        game_loop_service.resource_manager,
+        "process_vault_resources",
+        new=AsyncMock(side_effect=SQLAlchemyError("resources")),
+    ):
+        failed = await game_loop_service.process_vault_tick(async_session, vault_id, tick_id="dispatch-replay")
+
+    await async_session.refresh(state)
+    assert "error" in failed["updates"]["resources"]
+    # The boundary rolled back, so the dispatch id must not be recorded either: the retry replays the interval.
+    assert (state.total_game_time, list(state.recent_tick_ids)) == (0, [])
+
+    replayed = await game_loop_service.process_vault_tick(async_session, vault_id, tick_id="dispatch-replay")
+
+    await async_session.refresh(state)
+    assert replayed["vault_id"] == str(vault_id)
+    assert state.total_game_time == game_config.game_loop.tick_interval
+    assert list(state.recent_tick_ids) == ["dispatch-replay"]
+
+
 async def test_arena_snapshot_database_failure_recovers_for_events(async_session, vault):
     from app.models.arena_match_event import ArenaMatchEvent
     from app.services.combat.arena_service import arena_service

@@ -15,6 +15,7 @@ import { groupChangesByCategory } from '@/modules/profile/models/changelog'
 import FormattedChangeDescription from '@/modules/profile/components/FormattedChangeDescription.vue'
 import { getChangelogCategoryIcon } from '@/modules/profile/components/changelogCategoryIcons'
 import { useBlockingOverlay } from '@/core/composables/useBlockingOverlay'
+import { compareSemver } from '@/core/utils/semver'
 
 interface Props {
   show: boolean
@@ -43,19 +44,7 @@ const entriesToShow = computed(() => {
     return changelog.value.slice(0, 1)
   }
 
-  return changelog.value.filter((entry) => {
-    const lastSeen = lastSeenVersion!
-    const current = entry.version
-
-    const [lastMajor, lastMinor, lastPatch] = lastSeen.split('.').map(Number)
-    const [currMajor, currMinor, currPatch] = current.split('.').map(Number)
-
-    if (currMajor > lastMajor) return true
-    if (currMajor === lastMajor && currMinor > lastMinor) return true
-    if (currMajor === lastMajor && currMinor === lastMinor && currPatch > lastPatch) return true
-
-    return false
-  })
+  return changelog.value.filter((entry) => compareSemver(entry.version, lastSeenVersion) > 0)
 })
 
 const hasNewVersions = computed(() => entriesToShow.value.length > 0)

@@ -26,7 +26,7 @@ from app.schemas.vault import VaultCreateWithUserID
 from app.services import catalog_service as data_loader
 from app.services.dweller_service import dweller_service
 from app.services.exploration_service import exploration_service
-from app.services.map_service import map_service
+from app.services.map import bio_registration, discovery, reads
 from app.services.world_snapshot_service import world_snapshot_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.utils.places import WORLD_SCALE, normalize_place_name
@@ -50,7 +50,7 @@ _READY_SITES = {"red_rocket": 3, "super_duper_mart": 4, **dict.fromkeys(_ONE_ROO
 
 
 async def _register(session: AsyncSession, dweller: Dweller, origin: str, visited=()) -> None:
-    await map_service.register_bio_places(session, dweller, origin_place=origin, visited_places=list(visited))
+    await bio_registration.register_bio_places(session, dweller, origin_place=origin, visited_places=list(visited))
 
 
 async def _state_for(session, vault, name):
@@ -64,7 +64,7 @@ async def _state_for(session, vault, name):
 
 
 async def _find(session, vault, origin):
-    map_data = await map_service.get_vault_map(session, vault)
+    map_data = await reads.get_vault_map(session, vault)
     return next(loc for loc in map_data.locations if loc.normalized_name == origin.lower())
 
 
@@ -132,14 +132,14 @@ async def test_template_dweller_creation_registers_capped_places(async_session, 
 async def test_register_discovery_forced_db_error_logged_not_raised(async_session, vault, dweller, caplog):
     with patch("app.crud.world_location.world_location.get_or_create_location", side_effect=SQLAlchemyError("forced")):
         # Must NOT raise
-        await map_service.register_discovery(async_session, vault.id, uuid4(), dweller.id, "Crash Site")
+        await discovery.register_discovery(async_session, vault.id, uuid4(), dweller.id, "Crash Site")
 
     assert any("register_discovery failed" in record.message for record in caplog.records)
 
 
 async def test_register_bio_places_handles_final_commit_failure(async_session, dweller):
     with patch.object(async_session, "commit", new=AsyncMock(side_effect=SQLAlchemyError("offline"))):
-        assert await map_service.register_bio_places(async_session, dweller, "Arefu", []) is False
+        assert await bio_registration.register_bio_places(async_session, dweller, "Arefu", []) is False
 
 
 async def test_ensure_home_marker_upgrades_bio_registered_place_row(async_session, vault, dweller):
@@ -149,7 +149,7 @@ async def test_ensure_home_marker_upgrades_bio_registered_place_row(async_sessio
     assert placed is not None
     assert placed.kind != PlaceKindEnum.VAULT
 
-    home = await map_service.ensure_home_marker(async_session, vault)
+    home = await bio_registration.ensure_home_marker(async_session, vault)
 
     assert home.id == placed.id
     assert (home.kind, home.vault_number, home.coord_x, home.coord_y) == (PlaceKindEnum.VAULT, vault.number, 50.0, 50.0)
@@ -183,8 +183,8 @@ async def test_get_vault_map_unlocked_only_hides_locked_and_detail_flags_unlock(
     dweller.rarity = RarityEnum.LEGENDARY
     await _register(async_session, dweller, "Megaton", ["Rivet City"])
 
-    full = await map_service.get_vault_map(async_session, vault)
-    filtered = await map_service.get_vault_map(async_session, vault, unlocked_only=True)
+    full = await reads.get_vault_map(async_session, vault)
+    filtered = await reads.get_vault_map(async_session, vault, unlocked_only=True)
 
     assert len(full.locations) >= 3
     non_home = [loc for loc in filtered.locations if loc.type != LocationTypeEnum.HOME_VAULT]
@@ -192,7 +192,7 @@ async def test_get_vault_map_unlocked_only_hides_locked_and_detail_flags_unlock(
     assert any(loc.type == LocationTypeEnum.HOME_VAULT for loc in filtered.locations)
 
     loc_row = await _state_for(async_session, vault, "Megaton")
-    detail = await map_service.get_location_detail(async_session, vault, loc_row.location_id)
+    detail = await reads.get_location_detail(async_session, vault, loc_row.location_id)
 
     assert hasattr(detail, "is_unlocked")
     assert detail.is_unlocked is False
@@ -219,12 +219,12 @@ async def test_vault_map_hides_other_vault_dwellers(async_session, vault, dwelle
     await _register(async_session, dweller, "Megaton")
     await _register(async_session, dweller2, "Megaton")
 
-    map_a = await map_service.get_vault_map(async_session, vault)
+    map_a = await reads.get_vault_map(async_session, vault)
     assert map_a.expedition_sites == []
     megaton_a = next(loc for loc in map_a.locations if loc.normalized_name == "megaton")
     assert {ref.dweller_id for ref in megaton_a.dwellers} == {dweller.id}
 
-    map_b = await map_service.get_vault_map(async_session, vault2)
+    map_b = await reads.get_vault_map(async_session, vault2)
     megaton_b = next(loc for loc in map_b.locations if loc.normalized_name == "megaton")
     assert {ref.dweller_id for ref in megaton_b.dwellers} == {dweller2.id}
 
@@ -257,7 +257,7 @@ async def test_red_rocket_clear_state_and_unlock_gate_actions(async_session, vau
     assert red_rocket.is_unlocked is False
     assert red_rocket.action == "none"
 
-    detail_state = (await map_service.get_location_detail(async_session, vault, red_rocket.id)).clear_state
+    detail_state = (await reads.get_location_detail(async_session, vault, red_rocket.id)).clear_state
     assert detail_state is not None
     assert (
         detail_state.clearable,
@@ -323,7 +323,7 @@ async def test_location_detail_prefers_canonical_description_then_group_lore(asy
         await async_session.execute(select(WorldLocation).where(WorldLocation.name == "Red Rocket"))
     ).scalar_one()
 
-    detail = await map_service.get_location_detail(async_session, vault, location.id)
+    detail = await reads.get_location_detail(async_session, vault, location.id)
     assert detail.description is not None
     assert "roadside fuel stop" in detail.description
 
@@ -333,7 +333,7 @@ async def test_location_detail_prefers_canonical_description_then_group_lore(asy
     async_session.add_all([location, state])
     await async_session.commit()
 
-    detail = await map_service.get_location_detail(async_session, vault, location.id)
+    detail = await reads.get_location_detail(async_session, vault, location.id)
     assert detail.description == "Canonical lore"
 
 
@@ -343,7 +343,7 @@ async def test_sweep_reclears_only_elapsed_rows_and_notifies_once(async_session,
     state.reclear_available_at = utcnow() + timedelta(hours=1)
     await async_session.commit()
 
-    assert await map_service.sweep_reclears(async_session) == 0
+    assert await discovery.sweep_reclears(async_session) == 0
     await async_session.refresh(state)
     assert state.reclear_available_at is not None
     assert await _notifications(async_session) == []
@@ -351,7 +351,7 @@ async def test_sweep_reclears_only_elapsed_rows_and_notifies_once(async_session,
     state.reclear_available_at = utcnow() - timedelta(hours=1)
     await async_session.commit()
 
-    assert await map_service.sweep_reclears(async_session) == 1
+    assert await discovery.sweep_reclears(async_session) == 1
 
     await async_session.refresh(state)
     assert state.reclear_available_at is None
@@ -361,14 +361,14 @@ async def test_sweep_reclears_only_elapsed_rows_and_notifies_once(async_session,
     assert "Red Rocket" in notifications[0].title
     assert notifications[0].meta_data == {"location_id": str(state.location_id), "location_name": "Red Rocket"}
 
-    assert await map_service.sweep_reclears(async_session) == 0
+    assert await discovery.sweep_reclears(async_session) == 0
     assert len(await _notifications(async_session, NotificationType.LOCATION_READY)) == 1
 
     # A missing vault owner still clears the row, without a fresh notification.
     state.reclear_available_at = utcnow() - timedelta(hours=1)
     await async_session.commit()
     with patch("app.services.map.discovery.vault_crud.get_or_none", new=AsyncMock(return_value=None)):
-        assert await map_service.sweep_reclears(async_session) == 1
+        assert await discovery.sweep_reclears(async_session) == 1
     await async_session.refresh(state)
     assert state.reclear_available_at is None
     assert len(await _notifications(async_session, NotificationType.LOCATION_READY)) == 1
@@ -405,7 +405,7 @@ async def _spatial_journey(session, vault, dweller, pos):
 
 async def test_expedition_sites_ready_catalog(async_session, vault):
     await _legacy_journey(async_session, vault)
-    sites = {site.id: site for site in (await map_service.get_vault_map(async_session, vault)).expedition_sites}
+    sites = {site.id: site for site in (await reads.get_vault_map(async_session, vault)).expedition_sites}
 
     assert set(sites) == _EXPECTED_SITE_IDS
     for site in data_loader.load_expedition_sites():
@@ -440,7 +440,7 @@ async def test_expedition_sites_block_states(async_session, vault, status, block
     )
     await async_session.commit()
 
-    sites = {site.id: site for site in (await map_service.get_vault_map(async_session, vault)).expedition_sites}
+    sites = {site.id: site for site in (await reads.get_vault_map(async_session, vault)).expedition_sites}
     rocket = sites["red_rocket"]
     assert (rocket.block_reason, rocket.cleared) == (block, cleared)
     assert (rocket.cooldown_remaining_seconds > 0) is (block == "cooldown")
@@ -449,7 +449,7 @@ async def test_expedition_sites_block_states(async_session, vault, status, block
 
 async def test_spatial_journey_exposes_only_offered_sites(async_session, vault, dweller):
     exploration = await _spatial_journey(async_session, vault, dweller, (30.0, 25.0))
-    sites = (await map_service.get_vault_map(async_session, vault)).expedition_sites
+    sites = (await reads.get_vault_map(async_session, vault)).expedition_sites
     assert {site.id for site in sites} == {"red_rocket", "roadside_supply_truck"}
     assert {site.id: site.room_total for site in sites} == {"red_rocket": 1, "roadside_supply_truck": 1}
 
@@ -461,7 +461,7 @@ async def test_spatial_journey_exposes_only_offered_sites(async_session, vault, 
     async_session.add(run)
     await async_session.commit()
 
-    sites = (await map_service.get_vault_map(async_session, vault)).expedition_sites
+    sites = (await reads.get_vault_map(async_session, vault)).expedition_sites
     assert {site.id for site in sites} == {"roadside_supply_truck"}
 
 
@@ -479,7 +479,7 @@ async def test_expedition_site_offers_union_across_journeys(async_session, vault
     async_session.add(second)
     await async_session.commit()
 
-    by_id = {site.id: site for site in (await map_service.get_vault_map(async_session, vault)).expedition_sites}
+    by_id = {site.id: site for site in (await reads.get_vault_map(async_session, vault)).expedition_sites}
     assert {"red_rocket", "super_duper_mart"} <= set(by_id)
     assert by_id["red_rocket"].exploration_id is not None
     assert by_id["red_rocket"].exploration_id != by_id["super_duper_mart"].exploration_id

@@ -8,7 +8,7 @@ from app.crud.vault_slot import vault_slot
 from app.crud.world_location import world_location as wl_crud
 from app.models.vault import Vault
 from app.services.exploration_service import exploration_service
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.utils.exceptions import ResourceConflictException
 from app.utils.vault_slots import slot_coords
 
@@ -40,7 +40,7 @@ async def test_home_marker_sits_at_the_vault_slot(async_session: AsyncSession, v
     slot = await vault_slot.claim_next(db_session=async_session, vault_id=vault.id)
     await async_session.commit()
 
-    home = await map_service.ensure_home_marker(async_session, vault)
+    home = await bio_registration.ensure_home_marker(async_session, vault)
 
     assert (home.coord_x, home.coord_y) == slot_coords(slot.slot_index)
 
@@ -51,7 +51,7 @@ async def test_center_home_marker_is_moved_to_the_slot(async_session: AsyncSessi
     home = await wl_crud.get_or_create_home_marker(async_session, vault)
     assert (home.coord_x, home.coord_y) == (50.0, 50.0)
 
-    moved = await map_service.ensure_home_marker(async_session, vault)
+    moved = await bio_registration.ensure_home_marker(async_session, vault)
 
     assert (moved.coord_x, moved.coord_y) == slot_coords(slot.slot_index)
 

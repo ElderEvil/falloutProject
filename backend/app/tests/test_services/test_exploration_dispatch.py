@@ -29,7 +29,7 @@ from app.services.exploration.party_resolution import distribute_damage, resolve
 from app.services.exploration_service import dispatch_travel_hours, exploration_service
 from app.services.exploration_service import event_bus as exploration_event_bus
 from app.services.game_tick.dwellers_tick import process_explorations
-from app.services.map_service import map_service
+from app.services.map import bio_registration, reads
 from app.services.notification_service import NotificationService
 from app.services.world_snapshot_service import world_snapshot_service
 from app.utils.encounter import profile_for
@@ -66,7 +66,7 @@ async def _link_visited(async_session: AsyncSession, dweller: Dweller, state: Va
 async def _register_place(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, name: str = "Red Rocket"
 ) -> tuple[WorldLocation, VaultLocationState]:
-    await map_service.register_bio_places(async_session, dweller, origin_place=name, visited_places=[])
+    await bio_registration.register_bio_places(async_session, dweller, origin_place=name, visited_places=[])
     state = await _place_state(async_session, vault, name)
     return await crud.world_location.get_registry(async_session, state.location_id), state
 
@@ -408,7 +408,7 @@ async def test_active_roam_does_not_occupy_a_site_but_a_dispatch_does(
     await exploration_service.depart(async_session, vault.id, [dweller.id], duration=4)
     exploration = await exploration_service.dispatch(async_session, vault.id, [other.id], location.id)
     assert exploration.target_location_id == location.id
-    map_data = await map_service.get_vault_map(async_session, vault)
+    map_data = await reads.get_vault_map(async_session, vault)
     pin = next(loc for loc in map_data.locations if loc.id == location.id)
     assert pin.is_unlocked is True
     assert pin.dispatch_in_progress is True

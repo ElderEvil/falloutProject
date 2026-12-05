@@ -11,7 +11,7 @@
 --   description     states the verb: incidents and expeditions both count
 --   target_amount   400
 --   personal_min    20
---   reward          [{caps 2000}, {lunchbox 1}]  -- keys consumed by reward_service.grant
+--   reward          [{caps 2000}, {lunchbox 1}]  -- keys consumed by rewards.settlement.grant_reward
 --   starts_at       now() + 1 hour
 --   ends_at         starts_at + 7 days
 --   status          SCHEDULED

@@ -23,7 +23,7 @@ from app.services.progression.objectives.guidance import (
     get_objective_template,
     read_objectives,
 )
-from app.services.reward_service import reward_service
+from app.services.rewards import settlement
 
 router = APIRouter(prefix="/objectives", tags=["Objective"], dependencies=[Depends(get_current_active_user)])
 
@@ -74,7 +74,7 @@ async def claim_objective_reward(
 ) -> VaultObjectiveProgressLink:
     """Let a vault owner claim a reward after its objective target is met."""
     await get_user_vault_or_403(vault_id, user, db_session)
-    return await reward_service.claim_objective_reward(db_session, objective_id, vault_id)
+    return await settlement.claim_objective_reward(db_session, objective_id, vault_id)
 
 
 @router.post("/{vault_id}/{objective_id}/complete", response_model=Objective)
@@ -85,7 +85,7 @@ async def complete_objective(
     _: CurrentSuperuser,
 ) -> Objective:
     """Manually complete an objective for a vault (administrators only)."""
-    return await reward_service.settle_objective_completion(db_session, objective_id, vault_id)
+    return await settlement.settle_objective_completion(db_session, objective_id, vault_id)
 
 
 @router.post("/{vault_id}/{objective_id}/progress", response_model=VaultObjectiveProgressLink)
@@ -97,7 +97,7 @@ async def update_objective_progress(
     _: CurrentSuperuser,
 ) -> VaultObjectiveProgressLink:
     """Update the progress of an objective for a vault (administrators only)."""
-    return await reward_service.settle_objective_progress(db_session, objective_id, vault_id, progress)
+    return await settlement.settle_objective_progress(db_session, objective_id, vault_id, progress)
 
 
 @router.post("/{vault_id}/assign-random", response_model=AssignedResponse)

@@ -1,12 +1,34 @@
 """Combat power calculation shared by incident and arena combat."""
 
 from dataclasses import dataclass
+from typing import Protocol
 
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
 from app.options.identity_modifiers import effective_stat, weapon_damage_pct
 
 UNARMED = "unarmed"
+
+
+class WeaponDamage(Protocol):
+    damage_min: int
+    damage_max: int
+
+
+def weapon_average_damage(weapon: WeaponDamage) -> float:
+    """Mean of a weapon's damage roll."""
+    return (weapon.damage_min + weapon.damage_max) / 2
+
+
+def attack_power(dweller: Dweller, *, apply_bonus: bool = True) -> float:
+    """Equipped weapon's average damage, scaled by weapon-type damage bonuses unless *apply_bonus* is False."""
+    weapon = dweller.weapon
+    if weapon is None:
+        return 0.0
+    damage = weapon_average_damage(weapon)
+    if not apply_bonus:
+        return damage
+    return damage * (1 + weapon_damage_pct(dweller, weapon.weapon_type.value))
 
 
 @dataclass(frozen=True)
@@ -21,13 +43,11 @@ class ExpeditionCombatProfile:
 
 def expedition_combat_profile(dweller: Dweller) -> ExpeditionCombatProfile:
     """Live combat inputs: effective SPECIAL (identity + equipped outfit) + equipped weapon average damage."""
-    weapon = dweller.weapon
-    damage = ((weapon.damage_min + weapon.damage_max) / 2) if weapon else 0.0
     return ExpeditionCombatProfile(
         strength=effective_stat(dweller, "strength"),
         agility=effective_stat(dweller, "agility"),
         endurance=effective_stat(dweller, "endurance"),
-        weapon_damage=damage,
+        weapon_damage=attack_power(dweller, apply_bonus=False),
     )
 
 
@@ -36,12 +56,8 @@ def combat_power(dweller: Dweller) -> float:
     weapon_type = dweller.weapon.weapon_type.value if dweller.weapon else UNARMED
     weights = game_config.combat.weapon_stat_weights.get(weapon_type) or game_config.combat.weapon_stat_weights[UNARMED]
     stat_power = sum(effective_stat(dweller, stat) * weight for stat, weight in weights.items())
-    weapon_damage = 0
-    if dweller.weapon:
-        average_damage = (dweller.weapon.damage_min + dweller.weapon.damage_max) / 2
-        weapon_damage = average_damage * (1 + weapon_damage_pct(dweller, weapon_type))
     level_bonus = dweller.level * game_config.combat.level_bonus_multiplier
-    return stat_power + weapon_damage + level_bonus
+    return stat_power + attack_power(dweller) + level_bonus
 
 
 def total_combat_power(dwellers: list[Dweller]) -> float:

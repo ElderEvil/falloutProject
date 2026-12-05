@@ -267,11 +267,11 @@ class BreedingService:
         """Best-effort: link newborn to home-vault marker on the world map."""
         try:
             from app.crud.vault import vault as vault_crud
-            from app.services.map_service import map_service
+            from app.services.map import bio_registration
 
             vault = await vault_crud.get(db_session, vault_id)
             if vault:
-                await map_service.link_home_origin(db_session, child, vault)
+                await bio_registration.link_home_origin(db_session, child, vault)
         except Exception:
             logger.exception("Failed to link home origin for newborn: child=%s vault=%s", child.id, vault_id)
 

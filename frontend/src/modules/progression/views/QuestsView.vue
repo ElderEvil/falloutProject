@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage } from '@vueuse/core'
 import { useQuestStore } from '@/modules/progression/stores/quest'
 import { useRoomStore } from '@/modules/rooms/stores/room'
+import { getStoredToken } from '@/core/utils/authSession'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
@@ -368,7 +369,7 @@ function openOverseersOffice(): void {
 }
 
 async function loadVault(id: string): Promise<void> {
-  const token = authStore.token || localStorage.getItem('token')?.replace(/^"|"$/g, '')
+  const token = getStoredToken()
   if (!token) return
   const session = authStore.sessionGeneration
   // Guarded reads reject for the previous active vault, so adopt this vault first.
@@ -390,7 +391,7 @@ async function loadVault(id: string): Promise<void> {
 }
 
 onMounted(async () => {
-  const token = authStore.token || localStorage.getItem('token')?.replace(/^"|"$/g, '')
+  const token = getStoredToken()
   if (vaultId.value && token) await loadVault(vaultId.value)
   selectAvailableIfEmpty()
 })

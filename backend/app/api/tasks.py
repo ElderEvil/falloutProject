@@ -329,11 +329,11 @@ def check_quest_completion():
 
 async def _check_location_reclears() -> int:
     """Null elapsed reclear windows and notify owners the point is ready again."""
-    from app.services.map_service import map_service
+    from app.services.map import discovery
 
     async with task_session() as session:
         try:
-            return await map_service.sweep_reclears(session)
+            return await discovery.sweep_reclears(session)
         except Exception:
             await recover_session(session)
             raise

@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 class RustFSAdapter:
-    """RustFS storage adapter implementing the StorageService interface using boto3."""
+    """RustFS storage adapter over boto3."""
 
     def __init__(self):
         self._client = None

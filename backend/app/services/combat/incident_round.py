@@ -160,7 +160,7 @@ async def resolve_victory(db_session: AsyncSession, incident: Incident, dwellers
     """Generate loot, hand it to the vault, mark the incident resolved, and award XP."""
     from app.crud import storage as crud_storage
     from app.services.loot_overflow_service import loot_overflow_service
-    from app.services.reward_service import reward_service
+    from app.services.rewards import items
     from app.utils.exceptions import ResourceConflictException
 
     incident.loot = incident_math.generate_loot(incident.difficulty, incident.type)
@@ -184,7 +184,7 @@ async def resolve_victory(db_session: AsyncSession, incident: Incident, dwellers
     stored_items: list[dict] = []
     for item in granted:
         try:
-            await reward_service.grant_item(db_session, incident.vault_id, item)
+            await items.grant_item(db_session, incident.vault_id, item)
         except ResourceConflictException:
             # A full vault must not turn a win into a stuck incident: the fight still resolves and the item waits for
             # a take/sell decision.

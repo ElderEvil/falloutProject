@@ -128,7 +128,7 @@ def generate_entry(
 
 def upload_entry(audio_bytes: bytes, cache_key: str, key: str) -> None:
     """Upload audio to the dweller-audio bucket under its content-cache key."""
-    from app.services.storage.factory import get_storage_client
+    from app.services.storage import get_storage_client
 
     storage = get_storage_client()
     if storage is None or not storage.enabled:
@@ -151,7 +151,7 @@ def upload_entry(audio_bytes: bytes, cache_key: str, key: str) -> None:
 
 def remote_exists(cache_key: str, key: str) -> bool | None:
     """True/False if the bucket can be queried, None if storage is unavailable."""
-    from app.services.storage.factory import get_storage_client
+    from app.services.storage import get_storage_client
 
     storage = get_storage_client()
     if storage is None or not storage.enabled:
@@ -221,7 +221,7 @@ def main() -> None:
             # if missing, so later --upload runs don't spend credits.
             output_dir.mkdir(parents=True, exist_ok=True)
             if not has_local:
-                from app.services.storage.factory import get_storage_client
+                from app.services.storage import get_storage_client
 
                 storage = get_storage_client()
                 data = storage.download_file(file_name=cache_key, bucket_name=BUCKET)

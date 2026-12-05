@@ -473,7 +473,7 @@ async def test_wasteland_chains_seed_unlock_and_grant_rewards(
     from app.core.enums import AgeGroupEnum
     from app.models.vault_quest import VaultQuestCompletionLink
     from app.services.progression.quests.availability import quest_availability
-    from app.services.reward_service import reward_service
+    from app.services.rewards import settlement
     from app.utils.item_factory import build_weapon
 
     assert await seed_quests_from_json(async_session) > 0
@@ -515,7 +515,7 @@ async def test_wasteland_chains_seed_unlock_and_grant_rewards(
         available = await quest_availability(async_session, vault.id, quest, has_office=True)
         assert available.available, available.lock_reason
         assert all(reward.reward_chance == 1.0 for reward in quest.quest_rewards)
-        grants = await reward_service.process_quest_rewards(async_session, vault.id, quest)
+        grants = await settlement.process_quest_rewards(async_session, vault.id, quest)
         assert len(grants) == len(quest.quest_rewards)
         assert all(grant["amount"] > 0 for grant in grants if "amount" in grant)
         async_session.add(VaultQuestCompletionLink(vault_id=vault.id, quest_id=quest.id, is_completed=True))

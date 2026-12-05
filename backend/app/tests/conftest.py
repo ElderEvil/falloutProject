@@ -35,10 +35,8 @@ settings.QUOTA_DISABLED = False
 mock_storage_module = MagicMock()
 mock_instance = MagicMock()
 mock_instance.enabled = False  # Disable storage for tests by default
-mock_storage_module.factory.create_storage_service.return_value = mock_instance
 mock_storage_module.get_storage_client.return_value = mock_instance
 sys.modules["app.services.storage"] = mock_storage_module
-sys.modules["app.services.storage.factory"] = mock_storage_module.factory
 
 # Override Redis client with fakeredis so tests run without external Redis
 import fakeredis.aioredis

@@ -1,7 +1,6 @@
 """Map reads: location detail and full world-map assembly.
 
-Public operations are called through ``MapService`` in ``app.services.map_service``;
-the description/clear-state/group-key helpers shape persisted rows into the wire
+The description/clear-state/group-key helpers shape persisted rows into the wire
 contract, and site markers project the expedition catalog onto the map.
 """
 

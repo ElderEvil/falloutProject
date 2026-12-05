@@ -1,4 +1,5 @@
 import { ref, computed, watch, readonly, getCurrentScope, onScopeDispose } from 'vue'
+import { compareSemver } from '@/core/utils/semver'
 
 interface VersionInfo {
   current: string
@@ -40,19 +41,9 @@ export function useVersionDetection({
     isFirstTime: !lastSeenVersion.value,
   }))
 
-  const hasVersionUpdate = computed(() => {
-    if (!lastSeenVersion.value) return true
-
-    // Simple version comparison
-    const [lastMajor, lastMinor, lastPatch] = lastSeenVersion.value.split('.').map(Number)
-    const [currMajor, currMinor, currPatch] = currentVersion.value.split('.').map(Number)
-
-    if (currMajor > lastMajor) return true
-    if (currMajor === lastMajor && currMinor > lastMinor) return true
-    if (currMajor === lastMajor && currMinor === lastMinor && currPatch > lastPatch) return true
-
-    return false
-  })
+  const hasVersionUpdate = computed(() =>
+    lastSeenVersion.value ? compareSemver(currentVersion.value, lastSeenVersion.value) > 0 : true
+  )
 
   // Create a computed property for the version badge
   const versionBadgeVisible = computed(() => {

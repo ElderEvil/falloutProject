@@ -1,13 +1,18 @@
 <script setup lang="ts">
 /**
- * ExplorationItemRow — one rarity-bordered loot row (name, rarity, quantity)
+ * ExplorationItemRow — one rarity-bordered loot row (name, type, rarity, quantity)
  * shared by the collected-items list and the overflow decision list.
+ *
+ * The type matters most where the player sells: "Hunting rifle" and "Duct tape"
+ * read the same without it. Legacy entries predate `item_type` and render none.
  *
  * Trailing content (check mark or Take/Sell actions) comes from the default
  * slot so each call site keeps its own markup.
  */
+import { Icon } from '@iconify/vue'
 import type { LootItem } from '@/modules/exploration/stores/exploration'
 import { getRarityColor } from '@/modules/exploration/models/exploration'
+import { formatItemLabel, getItemIcon } from '@/core/models/items'
 
 defineProps<{ item: LootItem }>()
 </script>
@@ -19,6 +24,10 @@ defineProps<{ item: LootItem }>()
         {{ item.item_name }}
       </div>
       <div class="item-meta">
+        <span v-if="item.item_type" class="item-type">
+          <Icon :icon="getItemIcon(item.item_type, { name: item.item_name })" />
+          {{ formatItemLabel(item.item_type) }}
+        </span>
         <span class="item-rarity" :style="{ color: getRarityColor(item.rarity) }">{{
           item.rarity
         }}</span>
@@ -58,8 +67,16 @@ defineProps<{ item: LootItem }>()
 
 .item-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
   font-size: 0.875rem;
+}
+
+.item-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: color-mix(in srgb, var(--color-theme-primary) 70%, transparent);
 }
 
 .item-rarity {

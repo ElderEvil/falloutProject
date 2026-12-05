@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.78.0 (2026-12-05)
+
+### Features
+
+* **android:** first Tauri Android build and landscape layout pass ([#1688](https://github.com/ElderEvil/falloutProject/issues/1688)) 7713b8a
+
+### Bug Fixes
+
+* **dwellers:** keep player appearance edits from writing progression ([#1692](https://github.com/ElderEvil/falloutProject/issues/1692)) bb90e73
+
 ## 3.77.9 (2026-12-05)
 
 ### Bug Fixes

@@ -39,6 +39,7 @@ const incidentMenuRoot = ref<HTMLElement | null>(null)
 const incidentMenu = ref<HTMLElement | null>(null)
 const incidentTrigger = ref<InstanceType<typeof Button> | null>(null)
 const dockToggleRef = ref<InstanceType<typeof Button> | null>(null)
+const controlScroller = ref<HTMLElement | null>(null)
 const vaultHasRadioRoom = computed(() => hasRadioRoom(roomStore.rooms))
 
 const vault = computed(() => vaultStore.loadedVaults[props.vaultId] ?? null)
@@ -135,15 +136,26 @@ const closeIncidentMenu = (options: { restoreFocus?: boolean } = {}) => {
   if (options.restoreFocus) triggerElement()?.focus()
 }
 
-// Collapsing the dock removes the incident trigger from the DOM; an open popup
-// must not outlive it, and focus should land on the summary that replaced it.
+// Collapsing the dock hides the control row with `v-show` — it has to stay
+// mounted so the radio keeps playing — so whatever control had focus goes with
+// it. An open incident popup must not outlive its trigger either. Either way,
+// focus lands on the summary that replaced the row.
 watch([isShortViewport, dockOpen], () => {
   if (!isShortViewport.value || dockOpen.value) return
-  const hadFocus = incidentMenu.value?.contains(document.activeElement) ?? false
+  const active = document.activeElement
+  const hidesFocus =
+    (incidentMenu.value?.contains(active) ?? false) ||
+    (controlScroller.value?.contains(active) ?? false)
   closeIncidentMenu()
-  if (hadFocus) {
-    void nextTick(() => (dockToggleRef.value?.$el as HTMLElement | undefined)?.focus())
-  }
+  if (!hidesFocus) return
+  void nextTick(() => {
+    const toggle = dockToggleRef.value?.$el as HTMLElement | undefined
+    // The summary only exists while the viewport is short; if it grew instead,
+    // the row is visible again and the control that had focus can take it back.
+    const fallback = active instanceof HTMLElement ? active : null
+    const target = toggle ?? fallback
+    target?.focus()
+  })
 })
 
 // Opening moves focus into the list, per the menu-button interaction contract;
@@ -258,6 +270,7 @@ onBeforeUnmount(() => {
     <!-- The bar scrolls horizontally; the incident popup deliberately does not
          live in here, or the scroller's computed vertical overflow clips it. -->
     <div
+      ref="controlScroller"
       v-show="!isShortViewport || dockOpen"
       class="game-control-scroller flex flex-nowrap items-center gap-2 overflow-x-auto px-4 py-2"
     >

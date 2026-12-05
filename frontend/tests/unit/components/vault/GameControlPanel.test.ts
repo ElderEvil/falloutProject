@@ -82,6 +82,33 @@ describe('GameControlPanel', () => {
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
   })
 
+  it('hands focus to the summary when the dock hides a focused control', async () => {
+    const shortViewport = ref(false)
+    vi.mocked(useMediaQuery).mockReturnValue(shortViewport)
+    const wrapper = mount(GameControlPanel, {
+      props: { vaultId: 'vault-1' },
+      attachTo: document.body,
+    })
+
+    // Pause lives inside the row that `v-show` hides; without a handoff the
+    // focused button keeps focus while invisible and the keyboard is stranded.
+    const pause = wrapper.get('.game-control-actions button').element as HTMLElement
+    pause.focus()
+    expect(document.activeElement).toBe(pause)
+
+    shortViewport.value = true
+    await nextTick()
+    await flushPromises()
+
+    expect((wrapper.get('.game-control-scroller').element as HTMLElement).style.display).toBe(
+      'none'
+    )
+    expect(document.activeElement).toBe(
+      wrapper.get('button[aria-label^="Expand game controls"]').element
+    )
+    wrapper.unmount()
+  })
+
   it('folds the control row behind a summary dock on short viewports', async () => {
     vi.mocked(useMediaQuery).mockReturnValue(ref(true))
     const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })

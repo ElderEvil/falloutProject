@@ -272,7 +272,7 @@ const handleDropZoneDrop = async (event: DragEvent) => {
           role="button"
           tabindex="0"
           :aria-pressed="isSelected(dweller.id)"
-          @click.stop="handleTapSelect($event, dweller)"
+          @click="handleTapSelect($event, dweller)"
           @keydown.enter.prevent="handleTapSelect($event, dweller, true)"
           @keydown.space.prevent="handleTapSelect($event, dweller, true)"
           @dragstart="handleDragStart($event, dweller)"

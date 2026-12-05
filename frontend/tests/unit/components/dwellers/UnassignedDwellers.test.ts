@@ -115,6 +115,48 @@ describe('UnassignedDwellers', () => {
     expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
   })
 
+  it('leaves a mouse click to the page even where the hardware reports touch', async () => {
+    // A touchscreen laptop reports coarse-pointer hardware; the click still has
+    // to be judged by its own source, or the mouse would start picking dwellers
+    // up and the next room click would move them instead of opening the room.
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('pointer: coarse'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+
+    try {
+      const wrapper = mountPanel([mockDweller])
+      const card = wrapper.get('.dweller-card').element
+      const container = wrapper.get('.dweller-grid-container').element
+      const bubbled = vi.fn()
+      container.addEventListener('click', bubbled)
+
+      const mouseClick = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      Object.defineProperty(mouseClick, 'pointerType', { value: 'mouse' })
+      card.dispatchEvent(mouseClick)
+      await nextTick()
+
+      expect(wrapper.find('.dweller-card--selected').exists()).toBe(false)
+      expect(bubbled).toHaveBeenCalledTimes(1)
+
+      // The same hardware still selects when the activation itself was a touch.
+      touchClick(card)
+      await nextTick()
+      expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+
+      container.removeEventListener('click', bubbled)
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
+
   it('selects a dweller from the keyboard', async () => {
     const wrapper = mountPanel([mockDweller])
 

@@ -12,6 +12,7 @@ from app.utils.happiness import (
     RESOURCE_LOW,
     RESOURCE_OK,
     DwellerSituation,
+    clamp_happiness,
     contentment_target,
     drift_share,
     production_efficiency,
@@ -71,6 +72,11 @@ def situation(**changes) -> DwellerSituation:
 def test_target_matches_the_design_table(name: str, changes: dict, expected: float) -> None:
     target, _parts = contentment_target(situation(**changes))
     assert target == pytest.approx(expected), name
+
+
+@pytest.mark.parametrize(("value", "expected"), [(0, HAPPINESS_FLOOR), (9.9, HAPPINESS_FLOOR), (55, 55), (150, 100)])
+def test_clamp_happiness_matches_the_tick_bounds(value: float, expected: float) -> None:
+    assert clamp_happiness(value) == expected
 
 
 def test_parts_add_up_to_the_target() -> None:

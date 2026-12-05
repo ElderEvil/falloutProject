@@ -26,6 +26,7 @@ from app.utils.happiness import (
     RESOURCE_LOW,
     RESOURCE_OK,
     DwellerSituation,
+    clamp_happiness,
     contentment_target,
     drift_share,
 )
@@ -117,7 +118,7 @@ class HappinessService:
 
             # Apply change
             old_happiness = dweller.happiness
-            dweller.sqlmodel_update({"happiness": max(10, min(100, dweller.happiness + change))})
+            dweller.sqlmodel_update({"happiness": clamp_happiness(dweller.happiness + change)})
             actual_change = dweller.happiness - old_happiness
 
             # Update stats

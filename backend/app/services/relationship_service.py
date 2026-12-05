@@ -21,6 +21,7 @@ from app.services.family.breeding_service import conception_potential
 from app.services.notification_service import NotificationService
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
 from app.utils.exceptions import ResourceNotFoundException, ValidationException
+from app.utils.happiness import clamp_happiness
 from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
@@ -568,7 +569,7 @@ class RelationshipService:
         for dweller_id in (dweller_1_id, dweller_2_id):
             dweller = await dweller_crud.get(db_session, dweller_id)
             bonus = game_config.relationship.partner_happiness_bonus + game_config.relationship.married_happiness_bonus
-            dweller.happiness = max(0, min(100, dweller.happiness + bonus))
+            dweller.happiness = clamp_happiness(dweller.happiness + bonus)
             db_session.add(dweller)
         if commit:
             await db_session.commit()

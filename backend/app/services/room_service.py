@@ -9,7 +9,7 @@ from uuid import UUID, uuid7
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import RoomActionEnum
+from app.core.enums import RoomActionEnum, RoomTypeEnum
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.core.grid_config import GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN
@@ -19,6 +19,7 @@ from app.schemas.room import RoomBuild, RoomCreate, RoomUpdate
 from app.services.room_assignment_policy import vault_placement_guard
 from app.services.training_service import training_service
 from app.services.user_service import user_service
+from app.services.vault.economy import production_capacity_fields
 from app.services.vault_service import vault_service
 from app.utils import room_rules
 from app.utils.exceptions import (
@@ -478,6 +479,10 @@ class RoomService:
         if obj_in.coordinate_y < GRID_Y_MIN or obj_in.coordinate_y > GRID_Y_MAX:
             msg = f"Invalid Y coordinate: {obj_in.coordinate_y}. Must be between {GRID_Y_MIN} and {GRID_Y_MAX}."
             raise ValueError(msg)
+
+        if crud.room.requires_recalculation(obj_in) and obj_in.category == RoomTypeEnum.PRODUCTION:
+            # An ability the vault totals cannot place is rejected before caps are charged.
+            production_capacity_fields(obj_in.ability)
 
         await room_rules.validate_build_placement(
             db_session,

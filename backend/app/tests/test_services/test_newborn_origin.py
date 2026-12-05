@@ -46,7 +46,7 @@ async def test_deliver_baby_link_home_origin_failure_does_not_break_delivery(
     pregnancy = await _create_due_pregnancy(async_session, female_dweller.id, male_dweller.id)
 
     with patch(
-        "app.services.map_service.map_service.link_home_origin",
+        "app.services.map.bio_registration.link_home_origin",
         AsyncMock(side_effect=RuntimeError("DB connection lost")),
     ):
         children = await BreedingService.deliver_baby(async_session, pregnancy.id)

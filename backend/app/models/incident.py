@@ -7,6 +7,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.mutable import MutableList
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.enums import DamageChannel, HazardTeam, IncidentFamily, IncidentObjective, IncidentStatus, IncidentType
@@ -104,6 +105,9 @@ class IncidentBase(SQLModel):
     status: IncidentStatus = Field(default=IncidentStatus.ACTIVE, index=True)
     difficulty: int = Field(ge=1, le=10, description="Difficulty level of the incident")
     start_time: datetime = Field(sa_type=UTCDateTime, default_factory=utcnow)
+    #: When the incident last spread; NULL before the first spread. Starts a fresh escalation window,
+    #: so ``start_time`` keeps meaning "when this incident spawned".
+    last_spread_time: datetime | None = Field(sa_type=UTCDateTime, default=None)
     end_time: datetime | None = Field(sa_type=UTCDateTime, default=None)
     duration: int = Field(default=60, ge=10, description="Duration in seconds before auto-spreading")
 
@@ -122,7 +126,12 @@ class IncidentBase(SQLModel):
         sa_column=sa.Column(JSONB, nullable=False),
     )
 
-    rooms_affected: list[str] = Field(default_factory=list, sa_column=sa.Column(JSONB))
+    #: MutableList, not a bare JSONB: ``spread_to_room`` appends in place, and a plain column never sees that write.
+    rooms_affected: list[str] = Field(
+        default_factory=list,
+        sa_column=sa.Column(MutableList.as_mutable(JSONB)),
+        description="Rooms this incident has spread into",
+    )
     spread_count: int = Field(default=0, ge=0, description="Number of times incident has spread")
 
 
@@ -145,21 +154,32 @@ class Incident(BaseUUIDModel, IncidentBase, TimeStampMixin, table=True):
         """Calculate elapsed time since incident started."""
         return int((utcnow() - self.start_time).total_seconds())
 
+    def time_since_spread(self) -> int:
+        """Seconds into the current escalation window: since the last spread, or since spawn."""
+        return int((utcnow() - (self.last_spread_time or self.start_time)).total_seconds())
+
     def should_spread(self) -> bool:
         """Check if incident should spread to adjacent rooms."""
-        return self.is_active() and self.elapsed_time() >= self.duration
+        return self.is_active() and self.time_since_spread() >= self.duration
 
     def resolve(self, success: bool = True) -> None:
         """Resolve the incident."""
         self.status = IncidentStatus.RESOLVED if success else IncidentStatus.FAILED
         self.end_time = utcnow()
 
-    def spread_to_room(self, room_id: str) -> None:
-        """Mark incident as spreading to a new room."""
-        if room_id not in self.rooms_affected:
-            self.rooms_affected.append(room_id)
-            self.spread_count += 1
-            self.status = IncidentStatus.SPREADING
+    def spread_to_room(self, room_id: str) -> bool:
+        """Mark incident as spreading to a new room, starting a fresh escalation window.
+
+        Returns False when the room is already affected: that is not a spread, so it neither grows
+        ``spread_count`` nor moves the escalation clock.
+        """
+        if room_id in self.rooms_affected:
+            return False
+        self.rooms_affected.append(room_id)
+        self.spread_count += 1
+        self.status = IncidentStatus.SPREADING
+        self.last_spread_time = utcnow()
+        return True
 
 
 class IncidentParticipant(BaseUUIDModel, TimeStampMixin, table=True):

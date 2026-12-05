@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.9 (2026-12-05)
+
+### Bug Fixes
+
+* **incident:** spread once per escalation window, not per round ([#1704](https://github.com/ElderEvil/falloutProject/issues/1704)) ([#1716](https://github.com/ElderEvil/falloutProject/issues/1716)) 726fa34
+* **vault:** freeze crafting and training deadlines across a pause ([#1703](https://github.com/ElderEvil/falloutProject/issues/1703)) ([#1715](https://github.com/ElderEvil/falloutProject/issues/1715)) 6015acb
+
+### Code Refactoring
+
+* drop pass-through service facades, share combat/happiness/semver helpers ([#1708](https://github.com/ElderEvil/falloutProject/issues/1708)) ([#1718](https://github.com/ElderEvil/falloutProject/issues/1718)) 5dfa36c
+
+## 3.77.8 (2026-12-05)
+
+### Bug Fixes
+
+* **game-loop:** commit the dispatch marker with the tick boundary ([#1701](https://github.com/ElderEvil/falloutProject/issues/1701)) ([#1714](https://github.com/ElderEvil/falloutProject/issues/1714)) 488b6a3
+* **game-loop:** scale work XP to the catch-up window ([#1706](https://github.com/ElderEvil/falloutProject/issues/1706)) ([#1717](https://github.com/ElderEvil/falloutProject/issues/1717)) d116fe3
+* **resources:** keep stored medical supplies when their producer is gone ([#1702](https://github.com/ElderEvil/falloutProject/issues/1702)) ([#1712](https://github.com/ElderEvil/falloutProject/issues/1712)) 1dd72a4
+* **vault:** place ENDURANCE production rooms and validate ability before charging ([#1700](https://github.com/ElderEvil/falloutProject/issues/1700)) ([#1713](https://github.com/ElderEvil/falloutProject/issues/1713)) 4c0d88e
+
+## 3.77.7 (2026-12-05)
+
+### Bug Fixes
+
+* **vault:** reject server-derived fields on the player vault PUT ([#1699](https://github.com/ElderEvil/falloutProject/issues/1699)) ([#1711](https://github.com/ElderEvil/falloutProject/issues/1711)) eda7489
+
+## 3.77.6 (2026-12-05)
+
+### Bug Fixes
+
+* **combat:** derive synthetic defender health from the shared level rule ([#1707](https://github.com/ElderEvil/falloutProject/issues/1707)) ([#1710](https://github.com/ElderEvil/falloutProject/issues/1710)) 9a49d8d
+
 ## 3.77.5 (2026-12-05)
 
 ### Bug Fixes

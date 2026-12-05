@@ -71,6 +71,7 @@ from app.utils.exceptions import (
     ValidationException,
     VaultOperationException,
 )
+from app.utils.happiness import clamp_happiness
 from app.utils.item_factory import build_catalog_item, build_junk, build_outfit, build_pet, build_weapon
 from app.utils.junk_assets import get_junk_image_url
 from app.utils.room_assets import get_room_image_url
@@ -524,7 +525,7 @@ async def pair_seeded_couple(db_session: AsyncSession, first: Dweller, second: D
         await dweller_crud.update(
             db_session,
             dweller.id,
-            {"happiness": max(0, min(100, dweller.happiness + bonus))},
+            {"happiness": clamp_happiness(dweller.happiness + bonus)},
             commit=False,
         )
     first_name = f"{first.first_name} {first.last_name or ''}".strip()

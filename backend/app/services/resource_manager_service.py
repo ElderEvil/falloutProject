@@ -107,25 +107,20 @@ class ResourceManager:
         }
         events.production.stimpack = 0
         events.production.radaway = 0
-        if resource_data.storage is not None:
+        if resource_data.storage is not None and any(medical_production.values()):
+            storage = resource_data.storage
             with tick_phase("resources.medical"):
-                capacity = compute_medical_capacity(resource_data.rooms)
-                if any(medical_production.values()):
-                    storage = resource_data.storage
-                    applied = self.apply_room_payout(
-                        resource_data.vault,
-                        storage,
-                        capacity,
-                        medical_production,
-                    )
-                    for resource_type in ("stimpack", "radaway"):
-                        if medical_production[resource_type] == 0:
-                            previous = getattr(storage, resource_type)
-                            capped = min(previous, capacity.get(resource_type, 0))
-                            setattr(storage, resource_type, capped)
-                            applied[resource_type] = capped - previous
-                        setattr(events.production, resource_type, applied[resource_type])
-                    resource_crud.save_storage(db_session, storage)
+                # Capacity gates deposits only: losing the producing room drops the cap to 0 but never
+                # deletes stock, same as every other storage cap in the game.
+                applied = self.apply_room_payout(
+                    resource_data.vault,
+                    storage,
+                    compute_medical_capacity(resource_data.rooms),
+                    medical_production,
+                )
+                for resource_type in ("stimpack", "radaway"):
+                    setattr(events.production, resource_type, applied[resource_type])
+                resource_crud.save_storage(db_session, storage)
 
         with tick_phase("resources.finalize"):
             if events.objective_production is not None:
@@ -278,9 +273,11 @@ class ResourceManager:
     ) -> dict[str, int]:
         """Add a room payout to vault/storage stocks, clamped to capacity.
 
-        Returns the integer amount that actually landed in each resource. With
-        ``dry_run`` the amounts are computed against the same capacity rules but
-        the mapped stocks are left untouched, so a quote cannot dirty them.
+        A cap limits what a payout may add; stock already above a shrunken cap is
+        kept, not trimmed. Returns the integer amount that actually landed in each
+        resource. With ``dry_run`` the amounts are computed against the same
+        capacity rules but the mapped stocks are left untouched, so a quote cannot
+        dirty them.
         """
         applied = dict.fromkeys(("power", "food", "water", "stimpack", "radaway"), 0)
         for resource_type in ("power", "food", "water"):
@@ -288,7 +285,8 @@ class ResourceManager:
             if requested == 0:
                 continue
             previous = getattr(vault, resource_type)
-            updated = min(previous + requested, getattr(vault, f"{resource_type}_max"))
+            headroom = max(0, getattr(vault, f"{resource_type}_max") - previous)
+            updated = previous + min(requested, headroom)
             applied[resource_type] = updated - previous
             if not dry_run:
                 setattr(vault, resource_type, updated)
@@ -299,7 +297,8 @@ class ResourceManager:
                 if requested == 0:
                     continue
                 previous = getattr(storage, resource_type)
-                updated = min(previous + requested, medical_capacity.get(resource_type, 0))
+                headroom = max(0, medical_capacity.get(resource_type, 0) - previous)
+                updated = previous + min(requested, headroom)
                 applied[resource_type] = updated - previous
                 if not dry_run:
                     setattr(storage, resource_type, updated)

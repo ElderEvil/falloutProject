@@ -17,7 +17,7 @@ from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.schemas.vault import ResourceLevelWarning, ResourceProduction, ResourceTickEvents, VaultCreateWithUserID
 from app.services.collectible_service import collectible_service
-from app.services.resource_manager_service import ResourceManager
+from app.services.resource_manager_service import ResourceManager, compute_medical_capacity
 from app.services.vault.scenario_service import SHORT_RATIONS_SCENARIO, vault_scenario_service
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room, prepared_room_payloads
@@ -193,6 +193,58 @@ async def test_medical_events_match_persisted_storage_change(
     resources = emit.await_args.args[2]["resources"] if emit.await_args else {}
     assert storage.stimpack == starting_stimpacks + expected_delta
     assert resources.get("stimpack", 0) == expected_delta
+
+
+@pytest.mark.asyncio
+async def test_demolishing_the_science_lab_keeps_stored_radaway(vault: Vault) -> None:
+    """RadAway outlives its producer: the cap drops to 0, the stored stock stays, and no loss is reported."""
+    vault.power = 10
+    storage = Storage(vault_id=vault.id, stimpack=5, radaway=5)
+    medbay = _room("Medbay", SPECIALEnum.INTELLIGENCE, 100, capacity=30)
+    resource_data = VaultResourceData(
+        vault=vault,
+        storage=storage,
+        rooms=[medbay],  # Science Lab demolished, Medbay still producing
+        dweller_count=0,
+        rooms_with_dwellers=[(medbay, [Dweller(intelligence=1)])],
+    )
+
+    with (
+        patch(f"{RM}.resource_crud.get_vault_resource_data", new_callable=AsyncMock, return_value=resource_data),
+        patch(f"{RM}.event_bus.emit", new_callable=AsyncMock),
+        patch(f"{RM}.relationship_crud.get_involving_any", new_callable=AsyncMock, return_value=[]),
+    ):
+        _, events = await ResourceManager().process_vault_resources(MagicMock(), vault.id, 60)
+
+    assert compute_medical_capacity(resource_data.rooms) == {"stimpack": 30, "radaway": 0}
+    assert storage.radaway == 5
+    assert events.objective_production is not None
+    assert (events.production.radaway, events.objective_production.radaway) == (0, 0)
+    assert (storage.stimpack, events.production.stimpack) == (30, 25)
+
+
+@pytest.mark.asyncio
+async def test_stock_above_a_shrunk_medical_cap_is_kept_and_gates_the_payout(vault: Vault) -> None:
+    """Demolishing one of two Medbays halves the cap: the 30 stimpacks already stored stay, and nothing is added."""
+    vault.power = 10
+    storage = Storage(vault_id=vault.id, stimpack=30)
+    medbay = _room("Medbay", SPECIALEnum.INTELLIGENCE, 100, capacity=15)
+    resource_data = VaultResourceData(
+        vault=vault,
+        storage=storage,
+        rooms=[medbay],
+        dweller_count=0,
+        rooms_with_dwellers=[(medbay, [Dweller(intelligence=1)])],
+    )
+
+    with (
+        patch(f"{RM}.resource_crud.get_vault_resource_data", new_callable=AsyncMock, return_value=resource_data),
+        patch(f"{RM}.event_bus.emit", new_callable=AsyncMock),
+        patch(f"{RM}.relationship_crud.get_involving_any", new_callable=AsyncMock, return_value=[]),
+    ):
+        _, events = await ResourceManager().process_vault_resources(MagicMock(), vault.id, 60)
+
+    assert (storage.stimpack, events.production.stimpack) == (30, 0)
 
 
 def test_a_window_that_runs_dry_partway_reports_only_its_dry_seconds() -> None:

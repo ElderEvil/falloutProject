@@ -22,7 +22,7 @@ from app.services.exploration.dispatch_resolution import resolve_dispatch_arriva
 from app.services.exploration.rewards_calculator import rewards_calculator
 from app.services.exploration.rewards_service import rewards_service
 from app.services.exploration_service import exploration_service
-from app.services.map_service import map_service
+from app.services.map import bio_registration, reads
 from app.utils.exceptions import ValidationException
 from app.utils.place_groups import get_place_group, group_for_place_name, load_settlement_trade
 from app.utils.place_loot import loot_table
@@ -55,7 +55,7 @@ async def _register_place(
     if await vault_slot.get_by_vault(async_session, vault.id) is None:
         await vault_slot.claim_next(db_session=async_session, vault_id=vault.id)
         await async_session.commit()
-    await map_service.register_bio_places(async_session, dweller, origin_place=name, visited_places=[])
+    await bio_registration.register_bio_places(async_session, dweller, origin_place=name, visited_places=[])
     result = await async_session.execute(
         select(VaultLocationState)
         .join(WorldLocation, WorldLocation.id == VaultLocationState.location_id)
@@ -171,7 +171,7 @@ async def test_map_offers_trade_exactly_when_dispatch_accepts(
     """Read/write parity: whatever the map advertises, the service must accept."""
     location, state = await _register_place(async_session, vault, dweller)
 
-    detail = await map_service.get_location_detail(async_session, vault, location.id)
+    detail = await reads.get_location_detail(async_session, vault, location.id)
     assert detail.action == "trade"
     assert detail.caravan is not None
     assert detail.caravan.refusal_reason is None
@@ -179,7 +179,7 @@ async def test_map_offers_trade_exactly_when_dispatch_accepts(
     assert detail.caravan.cooldown_total_seconds == CARAVAN.revisit_hours_settlement * 3600
     await _trade(async_session, vault, dweller, location)
 
-    detail = await map_service.get_location_detail(async_session, vault, location.id)
+    detail = await reads.get_location_detail(async_session, vault, location.id)
     assert detail.action == "none"
     assert detail.caravan is not None
     assert detail.caravan.refusal_reason is not None
@@ -189,7 +189,7 @@ async def test_map_offers_trade_exactly_when_dispatch_accepts(
     state.caravan_available_at = utcnow() + timedelta(hours=6)
     async_session.add(state)
     await async_session.commit()
-    detail = await map_service.get_location_detail(async_session, vault, location.id)
+    detail = await reads.get_location_detail(async_session, vault, location.id)
     assert detail.action == "none"
     assert detail.caravan.cooldown_remaining_seconds > 0
 

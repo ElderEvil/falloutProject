@@ -180,12 +180,16 @@ class GameLoopService:
                 )
                 dry_seconds = resource_events.dry_seconds
                 with tick_phase("resources.persist"):
-                    await vault_crud.update(db_session, vault_id, resource_update)
+                    # commit=False keeps the vault row in this transaction: the resource window, the tick boundary and
+                    # the dispatch marker then become durable together. A retry after the commit is a no-op, and a
+                    # failure before it replays the interval without having banked the production from it.
+                    await vault_crud.update(db_session, vault_id, resource_update, commit=False)
 
-                    # Advance the tick boundary in the same transaction as the resource update: a retried tick
-                    # recomputes seconds_passed from this boundary instead of reapplying the same production window
-                    # and duplicating events.
                     game_state.update_tick(seconds_passed)
+                    if tick_id is not None:
+                        game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][
+                            -MAX_RECENT_TICK_IDS:
+                        ]
                     db_session.add(game_state)
                     await db_session.commit()
 
@@ -337,11 +341,8 @@ class GameLoopService:
             except Exception:
                 self.logger.exception(f"Failed to publish SSE tick for vault {vault_id}")
 
-        if tick_id is not None:
-            with tick_phase("completion_marker"):
-                game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][-MAX_RECENT_TICK_IDS:]
-                db_session.add(game_state)
-                await db_session.commit()
+        with tick_phase("tick_commit"):
+            await db_session.commit()
 
         # Production workers call process_vault_tick, not process_game_tick: settle this
         # vault's due raids here so a raid cannot wait for an Envoy visit or the flag.
@@ -375,13 +376,24 @@ class GameLoopService:
         await crud.storage.get_storage_by_vault_for_update(db_session, vault_id)
         await db_session.refresh(game_state, with_for_update=True)
         if game_state.is_paused and game_state.paused_at:
+            from app.crud.training import training as training_crud
+
             resumed_at = utcnow()
-            await crud.weapon.shift_trial_clocks(db_session, vault_id, resumed_at - game_state.paused_at, resumed_at)
+            paused_for = resumed_at - game_state.paused_at
+            # Every timed subsystem defers by the same span; a frozen clock must finish nothing.
+            await crud.weapon.shift_trial_clocks(db_session, vault_id, paused_for, resumed_at)
+            await crud.crafting_order.shift_completion_clocks(db_session, vault_id, paused_for, resumed_at)
+            await training_crud.shift_completion_clocks(db_session, vault_id, paused_for, resumed_at)
             for incident in await incident_crud.get_active_by_vault(db_session, vault_id):
                 paused_since = max(game_state.paused_at, incident.start_time)
                 if resumed_at > paused_since:
                     incident.start_time += resumed_at - paused_since
-                    db_session.add(incident)
+                # The spread clock is clipped to its own start so a pre-pause spread keeps its remaining window.
+                if incident.last_spread_time is not None:
+                    spread_since = max(game_state.paused_at, incident.last_spread_time)
+                    if resumed_at > spread_since:
+                        incident.last_spread_time += resumed_at - spread_since
+                db_session.add(incident)
         game_state = await game_state_crud.resume(db_session, vault_id)
         self.logger.info(f"Vault {vault_id} resumed")
         return game_state

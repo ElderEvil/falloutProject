@@ -60,7 +60,7 @@ from app.services.exploration.journey_state import (
 )
 from app.services.exploration.locking import lock_exploration_with_vault_claim
 from app.services.leveling_service import leveling_service
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.services.resource_manager_service import compute_medical_capacity
 from app.services.room_assignment_policy import (
     calculate_room_capacity,
@@ -324,7 +324,7 @@ class DwellerService:
             await event_bus.emit(GameEvent.DWELLER_ADDED, vault_id, {"dweller_id": str(dweller.id)})
         if bio_places and register_bio_places:
             origin, visited = bio_places
-            await map_service.register_bio_places(
+            await bio_registration.register_bio_places(
                 db_session,
                 cast("_MapDwellerLike", dweller),
                 origin_place=origin or "",

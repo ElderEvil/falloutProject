@@ -77,7 +77,7 @@ def ai_env(
             quota=collaborator("quota_service"),
             crud=collaborator("dweller_crud"),
             llm=collaborator("llm_interaction_crud"),
-            map=collaborator("map_service"),
+            map=collaborator("bio_registration"),
         )
         doubles.quota.check_quota = AsyncMock(
             return_value=QuotaCheckResult(

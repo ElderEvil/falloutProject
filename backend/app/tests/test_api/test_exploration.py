@@ -14,7 +14,7 @@ from app.models.team import Team, TeamMember
 from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.vault import VaultCreateWithUserID
 from app.services.exploration_service import exploration_service
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.tests.factory.dwellers import create_fake_dweller
 from app.utils.time import utcnow
 
@@ -32,7 +32,7 @@ async def _send(session, vault, dweller, **kwargs) -> Exploration:
 
 
 async def _red_rock_state(session, vault, dweller) -> VaultLocationState:
-    await map_service.register_bio_places(session, dweller, origin_place="Red Rocket", visited_places=[])
+    await bio_registration.register_bio_places(session, dweller, origin_place="Red Rocket", visited_places=[])
     result = await session.execute(
         select(VaultLocationState)
         .join(WorldLocation, WorldLocation.id == VaultLocationState.location_id)

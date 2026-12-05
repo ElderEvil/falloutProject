@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 from sqlmodel import SQLModel
+from sqlmodel._compat import SQLModelConfig
 
 from app.core.enums import VaultModeEnum
 from app.models.vault import VaultBase
@@ -161,3 +162,17 @@ class VaultUpdate(VaultBase):
         if self.vault_mode is not None:
             raise ValueError("vault_mode is immutable and cannot be changed after creation")
         return self
+
+
+class VaultUpdateRequest(SQLModel):
+    """The only vault fields a player may write.
+
+    Economy columns (caps, power/food/water and their maxima, storage, population cap) and
+    happiness are server-derived: rejected via extra="forbid" rather than silently dropped.
+    Economy writes are admin-only through `PUT /vaults/{id}/resources`; system callers use
+    VaultUpdate internally.
+    """
+
+    continuous_training: bool | None = None
+
+    model_config = SQLModelConfig(extra="forbid")

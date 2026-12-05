@@ -1,6 +1,5 @@
 """Map discovery: journey places, spatial discovery, routes, and the reclear sweep.
 
-Public operations are called through ``MapService`` in ``app.services.map_service``.
 The discovery registrations are best-effort: a failed flush rolls back and is
 logged rather than raised, so the surrounding exploration event can continue
 without a map link.

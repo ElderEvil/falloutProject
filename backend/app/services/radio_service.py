@@ -449,7 +449,7 @@ class RadioService:
             recycled,
         )
 
-        # Notification failures propagate (fail-fast, consistent with reward_service)
+        # Notification failures propagate (fail-fast, consistent with reward settlement)
         vault = await crud.vault.get(db_session, vault_id)
         if vault and vault.user_id:
             await notification_service.notify_radio_new_dweller(

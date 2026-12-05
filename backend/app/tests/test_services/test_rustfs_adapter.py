@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 sys.modules.pop("app.services.storage", None)
-sys.modules.pop("app.services.storage.factory", None)
 
 from botocore.exceptions import ClientError
 

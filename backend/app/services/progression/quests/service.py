@@ -38,7 +38,7 @@ from app.services.progression.quests.requirements import (
     party_missing_requirements,
     vault_missing_item_requirements,
 )
-from app.services.reward_service import reward_service
+from app.services.rewards import resources, settlement
 from app.services.team_service import team_service
 from app.utils.combat import total_combat_power
 from app.utils.dweller_availability import DwellerAction, availability_error
@@ -657,10 +657,10 @@ class QuestService:
         """Grant every quest reward within the completion transaction."""
         async with defer_reward_delivery(db_session):
             await db_session.refresh(quest, ["quest_rewards"])
-            granted_rewards = await reward_service.process_quest_rewards(db_session, vault_id, quest)
+            granted_rewards = await settlement.process_quest_rewards(db_session, vault_id, quest)
             members = await crud.team_crud.get_quest_team(db_session, quest.id, vault_id)
             if members:
-                experience_reward = await reward_service.grant_experience(
+                experience_reward = await resources.grant_experience(
                     db_session, [member.dweller_id for member in members], quest.duration_minutes * 10
                 )
                 experience_reward["name"] = "Quest experience"

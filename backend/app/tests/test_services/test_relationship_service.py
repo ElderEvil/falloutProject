@@ -25,6 +25,7 @@ from app.schemas.dweller import DwellerCreate
 from app.services.bio_service import bio_service
 from app.services.relationship_service import RelationshipService, affinity_change, affinity_chemistry
 from app.utils.exceptions import ValidationException
+from app.utils.happiness import HAPPINESS_FLOOR
 
 CONFIG = game_config.relationship
 ROMANTIC, FRIEND, PARTNER, MARRIED = (
@@ -641,6 +642,22 @@ async def test_marry_applies_bonus_once_under_repeated_attempts(async_session, d
     assert dweller.happiness == min(100, base_1 + expected)
     assert dweller_2.happiness == min(100, base_2 + expected)
     assert notify_count["n"] == 1
+
+
+async def test_marry_never_leaves_happiness_below_the_tick_floor(async_session, dweller, dweller_2, monkeypatch):
+    """The tick clamps persisted happiness to HAPPINESS_FLOOR; the marriage bonus must land in the same range."""
+    monkeypatch.setattr(CONFIG, "partner_happiness_bonus", 0)
+    monkeypatch.setattr(CONFIG, "married_happiness_bonus", 2)
+    partner_rel = await _make_partners(async_session, dweller, dweller_2)
+    partner_rel.affinity = CONFIG.marriage_threshold
+    for partner in (dweller, dweller_2):
+        partner.happiness = 0
+    await async_session.commit()
+
+    await RelationshipService.marry(async_session, partner_rel.id)
+
+    refreshed = await crud.dweller.get(async_session, dweller.id)
+    assert refreshed.happiness == HAPPINESS_FLOOR
 
 
 async def test_marry_records_family_entries(async_session, dweller, dweller_2):

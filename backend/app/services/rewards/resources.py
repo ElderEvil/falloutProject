@@ -1,8 +1,7 @@
 """Cap, resource, experience, and medication grants for reward settlement.
 
 Each grant owns one transaction; medication rides the dweller stock path so it stays usable for treatment.
-Deferred delivery defers the commit (app.utils.reward_delivery); entry points go through the reward_service
-facade.
+Deferred delivery defers the commit (app.utils.reward_delivery).
 """
 
 import logging

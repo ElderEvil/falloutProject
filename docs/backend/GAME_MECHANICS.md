@@ -308,9 +308,15 @@ are not rotated; seasonal scheduling is future work.
 - Profile preference `pause_on_incident` is an optional boolean, off by default. When enabled,
   spawning an incident commits the vault pause with the incident before combat advances. The spawn
   event refreshes the vault controls; players assign responders and resume explicitly.
-- Pause stops incident ticks and preserves the remaining response/spread time on resume. Repeated
+- Pause stops incident ticks and preserves the remaining response/spread time on resume. Crafting
+  deadlines, training rounds and weapon trial clocks defer by the same paused span; repeated
   pause/resume requests do not reset or double-count the stopped time, including incidents spawned
   while a vault was already paused.
+- An undefended incident spreads at most once per `spread_duration`: each spread (`last_spread_time`)
+  restarts the escalation window, and it fails one full window after its last spread (or immediately when
+  the cap is reached or no adjacent room is left). The first window starts when the grace period expires,
+  so the total is `response_grace_seconds + spread_duration * max_spread_count` — 300s at shipped
+  defaults, the same contract `incident_sim.effective_duration` uses.
 - Completed incident reports remain reachable from the vault overview until dismissed in the room
   aftermath. Room splitting remains a separate feature; these fixes do not alter automatic merging.
 

@@ -21,6 +21,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.core.enums import (
     AgeGroupEnum,
+    CraftingOrderStatus,
     DwellerStatusEnum,
     OutfitTypeEnum,
     RarityEnum,
@@ -32,6 +33,7 @@ from app.core.enums import (
 from app.core.game_config import game_config
 from app.crud import training as training_crud
 from app.crud.relationship import relationship_crud
+from app.models.crafting_order import CraftingOrder
 from app.models.dweller import Dweller
 from app.models.game_state import GameState
 from app.models.notification import Notification
@@ -858,6 +860,122 @@ async def test_process_vault_tick_dedupes_report_arena_and_preserves_paused_cont
     assert paused == {"status": "paused"}
 
 
+async def test_normal_dispatch_advances_one_tick_interval(async_session, vault):
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    state.last_tick_time = utcnow() - timedelta(seconds=game_config.game_loop.tick_interval)
+    await async_session.commit()
+
+    result = await game_loop_service.process_vault_tick(async_session, vault.id, tick_id="dispatch-window")
+
+    await async_session.refresh(state)
+    assert result["seconds_passed"] == game_config.game_loop.tick_interval
+    assert state.total_game_time == game_config.game_loop.tick_interval
+    assert list(state.recent_tick_ids) == ["dispatch-window"]
+
+
+async def test_retried_tick_after_a_late_failure_grants_no_extra_time_or_progress(async_session, vault):
+    room = await _make_room(
+        async_session, vault, name="Power Gen", category=RoomTypeEnum.PRODUCTION, capacity=4, size=2
+    )
+    dweller = await _make_dweller(
+        async_session,
+        vault,
+        age_group=AgeGroupEnum.ADULT,
+        strength=5,
+        level=1,
+        experience=0,
+        health=100,
+        radiation=0,
+    )
+    await dweller_service.move_to_room(async_session, dweller.id, room.id)
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    state.last_tick_time = utcnow() - timedelta(seconds=game_config.game_loop.tick_interval)
+    await async_session.commit()
+
+    # Fail after the resource window, XP and happiness have committed, as a Dramatiq retry would see them.
+    with (
+        patch.object(game_loop_service, "_process_breeding", new=AsyncMock(side_effect=RuntimeError("breeding"))),
+        pytest.raises(RuntimeError, match="breeding"),
+    ):
+        await game_loop_service.process_vault_tick(async_session, vault.id, tick_id="dispatch-retried")
+
+    await async_session.refresh(state)
+    await async_session.refresh(dweller)
+    crashed = (state.total_game_time, state.last_tick_time, dweller.experience, dweller.happiness)
+    assert crashed[0] == game_config.game_loop.tick_interval
+    assert crashed[2] > 0
+    assert list(state.recent_tick_ids) == ["dispatch-retried"]
+
+    retried = await game_loop_service.process_vault_tick(async_session, vault.id, tick_id="dispatch-retried")
+
+    assert retried == {"status": "duplicate"}
+    await async_session.refresh(state)
+    await async_session.refresh(dweller)
+    assert (state.total_game_time, state.last_tick_time, dweller.experience, dweller.happiness) == crashed
+    assert list(state.recent_tick_ids) == ["dispatch-retried"]
+
+
+async def test_failed_resource_window_leaves_the_dispatch_replayable(async_session, vault):
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    state.last_tick_time = utcnow() - timedelta(seconds=game_config.game_loop.tick_interval)
+    await async_session.commit()
+    vault_id = vault.id
+
+    with patch.object(
+        game_loop_service.resource_manager,
+        "process_vault_resources",
+        new=AsyncMock(side_effect=SQLAlchemyError("resources")),
+    ):
+        failed = await game_loop_service.process_vault_tick(async_session, vault_id, tick_id="dispatch-replay")
+
+    await async_session.refresh(state)
+    assert "error" in failed["updates"]["resources"]
+    # The boundary rolled back, so the dispatch id must not be recorded either: the retry replays the interval.
+    assert (state.total_game_time, list(state.recent_tick_ids)) == (0, [])
+
+    replayed = await game_loop_service.process_vault_tick(async_session, vault_id, tick_id="dispatch-replay")
+
+    await async_session.refresh(state)
+    assert replayed["vault_id"] == str(vault_id)
+    assert state.total_game_time == game_config.game_loop.tick_interval
+    assert list(state.recent_tick_ids) == ["dispatch-replay"]
+
+
+async def test_resource_window_rolls_back_with_the_failed_boundary_write(async_session, vault):
+    """The resource row must not become durable before the boundary and marker do.
+
+    A commit inside the resource phase leaves the production window applied while ``last_tick_time`` still points at
+    the old boundary: a crash between the two commits is replayed without a marker, so the same interval pays twice.
+    """
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    state.last_tick_time = utcnow() - timedelta(seconds=game_config.game_loop.tick_interval)
+    await async_session.commit()
+    opening_power = vault.power
+    vault_id = vault.id
+
+    engine = getattr(async_session.get_bind(), "sync_engine", async_session.get_bind())
+    hit: list[str] = []
+
+    def fail_boundary_write(conn, cursor, statement, parameters, context, executemany):
+        # Only the boundary write sets last_tick_time; fire once so the recovery path can still finish the tick.
+        if not hit and statement.startswith("UPDATE gamestate SET") and "last_tick_time" in statement:
+            hit.append(statement)
+            raise SQLAlchemyError("boundary write failed")
+
+    event.listen(engine, "before_cursor_execute", fail_boundary_write)
+    try:
+        result = await game_loop_service.process_vault_tick(async_session, vault_id, tick_id="atomic-boundary")
+    finally:
+        event.remove(engine, "before_cursor_execute", fail_boundary_write)
+
+    assert hit, "the boundary write never reached the database"
+    assert "error" in result["updates"]["resources"]
+    await async_session.refresh(vault)
+    await async_session.refresh(state)
+    assert vault.power == opening_power
+    assert (state.total_game_time, list(state.recent_tick_ids)) == (0, [])
+
+
 async def test_arena_snapshot_database_failure_recovers_for_events(async_session, vault):
     from app.models.arena_match_event import ArenaMatchEvent
     from app.services.combat.arena_service import arena_service
@@ -919,6 +1037,73 @@ async def test_resume_excludes_paused_time_without_counting_it_twice(async_sessi
     last_tick = state.last_tick_time
     await game_loop_service.resume_vault(async_session, vault.id)
     assert state.last_tick_time == last_tick
+
+
+async def _pause_with_timed_work(async_session, vault, *, started_ago: int) -> tuple[CraftingOrder, Training]:
+    """A craft and a training round that began ``started_ago`` seconds before an hour-long pause."""
+    room = await _make_room(async_session, vault)
+    dweller = await _make_dweller(async_session, vault, room=room)
+    state = await game_loop_service.pause_vault(async_session, vault.id)
+    paused_at = utcnow() - timedelta(hours=1)
+    state.paused_at = paused_at
+    started_at = paused_at - timedelta(seconds=started_ago)
+    order = CraftingOrder(
+        vault_id=vault.id,
+        room_id=room.id,
+        item_name="Pipe pistol",
+        item_type="weapon",
+        rarity=RarityEnum.COMMON,
+        required_stat="strength",
+        started_at=started_at,
+        estimated_completion_at=started_at + timedelta(seconds=600),
+    )
+    training = Training(
+        dweller_id=dweller.id,
+        room_id=room.id,
+        vault_id=vault.id,
+        stat_being_trained=SPECIALEnum.STRENGTH,
+        current_stat_value=1,
+        target_stat_value=2,
+        started_at=started_at,
+        estimated_completion_at=started_at + timedelta(seconds=600),
+    )
+    async_session.add_all([order, training])
+    await async_session.commit()
+    return order, training
+
+
+async def _tick_game_time(async_session, vault, seconds: int) -> None:
+    state = await crud.game_state_crud.get_by_vault_id(async_session, vault.id)
+    if state is None:
+        raise LookupError(f"vault {vault.id} has no game state")
+    state.last_tick_time = utcnow() - timedelta(seconds=seconds)
+    async_session.add(state)
+    await async_session.commit()
+    await game_loop_service.process_vault_tick(async_session, vault.id)
+
+
+async def test_resume_defers_a_half_done_craft_and_training_round(async_session, vault) -> None:
+    # An hour of pause must not finish work the frozen game clock never measured.
+    order, training = await _pause_with_timed_work(async_session, vault, started_ago=300)
+    await game_loop_service.resume_vault(async_session, vault.id)
+    await _tick_game_time(async_session, vault, 300)
+    await async_session.refresh(order)
+    await async_session.refresh(training)
+
+    assert order.status == CraftingOrderStatus.ACTIVE
+    assert order.progress == pytest.approx(0.5, abs=0.05)
+    assert training.status == TrainingStatus.ACTIVE
+    assert training.is_ready_to_complete() is False
+
+
+async def test_resume_still_completes_a_craft_that_finished_before_the_pause(async_session, vault) -> None:
+    # Compensation is clipped at the resume instant: pre-pause elapsed time is not clawed back.
+    order, _ = await _pause_with_timed_work(async_session, vault, started_ago=1200)
+    await game_loop_service.resume_vault(async_session, vault.id)
+    await _tick_game_time(async_session, vault, 300)
+    await async_session.refresh(order)
+
+    assert order.status == CraftingOrderStatus.COMPLETED
 
 
 async def test_storage_database_failure_recovers_before_remaining_tick_phases(async_session, vault, monkeypatch):

@@ -31,7 +31,7 @@ from app.services.progression.objectives.evaluators import (
     TrainEvaluator,
 )
 from app.services.recipe_unlock_service import catalog_entry
-from app.services.reward_service import reward_service
+from app.services.rewards import settlement
 from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import create_fake_vault
 from app.tests.utils.query_counter import count_sql_statements
@@ -370,7 +370,7 @@ async def test_collect_evaluator_keeps_objective_active_when_reward_fails(
     assert link.progress == 1
 
     with pytest.raises(ValueError, match="Cannot parse objective reward string"):
-        await reward_service.claim_objective_reward(async_session, objective.id, vault.id)
+        await settlement.claim_objective_reward(async_session, objective.id, vault.id)
     await async_session.refresh(link)
     assert link.progress == 1
     assert link.is_completed is False
@@ -395,7 +395,7 @@ async def test_collect_evaluator_does_not_reprocess_its_reward(async_session, fr
     assert link.is_completed is False
     assert vault.bottle_caps == initial_caps
 
-    await reward_service.claim_objective_reward(async_session, objective.id, vault.id)
+    await settlement.claim_objective_reward(async_session, objective.id, vault.id)
     await async_session.refresh(vault)
     await async_session.refresh(link)
     assert link.is_completed is True
@@ -474,16 +474,16 @@ async def test_storage_scrap_counts_early_and_rewards_claim_in_any_order(
     assert vault.bottle_caps == initial_caps
     assert announcements == [{"objective_id": str(future.id), "challenge": future.challenge, "ready_to_claim": True}]
 
-    await reward_service.claim_objective_reward(async_session, future.id, vault.id)
+    await settlement.claim_objective_reward(async_session, future.id, vault.id)
     await async_session.refresh(vault)
     assert vault.bottle_caps == initial_caps + 300
 
     await fresh_event_bus.emit(GameEvent.RESOURCE_COLLECTED, vault.id, {"resource_type": "caps", "amount": 1})
-    await reward_service.claim_objective_reward(async_session, current.id, vault.id)
+    await settlement.claim_objective_reward(async_session, current.id, vault.id)
     await async_session.refresh(vault)
     assert vault.bottle_caps == initial_caps + 310
     with pytest.raises(ResourceConflictException, match="already claimed"):
-        await reward_service.claim_objective_reward(async_session, future.id, vault.id)
+        await settlement.claim_objective_reward(async_session, future.id, vault.id)
 
 
 async def test_completing_current_starter_step_advances_to_next(async_session, fresh_event_bus, patched_session_maker):
@@ -496,7 +496,7 @@ async def test_completing_current_starter_step_advances_to_next(async_session, f
     await async_session.refresh(links[0])
     assert links[0].is_completed is False
 
-    await reward_service.claim_objective_reward(async_session, links[0].objective_id, vault.id)
+    await settlement.claim_objective_reward(async_session, links[0].objective_id, vault.id)
 
     await fresh_event_bus.emit(GameEvent.RESOURCE_COLLECTED, vault.id, {"resource_type": "caps", "amount": 1})
     await async_session.refresh(links[1])
@@ -667,11 +667,11 @@ async def test_full_storage_reward_rollback_preserves_other_objectives_and_retry
         assert vault.bottle_caps == initial_caps
 
         with pytest.raises(ResourceConflictException, match="Storage full"):
-            await reward_service.claim_objective_reward(async_session, blocked_id, vault_id)
+            await settlement.claim_objective_reward(async_session, blocked_id, vault_id)
         await async_session.refresh(blocked_link)
         assert blocked_link.progress == 1
         assert blocked_link.is_completed is False
-        await reward_service.claim_objective_reward(async_session, healthy_id, vault_id)
+        await settlement.claim_objective_reward(async_session, healthy_id, vault_id)
         await async_session.refresh(vault)
         assert vault.bottle_caps == initial_caps + 10
         assert await storage_crud.count_items(async_session, storage_id) == 0
@@ -682,7 +682,7 @@ async def test_full_storage_reward_rollback_preserves_other_objectives_and_retry
         # Freeing capacity permits exactly one delivery; the already-settled caps are not repeated.
         for _ in range(2):
             await fresh_event_bus.emit(GameEvent.RESOURCE_COLLECTED, vault_id, {"resource_type": "food", "amount": 1})
-        await reward_service.claim_objective_reward(async_session, blocked_id, vault_id)
+        await settlement.claim_objective_reward(async_session, blocked_id, vault_id)
         await async_session.refresh(blocked_link)
         await async_session.refresh(vault)
         assert blocked_link.is_completed is True

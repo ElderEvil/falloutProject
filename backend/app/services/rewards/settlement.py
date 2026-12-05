@@ -1,7 +1,7 @@
 """Quest and objective reward settlement.
 
 Rolls each reward's chance, dispatches to items/resources/lunchbox, and settles objective completion inside a
-single deferred transaction. Public entry points go through the reward_service facade.
+single deferred transaction.
 """
 
 import logging
@@ -183,16 +183,13 @@ async def _process_single_reward(
             raise ValueError(msg)
 
 
-async def grant_reward(
-    db_session: AsyncSession,
-    vault_id: UUID,
-    reward_type: RewardType | str,
-    reward_data: dict[str, Any],
-    *,
-    emit_event: bool = True,
-) -> dict[str, Any]:
-    """Grant one already-parsed reward dict through the shared dispatch table."""
-    return await _process_single_reward(db_session, vault_id, reward_type, reward_data, emit_event=emit_event)
+async def grant_reward(db_session: AsyncSession, vault_id: UUID, reward: dict[str, Any]) -> dict[str, Any]:
+    """Grant one stored reward dict: ``{"reward_type": <type>, ...reward data}``."""
+    data = dict(reward)
+    reward_type = data.pop("reward_type", None) or data.pop("type", None)
+    if reward_type is None:
+        raise ValueError("Reward dict is missing 'reward_type'")
+    return await _process_single_reward(db_session, vault_id, reward_type, data)
 
 
 def _parse_objective_reward(reward_str: str) -> tuple[RewardType, dict[str, Any]]:

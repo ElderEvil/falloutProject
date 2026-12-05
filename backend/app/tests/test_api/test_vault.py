@@ -24,6 +24,7 @@ from app.seeding.seed_objectives import seed_objectives_from_json
 from app.services import catalog_service as data_loader
 from app.services.vault_service import vault_service
 from app.tests.factory.vaults import create_fake_vault
+from app.tests.utils.user import authentication_token_from_email
 
 pytestmark = pytest.mark.asyncio(scope="module")
 
@@ -31,6 +32,13 @@ pytestmark = pytest.mark.asyncio(scope="module")
 async def _owner_id(session) -> str:
     user = await crud.user.get_by_email(session, email=settings.FIRST_SUPERUSER_EMAIL)
     return str(user.id)
+
+
+async def _owner_headers(client, session, vault):
+    """Bearer headers for the vault's own (non-superuser) owner."""
+    owner = await crud.user.get(session, vault.user_id)
+    assert not owner.is_superuser
+    return await authentication_token_from_email(client=client, email=owner.email, db_session=session)
 
 
 async def _initiate(async_client, headers, **payload):
@@ -475,6 +483,42 @@ async def test_vault_mode_is_immutable_via_api(async_client, superuser_token_hea
 
     read = await async_client.get(f"/vaults/{vault_id}", headers=superuser_token_headers)
     assert read.json()["vault_mode"] == "survival"
+
+
+async def test_owner_put_cannot_rewrite_economy_columns(async_client, async_session, vault) -> None:
+    """Economy columns are server-derived; the player PUT rejects them instead of applying them."""
+    headers = await _owner_headers(async_client, async_session, vault)
+    economy_fields = ("bottle_caps", "power_max", "food", "water", "population_max")
+    before = {field: getattr(vault, field) for field in economy_fields}
+
+    response = await async_client.put(
+        f"/vaults/{vault.id}",
+        headers=headers,
+        json={"bottle_caps": 999_999, "power_max": 10_000, "food": 10_000, "water": 10_000, "population_max": 200},
+    )
+
+    assert response.status_code == 422
+    await async_session.refresh(vault)
+    assert {field: getattr(vault, field) for field in economy_fields} == before
+
+
+async def test_owner_put_accepts_player_settings(async_client, async_session, vault) -> None:
+    """The narrowing must not close the player-owned setting the frontend edits."""
+    headers = await _owner_headers(async_client, async_session, vault)
+    assert vault.continuous_training is False
+
+    # Mixed bodies fail whole: no field of a rejected request reaches the row.
+    mixed = await async_client.put(
+        f"/vaults/{vault.id}", headers=headers, json={"continuous_training": True, "bottle_caps": 999_999}
+    )
+    assert mixed.status_code == 422
+
+    response = await async_client.put(f"/vaults/{vault.id}", headers=headers, json={"continuous_training": True})
+
+    assert response.status_code == 200
+    assert response.json()["continuous_training"] is True
+    await async_session.refresh(vault)
+    assert vault.continuous_training is True
 
 
 async def test_read_vault_serialises_a_null_radio_mode(async_client, async_session, superuser_token_headers) -> None:

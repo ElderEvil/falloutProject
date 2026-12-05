@@ -9,6 +9,13 @@ from app.core.game_config import game_config
 # The tick persists happiness clamped to this floor, so a target below it would be unreachable.
 HAPPINESS_FLOOR = 10.0
 HAPPINESS_CEILING = 100.0
+
+
+def clamp_happiness(value: float) -> float:
+    """Persisted happiness bounds, shared by every write path so none lands below the tick's floor."""
+    return max(HAPPINESS_FLOOR, min(HAPPINESS_CEILING, value))
+
+
 RESOURCE_OK = "ok"
 RESOURCE_LOW = "low"
 RESOURCE_CRITICAL = "critical"

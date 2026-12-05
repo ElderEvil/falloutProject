@@ -2,7 +2,7 @@
 
 Catalog items materialize through app.utils.item_factory (the only sanctioned constructors); grant_item routes
 dweller and medication rewards before touching storage so treatment stock and population capacity use the
-original paths. Public entry points go through the reward_service facade.
+original paths.
 """
 
 import logging

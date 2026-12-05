@@ -383,13 +383,12 @@ class RewardsService:
                 capacity = compute_medical_capacity(rooms)
                 before_stimpacks = storage_obj.stimpack or 0
                 before_radaways = storage_obj.radaway or 0
-                storage_obj.stimpack = min(
-                    before_stimpacks + exploration.stimpaks,
-                    capacity.get("stimpack", 99999),
+                # Cap the deposit, not the stock: a vault holding supplies above a shrunken cap keeps them.
+                storage_obj.stimpack = before_stimpacks + min(
+                    exploration.stimpaks, max(0, capacity.get("stimpack", 99999) - before_stimpacks)
                 )
-                storage_obj.radaway = min(
-                    before_radaways + exploration.radaways,
-                    capacity.get("radaway", 99999),
+                storage_obj.radaway = before_radaways + min(
+                    exploration.radaways, max(0, capacity.get("radaway", 99999) - before_radaways)
                 )
                 db_session.add(storage_obj)
                 stimpaks_stored = max(0, (storage_obj.stimpack or 0) - before_stimpacks)

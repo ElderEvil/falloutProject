@@ -13,7 +13,7 @@ from app.models.weapon import Weapon
 from app.schemas.dweller import DwellerCreate
 from app.schemas.vault import VaultCreateWithUserID
 from app.services.recipe_unlock_service import catalog_entry
-from app.services.reward_service import reward_service
+from app.services.rewards import lunchbox
 from app.services.storage_maintenance_service import summary
 from app.services.vault.seed_types import SEED_OUTFITS
 from app.tests.factory.dwellers import create_fake_dweller
@@ -142,7 +142,7 @@ async def test_get_storage_items_backfills_junk_art(async_client, async_session,
 
 async def test_open_lunchbox_success(async_client, async_session, superuser_token_headers):
     vault, _ = await _vault_with_storage(async_session, max_space=100)
-    minted = await reward_service.grant_lunchbox(async_session, vault.id)
+    minted = await lunchbox.grant_lunchbox(async_session, vault.id)
 
     response = await async_client.post(
         f"/storage/vault/{vault.id}/lunchbox/open",

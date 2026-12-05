@@ -14,7 +14,7 @@ from app.schemas.objective import ObjectiveCreate
 from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
 from app.services.progression.objectives.assignment import ObjectiveAssignmentService
-from app.services.reward_service import reward_service
+from app.services.rewards import settlement
 from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import create_fake_vault
 
@@ -34,13 +34,13 @@ async def _assign(async_session, vault, obj):
 
 
 async def _progress(async_session, vault, objective, progress):
-    return await reward_service.settle_objective_progress(
+    return await settlement.settle_objective_progress(
         db_session=async_session, objective_id=objective.id, vault_id=vault.id, progress=progress
     )
 
 
 async def _complete(async_session, vault, objective):
-    return await reward_service.settle_objective_completion(
+    return await settlement.settle_objective_completion(
         db_session=async_session, objective_id=objective.id, vault_id=vault.id
     )
 
@@ -177,7 +177,7 @@ async def test_completed_link_progress_not_mutated(async_session: AsyncSession) 
     objective = await crud.objective_crud.create(async_session, obj_in=_obj("Collect 10 weapons", "500 caps"))
 
     link = await _progress(async_session, vault, objective, 5)
-    await reward_service.claim_objective_reward(async_session, objective.id, vault.id)
+    await settlement.claim_objective_reward(async_session, objective.id, vault.id)
     assert link.is_completed is True
     assert link.progress == 5
     relink = await _progress(async_session, vault, objective, 1)

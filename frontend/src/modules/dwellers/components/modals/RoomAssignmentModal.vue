@@ -16,6 +16,7 @@ import {
   type Dweller,
 } from '../../models/dweller'
 import { getSpecialBreakdown } from '../../models/specialBreakdown'
+import { exclusionReason } from '../../models/eligibility'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 
@@ -35,13 +36,12 @@ const error = ref<string | null>(null)
 const tensionsUnavailable = ref(false)
 let loadSequence = 0
 
-const unavailable = computed(() => {
-  if (props.dweller.is_dead) return 'Dead dwellers cannot be assigned.'
-  if (['exploring', 'questing'].includes(props.dweller.status))
-    return 'This dweller is away from the vault.'
-  if (props.dweller.room) return 'Unassign this dweller before choosing a new room.'
-  return null
-})
+// Whether this dweller may be posted at all is the roster layer's call, not this modal's.
+// Which room — capacity, the apprentice slot, the room's tense residents — is per-room and
+// stays here.
+const unavailable = computed(() =>
+  exclusionReason(props.dweller, isMature(props.dweller) ? 'room-worker' : 'room-apprentice')
+)
 const choices = computed(() =>
   roomStore.rooms
     .filter((room) => producesResources(room) || (isMature(props.dweller) && isStorageRoom(room)))

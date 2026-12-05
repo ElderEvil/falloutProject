@@ -101,4 +101,19 @@ const statValue = computed(() => (statKey.value ? props.dweller[statKey.value] :
   color: var(--color-terminal-green);
   font-size: 0.8rem;
 }
+
+/* The row is one line at every width; what gives way is decided by the picker's
+   container queries in DwellerList, since that is the surface being fitted. */
+.picker-current {
+  flex-shrink: 1;
+  overflow: hidden;
+}
+
+.picker-current__room {
+  min-width: 0;
+}
+
+.picker-room-stat {
+  flex-shrink: 0;
+}
 </style>

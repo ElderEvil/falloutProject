@@ -166,7 +166,8 @@ describe('dweller-first room assignment', () => {
 
     rooms = [room('lab', 'Science Lab')]
     const away = await mountPicker({ status: 'exploring' })
-    expect(away.text()).toContain('away from the vault')
+    // The roster layer words the exclusion, so the picker and this modal cannot drift apart.
+    expect(away.text()).toContain('In the wasteland')
     expect(choiceButtons(away)[0].attributes('disabled')).toBeDefined()
   })
 

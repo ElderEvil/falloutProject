@@ -21,7 +21,9 @@ interface Props {
 
 const { clickable = true, dense = false, showIdentity = false, dweller } = defineProps<Props>()
 
-const rowClass = computed(() => (dense ? 'flex-wrap gap-2 p-1.5' : 'gap-3 p-3'))
+// Dense is the room picker only. It reads as a one-line list: wrapping it turned each
+// candidate into two rows and halved how many the modal could show.
+const rowClass = computed(() => (dense ? 'flex-nowrap gap-2 p-1.5' : 'gap-3 p-3'))
 const identityClass = computed(() => (dense ? 'w-40' : 'w-44'))
 const nameClass = computed(() => (dense ? 'text-sm' : 'text-base'))
 const metaClass = computed(() => (dense ? 'text-xs' : 'text-sm'))

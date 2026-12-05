@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.4 (2026-12-05)
+
+### Bug Fixes
+
+* **vault:** keep the way out of build mode in the fixed control bar ([#1696](https://github.com/ElderEvil/falloutProject/issues/1696)) f36c37b
+
 ## 3.77.3 (2026-12-05)
 
 ### Bug Fixes

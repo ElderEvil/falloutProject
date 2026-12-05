@@ -67,7 +67,7 @@ That is why the curated discovery route carries the weight.
   fence/anomaly description.
 - **Discovery route** — Moira Brown's `visited_places` (and a line in her bio) now
   include The Quiet Zone. Recruiting her registers the marker through the existing
-  `map_service.register_bio_places` path.
+  `map.bio_registration.register_bio_places` path.
 - `backend/app/options/bios.py` — `ZONE_RUMORS` (8 ambiguous, first-person lines) and
   `maybe_zone_rumor(rng, chance)`.
 - `backend/app/core/game_config.py` — `bio.zone_rumor_chance` (default `0.05`,

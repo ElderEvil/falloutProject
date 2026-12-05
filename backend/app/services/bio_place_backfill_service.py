@@ -1,8 +1,8 @@
 """Retroactive bio-place backfill service.
 
 Extracts origin/visited place names from existing dweller bios and registers
-them on the world map. This lives in its own service so ``MapService`` stays
-focused on runtime registration and map assembly.
+them on the world map. This lives in its own service so
+``app.services.map`` stays focused on runtime registration and map assembly.
 """
 
 from __future__ import annotations

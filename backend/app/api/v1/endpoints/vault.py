@@ -17,7 +17,7 @@ from app.schemas.vault import (
     VaultReadWithNumbers,
     VaultReadWithUser,
     VaultScenarioRead,
-    VaultUpdate,
+    VaultUpdateRequest,
 )
 from app.services.dweller_assignment_service import dweller_assignment_service
 from app.services.vault.scenario_service import vault_scenario_service
@@ -95,11 +95,11 @@ async def read_vault(
 async def update_vault(
     *,
     vault_id: UUID,
-    vault_data: VaultUpdate,
+    vault_data: VaultUpdateRequest,
     db_session: DBSession,
     _: Annotated[Vault, Depends(get_user_vault_or_403)],
 ) -> Vault:
-    """Update a vault."""
+    """Update the player-owned vault settings; economy columns are server-derived."""
     return await vault_service.update_vault(db_session, vault_id, vault_data)
 
 

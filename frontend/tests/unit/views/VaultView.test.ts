@@ -301,6 +301,27 @@ describe('VaultView', () => {
       expect(wrapper.findComponent(BuildModeButton).text()).toContain('Build')
     })
 
+    it('offers the way out inside the room picker, which covers the control bar', async () => {
+      const { wrapper, roomStore } = await mountLoadedVault()
+
+      await wrapper.findComponent(BuildModeButton).find('button').trigger('click')
+      await flushPromises()
+
+      // The picker is a full-screen overlay above the fixed bar, so the bar's own
+      // Cancel is unreachable while it is open; the dialog has to carry the decision.
+      const cancel = buildDialog(wrapper)
+        .findAll('button')
+        .find((button) => button.text().includes('Cancel Building'))
+      expect(cancel).toBeTruthy()
+
+      await cancel!.trigger('click')
+      await flushPromises()
+
+      expect(roomStore.deselectRoom).toHaveBeenCalled()
+      expect(buildDialog(wrapper).exists()).toBe(false)
+      expect(wrapper.findComponent(BuildModeButton).text()).toContain('Build')
+    })
+
     it('folds the incident surfaces into a dock below the grid while building', async () => {
       useRoomStore().rooms = [{ id: 'room-1', vault_id: 'vault-1' }] as never
       useIncidentStore().aftermaths.set('room-1', {

@@ -471,7 +471,7 @@ const retryLoad = () => {
           <RoomMenu
             v-if="showRoomMenu"
             @roomSelected="handleRoomSelected"
-            @close="showRoomMenu = false"
+            @close="toggleBuildMode"
           />
         </div>
       </div>

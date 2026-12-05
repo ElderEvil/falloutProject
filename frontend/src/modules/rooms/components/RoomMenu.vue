@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { Icon } from '@iconify/vue'
 import { useBlockingOverlay } from '@/core/composables/useBlockingOverlay'
 import { useRoomStore } from '../stores/room'
 import RoomMenuItem from './RoomMenuItem.vue'
@@ -141,6 +142,20 @@ onUnmounted(() => {
           />
         </ul>
       </div>
+      <!-- The picker is a full-screen overlay, so the control bar's Cancel sits
+           underneath it. This is the same decision, named, where the player is. -->
+      <div class="modal-footer">
+        <p class="cancel-hint">Esc or × also closes this picker.</p>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="cancel-build-btn gap-1.5 border border-danger text-danger"
+          @click="closeModal"
+        >
+          <Icon icon="mdi:close" class="size-4" />
+          Cancel Building
+        </Button>
+      </div>
     </div>
   </div>
 </template>
@@ -178,6 +193,28 @@ onUnmounted(() => {
   align-items: center;
   padding: 1rem 1.5rem;
   border-bottom: 1px solid var(--color-surface-hover);
+  flex-shrink: 0;
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1.5rem;
+  border-top: 1px solid var(--color-surface-hover);
+  flex-shrink: 0;
+}
+
+.cancel-hint {
+  font-size: 0.75rem;
+  color: var(--color-theme-primary);
+  opacity: 0.7;
+}
+
+.cancel-build-btn {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
 }
 

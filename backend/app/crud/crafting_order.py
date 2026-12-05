@@ -25,17 +25,22 @@ class CRUDCraftingOrder(CRUDBase[CraftingOrder, CraftingOrderCreate, CraftingOrd
         )
         return list(result.scalars().all())
 
-    async def get_active_by_vault_for_update(self, db_session: AsyncSession, vault_id: UUID) -> list[CraftingOrder]:
+    async def get_active_by_vault_for_update(
+        self, db_session: AsyncSession, vault_id: UUID, *, skip_locked: bool = True
+    ) -> list[CraftingOrder]:
         """Lock active orders for the tick so a concurrent cancel cannot be overwritten.
 
-        skip_locked lets a tick skip an order a cancel already holds; after waiting, PostgreSQL
-        re-checks the ACTIVE predicate, so a committed cancellation is never resurrected as completed.
+        The tick relies on the default ``skip_locked=True`` so it can step over an order a cancel
+        already holds; after waiting, PostgreSQL re-checks the ACTIVE predicate, so a committed
+        cancellation is never resurrected as completed. The resume sweep passes ``skip_locked=False``
+        because it runs once: an order a tick still holds must be waited for, not skipped, or its
+        clock would stay unshifted for good.
         """
         result = await db_session.execute(
             select(CraftingOrder)
             .where(CraftingOrder.vault_id == vault_id, CraftingOrder.status == CraftingOrderStatus.ACTIVE)
             .order_by(CraftingOrder.started_at)
-            .with_for_update(skip_locked=True)
+            .with_for_update(skip_locked=skip_locked)
             .execution_options(populate_existing=True)
         )
         return list(result.scalars().all())
@@ -44,7 +49,7 @@ class CRUDCraftingOrder(CRUDBase[CraftingOrder, CraftingOrderCreate, CraftingOrd
         self, db_session: AsyncSession, vault_id: UUID, paused: timedelta, now: datetime
     ) -> None:
         """Defer active orders by the paused span, so a frozen game clock cannot finish them."""
-        for order in await self.get_active_by_vault_for_update(db_session, vault_id):
+        for order in await self.get_active_by_vault_for_update(db_session, vault_id, skip_locked=False):
             order.started_at, order.estimated_completion_at = shift_deadline_window(
                 order.started_at, order.estimated_completion_at, paused=paused, resumed_at=now
             )

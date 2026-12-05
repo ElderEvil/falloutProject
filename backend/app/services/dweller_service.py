@@ -62,6 +62,7 @@ from app.services.exploration.journey_state import (
 from app.services.exploration.locking import lock_exploration_with_vault_claim
 from app.services.leveling_service import leveling_service
 from app.services.map import bio_registration
+from app.services.resource_manager_service import compute_medical_capacity
 from app.services.room_assignment_policy import (
     calculate_room_capacity,
     get_highest_special,
@@ -565,13 +566,18 @@ class DwellerService:
                         updated.age_group = AgeGroupEnum.ADULT
                     updated.radiation = 0
                     if updated.radaway > 0:
-                        storage = await storage_crud.get_by_vault_for_update(
-                            db_session, self._require_vault_id(updated)
-                        )
+                        vault_id = self._require_vault_id(updated)
+                        storage = await storage_crud.get_by_vault_for_update(db_session, vault_id)
                         if storage is None:
-                            storage = Storage(vault_id=self._require_vault_id(updated))
-                        storage.radaway += updated.radaway
-                        updated.radaway = 0
+                            storage = Storage(vault_id=vault_id)
+                        # The tick clamps storage to capacity and reports the cut as negative production, so
+                        # only what fits may leave the dweller; the rest stays carried.
+                        rooms = await crud.room.get_all_by_vault(db_session, vault_id)
+                        free = max(0, compute_medical_capacity(rooms)["radaway"] - storage.radaway)
+                        moved = min(updated.radaway, free)
+                        if moved:
+                            storage.radaway += moved
+                            updated.radaway -= moved
                         db_session.add(storage)
             elif updated.age_group in (AgeGroupEnum.ADULT, AgeGroupEnum.ELDER):
                 updated.age_group = (

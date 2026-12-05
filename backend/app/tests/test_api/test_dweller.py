@@ -9,7 +9,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.api.v1.endpoints.dweller import extend_bio, get_revival_cost, revive_dweller
 from app.core.ai_constants import JEV_PROFILE_OPERATION
-from app.core.enums import AgeGroupEnum, DwellerStatusEnum, GenderEnum, LifecycleEnum, RarityEnum
+from app.core.enums import (
+    AgeGroupEnum,
+    DwellerStatusEnum,
+    GenderEnum,
+    LifecycleEnum,
+    RarityEnum,
+    RoomTypeEnum,
+    SPECIALEnum,
+)
 from app.core.game_config import game_config
 from app.crud.storage import storage as storage_crud
 from app.models.dweller import Dweller
@@ -17,6 +25,7 @@ from app.models.room import Room
 from app.models.vault import Vault
 from app.options.pet_modifiers import PET_EFFECT_BY_NAME
 from app.schemas.dweller import DwellerCreate, DwellerUpdate, RevivalCostResponse
+from app.schemas.room import RoomCreate
 from app.services.chat.guardrail import GuardrailVerdict
 from app.services.dweller_service import dweller_service
 from app.services.exploration_service import exploration_service
@@ -329,6 +338,27 @@ async def test_changing_to_ageless_race_clears_old_age_and_radiation(
     dweller,
     staffed_barbershop,
 ) -> None:
+    await crud.room.create(
+        db_session=async_session,
+        obj_in=RoomCreate(
+            vault_id=dweller.vault_id,
+            name="Science Lab",
+            category=RoomTypeEnum.PRODUCTION,
+            ability=SPECIALEnum.INTELLIGENCE,
+            capacity=2,
+            output=10,
+            base_cost=100,
+            incremental_cost=50,
+            t2_upgrade_cost=500,
+            t3_upgrade_cost=1500,
+            size_min=1,
+            size_max=3,
+            size=1,
+            tier=1,
+            coordinate_x=1,
+            coordinate_y=1,
+        ),
+    )
     dweller.age_group, dweller.radiation, dweller.radaway = AgeGroupEnum.ELDER, 30, 2
     stored = await storage_crud.get_by_vault(async_session, dweller.vault_id)
     original_radaway = stored.radaway if stored is not None else 0

@@ -4,10 +4,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
-import HailDialog from '@/modules/envoy/components/HailDialog.vue'
+import EnvoyDispatchDialog from '@/modules/envoy/components/EnvoyDispatchDialog.vue'
 import SignalList from '@/modules/envoy/components/SignalList.vue'
 import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
-import TreatyDialog from '@/modules/envoy/components/TreatyDialog.vue'
 import EnvoyView from '@/modules/envoy/views/EnvoyView.vue'
 import type { EnvoyConfig, EnvoyFiling, EnvoySignal, Raid } from '@/modules/envoy/models/envoy'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
@@ -274,13 +273,13 @@ describe('EnvoyView', () => {
     wrapper.findComponent(SignalList).vm.$emit('hail', reachable)
     wrapper.findComponent(SignalList).vm.$emit('respond', reachable, true)
     await flushPromises()
-    expect(wrapper.findComponent(HailDialog).props('signal')).toEqual(reachable)
+    expect(wrapper.findComponent(EnvoyDispatchDialog).props('signal')).toEqual(reachable)
     expect(wrapper.findComponent(TerminalConfirmation).props('open')).toBe(true)
 
     await router.push('/vault/vault-2')
     await flushPromises()
 
-    expect(wrapper.findComponent(HailDialog).props('signal')).toBeNull()
+    expect(wrapper.findComponent(EnvoyDispatchDialog).props('signal')).toBeNull()
     expect(wrapper.findComponent(TerminalConfirmation).props('open')).toBe(false)
     expect(api.signals).toHaveBeenCalledWith('vault-2')
   })
@@ -356,11 +355,12 @@ describe('EnvoyView', () => {
     wrapper.findComponent(SignalList).vm.$emit('propose', met, 'ACCORD')
     await flushPromises()
 
-    const dialog = wrapper.findComponent(TreatyDialog)
+    const dialog = wrapper
+      .findAllComponents(EnvoyDispatchDialog)
+      .find((candidate) => candidate.props('title') === 'PROPOSE ACCORD')!
     expect(dialog.props('open')).toBe(true)
-    expect(dialog.props('kind')).toBe('ACCORD')
     // The accord price comes from the server config, not a client constant.
-    expect(dialog.props('upkeepPerDay')).toBe(300)
+    expect(dialog.props('metrics')[0]).toMatchObject({ label: 'UPKEEP', value: '300 CAPS/DAY' })
 
     dialog.vm.$emit('confirm')
     await flushPromises()

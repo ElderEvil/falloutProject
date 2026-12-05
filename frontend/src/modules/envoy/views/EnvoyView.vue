@@ -16,13 +16,13 @@ import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import TradingPostPanel from '@/modules/trading/components/TradingPostPanel.vue'
+import EnvoyDispatchDialog from '../components/EnvoyDispatchDialog.vue'
+import { hailDispatchContent, treatyDispatchContent } from '../components/envoyDispatchContent'
 import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
-import HailDialog from '../components/HailDialog.vue'
 import SignalList from '../components/SignalList.vue'
 import RaidDialog from '../components/RaidDialog.vue'
 import RaidList from '../components/RaidList.vue'
-import TreatyDialog from '../components/TreatyDialog.vue'
 import type { EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
 import { useEnvoyStore } from '../stores/envoy'
 
@@ -52,6 +52,16 @@ const treatyUpkeep = computed(() => {
     ? (envoyStore.config?.accord_upkeep ?? 0)
     : (envoyStore.config?.compact_upkeep ?? 0)
 })
+
+/** The two dispatches quote the same shell; only the header, terms and numbers differ. */
+const hailContent = computed(() => hailDispatchContent(envoyStore.config?.filing_ttl_hours ?? 48))
+const treatyContent = computed(() =>
+  treatyDispatchContent(
+    treatyTarget.value?.kind ?? 'ACCORD',
+    treatyUpkeep.value,
+    envoyStore.config?.ceasefire_days ?? 7
+  )
+)
 
 /** The party picker draws from the living roster. */
 const raidRoster = computed(() =>
@@ -378,22 +388,20 @@ watch(vaultId, async () => {
       </template>
     </div>
 
-    <HailDialog
+    <EnvoyDispatchDialog
+      v-bind="hailContent"
       :open="hailTarget !== null"
       :signal="hailTarget"
-      :ttl-hours="envoyStore.config?.filing_ttl_hours ?? 48"
       :busy="envoyStore.acting"
       :error="envoyStore.actionError"
       @update:open="closeHail"
       @confirm="confirmHail"
     />
 
-    <TreatyDialog
+    <EnvoyDispatchDialog
+      v-bind="treatyContent"
       :open="treatyTarget !== null"
       :signal="treatyTarget?.signal ?? null"
-      :kind="treatyTarget?.kind ?? 'ACCORD'"
-      :upkeep-per-day="treatyUpkeep"
-      :ceasefire-days="envoyStore.config?.ceasefire_days ?? 7"
       :busy="envoyStore.acting"
       :error="envoyStore.actionError"
       @update:open="closeTreaty"

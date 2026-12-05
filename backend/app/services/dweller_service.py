@@ -93,6 +93,20 @@ logger = logging.getLogger(__name__)
 #: Fields a player may write that end up as dweller prompt material.
 PROFILE_TEXT_FIELDS = ("first_name", "last_name", "bio")
 
+#: Every field ``update_player_dweller`` may write; everything else is loop/AI-produced game state.
+_PLAYER_EDITABLE_FIELDS = frozenset(
+    {
+        "first_name",
+        "last_name",
+        "bio",
+        "bio_entries",
+        "visual_attributes",
+        "image_url",
+        "thumbnail_url",
+        "room_id",
+    }
+)
+
 
 async def _screen_player_profile(
     db_session: AsyncSession,
@@ -446,6 +460,13 @@ class DwellerService:
         enforced on one endpoint only — the same reason chat screening lives at a shared boundary.
         """
         data = dweller_data if isinstance(dweller_data, dict) else dweller_data.model_dump(exclude_unset=True)
+        system_written = set(data) - _PLAYER_EDITABLE_FIELDS
+        if system_written:
+            # The request schema already forbids these, but in-process callers pass DwellerUpdate/dicts, which
+            # carry level/experience/status. Progression must not ride in through that door either.
+            raise ValidationException(
+                detail=f"Fields are system-written and cannot be edited: {', '.join(sorted(system_written))}"
+            )
         if "visual_attributes" in data:
             attributes = data["visual_attributes"]
             if not isinstance(attributes, dict):

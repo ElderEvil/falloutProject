@@ -67,7 +67,8 @@ def resolve_incident(
 ) -> IncidentOutcome:
     """Resolve one incident against the given responders, mirroring incident_round.process_incident.
     FIRE wins at progress >= 1; others at int(progress) >= difficulty*2; no defenders fails after the grace window.
-    max_spread_count > 0 adds one duration per spread as an unopposed-spread window.
+    max_spread_count > 0 adds one duration per spread as an unopposed-spread window after the grace period, so an
+    unopposed incident fails at ``response_grace_seconds + duration * max_spread_count``.
     """
     threat = incident_math.raider_power(difficulty) if base_raider_power is None else difficulty * base_raider_power
     if threat <= 0:
@@ -77,7 +78,7 @@ def resolve_incident(
     channel = effects.damage
     objective = get_incident_definition(incident_type).objective
     hazard_team = hazard_team_for(incident_type)
-    effective_duration = duration * (1 + max_spread_count)
+    effective_duration = response_grace_seconds + duration * max_spread_count
 
     progress = 0.0
     damage_taken = 0

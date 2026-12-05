@@ -7,6 +7,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.mutable import MutableList
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.enums import DamageChannel, HazardTeam, IncidentFamily, IncidentObjective, IncidentStatus, IncidentType
@@ -125,7 +126,12 @@ class IncidentBase(SQLModel):
         sa_column=sa.Column(JSONB, nullable=False),
     )
 
-    rooms_affected: list[str] = Field(default_factory=list, sa_column=sa.Column(JSONB))
+    #: MutableList, not a bare JSONB: ``spread_to_room`` appends in place, and a plain column never sees that write.
+    rooms_affected: list[str] = Field(
+        default_factory=list,
+        sa_column=sa.Column(MutableList.as_mutable(JSONB)),
+        description="Rooms this incident has spread into",
+    )
     spread_count: int = Field(default=0, ge=0, description="Number of times incident has spread")
 
 
@@ -161,13 +167,19 @@ class Incident(BaseUUIDModel, IncidentBase, TimeStampMixin, table=True):
         self.status = IncidentStatus.RESOLVED if success else IncidentStatus.FAILED
         self.end_time = utcnow()
 
-    def spread_to_room(self, room_id: str) -> None:
-        """Mark incident as spreading to a new room, starting a fresh escalation window."""
-        if room_id not in self.rooms_affected:
-            self.rooms_affected.append(room_id)
-            self.spread_count += 1
-            self.status = IncidentStatus.SPREADING
-            self.last_spread_time = utcnow()
+    def spread_to_room(self, room_id: str) -> bool:
+        """Mark incident as spreading to a new room, starting a fresh escalation window.
+
+        Returns False when the room is already affected: that is not a spread, so it neither grows
+        ``spread_count`` nor moves the escalation clock.
+        """
+        if room_id in self.rooms_affected:
+            return False
+        self.rooms_affected.append(room_id)
+        self.spread_count += 1
+        self.status = IncidentStatus.SPREADING
+        self.last_spread_time = utcnow()
+        return True
 
 
 class IncidentParticipant(BaseUUIDModel, TimeStampMixin, table=True):

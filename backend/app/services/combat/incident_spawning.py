@@ -298,12 +298,22 @@ async def spread_incident(db_session: AsyncSession, incident: Incident) -> bool:
         coord_y=current_room.coordinate_y,
     )
 
-    # Filter out rooms that already have incidents
-    adjacent_rooms = [room for room in all_adjacent_rooms if room.id not in rooms_with_incidents]
+    # Filter out rooms that already have incidents, and rooms this incident already spread into: a repeat room is
+    # not a spread, so it must not look like growth.
+    adjacent_rooms = [
+        room
+        for room in all_adjacent_rooms
+        if room.id not in rooms_with_incidents and str(room.id) not in incident.rooms_affected
+    ]
 
     if adjacent_rooms:
         # Pick a random adjacent room
         new_room = random.choice(adjacent_rooms)
+
+        # Claim the room first: ``spread_to_room`` is a no-op (False) when the room is already on the ledger, and a
+        # refused spread must not leave a freshly spawned incident behind.
+        if not incident.spread_to_room(str(new_room.id)):
+            return False
 
         # Create a new incident in the adjacent room with the SAME type, capped at the model's max difficulty so it
         # can't snowball on repeat spreads.
@@ -316,8 +326,7 @@ async def spread_incident(db_session: AsyncSession, incident: Incident) -> bool:
             duration=game_config.incident.spread_duration,
         )
 
-        # Update original incident spread tracking
-        incident.spread_to_room(str(new_room.id))
+        # Persist the claimed spread on the original incident
         db_session.add(incident)
         incident_publishing.record_event(db_session, incident, "spread", f"Spread to {new_room.name}.")
         spread_vault = await vault_crud.get(db_session, incident.vault_id)

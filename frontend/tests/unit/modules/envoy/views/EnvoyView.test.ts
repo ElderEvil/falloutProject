@@ -357,10 +357,14 @@ describe('EnvoyView', () => {
 
     const dialog = wrapper
       .findAllComponents(EnvoyDispatchDialog)
-      .find((candidate) => candidate.props('title') === 'PROPOSE ACCORD')!
+      .find((candidate) => (candidate.props('offer') as { variant: string }).variant === 'treaty')!
     expect(dialog.props('open')).toBe(true)
     // The accord price comes from the server config, not a client constant.
-    expect(dialog.props('metrics')[0]).toMatchObject({ label: 'UPKEEP', value: '300 CAPS/DAY' })
+    expect(dialog.props('offer')).toMatchObject({
+      variant: 'treaty',
+      kind: 'ACCORD',
+      upkeepPerDay: 300,
+    })
 
     dialog.vm.$emit('confirm')
     await flushPromises()

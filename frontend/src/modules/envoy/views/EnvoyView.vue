@@ -16,8 +16,7 @@ import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import TradingPostPanel from '@/modules/trading/components/TradingPostPanel.vue'
-import EnvoyDispatchDialog from '../components/EnvoyDispatchDialog.vue'
-import { hailDispatchContent, treatyDispatchContent } from '../components/envoyDispatchContent'
+import EnvoyDispatchDialog, { type DispatchOffer } from '../components/EnvoyDispatchDialog.vue'
 import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
 import SignalList from '../components/SignalList.vue'
@@ -53,15 +52,17 @@ const treatyUpkeep = computed(() => {
     : (envoyStore.config?.compact_upkeep ?? 0)
 })
 
-/** The two dispatches quote the same shell; only the header, terms and numbers differ. */
-const hailContent = computed(() => hailDispatchContent(envoyStore.config?.filing_ttl_hours ?? 48))
-const treatyContent = computed(() =>
-  treatyDispatchContent(
-    treatyTarget.value?.kind ?? 'ACCORD',
-    treatyUpkeep.value,
-    envoyStore.config?.ceasefire_days ?? 7
-  )
-)
+/** The dialog owns the copy; the view owns the numbers both offers quote. */
+const hailOffer = computed<DispatchOffer>(() => ({
+  variant: 'hail',
+  ttlHours: envoyStore.config?.filing_ttl_hours ?? 48,
+}))
+const treatyOffer = computed<DispatchOffer>(() => ({
+  variant: 'treaty',
+  kind: treatyTarget.value?.kind ?? 'ACCORD',
+  upkeepPerDay: treatyUpkeep.value,
+  ceasefireDays: envoyStore.config?.ceasefire_days ?? 7,
+}))
 
 /** The party picker draws from the living roster. */
 const raidRoster = computed(() =>
@@ -389,7 +390,7 @@ watch(vaultId, async () => {
     </div>
 
     <EnvoyDispatchDialog
-      v-bind="hailContent"
+      :offer="hailOffer"
       :open="hailTarget !== null"
       :signal="hailTarget"
       :busy="envoyStore.acting"
@@ -399,7 +400,7 @@ watch(vaultId, async () => {
     />
 
     <EnvoyDispatchDialog
-      v-bind="treatyContent"
+      :offer="treatyOffer"
       :open="treatyTarget !== null"
       :signal="treatyTarget?.signal ?? null"
       :busy="envoyStore.acting"

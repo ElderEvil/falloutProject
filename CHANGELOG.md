@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.77.3 (2026-12-05)
+
+### Bug Fixes
+
+* **exploration:** name the item type in loot rows so a sale is unambiguous ([#1695](https://github.com/ElderEvil/falloutProject/issues/1695)) a797c5d
+
+### Continuous Integration
+
+* **deploy:** warn instead of failing when the AI provider balance is empty ([#1694](https://github.com/ElderEvil/falloutProject/issues/1694)) d974387
+
 ## 3.77.2 (2026-12-05)
 
 ## 3.77.1 (2026-12-04)

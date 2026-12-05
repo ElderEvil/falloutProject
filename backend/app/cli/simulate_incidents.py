@@ -19,19 +19,18 @@ from typing import Annotated, Any
 import typer
 
 from app.cli.simulate_common import (
-    CurvesMixin,
+    BatchResult,
+    Curve,
+    KeyedSeries,
+    Metric,
+    Scenario,
+    Section,
     banner,
+    config_section,
     fmt_stats,
+    last,
     print_hourly_curves,
-)
-from app.cli.simulate_common import (
-    print_sweep_report as shared_print_sweep_report,
-)
-from app.cli.simulate_common import (
-    run_parameter_sweep as shared_run_parameter_sweep,
-)
-from app.cli.simulate_common import (
-    stats as _stats,
+    run_lifecycle,
 )
 from app.core.enums import HazardTeam, IncidentType, VaultModeEnum
 from app.core.game_config import game_config
@@ -391,116 +390,31 @@ class IncidentSimulator:
         vault.happiness = max(0, vault.happiness - self.cfg.happiness_penalty_active)
 
 
-BatchResult = dict[str, Any]
+INCIDENT_METRICS = (
+    Metric("total_incidents", lambda r: r.total_incidents),
+    Metric("incidents_resolved", lambda r: r.incidents_resolved),
+    Metric("incidents_failed", lambda r: r.incidents_failed),
+    Metric("total_deaths", lambda r: r.total_deaths),
+    Metric("total_caps", lambda r: r.total_caps_rewarded),
+    Metric("survival_rate", lambda r: r.survival_rate),
+    Metric("avg_resolution_time", lambda r: r.avg_resolution_time_ticks),
+    Metric("max_concurrent", lambda r: r.max_concurrent_incidents),
+    Metric("population", lambda r: last(r.population_by_hour)),
+    Metric("final_power", lambda r: last(r.power_by_hour)),
+    Metric("final_food", lambda r: last(r.food_by_hour)),
+    Metric("final_water", lambda r: last(r.water_by_hour)),
+    Metric("final_happiness", lambda r: last(r.happiness_by_hour)),
+)
 
-
-@dataclasses.dataclass
-class _Aggregates:
-    total_incidents: list[int] = dataclasses.field(default_factory=list)
-    incidents_resolved: list[int] = dataclasses.field(default_factory=list)
-    incidents_failed: list[int] = dataclasses.field(default_factory=list)
-    total_deaths: list[int] = dataclasses.field(default_factory=list)
-    total_caps: list[int] = dataclasses.field(default_factory=list)
-    survival_rate: list[float] = dataclasses.field(default_factory=list)
-    avg_resolution_time: list[float] = dataclasses.field(default_factory=list)
-    max_concurrent: list[int] = dataclasses.field(default_factory=list)
-    final_pop: list[int] = dataclasses.field(default_factory=list)
-    final_power: list[float] = dataclasses.field(default_factory=list)
-    final_food: list[float] = dataclasses.field(default_factory=list)
-    final_water: list[float] = dataclasses.field(default_factory=list)
-    final_happiness: list[float] = dataclasses.field(default_factory=list)
-
-    def collect(self, result: SimulationResult) -> None:
-        self.total_incidents.append(result.total_incidents)
-        self.incidents_resolved.append(result.incidents_resolved)
-        self.incidents_failed.append(result.incidents_failed)
-        self.total_deaths.append(result.total_deaths)
-        self.total_caps.append(result.total_caps_rewarded)
-        self.survival_rate.append(result.survival_rate)
-        self.avg_resolution_time.append(result.avg_resolution_time_ticks)
-        self.max_concurrent.append(result.max_concurrent_incidents)
-        self.final_pop.append(result.population_by_hour[-1] if result.population_by_hour else 0)
-        self.final_power.append(result.power_by_hour[-1] if result.power_by_hour else 0)
-        self.final_food.append(result.food_by_hour[-1] if result.food_by_hour else 0)
-        self.final_water.append(result.water_by_hour[-1] if result.water_by_hour else 0)
-        self.final_happiness.append(result.happiness_by_hour[-1] if result.happiness_by_hour else 0)
-
-
-@dataclasses.dataclass
-class _Curves(CurvesMixin):
-    pop: list[float] = dataclasses.field(default_factory=list)
-    deaths: list[float] = dataclasses.field(default_factory=list)
-    incidents: list[float] = dataclasses.field(default_factory=list)
-    power: list[float] = dataclasses.field(default_factory=list)
-    food: list[float] = dataclasses.field(default_factory=list)
-    water: list[float] = dataclasses.field(default_factory=list)
-    happiness: list[float] = dataclasses.field(default_factory=list)
-
-    def add_result(self, result: SimulationResult, hours: int) -> None:
-        for h in range(hours):
-            self.pop[h] += result.population_by_hour[h]
-            self.deaths[h] += result.deaths_by_hour[h]
-            self.incidents[h] += result.incidents_by_hour[h]
-            self.power[h] += result.power_by_hour[h]
-            self.food[h] += result.food_by_hour[h]
-            self.water[h] += result.water_by_hour[h]
-            self.happiness[h] += result.happiness_by_hour[h]
-
-
-def run_monte_carlo(
-    config: IncidentConfig,
-    simulation_hours: int,
-    runs: int,
-    seed: int | None = None,
-    base_roster: list[DefenderProfile] | None = None,
-    roster_loader: Callable[[], list[DefenderProfile]] | None = None,
-) -> BatchResult:
-    sim = IncidentSimulator(config)
-    ag = _Aggregates()
-    curves = _Curves.zeroed(simulation_hours)
-    deaths_by_type: dict[IncidentType, list[int]] = {t: [] for t in INCIDENT_TYPES}
-    incidents_by_type: dict[IncidentType, list[int]] = {t: [] for t in INCIDENT_TYPES}
-
-    for i in range(runs):
-        run_seed = seed + i if seed is not None else None
-        roster = roster_loader() if roster_loader is not None else base_roster
-        result = sim.run(simulation_hours, seed=run_seed, base_roster=roster)
-        ag.collect(result)
-        curves.add_result(result, simulation_hours)
-        for t in INCIDENT_TYPES:
-            deaths_by_type[t].append(result.deaths_by_type[t])
-            incidents_by_type[t].append(result.incidents_by_type[t])
-
-    curves.divide(runs)
-
-    return {
-        "config": config,
-        "runs": runs,
-        "simulation_hours": simulation_hours,
-        "total_incidents": _stats(ag.total_incidents),
-        "incidents_resolved": _stats(ag.incidents_resolved),
-        "incidents_failed": _stats(ag.incidents_failed),
-        "total_deaths": _stats(ag.total_deaths),
-        "total_caps": _stats(ag.total_caps),
-        "survival_rate": _stats(ag.survival_rate),
-        "avg_resolution_time": _stats(ag.avg_resolution_time),
-        "max_concurrent": _stats(ag.max_concurrent),
-        "population": _stats(ag.final_pop),
-        "final_power": _stats(ag.final_power),
-        "final_food": _stats(ag.final_food),
-        "final_water": _stats(ag.final_water),
-        "final_happiness": _stats(ag.final_happiness),
-        "deaths_by_type": {t: _stats(deaths_by_type[t]) for t in INCIDENT_TYPES},
-        "incidents_by_type": {t: _stats(incidents_by_type[t]) for t in INCIDENT_TYPES},
-        "pop_curve": curves.pop,
-        "deaths_curve": curves.deaths,
-        "incidents_curve": curves.incidents,
-        "power_curve": curves.power,
-        "food_curve": curves.food,
-        "water_curve": curves.water,
-        "happiness_curve": curves.happiness,
-    }
-
+INCIDENT_CURVES = (
+    Curve("pop_curve", lambda r, h: r.population_by_hour[h]),
+    Curve("deaths_curve", lambda r, h: r.deaths_by_hour[h]),
+    Curve("incidents_curve", lambda r, h: r.incidents_by_hour[h]),
+    Curve("power_curve", lambda r, h: r.power_by_hour[h]),
+    Curve("food_curve", lambda r, h: r.food_by_hour[h]),
+    Curve("water_curve", lambda r, h: r.water_by_hour[h]),
+    Curve("happiness_curve", lambda r, h: r.happiness_by_hour[h]),
+)
 
 SWEEP_RANGES: dict[str, list[Any]] = {
     "spawn_chance_per_hour": [0.0, 0.02, 0.05, 0.08, 0.10, 0.15, 0.20],
@@ -518,29 +432,30 @@ SWEEP_RANGES: dict[str, list[Any]] = {
 }
 
 
-def run_parameter_sweep(
-    param_name: str,
-    baseline: IncidentConfig,
-    simulation_hours: int,
-    runs: int,
-    base_roster: list[DefenderProfile] | None = None,
-    roster_loader: Callable[[], list[DefenderProfile]] | None = None,
-    seed: int | None = None,
-) -> list[BatchResult]:
-    def run_batch(config: IncidentConfig, hours: int, count: int) -> BatchResult:
-        if param_name == "starting_dwellers" and base_roster is None and roster_loader is None:
-            ratio = baseline.starting_adults / max(1, baseline.starting_dwellers)
-            config = dataclasses.replace(config, starting_adults=int(config.starting_dwellers * ratio))
-        return run_monte_carlo(config, hours, count, seed=seed, base_roster=base_roster, roster_loader=roster_loader)
-
-    return shared_run_parameter_sweep(
-        param_name,
-        baseline,
-        simulation_hours,
-        runs,
-        sweep_ranges=SWEEP_RANGES,
-        run_monte_carlo=run_batch,
+def _incident_collectors() -> tuple[tuple[str, KeyedSeries], ...]:
+    """Per-type death and incident counts, pre-seeded so a type with no runs still reports."""
+    return (
+        ("deaths_by_type", KeyedSeries(lambda result: result.deaths_by_type, keys=tuple(INCIDENT_TYPES))),
+        ("incidents_by_type", KeyedSeries(lambda result: result.incidents_by_type, keys=tuple(INCIDENT_TYPES))),
     )
+
+
+def derive_adults(config: IncidentConfig) -> IncidentConfig:
+    """Adults are 90% of a synthetic population, so a population change moves both."""
+    return dataclasses.replace(config, starting_adults=max(1, int(config.starting_dwellers * 0.9)))
+
+
+def _sweep_adults(baseline: IncidentConfig, param_name: str, config: IncidentConfig) -> IncidentConfig:
+    """A ``starting_dwellers`` sweep scales adults with the population instead of leaving them fixed."""
+    if param_name != "starting_dwellers":
+        return config
+    ratio = baseline.starting_adults / max(1, baseline.starting_dwellers)
+    return dataclasses.replace(config, starting_adults=int(config.starting_dwellers * ratio))
+
+
+def _seed_offset(index: int, seed: int | None) -> int | None:
+    """Runs chain from --seed; without one every run gets fresh entropy, as the simulator always did."""
+    return None if seed is None else seed + index
 
 
 def _print_params(cfg: IncidentConfig) -> None:
@@ -600,11 +515,12 @@ def _print_resources(batch: BatchResult) -> None:
     print()
 
 
-def _print_hourly_curves(batch: BatchResult, hours: int) -> None:
-    print_hourly_curves(batch, hours, deaths_key="deaths_curve", incidents_key="incidents_curve")
+def _print_hourly_curves(batch: BatchResult) -> None:
+    print_hourly_curves(batch, batch["simulation_hours"], deaths_key="deaths_curve", incidents_key="incidents_curve")
 
 
-def _print_balance(batch: BatchResult, hours: int) -> None:
+def _print_balance(batch: BatchResult) -> None:
+    hours = batch["simulation_hours"]
     mean_deaths = batch["total_deaths"]["mean"]
     mean_survival = batch["survival_rate"]["mean"]
     mean_incidents = batch["total_incidents"]["mean"]
@@ -624,35 +540,6 @@ def _print_balance(batch: BatchResult, hours: int) -> None:
         print(f"  Deaths per incident=n/a (no incidents spawned) over {hours}h")
     print(f"  Population survived={mean_pop:.0f} from {starting_pop:.0f}")
     print()
-
-
-def print_report(batch: BatchResult, detailed: bool = False) -> None:
-    cfg: IncidentConfig = batch["config"]
-    hours = batch["simulation_hours"]
-    runs = batch["runs"]
-
-    print()
-    print(banner(f"Incident Simulation: {hours}h x {runs} runs"))
-    print()
-    _print_params(cfg)
-    _print_combat_stats(batch)
-    _print_casualties(batch)
-    _print_resources(batch)
-    if detailed:
-        _print_hourly_curves(batch, hours)
-    _print_balance(batch, hours)
-
-
-def print_sweep_report(results: list[BatchResult], param_name: str) -> None:
-    shared_print_sweep_report(
-        results,
-        param_name,
-        header=(
-            f"{'Value':>12} | {'Inc':>5} | {'Res':>5} | {'Fail':>5} | {'Death':>5} | "
-            f"{'Surv%':>5} | {'Pop':>5} | {'Power':>5} | {'Food':>5} | {'Water':>5} | Verdict"
-        ),
-        render_row=_render_sweep_row,
-    )
 
 
 def _render_sweep_row(value: str, r: BatchResult) -> str:
@@ -802,6 +689,47 @@ def _load_vault_mode(vault_id: uuid.UUID) -> str | None:
     return asyncio.run(_load())
 
 
+def _roster_runner(
+    base_roster: list[DefenderProfile] | None,
+    roster_loader: Callable[[], list[DefenderProfile]] | None,
+) -> Callable[[IncidentConfig, int, int | None], SimulationResult]:
+    """Run against a real vault's roster, reloading it each run when --resample is set."""
+
+    def simulate(config: IncidentConfig, hours: int, seed: int | None) -> SimulationResult:
+        roster = roster_loader() if roster_loader is not None else base_roster
+        return IncidentSimulator(config).run(hours, seed=seed, base_roster=roster)
+
+    return simulate
+
+
+SCENARIO = Scenario(
+    name="incidents",
+    title="Incident Simulation",
+    config_type=IncidentConfig,
+    simulate=lambda config, hours, seed: IncidentSimulator(config).run(hours, seed=seed),
+    metrics=INCIDENT_METRICS,
+    curves=INCIDENT_CURVES,
+    sections=(
+        config_section(_print_params),
+        Section(_print_combat_stats),
+        Section(_print_casualties),
+        Section(_print_resources),
+        Section(_print_hourly_curves, detailed_only=True),
+        Section(_print_balance),
+    ),
+    sweep_ranges=SWEEP_RANGES,
+    sweep_header=(
+        f"{'Value':>12} | {'Inc':>5} | {'Res':>5} | {'Fail':>5} | {'Death':>5} | "
+        f"{'Surv%':>5} | {'Pop':>5} | {'Power':>5} | {'Food':>5} | {'Water':>5} | Verdict"
+    ),
+    render_sweep_row=_render_sweep_row,
+    seed_for=_seed_offset,
+    collectors=_incident_collectors,
+    sweep_config=_sweep_adults,
+    normalise_config=derive_adults,
+)
+
+
 app = typer.Typer(help="Simulate incident balance for the Fallout Shelter game.")
 
 
@@ -852,27 +780,28 @@ def simulate(
 ) -> None:
     hours = days * 24
 
-    baseline = IncidentConfig(
-        tick_interval=tick_interval,
-        incident_dt=incident_dt,
-        spawn_chance_per_hour=spawn_chance,
-        max_active_incidents=max_active,
-        spread_duration=spread_duration,
-        max_spread_count=max_spread,
-        base_raider_power=raider_power,
-        starting_dwellers=starting_dwellers,
-        starting_adults=max(1, int(starting_dwellers * 0.9)),
-        avg_special=avg_special,
-        avg_weapon_damage=avg_weapon_damage,
-        avg_level=avg_level,
-        defenders_per_incident=defenders_per_incident,
-        response_rate=response_rate,
-        heal_per_tick=heal_per_tick,
-        resource_drain_per_tick=resource_drain,
-        happiness_penalty_active=happiness_penalty,
-        hazard_team=hazard_team,
-        team_size=team_size,
-        outfit_count=outfit_count,
+    baseline = derive_adults(
+        IncidentConfig(
+            tick_interval=tick_interval,
+            incident_dt=incident_dt,
+            spawn_chance_per_hour=spawn_chance,
+            max_active_incidents=max_active,
+            spread_duration=spread_duration,
+            max_spread_count=max_spread,
+            base_raider_power=raider_power,
+            starting_dwellers=starting_dwellers,
+            avg_special=avg_special,
+            avg_weapon_damage=avg_weapon_damage,
+            avg_level=avg_level,
+            defenders_per_incident=defenders_per_incident,
+            response_rate=response_rate,
+            heal_per_tick=heal_per_tick,
+            resource_drain_per_tick=resource_drain,
+            happiness_penalty_active=happiness_penalty,
+            hazard_team=hazard_team,
+            team_size=team_size,
+            outfit_count=outfit_count,
+        )
     )
 
     if matchup:
@@ -901,19 +830,21 @@ def simulate(
         else:
             base_roster = _load_roster(vault_id)
 
-    if sweep:
-        if sweep not in SWEEP_RANGES:
-            typer.echo(f"Unknown parameter '{sweep}'. Available: {list(SWEEP_RANGES.keys())}", err=True)
-            raise typer.Exit(code=1)
-        results = run_parameter_sweep(
-            sweep, baseline, hours, runs, base_roster=base_roster, roster_loader=roster_loader, seed=seed
-        )
-        for r in results:
-            print_report(r, detailed=detailed)
-        print_sweep_report(results, sweep)
-    else:
-        result = run_monte_carlo(baseline, hours, runs, seed=seed, base_roster=base_roster, roster_loader=roster_loader)
-        print_report(result, detailed=detailed)
+    overrides: dict[str, Any] = {}
+    if vault_id is not None:
+        overrides["simulate"] = _roster_runner(base_roster, roster_loader)
+        # A real roster supplies the adults, so a population sweep must not rewrite them.
+        overrides["sweep_config"] = None
+
+    run_lifecycle(
+        dataclasses.replace(SCENARIO, **overrides),
+        baseline,
+        hours=hours,
+        runs=runs,
+        sweep=sweep,
+        seed=seed,
+        detailed=detailed,
+    )
 
 
 def main() -> None:

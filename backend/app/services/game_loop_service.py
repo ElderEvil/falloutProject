@@ -180,12 +180,16 @@ class GameLoopService:
                 )
                 dry_seconds = resource_events.dry_seconds
                 with tick_phase("resources.persist"):
-                    await vault_crud.update(db_session, vault_id, resource_update)
+                    # commit=False keeps the vault row in this transaction: the resource window, the tick boundary and
+                    # the dispatch marker then become durable together. A retry after the commit is a no-op, and a
+                    # failure before it replays the interval without having banked the production from it.
+                    await vault_crud.update(db_session, vault_id, resource_update, commit=False)
 
-                    # Advance the tick boundary in the same transaction as the resource update: a retried tick
-                    # recomputes seconds_passed from this boundary instead of reapplying the same production window
-                    # and duplicating events.
                     game_state.update_tick(seconds_passed)
+                    if tick_id is not None:
+                        game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][
+                            -MAX_RECENT_TICK_IDS:
+                        ]
                     db_session.add(game_state)
                     await db_session.commit()
 
@@ -337,11 +341,8 @@ class GameLoopService:
             except Exception:
                 self.logger.exception(f"Failed to publish SSE tick for vault {vault_id}")
 
-        if tick_id is not None:
-            with tick_phase("completion_marker"):
-                game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][-MAX_RECENT_TICK_IDS:]
-                db_session.add(game_state)
-                await db_session.commit()
+        with tick_phase("tick_commit"):
+            await db_session.commit()
 
         # Production workers call process_vault_tick, not process_game_tick: settle this
         # vault's due raids here so a raid cannot wait for an Envoy visit or the flag.

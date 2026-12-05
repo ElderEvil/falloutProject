@@ -282,7 +282,7 @@ async def test_complete_exploration_transfers_caps(async_session: AsyncSession, 
     [
         (10, 2, 5, [{"item_type": "stimpak", "amount": 2}]),
         (4, 1, None, [{"item_type": "stimpak", "amount": 1}]),
-        (None, 0, 0, []),
+        (None, 0, 3, []),
     ],
 )
 async def test_return_reports_and_credits_only_stored_stimpaks(
@@ -294,7 +294,8 @@ async def test_return_reports_and_credits_only_stored_stimpaks(
     storage_left: int | None,
     collect_events: list[dict],
 ) -> None:
-    # Supplies dropped for lack of medical capacity must not count as collected.
+    # Supplies a return cannot deposit must not count as collected, and a vault with no Medbay
+    # keeps the three it already had instead of losing them to a cap of 0.
     if capacity is not None:
         await _add_medbay(async_session, vault, capacity=capacity)
     storage = Storage(vault_id=vault.id, stimpack=5, radaway=0)
@@ -310,6 +311,23 @@ async def test_return_reports_and_credits_only_stored_stimpaks(
     if storage_left is not None:
         await async_session.refresh(storage)
         assert storage.stimpack == storage_left
+
+
+async def test_return_to_a_shrunken_medical_cap_keeps_stock_above_it(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """A demolished Medbay lowers the cap; handing back supplies must not trim what is already in storage."""
+    await _add_medbay(async_session, vault, capacity=4)
+    storage = Storage(vault_id=vault.id, stimpack=8, radaway=0)
+    async_session.add(storage)
+    await async_session.commit()
+    exploration = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4, stimpaks=2)
+    with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
+        rewards = await _complete_exploration(async_session, exploration)
+    assert rewards.stimpaks_stored == 0  # cap is already exceeded: nothing lands
+    assert _stimpak_collect_events(emit) == []
+    await async_session.refresh(storage)
+    assert storage.stimpack == 6  # 8 minus the two carried out, not trimmed down to the cap of 4
 
 
 async def test_return_reports_caps_actually_credited_at_wallet_cap(

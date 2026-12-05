@@ -11,7 +11,7 @@ import type { EnvoySignal } from '../models/envoy'
 /**
  * One offer filed at another vault: a hail on the emergency band or a treaty
  * rung. The shell is shared — the caller supplies the header, the quoted terms,
- * the two headline numbers and the filing action. A `#body` slot takes an extra
+ * the two headline numbers and the filing action. A default slot takes an extra
  * block under the terms for offers that need one (a party picker, say).
  */
 const props = withDefaults(

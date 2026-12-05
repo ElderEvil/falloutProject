@@ -154,3 +154,26 @@ describe('EnvoyDispatchDialog — shell', () => {
     expect(wrapper.find('[data-test="party-picker"]').text()).toBe('party')
   })
 })
+
+describe('EnvoyDispatchDialog — real terminal shell', () => {
+  // The deleted HailDialog suite mounted the real TerminalModal; stubbing it
+  // here would leave the shell's own wiring (title, close affordance) untested.
+  const mountWithShell = (props: Record<string, unknown> = {}) =>
+    mount(EnvoyDispatchDialog, {
+      props: { ...hailDispatchContent(48), open: true, signal: signal(), ...props },
+      global: { stubs: { Teleport: { template: '<div><slot /></div>' } } },
+    })
+
+  it('renders the title and the close affordance through the shared shell', () => {
+    const wrapper = mountWithShell()
+
+    expect(wrapper.text()).toContain('TRANSMIT HAIL')
+    expect(wrapper.find('[data-slot="dialog-close"]').exists()).toBe(true)
+  })
+
+  it('withdraws the close affordance while the filing is in flight', () => {
+    const wrapper = mountWithShell({ busy: true })
+
+    expect(wrapper.find('[data-slot="dialog-close"]').exists()).toBe(false)
+  })
+})

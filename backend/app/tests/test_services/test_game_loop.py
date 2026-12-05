@@ -939,6 +939,41 @@ async def test_failed_resource_window_leaves_the_dispatch_replayable(async_sessi
     assert list(state.recent_tick_ids) == ["dispatch-replay"]
 
 
+async def test_resource_window_rolls_back_with_the_failed_boundary_write(async_session, vault):
+    """The resource row must not become durable before the boundary and marker do.
+
+    A commit inside the resource phase leaves the production window applied while ``last_tick_time`` still points at
+    the old boundary: a crash between the two commits is replayed without a marker, so the same interval pays twice.
+    """
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    state.last_tick_time = utcnow() - timedelta(seconds=game_config.game_loop.tick_interval)
+    await async_session.commit()
+    opening_power = vault.power
+    vault_id = vault.id
+
+    engine = getattr(async_session.get_bind(), "sync_engine", async_session.get_bind())
+    hit: list[str] = []
+
+    def fail_boundary_write(conn, cursor, statement, parameters, context, executemany):
+        # Only the boundary write sets last_tick_time; fire once so the recovery path can still finish the tick.
+        if not hit and statement.startswith("UPDATE gamestate SET") and "last_tick_time" in statement:
+            hit.append(statement)
+            raise SQLAlchemyError("boundary write failed")
+
+    event.listen(engine, "before_cursor_execute", fail_boundary_write)
+    try:
+        result = await game_loop_service.process_vault_tick(async_session, vault_id, tick_id="atomic-boundary")
+    finally:
+        event.remove(engine, "before_cursor_execute", fail_boundary_write)
+
+    assert hit, "the boundary write never reached the database"
+    assert "error" in result["updates"]["resources"]
+    await async_session.refresh(vault)
+    await async_session.refresh(state)
+    assert vault.power == opening_power
+    assert (state.total_game_time, list(state.recent_tick_ids)) == (0, [])
+
+
 async def test_arena_snapshot_database_failure_recovers_for_events(async_session, vault):
     from app.models.arena_match_event import ArenaMatchEvent
     from app.services.combat.arena_service import arena_service

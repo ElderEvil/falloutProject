@@ -180,10 +180,11 @@ class GameLoopService:
                 )
                 dry_seconds = resource_events.dry_seconds
                 with tick_phase("resources.persist"):
-                    await vault_crud.update(db_session, vault_id, resource_update)
+                    # commit=False keeps the vault row in this transaction: the resource window, the tick boundary and
+                    # the dispatch marker then become durable together. A retry after the commit is a no-op, and a
+                    # failure before it replays the interval without having banked the production from it.
+                    await vault_crud.update(db_session, vault_id, resource_update, commit=False)
 
-                    # The boundary and the dispatch marker commit together: a retry after this point is a no-op, and a
-                    # failure before it replays the interval instead of recording the tick as done.
                     game_state.update_tick(seconds_passed)
                     if tick_id is not None:
                         game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][

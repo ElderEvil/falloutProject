@@ -32,6 +32,7 @@ from app.utils.time import utcnow
 
 COMMON_WEAPON = "Pipe pistol"
 RARE_WEAPON = "Baseball bat"
+LEGENDARY_WEAPON = "Power fist"
 COMMON_OUTFIT = "Mechanic jumpsuit"
 UNCRAFTABLE_OUTFIT = "RobCo R&D suit"
 THEME_WORKSHOP = "Theme workshop"
@@ -106,8 +107,10 @@ async def _add_worker(async_session, vault, room: Room, index: int = 0, **stats:
     return dweller
 
 
-async def _add_junk(session, storage: Storage, rarity: RarityEnum, count: int, junk_type=JunkTypeEnum.STEEL) -> None:
-    value = game_config.exploration.get_junk_value(rarity.value)
+async def _add_junk(
+    session, storage: Storage, rarity: RarityEnum, count: int, junk_type=JunkTypeEnum.STEEL, value: int | None = None
+) -> None:
+    value = game_config.exploration.get_junk_value(rarity.value) if value is None else value
     session.add_all(
         Junk(
             name=f"{junk_type.value[:6]}{rarity.value}{index}",
@@ -265,10 +268,77 @@ async def test_only_the_items_junk_types_count(async_session, vault) -> None:
         await crafting_service.start_order(async_session, vault.id, RARE_WEAPON, "weapon")
 
 
-async def test_each_tier_needs_its_own_rarity(async_session, vault) -> None:
-    await _rare(async_session, vault, count=10)
+async def test_each_tier_accepts_its_rarity_or_better(async_session, vault) -> None:
+    # A rare recipe needs 3 common + 3 rare; rare stock alone pays both tiers.
+    await _ready(async_session, vault, [(RarityEnum.RARE, RARE_JUNK + 1)], caps=1_000)
+    recipe = game_config.crafting.junk_recipe("rare")
+    order = await crafting_service.start_order(async_session, vault.id, RARE_WEAPON, "weapon")
+    assert order.junk_spent == sum(recipe.values())
+    assert await _junk_rarities(async_session) == [RarityEnum.RARE]
+
+
+async def test_exact_rarity_is_spent_before_better_stock(async_session, vault) -> None:
+    recipe = game_config.crafting.junk_recipe("legendary")
+    await _ready(
+        async_session,
+        vault,
+        [
+            (RarityEnum.COMMON, recipe["common"] + 2),
+            (RarityEnum.RARE, recipe["rare"] + 2),
+            (RarityEnum.LEGENDARY, recipe["legendary"] + 2),
+        ],
+        caps=1_000,
+    )
+    await _unlock_weapon(async_session, vault, LEGENDARY_WEAPON)
+    order = await crafting_service.start_order(async_session, vault.id, LEGENDARY_WEAPON, "weapon")
+    assert order.junk_spent == sum(recipe.values())
+    rarities = await _junk_rarities(async_session)
+    assert (
+        rarities.count(RarityEnum.COMMON),
+        rarities.count(RarityEnum.RARE),
+        rarities.count(RarityEnum.LEGENDARY),
+    ) == (
+        2,
+        2,
+        2,
+    )
+
+
+async def test_insufficient_stock_still_reports_a_shortfall(async_session, vault) -> None:
+    storage = await _make_storage(async_session, vault)
+    await _add_junk(async_session, storage, RarityEnum.RARE, RARE_JUNK - 1)
+    recipe = game_config.crafting.junk_recipe("rare")
+    recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    rare = next(recipe_view for recipe_view in recipes if recipe_view.name == RARE_WEAPON)
+    # The common tier absorbs three rare pieces; the rare tier is one short.
+    assert rare.available_junk == {"common": recipe["common"], "rare": recipe["rare"] - 1}
+    assert rare.missing_junk == 1
+    await _add_workshop(async_session, vault, WEAPON_SHOP)
     with pytest.raises(InsufficientResourcesException):
         await crafting_service.start_order(async_session, vault.id, RARE_WEAPON, "weapon")
+
+
+async def test_legendary_recipe_needs_the_scrapped_item(async_session, vault) -> None:
+    materials = [(RarityEnum(rarity), count) for rarity, count in game_config.crafting.junk_recipe("legendary").items()]
+    await _ready(async_session, vault, materials, caps=1_000)
+    recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    power_fist = next(recipe for recipe in recipes if recipe.name == LEGENDARY_WEAPON)
+    assert power_fist.unlocked is False
+    with pytest.raises(ValidationException, match="learn"):
+        await crafting_service.start_order(async_session, vault.id, LEGENDARY_WEAPON, "weapon")
+    await _unlock_weapon(async_session, vault, LEGENDARY_WEAPON)
+    order = await crafting_service.start_order(async_session, vault.id, LEGENDARY_WEAPON, "weapon")
+    assert order.junk_spent == game_config.crafting.junk_cost("legendary")
+
+
+async def test_available_junk_reflects_tier_contention(async_session, vault) -> None:
+    await _ready(async_session, vault, [(RarityEnum.RARE, 4)])
+    recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    power_fist = next(recipe for recipe in recipes if recipe.name == LEGENDARY_WEAPON)
+    assert power_fist.junk_materials == {"common": 3, "rare": 3, "legendary": 3}
+    # Three rare pieces fill the common tier, leaving one for the rare tier.
+    assert power_fist.available_junk == {"common": 3, "rare": 1, "legendary": 0}
+    assert power_fist.missing_junk == 5
 
 
 async def test_recipe_reports_stock_and_projected_time(async_session, vault) -> None:
@@ -277,10 +347,23 @@ async def test_recipe_reports_stock_and_projected_time(async_session, vault) -> 
     recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
     pipe_pistol = next(recipe for recipe in recipes if recipe.name == COMMON_WEAPON)
     assert pipe_pistol.junk_types == ["circuitry", "steel"]
-    assert (pipe_pistol.junk_materials, pipe_pistol.available_junk) == ({"common": 3}, {"common": 5})
+    assert (pipe_pistol.junk_materials, pipe_pistol.available_junk) == ({"common": 3}, {"common": 3})
     assert pipe_pistol.ability_sum == 8
     assert pipe_pistol.duration_seconds == crafting_service.order_duration_seconds(RarityEnum.COMMON, 8)
     assert pipe_pistol.duration_seconds < crafting_service.order_duration_seconds(RarityEnum.COMMON, 0)
+
+
+async def test_recipe_payload_carries_damage_and_special_stats(async_session, vault) -> None:
+    await _make_storage(async_session, vault)
+    weapons = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    pipe_pistol = next(recipe for recipe in weapons if recipe.name == COMMON_WEAPON)
+    assert (pipe_pistol.damage_min, pipe_pistol.damage_max, pipe_pistol.special) == (1, 3, {})
+    outfits = await crafting_service.list_recipes(async_session, vault.id, "outfit")
+    jumpsuit = next(recipe for recipe in outfits if recipe.name == COMMON_OUTFIT)
+    assert jumpsuit.special == {"strength": 1, "charisma": 1}
+    assert (jumpsuit.damage_min, jumpsuit.damage_max) == (None, None)
+    themes = await crafting_service.list_recipes(async_session, vault.id, "theme")
+    assert all(recipe.special == {} for recipe in themes)
 
 
 @pytest.mark.parametrize(

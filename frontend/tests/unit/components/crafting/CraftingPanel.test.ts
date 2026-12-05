@@ -177,6 +177,34 @@ describe('CraftingPanel', () => {
     expect(wrapper.text()).toContain('AGI 14')
   })
 
+  it('shows the crafted item stats, not just the recipe price', async () => {
+    vi.mocked(craftingService.listRecipes).mockResolvedValue([
+      recipe({ name: '10mm pistol', damage_min: 8, damage_max: 18 }),
+      recipe({
+        name: 'NCR Ranger outfit',
+        item_type: 'outfit',
+        damage_min: null,
+        damage_max: null,
+        special: { perception: 4, charisma: 2 },
+      }),
+      recipe({ name: 'Christmas theme', item_type: 'theme', damage_min: null, damage_max: null }),
+    ])
+    const wrapper = await mountLoaded()
+
+    expect(wrapper.text()).toContain('DMG 8–18')
+    expect(wrapper.text()).toContain('+4 PER · +2 CHA')
+  })
+
+  it('handles a fixed damage value without a range', async () => {
+    vi.mocked(craftingService.listRecipes).mockResolvedValue([
+      recipe({ damage_min: 7, damage_max: 7 }),
+    ])
+    const wrapper = await mountLoaded()
+
+    expect(wrapper.text()).toContain('DMG 7')
+    expect(wrapper.text()).not.toContain('DMG 7–7')
+  })
+
   it('queues an order, refreshes and reports it', async () => {
     const wrapper = await mountLoaded()
 

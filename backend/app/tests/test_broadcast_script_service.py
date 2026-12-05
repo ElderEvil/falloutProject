@@ -181,6 +181,21 @@ def test_active_combat_alert_is_not_a_headline() -> None:
     assert "Send dwellers to defend" not in script
 
 
+def test_training_rounds_are_not_headlines() -> None:
+    """A vault finishing several training rounds must not turn the headlines into a stat log."""
+    script = _script(
+        vault_number=666,
+        recent_notifications=[
+            _n("training_complete", "Luck improved by 1, now 5. Training continues toward the goal."),
+            _n("training_complete", "Charisma improved by 1, now 5. Training continues toward the goal."),
+            _n("baby_born", "[Vault 666] A new dweller was born: Pip."),
+        ],
+    )
+    assert "improved by" not in script
+    assert "Training continues" not in script
+    assert "new dweller was born" in script
+
+
 def test_multiple_notifications_batched() -> None:
     script = _script(
         recent_notifications=[

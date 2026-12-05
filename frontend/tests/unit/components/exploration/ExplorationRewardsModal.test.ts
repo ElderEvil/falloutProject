@@ -12,10 +12,16 @@ vi.mock('@iconify/vue', () => createIconifyMock())
 const mockToast = createToastMock()
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
 
-const { mockResolve } = vi.hoisted(() => ({ mockResolve: vi.fn() }))
+const { mockResolve, mockResolveBulk } = vi.hoisted(() => ({
+  mockResolve: vi.fn(),
+  mockResolveBulk: vi.fn(),
+}))
 
 vi.mock('@/modules/exploration/stores/exploration', () => ({
-  useExplorationStore: () => ({ resolveOverflowItem: mockResolve }),
+  useExplorationStore: () => ({
+    resolveOverflowItem: mockResolve,
+    resolveOverflowBulk: mockResolveBulk,
+  }),
 }))
 
 vi.mock('@/modules/auth/stores/auth', () => ({
@@ -27,6 +33,12 @@ const item = (name: string) => ({
   quantity: 1,
   rarity: 'Common',
   found_at: '2026-01-01T00:00:00Z',
+})
+
+const gear = (name: string, item_type: 'weapon' | 'outfit', rarity: string) => ({
+  ...item(name),
+  item_type,
+  rarity,
 })
 
 const rewardsWithOverflow = {
@@ -63,6 +75,8 @@ describe('ExplorationRewardsModal', () => {
 
     mockResolve.mockReset()
     mockResolve.mockResolvedValue({ caps_granted: 0, unclaimed_loot: [] })
+    mockResolveBulk.mockReset()
+    mockResolveBulk.mockResolvedValue({ caps_granted: 0, unclaimed_loot: [] })
   })
 
   it('uses the shared wide terminal modal like other popups', () => {
@@ -274,6 +288,84 @@ describe('ExplorationRewardsModal', () => {
     expect(settledReport({ stimpaks: 0, radaways: 0 }).find('.returned-supplies').exists()).toBe(
       false
     )
+  })
+
+  it('offers a junk-and-commons sale when junk or common gear is waiting', () => {
+    const wrapper = mountModal({
+      ...rewardsWithOverflow,
+      overflow_items: [item('Dropped A'), gear('Rare rifle', 'weapon', 'Rare')],
+    })
+
+    expect(wrapper.get('.sell-junk-btn').text()).toContain('Sell junk & commons')
+    expect(wrapper.text()).toContain('Storage is full, so these items are waiting outside it.')
+  })
+
+  it('quotes the caps it would pay when every candidate carries a value', () => {
+    const wrapper = mountModal({
+      ...rewardsWithOverflow,
+      overflow_items: [
+        { ...item('Dropped A'), value: 10 },
+        { ...item('Dropped B'), quantity: 2, value: 5 },
+      ],
+    })
+
+    expect(wrapper.get('.sell-junk-btn').text()).toContain('+20 caps')
+  })
+
+  it('hides the junk-and-commons sale when only rare or legendary gear remains', () => {
+    const wrapper = mountModal({
+      ...rewardsWithOverflow,
+      overflow_items: [
+        gear('Rare rifle', 'weapon', 'Rare'),
+        gear('Legendary coat', 'outfit', 'Legendary'),
+      ],
+    })
+
+    expect(wrapper.find('.sell-junk-btn').exists()).toBe(false)
+  })
+
+  it('sells junk and commons in one call and reports the count and caps', async () => {
+    mockResolveBulk.mockResolvedValueOnce({
+      caps_granted: 40,
+      unclaimed_loot: [gear('Rare rifle', 'weapon', 'Rare')],
+    })
+    const wrapper = mountModal({
+      ...rewardsWithOverflow,
+      overflow_items: [item('Dropped A'), item('Dropped B'), gear('Rare rifle', 'weapon', 'Rare')],
+    })
+
+    await wrapper.get('.sell-junk-btn').trigger('click')
+    await flushPromises()
+
+    expect(mockResolveBulk).toHaveBeenCalledTimes(1)
+    expect(mockResolveBulk).toHaveBeenCalledWith('exp-1')
+    expect(mockToast.success).toHaveBeenCalledWith('Sold 2 items for +40 caps')
+    expect(wrapper.text()).not.toContain('Dropped A')
+    expect(wrapper.text()).toContain('Rare rifle')
+    expect(wrapper.emitted('resolved')).toBeTruthy()
+  })
+
+  it('ignores a second junk-and-commons click while the first is in flight', async () => {
+    let finish!: (value: { caps_granted: number; unclaimed_loot: unknown[] }) => void
+    mockResolveBulk.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    const wrapper = mountModal({
+      ...rewardsWithOverflow,
+      overflow_items: [item('Dropped A'), item('Dropped B')],
+    })
+    const button = wrapper.get('.sell-junk-btn')
+
+    await button.trigger('click')
+    await button.trigger('click')
+
+    expect(mockResolveBulk).toHaveBeenCalledTimes(1)
+    finish({ caps_granted: 10, unclaimed_loot: [] })
+    await flushPromises()
+    expect(mockResolveBulk).toHaveBeenCalledTimes(1)
   })
 
   it('shows a pending storage decision above the reward summary, not below the fold', () => {

@@ -126,6 +126,18 @@ function materialsLabel(recipe: CraftingRecipe): string {
     .map(([material, needed]) => `${needed} ${material}`)
     .join(' · ')
 }
+
+/** "DMG 8–18" for weapons, "+4 PER · +2 CHA" for outfits; null when the item grants nothing. */
+function itemStatsLabel(recipe: CraftingRecipe): string | null {
+  if (recipe.damage_min != null && recipe.damage_max != null) {
+    return recipe.damage_min === recipe.damage_max
+      ? `DMG ${recipe.damage_min}`
+      : `DMG ${recipe.damage_min}–${recipe.damage_max}`
+  }
+  const bonuses = Object.entries(recipe.special ?? {})
+  if (bonuses.length === 0) return null
+  return bonuses.map(([stat, amount]) => `+${amount} ${statMeta(stat).label}`).join(' · ')
+}
 const craftableCount = computed(() => recipes.value.filter((recipe) => recipe.can_craft).length)
 const queue = computed(() =>
   orders.value.filter(
@@ -417,6 +429,14 @@ watch(() => [props.vaultId, props.itemType, props.crewKey], loadAll)
                 {{ recipe.name }}
               </span>
               <span class="recipe-meta">{{ recipe.rarity }}</span>
+              <!-- The crafted stats, not just the recipe price: damage for gear, SPECIAL bonuses for outfits. -->
+              <span
+                v-if="itemStatsLabel(recipe)"
+                class="recipe-meta text-theme-accent/90"
+                :title="recipe.value != null ? `Value ${recipe.value} caps` : undefined"
+              >
+                {{ itemStatsLabel(recipe) }}
+              </span>
               <span v-if="isOwned(recipe)" class="recipe-meta text-theme-accent">Crafted</span>
             </div>
             <div class="recipe-details">
@@ -433,6 +453,7 @@ watch(() => [props.vaultId, props.itemType, props.crewKey], loadAll)
                   v-for="(needed, material) in recipe.junk_materials"
                   :key="material"
                   class="flex shrink-0 items-center gap-1"
+                  :title="`${needed} ${material} needed — higher-rarity junk counts too`"
                   :class="{
                     'text-danger/80': (recipe.available_junk[material] ?? 0) < needed,
                   }"
@@ -496,8 +517,9 @@ watch(() => [props.vaultId, props.itemType, props.crewKey], loadAll)
       </p>
 
       <p class="mt-2 text-[0.7rem] text-theme-primary/50">
-        Materials come from scrapping gear and wasteland salvage. Dwellers working the workshop
-        finish orders faster. Locked schematics are learned by scrapping the matching item.
+        Materials come from scrapping gear and wasteland salvage; higher-rarity junk also fills a
+        cheaper slot. Dwellers working the workshop finish orders faster. Legendary schematics are
+        learned by scrapping the matching item.
       </p>
     </template>
   </Card>

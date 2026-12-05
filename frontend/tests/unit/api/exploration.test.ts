@@ -155,6 +155,19 @@ describe('explorationApi', () => {
     )
   })
 
+  it('sells junk and commons in one bodyless request', async () => {
+    const response = { caps_granted: 40, unclaimed_loot: [] }
+    vi.mocked(axios.post).mockResolvedValue({ data: response })
+
+    await expect(explorationApi.sellOverflowBulk('exploration-1')).resolves.toEqual(response)
+
+    expect(axios.post).toHaveBeenCalledWith(
+      '/api/v1/explorations/exploration-1/overflow/sell-bulk',
+      {},
+      { _skipErrorNotification: true }
+    )
+  })
+
   it('loads pending overflow loot for a vault', async () => {
     const pending = [{ exploration_id: 'exploration-1', dweller_id: 'dweller-1' }]
     vi.mocked(axios.get).mockResolvedValue({ data: pending })

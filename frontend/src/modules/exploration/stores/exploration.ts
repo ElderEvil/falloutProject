@@ -47,6 +47,8 @@ export interface LootItem {
   quantity: number
   rarity: string
   item_type?: string // 'junk', 'weapon', or 'outfit'
+  /** Catalog price per unit, when the payload carries it; the modal quotes bulk sale totals from it. */
+  value?: number
   found_at: string
   /** Carried in a gear slot rather than the pack; excluded from pack slots used. */
   equipped?: boolean
@@ -608,6 +610,18 @@ export const useExplorationStore = defineStore('exploration', () => {
     }
   }
 
+  async function resolveOverflowBulk(explorationId: string): Promise<OverflowResolution> {
+    try {
+      return (await explorationApi.sellOverflowBulk(explorationId)) as unknown as OverflowResolution
+    } catch (err) {
+      // Legacy reports are explained by the reward modal instead of a second error toast.
+      if (!isNotFoundError(err)) {
+        handleStoreError(err, 'Could not sell junk and common gear')
+      }
+      throw err
+    }
+  }
+
   async function fetchPendingOverflow(vaultId: string): Promise<PendingOverflow[]> {
     try {
       return (await explorationApi.getPendingOverflow(vaultId)) as unknown as PendingOverflow[]
@@ -641,6 +655,7 @@ export const useExplorationStore = defineStore('exploration', () => {
     completeExploration,
     fetchPendingOverflow,
     resolveOverflowItem,
+    resolveOverflowBulk,
     startSseSubscription,
     stopSseSubscription,
     clearPendingSseRewards,

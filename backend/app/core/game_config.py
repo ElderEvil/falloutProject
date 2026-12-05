@@ -1222,8 +1222,11 @@ class CraftingConfig(BaseSettings):
         default=0.25, gt=0.0, le=1.0, description="Fastest an order can get, as a fraction of its base duration"
     )
     unlock_scrap_count_by_rarity: dict[str, NonNegativeStrictInt] = Field(
-        default_factory=lambda: {"rare": 1, "legendary": 1},
-        description="Scraps of the exact item needed to learn its recipe, keyed by rarity; absent = unlocked",
+        default_factory=lambda: {"legendary": 1},
+        description=(
+            "Scraps of the exact item needed to learn its recipe, keyed by rarity; absent = unlocked. "
+            "Rare recipes are known by default; legendary recipes are learned by scrapping the exact item."
+        ),
     )
 
     @field_validator("caps_cost_by_rarity", "order_seconds_by_rarity", mode="before")

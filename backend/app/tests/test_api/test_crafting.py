@@ -91,6 +91,19 @@ async def test_list_recipes_returns_costs(async_client, async_session, superuser
     assert pipe_pistol["can_craft"] is True
     assert pipe_pistol["junk_cost"] == game_config.crafting.junk_cost("common")
     assert pipe_pistol["caps_cost"] == game_config.crafting.caps_cost("common")
+    assert pipe_pistol["available_junk"] == {"common": game_config.crafting.junk_cost("common")}
+    assert (pipe_pistol["damage_min"], pipe_pistol["damage_max"], pipe_pistol["special"]) == (1, 3, {})
+
+
+async def test_list_recipes_reports_outfit_special_stats(async_client, async_session, superuser_token_headers):
+    vault = await _superuser_vault(async_session)
+    await _seed_crafting(async_session, vault.id)
+    response = await async_client.get(f"/crafting/vault/{vault.id}/recipes/outfit", headers=superuser_token_headers)
+    assert response.status_code == 200
+    jumpsuit = next(recipe for recipe in response.json()["recipes"] if recipe["name"] == "Mechanic jumpsuit")
+    assert jumpsuit["special"] == {"strength": 1, "charisma": 1}
+    assert jumpsuit["damage_min"] is None
+    assert jumpsuit["damage_max"] is None
 
 
 async def test_start_order_returns_the_queued_order(async_client, async_session, superuser_token_headers):

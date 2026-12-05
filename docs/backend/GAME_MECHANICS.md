@@ -114,8 +114,10 @@ The archived design record is `docs/archive/features/DWELLER_TEMPLATES.md`.
   current guided milestone. Derive this on reads without writing; validate again during the claim. Event counters
   such as resource earnings and scrapping keep their recorded progress.
 - Legacy starter scrap objectives count a rare **item instance** scrapped from Storage; finding it in the
-  wasteland is not a requirement. Recipe learning separately follows the named catalog recipe's unlock rule,
-  so a rare loot variant of a common recipe may yield materials without unlocking a schematic.
+  wasteland is not a requirement. Recipe learning follows the named catalog recipe's unlock rule: rare
+  recipes are known by default, while legendary recipes are learned by scrapping that exact item (or by a
+  catalog `craft.unlock.scrap.count` override). A rare loot variant of a common recipe may therefore yield
+  materials without unlocking a schematic.
 - Earned daily/weekly rewards survive reset until claimed; resets may replace unfinished objectives and remove
   already-claimed links. Objective rewards never count toward another resource-collection objective.
 - Ready rewards keep their routine bell/toast event; successful claims show a modal or toast. Notification opt-outs
@@ -914,7 +916,9 @@ cache lookup and raises `ContentNoChangeException` unchanged.
 - Applying a non-default theme requires **tier 3** and a theme the vault has **crafted**. The standard
   style is always available, including below tier 3.
 - Themes are crafted **once per vault** at the Theme workshop through the normal order queue
-  (`junk + caps + time`). Collecting the order writes the permanent `vault_theme` row; there is no
+  (`junk + caps + time`). Each recipe tier accepts junk of that rarity or better, spent
+  cheapest-rarity first, so late-game stock is never stranded by tier.
+  Collecting the order writes the permanent `vault_theme` row; there is no
   per-room application item and no second craft. A theme with an active or uncollected order cannot
   be queued again.
 - Boosted vaults are seeded with every catalog theme already crafted, so the selector is usable

@@ -21,6 +21,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.core.enums import (
     AgeGroupEnum,
+    CraftingOrderStatus,
     DwellerStatusEnum,
     OutfitTypeEnum,
     RarityEnum,
@@ -32,6 +33,7 @@ from app.core.enums import (
 from app.core.game_config import game_config
 from app.crud import training as training_crud
 from app.crud.relationship import relationship_crud
+from app.models.crafting_order import CraftingOrder
 from app.models.dweller import Dweller
 from app.models.game_state import GameState
 from app.models.notification import Notification
@@ -919,6 +921,73 @@ async def test_resume_excludes_paused_time_without_counting_it_twice(async_sessi
     last_tick = state.last_tick_time
     await game_loop_service.resume_vault(async_session, vault.id)
     assert state.last_tick_time == last_tick
+
+
+async def _pause_with_timed_work(async_session, vault, *, started_ago: int) -> tuple[CraftingOrder, Training]:
+    """A craft and a training round that began ``started_ago`` seconds before an hour-long pause."""
+    room = await _make_room(async_session, vault)
+    dweller = await _make_dweller(async_session, vault, room=room)
+    state = await game_loop_service.pause_vault(async_session, vault.id)
+    paused_at = utcnow() - timedelta(hours=1)
+    state.paused_at = paused_at
+    started_at = paused_at - timedelta(seconds=started_ago)
+    order = CraftingOrder(
+        vault_id=vault.id,
+        room_id=room.id,
+        item_name="Pipe pistol",
+        item_type="weapon",
+        rarity=RarityEnum.COMMON,
+        required_stat="strength",
+        started_at=started_at,
+        estimated_completion_at=started_at + timedelta(seconds=600),
+    )
+    training = Training(
+        dweller_id=dweller.id,
+        room_id=room.id,
+        vault_id=vault.id,
+        stat_being_trained=SPECIALEnum.STRENGTH,
+        current_stat_value=1,
+        target_stat_value=2,
+        started_at=started_at,
+        estimated_completion_at=started_at + timedelta(seconds=600),
+    )
+    async_session.add_all([order, training])
+    await async_session.commit()
+    return order, training
+
+
+async def _tick_game_time(async_session, vault, seconds: int) -> None:
+    state = await crud.game_state_crud.get_by_vault_id(async_session, vault.id)
+    if state is None:
+        raise LookupError(f"vault {vault.id} has no game state")
+    state.last_tick_time = utcnow() - timedelta(seconds=seconds)
+    async_session.add(state)
+    await async_session.commit()
+    await game_loop_service.process_vault_tick(async_session, vault.id)
+
+
+async def test_resume_defers_a_half_done_craft_and_training_round(async_session, vault) -> None:
+    # An hour of pause must not finish work the frozen game clock never measured.
+    order, training = await _pause_with_timed_work(async_session, vault, started_ago=300)
+    await game_loop_service.resume_vault(async_session, vault.id)
+    await _tick_game_time(async_session, vault, 300)
+    await async_session.refresh(order)
+    await async_session.refresh(training)
+
+    assert order.status == CraftingOrderStatus.ACTIVE
+    assert order.progress == pytest.approx(0.5, abs=0.05)
+    assert training.status == TrainingStatus.ACTIVE
+    assert training.is_ready_to_complete() is False
+
+
+async def test_resume_still_completes_a_craft_that_finished_before_the_pause(async_session, vault) -> None:
+    # Compensation is clipped at the resume instant: pre-pause elapsed time is not clawed back.
+    order, _ = await _pause_with_timed_work(async_session, vault, started_ago=1200)
+    await game_loop_service.resume_vault(async_session, vault.id)
+    await _tick_game_time(async_session, vault, 300)
+    await async_session.refresh(order)
+
+    assert order.status == CraftingOrderStatus.COMPLETED
 
 
 async def test_storage_database_failure_recovers_before_remaining_tick_phases(async_session, vault, monkeypatch):

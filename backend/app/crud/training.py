@@ -1,5 +1,6 @@
 """CRUD operations for training."""
 
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -10,6 +11,7 @@ from app.crud.base import CRUDBase
 from app.models.dweller import Dweller
 from app.models.training import Training
 from app.schemas.training import TrainingCreate, TrainingUpdate
+from app.utils.time import shift_deadline_window
 
 
 class CRUDTraining(CRUDBase[Training, TrainingCreate, TrainingUpdate]):
@@ -76,6 +78,22 @@ class CRUDTraining(CRUDBase[Training, TrainingCreate, TrainingUpdate]):
 
         result = await db_session.execute(query)
         return list(result.scalars().all())
+
+    async def shift_completion_clocks(
+        self, db_session: AsyncSession, vault_id: UUID, paused: timedelta, now: datetime
+    ) -> None:
+        """Defer active sessions by the paused span, so a frozen game clock cannot finish them."""
+        result = await db_session.execute(
+            select(Training)
+            .where(Training.vault_id == vault_id, Training.status == TrainingStatus.ACTIVE)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        for session in result.scalars().all():
+            session.started_at, session.estimated_completion_at = shift_deadline_window(
+                session.started_at, session.estimated_completion_at, paused=paused, resumed_at=now
+            )
+            db_session.add(session)
 
     async def reassign_room_training(
         self,

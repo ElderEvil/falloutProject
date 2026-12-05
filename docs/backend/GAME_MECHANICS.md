@@ -308,7 +308,8 @@ are not rotated; seasonal scheduling is future work.
 - Profile preference `pause_on_incident` is an optional boolean, off by default. When enabled,
   spawning an incident commits the vault pause with the incident before combat advances. The spawn
   event refreshes the vault controls; players assign responders and resume explicitly.
-- Pause stops incident ticks and preserves the remaining response/spread time on resume. Repeated
+- Pause stops incident ticks and preserves the remaining response/spread time on resume. Crafting
+  deadlines, training rounds and weapon trial clocks defer by the same paused span; repeated
   pause/resume requests do not reset or double-count the stopped time, including incidents spawned
   while a vault was already paused.
 - Completed incident reports remain reachable from the vault overview until dismissed in the room

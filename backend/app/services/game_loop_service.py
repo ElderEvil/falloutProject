@@ -375,8 +375,14 @@ class GameLoopService:
         await crud.storage.get_storage_by_vault_for_update(db_session, vault_id)
         await db_session.refresh(game_state, with_for_update=True)
         if game_state.is_paused and game_state.paused_at:
+            from app.crud.training import training as training_crud
+
             resumed_at = utcnow()
-            await crud.weapon.shift_trial_clocks(db_session, vault_id, resumed_at - game_state.paused_at, resumed_at)
+            paused_for = resumed_at - game_state.paused_at
+            # Every timed subsystem defers by the same span; a frozen clock must finish nothing.
+            await crud.weapon.shift_trial_clocks(db_session, vault_id, paused_for, resumed_at)
+            await crud.crafting_order.shift_completion_clocks(db_session, vault_id, paused_for, resumed_at)
+            await training_crud.shift_completion_clocks(db_session, vault_id, paused_for, resumed_at)
             for incident in await incident_crud.get_active_by_vault(db_session, vault_id):
                 paused_since = max(game_state.paused_at, incident.start_time)
                 if resumed_at > paused_since:

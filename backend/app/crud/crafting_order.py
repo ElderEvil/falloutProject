@@ -1,5 +1,6 @@
 """CRUD operations for workshop crafting orders."""
 
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlmodel import select
@@ -9,6 +10,7 @@ from app.core.enums import CraftingOrderStatus
 from app.crud.base import CRUDBase
 from app.models.crafting_order import CraftingOrder
 from app.schemas.crafting import CraftingOrderCreate, CraftingOrderUpdate
+from app.utils.time import shift_deadline_window
 
 
 class CRUDCraftingOrder(CRUDBase[CraftingOrder, CraftingOrderCreate, CraftingOrderUpdate]):
@@ -37,6 +39,16 @@ class CRUDCraftingOrder(CRUDBase[CraftingOrder, CraftingOrderCreate, CraftingOrd
             .execution_options(populate_existing=True)
         )
         return list(result.scalars().all())
+
+    async def shift_completion_clocks(
+        self, db_session: AsyncSession, vault_id: UUID, paused: timedelta, now: datetime
+    ) -> None:
+        """Defer active orders by the paused span, so a frozen game clock cannot finish them."""
+        for order in await self.get_active_by_vault_for_update(db_session, vault_id):
+            order.started_at, order.estimated_completion_at = shift_deadline_window(
+                order.started_at, order.estimated_completion_at, paused=paused, resumed_at=now
+            )
+            db_session.add(order)
 
     async def has_uncollected(self, db_session: AsyncSession, vault_id: UUID, item_type: str, item_name: str) -> bool:
         """True while an order for this exact item is active or awaiting collection."""

@@ -389,4 +389,38 @@ onMounted(() => {
   align-items: flex-end;
   justify-content: space-evenly;
 }
+
+/* Short landscape: the scene is context, not the main control surface. Keep a
+   compact strip so room stats, dwellers and actions stay reachable. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .room-image-container,
+  .room-scene--wide .room-image-container,
+  .room-scene--wide-native .room-image-container {
+    height: 148px;
+    min-height: 148px;
+    max-height: 148px;
+    aspect-ratio: auto;
+  }
+
+  .room-image-frame,
+  .room-image-frame:not(.has-image),
+  .room-scene--wide .room-image-frame,
+  .room-scene--wide-native .room-image-frame {
+    width: 100%;
+    height: 148px;
+    aspect-ratio: auto;
+  }
+
+  .room-image {
+    object-fit: cover;
+  }
+
+  .preview-header {
+    gap: 0.25rem;
+  }
+
+  .section-title {
+    font-size: 0.75rem;
+  }
+}
 </style>

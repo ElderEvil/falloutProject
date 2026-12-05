@@ -1,11 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
 import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers.vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { makeDweller } from '../../helpers/dwellerFixtures'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 // Mock Iconify
 vi.mock('@iconify/vue', () => createIconifyMock())
@@ -41,6 +43,16 @@ const mockToast = createToastMock()
 vi.mock('@/core/composables/useToast', () => ({
   useToast: () => mockToast,
 }))
+
+afterEach(() => {
+  useDwellerTapMove().clear()
+})
+
+const touchClick = (element: Element) => {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  Object.defineProperty(event, 'pointerType', { value: 'touch' })
+  element.dispatchEvent(event)
+}
 
 const mockDweller = makeDweller({
   id: 'dweller-1',
@@ -93,6 +105,65 @@ describe('UnassignedDwellers', () => {
     expect(chip).toBeTruthy()
     await chip!.trigger('click')
   }
+
+  it('selects a dweller on tap for touch assignment', async () => {
+    const wrapper = mountPanel([mockDweller])
+
+    touchClick(wrapper.get('.dweller-card').element)
+    await nextTick()
+
+    expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+  })
+
+  it('leaves a mouse click to the page even where the hardware reports touch', async () => {
+    // A touchscreen laptop reports coarse-pointer hardware; the click still has
+    // to be judged by its own source, or the mouse would start picking dwellers
+    // up and the next room click would move them instead of opening the room.
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('pointer: coarse'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+
+    try {
+      const wrapper = mountPanel([mockDweller])
+      const card = wrapper.get('.dweller-card').element
+      const container = wrapper.get('.dweller-grid-container').element
+      const bubbled = vi.fn()
+      container.addEventListener('click', bubbled)
+
+      const mouseClick = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      Object.defineProperty(mouseClick, 'pointerType', { value: 'mouse' })
+      card.dispatchEvent(mouseClick)
+      await nextTick()
+
+      expect(wrapper.find('.dweller-card--selected').exists()).toBe(false)
+      expect(bubbled).toHaveBeenCalledTimes(1)
+
+      // The same hardware still selects when the activation itself was a touch.
+      touchClick(card)
+      await nextTick()
+      expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+
+      container.removeEventListener('click', bubbled)
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
+
+  it('selects a dweller from the keyboard', async () => {
+    const wrapper = mountPanel([mockDweller])
+
+    await wrapper.get('.dweller-card').trigger('keydown', { key: 'Enter' })
+
+    expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+  })
 
   describe('rendering', () => {
     it('renders the panel header and description', () => {

@@ -1,10 +1,15 @@
-import { describe, it, expect, vi } from 'vite-plus/test'
+import { afterEach, describe, it, expect, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
 import WastelandDropzone from '@/modules/exploration/components/WastelandDropzone.vue'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 // Mock Iconify
 vi.mock('@iconify/vue', () => createIconifyMock())
+
+afterEach(() => {
+  useDwellerTapMove().clear()
+})
 
 function mountDropzone() {
   return mount(WastelandDropzone)
@@ -29,6 +34,24 @@ describe('WastelandDropzone', () => {
     expect(wrapper.text()).toContain('The Wasteland')
     expect(wrapper.text()).toContain('Drag dwellers here to send them exploring')
     expect(wrapper.find('[data-onboarding="wasteland"]').exists()).toBe(true)
+  })
+
+  it('sends a tapped dweller without a drag event', async () => {
+    useDwellerTapMove().select(
+      { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
+      'room-1'
+    )
+    const wrapper = mountDropzone()
+
+    await wrapper.get('button').trigger('click')
+
+    expect(wrapper.emitted('drop-dweller')?.[0]?.[0]).toEqual({
+      dwellerId: 'dweller-1',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      currentRoomId: 'room-1',
+    })
+    expect(useDwellerTapMove().selected.value).toBeNull()
   })
 
   it('renders slot content', () => {

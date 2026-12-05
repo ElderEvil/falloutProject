@@ -266,7 +266,7 @@ onUnmounted(() => {
 
     <div class="flex w-full items-center gap-3 sm:gap-0">
       <div
-        class="flex shrink-0 items-center gap-2 sm:w-60 sm:px-4"
+        class="flex shrink-0 items-center gap-2 lg:w-60 lg:px-4"
         role="group"
         aria-label="Vaults and current vault"
       >
@@ -276,11 +276,11 @@ onUnmounted(() => {
           aria-label="Navigate to vaults list"
         >
           <Icon icon="mdi:format-list-bulleted" class="h-5 w-5" :ariaHidden="true" />
-          <span class="hidden sm:inline">Vaults</span>
+          <span class="hidden lg:inline">Vaults</span>
         </router-link>
         <span
           v-if="vaultNumber !== undefined"
-          class="shrink-0 whitespace-nowrap font-mono text-base font-black tracking-tight text-theme-primary sm:text-xl"
+          class="shrink-0 whitespace-nowrap font-mono text-base font-black tracking-tight text-theme-primary lg:text-xl"
           :class="glowClass"
           :aria-label="`Current vault ${vaultNumber}`"
         >
@@ -290,10 +290,10 @@ onUnmounted(() => {
       <div
         class="container mx-auto flex min-w-0 flex-1 items-center gap-5 px-0 sm:gap-6 sm:px-4 lg:px-8"
       >
-        <div class="flex min-w-0 flex-1 items-center gap-5 overflow-x-auto sm:gap-6">
+        <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto lg:gap-5">
           <div
             v-if="isVaultRoute && isAuthenticated"
-            class="flex shrink-0 items-center gap-2 sm:gap-3"
+            class="flex shrink-0 items-center gap-2 lg:gap-3"
             role="group"
             aria-label="Vault population"
           >
@@ -343,7 +343,7 @@ onUnmounted(() => {
               />
               {{ loadFailed ? 'Vault status unavailable' : 'Syncing vault status' }}
             </div>
-            <div v-else class="flex items-center gap-4">
+            <div v-else class="flex items-center gap-1 lg:gap-4">
               <!-- @vue-ignore -->
               <span data-onboarding="resource-power">
                 <ResourceBar
@@ -385,7 +385,7 @@ onUnmounted(() => {
         </div>
         <div
           v-if="isVaultRoute && isAuthenticated && isReady"
-          class="flex shrink-0 items-center gap-2 tabular-nums"
+          class="flex shrink-0 items-center gap-1.5 tabular-nums lg:gap-2"
           role="group"
           aria-label="Vault currency"
         >

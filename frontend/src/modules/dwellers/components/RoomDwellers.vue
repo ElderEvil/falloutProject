@@ -18,6 +18,7 @@ import { useVaultRoster } from '../composables/useVaultRoster'
 import { hasTension } from '@/modules/social/models/relationship'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
 
 interface Props {
   roomId: string
@@ -35,6 +36,20 @@ const roster = useVaultRoster()
 const roomDwellers = computed(() =>
   orderRoomDwellers(roster.value.filter((dweller) => dweller.room_id === props.roomId))
 )
+
+const { isSelected, select } = useDwellerTapMove()
+
+// A touch tap picks the dweller up; the room card's click handler owns the
+// actual assignment once another room is tapped.
+const handleTapSelect = (
+  event: MouseEvent | KeyboardEvent,
+  dweller: DwellerShort,
+  fromKeyboard = false
+) => {
+  if (!fromKeyboard && !isTapActivation(event)) return
+  event.stopPropagation()
+  select(dweller, props.roomId)
+}
 
 // The tile flags tension from the shared store; it loads the vault once, no polling.
 const vaultStore = useVaultStore()
@@ -105,9 +120,15 @@ const handleDragEnd = () => {
           v-bind="{
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
-          :class="{ 'dweller-avatar--apprentice': isApprentice(dweller) }"
+          :class="{
+            'dweller-avatar--apprentice': isApprentice(dweller),
+            'dweller-avatar--selected': isSelected(dweller.id),
+          }"
           draggable="true"
           tabindex="0"
+          @click="handleTapSelect($event, dweller)"
+          @keydown.enter.prevent="handleTapSelect($event, dweller, true)"
+          @keydown.space.prevent="handleTapSelect($event, dweller, true)"
           @dragstart="handleDragStart($event, dweller)"
           @dragend="handleDragEnd"
           :aria-label="`${getDwellerDisplayName(dweller)} (Lv${dweller.level})${
@@ -283,5 +304,11 @@ const handleDragEnd = () => {
 
 .icon-primary {
   color: var(--color-theme-primary);
+}
+
+.dweller-avatar--selected {
+  outline: 2px solid var(--color-theme-primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 12px var(--color-theme-glow);
 }
 </style>

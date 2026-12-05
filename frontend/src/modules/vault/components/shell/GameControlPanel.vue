@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { onClickOutside } from '@vueuse/core'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onClickOutside, useMediaQuery } from '@vueuse/core'
 import { Icon } from '@iconify/vue'
 import {
   Tooltip,
@@ -38,6 +38,8 @@ const showIncidentMenu = ref(false)
 const incidentMenuRoot = ref<HTMLElement | null>(null)
 const incidentMenu = ref<HTMLElement | null>(null)
 const incidentTrigger = ref<InstanceType<typeof Button> | null>(null)
+const dockToggleRef = ref<InstanceType<typeof Button> | null>(null)
+const controlScroller = ref<HTMLElement | null>(null)
 const vaultHasRadioRoom = computed(() => hasRadioRoom(roomStore.rooms))
 
 const vault = computed(() => vaultStore.loadedVaults[props.vaultId] ?? null)
@@ -63,6 +65,24 @@ const totalGameTime = computed(() => {
     return formatDuration(vaultStore.gameState.total_game_time)
   }
   return '0h 0m'
+})
+
+// Landscape phones have no room for a permanent control row: collapse it behind
+// a summary dock and let the player expand it on demand.
+const isShortViewport = useMediaQuery('(max-height: 620px)')
+const dockOpen = ref(false)
+
+// The summary's aria-label is the button's accessible name, so it has to carry the
+// mode/time/paused values that are visible as children on short viewports.
+const dockSummaryLabel = computed(() => {
+  const state = [
+    vault.value ? (isSurvival.value ? 'SURVIVAL' : 'STANDARD') : null,
+    totalGameTime.value,
+    isPaused.value ? 'PAUSED' : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return `${dockOpen.value ? 'Collapse' : 'Expand'} game controls: ${state}`
 })
 
 const togglePause = async () => {
@@ -115,6 +135,28 @@ const closeIncidentMenu = (options: { restoreFocus?: boolean } = {}) => {
   showIncidentMenu.value = false
   if (options.restoreFocus) triggerElement()?.focus()
 }
+
+// Collapsing the dock hides the control row with `v-show` — it has to stay
+// mounted so the radio keeps playing — so whatever control had focus goes with
+// it. An open incident popup must not outlive its trigger either. Either way,
+// focus lands on the summary that replaced the row.
+watch([isShortViewport, dockOpen], () => {
+  if (!isShortViewport.value || dockOpen.value) return
+  const active = document.activeElement
+  const hidesFocus =
+    (incidentMenu.value?.contains(active) ?? false) ||
+    (controlScroller.value?.contains(active) ?? false)
+  closeIncidentMenu()
+  if (!hidesFocus) return
+  void nextTick(() => {
+    const toggle = dockToggleRef.value?.$el as HTMLElement | undefined
+    // The summary only exists while the viewport is short; if it grew instead,
+    // the row is visible again and the control that had focus can take it back.
+    const fallback = active instanceof HTMLElement ? active : null
+    const target = toggle ?? fallback
+    target?.focus()
+  })
+})
 
 // Opening moves focus into the list, per the menu-button interaction contract;
 // closing with Escape or after a spawn returns it to the trigger.
@@ -191,13 +233,49 @@ onBeforeUnmount(() => {
     class="fixed bottom-4 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded border border-theme-primary/30 bg-surface-warm/90 shadow-lg"
     @click="handleRootClick"
   >
+    <!-- Short viewports get a summary dock; the full control row expands below it. -->
+    <Button
+      v-if="isShortViewport"
+      ref="dockToggleRef"
+      variant="ghost"
+      size="sm"
+      type="button"
+      class="flex w-full items-center justify-between gap-3 rounded px-3 py-1.5 text-theme-primary"
+      :aria-expanded="dockOpen"
+      :aria-label="dockSummaryLabel"
+      @click="dockOpen = !dockOpen"
+    >
+      <span class="flex min-w-0 items-center gap-2">
+        <Badge
+          v-if="vault"
+          variant="outline"
+          class="badge-info shrink-0 gap-1.5 px-2"
+          :class="modeBadgeClass"
+        >
+          <Icon
+            :icon="isSurvival ? 'mdi:skull-outline' : 'mdi:shield-check-outline'"
+            class="h-3.5 w-3.5"
+          />
+          <span class="text-[0.65rem] font-bold tracking-[0.1em]">
+            {{ isSurvival ? 'SURVIVAL' : 'STANDARD' }}
+          </span>
+        </Badge>
+        <Icon icon="mdi:clock-outline" class="h-4 w-4 shrink-0" />
+        <span class="font-mono text-xs">{{ totalGameTime }}</span>
+        <span v-if="isPaused" class="text-xs font-semibold text-warning">PAUSED</span>
+      </span>
+      <Icon :icon="dockOpen ? 'mdi:chevron-down' : 'mdi:chevron-up'" class="h-5 w-5 shrink-0" />
+    </Button>
+
     <!-- The bar scrolls horizontally; the incident popup deliberately does not
          live in here, or the scroller's computed vertical overflow clips it. -->
     <div
+      ref="controlScroller"
+      v-show="!isShortViewport || dockOpen"
       class="game-control-scroller flex flex-nowrap items-center gap-2 overflow-x-auto px-4 py-2"
     >
       <!-- Vault Mode -->
-      <div v-if="vault" class="flex shrink-0 items-center gap-2">
+      <div v-if="vault && !isShortViewport" class="flex shrink-0 items-center gap-2">
         <Badge variant="outline" class="badge-info gap-1.5 px-2.5" :class="modeBadgeClass">
           <Icon
             :icon="isSurvival ? 'mdi:skull-outline' : 'mdi:shield-check-outline'"
@@ -213,7 +291,10 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Game Time -->
-      <div class="hidden shrink-0 items-center gap-2 text-theme-primary sm:flex">
+      <div
+        v-if="!isShortViewport"
+        class="hidden shrink-0 items-center gap-2 text-theme-primary sm:flex"
+      >
         <Icon icon="mdi:clock-outline" class="h-5 w-5" />
         <span class="font-mono text-sm">{{ totalGameTime }}</span>
       </div>

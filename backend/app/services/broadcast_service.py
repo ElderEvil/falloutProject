@@ -24,7 +24,7 @@ from app.schemas.broadcast import BroadcastRead
 from app.services.elevenlabs_service import get_elevenlabs_tts_service
 from app.services.openrouter_tts_service import get_openrouter_tts_service
 from app.services.room_assignment_policy import vault_placement_guard
-from app.services.storage.factory import get_storage_client
+from app.services.storage import get_storage_client
 from app.utils.broadcast_script import build_daily_script
 from app.utils.exceptions import (
     BroadcastRateLimitException,

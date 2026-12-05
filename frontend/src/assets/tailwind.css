@@ -258,6 +258,15 @@
     }
 }
 
+/* Short landscape (>= md, max-height 620px) keeps the 64px icon rail, so the
+   same per-view offsets must not reserve the expanded 240px column. Same
+   specificity problem as above — one rule instead of editing every view. */
+@media (min-width: 768px) and (max-height: 620px) {
+    .main-content {
+        margin-left: 64px !important;
+    }
+}
+
 /* === SHADCN-VUE SEMANTIC BRIDGE (Phase 0.2) === */
 /* shadcn components read --background/--primary/--border/--radius etc. These
    are ALIASED to the existing design tokens — never hard-coded. useTheme.ts is
@@ -356,6 +365,7 @@ body {
     font-weight: 500;
     text-shadow: 0 0 10px var(--color-theme-glow);
     min-height: 100vh;
+    min-height: 100dvh;
     line-height: var(--line-height-normal);
     font-size: var(--font-size-base);
     text-rendering: optimizeLegibility;

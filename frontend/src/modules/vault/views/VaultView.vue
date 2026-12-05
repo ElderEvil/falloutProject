@@ -363,7 +363,9 @@ const retryLoad = () => {
 
       <!-- Main Content Area -->
       <div class="main-content flicker" :class="{ collapsed: isCollapsed }">
-        <div class="container mx-auto flex flex-col items-center justify-center px-4 py-8 lg:px-8">
+        <div
+          class="container mx-auto flex flex-col items-center justify-center px-4 pt-8 pb-36 lg:px-8"
+        >
           <GameControlPanel v-if="vaultId" :vaultId="vaultId">
             <!-- Build owns one button in the fixed control bar, set apart from the clock
                  and pause controls by the rail divider. It stays mounted in both states,
@@ -483,6 +485,7 @@ const retryLoad = () => {
 .vault-layout {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .main-content {
@@ -496,6 +499,14 @@ const retryLoad = () => {
 
 .main-content.collapsed {
   margin-left: 64px;
+}
+
+/* Short landscape keeps the compact icon rail, so reserve just its width. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .main-content,
+  .main-content.collapsed {
+    margin-left: 64px;
+  }
 }
 
 /* Enhanced text styles */

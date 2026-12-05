@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import { Button } from '@/core/components/ui/button'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 interface DropDwellerPayload {
   dwellerId: string
@@ -15,6 +17,19 @@ const emit = defineEmits<{
 }>()
 
 const isDraggingOver = ref(false)
+const { selected, clear: clearSelection } = useDwellerTapMove()
+
+const handleTapSend = () => {
+  const dweller = selected.value
+  if (!dweller) return
+  emit('drop-dweller', {
+    dwellerId: dweller.id,
+    firstName: dweller.firstName,
+    lastName: dweller.lastName,
+    currentRoomId: dweller.currentRoomId,
+  })
+  clearSelection()
+}
 
 const handleDragOver = (event: DragEvent) => {
   event.preventDefault()
@@ -95,6 +110,16 @@ const handleDrop = (event: DragEvent) => {
         <span>Release to send!</span>
       </div>
     </div>
+    <Button
+      v-if="selected"
+      variant="default"
+      size="sm"
+      class="mt-3 w-full"
+      @click.stop="handleTapSend"
+    >
+      <Icon icon="mdi:account-arrow-right" class="h-4 w-4" />
+      Send {{ selected.firstName }} to the wasteland
+    </Button>
     <slot />
   </div>
 </template>

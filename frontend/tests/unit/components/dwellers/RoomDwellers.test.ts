@@ -11,6 +11,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { TooltipProvider } from '@/core/components/ui/tooltip'
 import axios from '@/core/plugins/axios'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
@@ -23,6 +24,16 @@ vi.mock('@iconify/vue', () => ({
 }))
 
 enableAutoUnmount(afterEach)
+
+afterEach(() => {
+  useDwellerTapMove().clear()
+})
+
+const touchClick = (element: Element) => {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  Object.defineProperty(event, 'pointerType', { value: 'touch' })
+  element.dispatchEvent(event)
+}
 
 const alice = makeDweller({
   id: 'd1',
@@ -58,6 +69,15 @@ const mountDwellers = () =>
 beforeEach(() => {
   setActivePinia(createPinia())
   setFilteredDwellers([alice])
+})
+
+it('selects a dweller on tap for touch assignment', async () => {
+  const wrapper = mountDwellers()
+
+  touchClick(wrapper.get('.dweller-avatar').element)
+  await nextTick()
+
+  expect(wrapper.find('.dweller-avatar--selected').exists()).toBe(true)
 })
 
 it('shows dweller details in an app tooltip on keyboard focus without a browser title', async () => {

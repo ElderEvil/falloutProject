@@ -84,13 +84,16 @@ const labelClasses = computed(() =>
 const valueClasses = computed(() =>
   cn(
     'page-header-metric-value whitespace-nowrap text-lg font-bold leading-none text-theme-primary',
-    props.compact && 'text-base',
+    props.compact && 'text-sm lg:text-base',
     props.valueClass
   )
 )
 
 const iconClasses = computed(() =>
-  cn('h-4 w-4 shrink-0 text-theme-primary/70', props.compact && 'h-6 w-6 text-theme-primary')
+  cn(
+    'h-4 w-4 shrink-0 text-theme-primary/70',
+    props.compact && 'h-4 w-4 text-theme-primary lg:h-6 lg:w-6'
+  )
 )
 
 // The card is focusable only when it opens a tooltip: a focus stop that reveals
@@ -99,7 +102,7 @@ const cardClasses = computed(() =>
   cn(
     'min-w-28 flex-row items-center gap-2 rounded-md border border-theme-primary/20 bg-surface-sunken px-3 py-2 shadow-none ring-0',
     props.compact &&
-      'min-w-0 rounded-none border-0 bg-transparent px-0 py-0 data-[size=sm]:gap-2 data-[size=sm]:py-0',
+      'min-w-0 rounded-md border border-theme-primary/25 bg-theme-primary/5 px-1.5 py-0.5 data-[size=sm]:gap-2 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:py-0',
     props.tooltip && !isInteractive.value && 'cursor-help',
     isInteractive.value &&
       (props.disabled

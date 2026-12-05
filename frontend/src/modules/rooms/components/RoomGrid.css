@@ -209,3 +209,24 @@
     box-shadow: 0 0 10px color-mix(in srgb, var(--color-danger) 20%, transparent) inset;
   }
 }
+
+.touch-move-banner {
+  position: sticky;
+  top: calc(var(--chrome-height) + 0.5rem);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-theme-primary);
+  border-radius: 0.375rem;
+  background: var(--color-surface-warm);
+  color: var(--color-theme-primary);
+  box-shadow: var(--glow-1);
+}
+
+.room-grid.touch-assign-active .room.built-room {
+  outline: 1px dashed var(--color-theme-primary);
+  outline-offset: -2px;
+}

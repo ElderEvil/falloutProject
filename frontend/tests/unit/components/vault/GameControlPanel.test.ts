@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { nextTick, ref } from 'vue'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
+import { useMediaQuery } from '@vueuse/core'
 import { flushPromises, mount } from '@vue/test-utils'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
 
@@ -44,6 +46,10 @@ vi.mock('@/core/utils/errorHandler', async (importOriginal) => ({
   handleStoreError: vi.fn(),
 }))
 vi.mock('@iconify/vue', () => createIconifyMock({ template: '<span />', props: [] }))
+vi.mock('@vueuse/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@vueuse/core')>()),
+  useMediaQuery: vi.fn(() => ref(false)),
+}))
 
 const broadcast = {
   id: 'broadcast-1',
@@ -57,8 +63,69 @@ const broadcast = {
 describe('GameControlPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useMediaQuery).mockReturnValue(ref(false))
     vaultStore.loadedVaults = {}
     roomStore.rooms = []
+  })
+
+  it('closes an open incident menu when the dock collapses it', async () => {
+    const shortViewport = ref(false)
+    vi.mocked(useMediaQuery).mockReturnValue(shortViewport)
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    await wrapper.get('.admin-incident-trigger').trigger('click')
+    expect(wrapper.find('[role="menu"]').exists()).toBe(true)
+
+    shortViewport.value = true
+    await nextTick()
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+  })
+
+  it('hands focus to the summary when the dock hides a focused control', async () => {
+    const shortViewport = ref(false)
+    vi.mocked(useMediaQuery).mockReturnValue(shortViewport)
+    const wrapper = mount(GameControlPanel, {
+      props: { vaultId: 'vault-1' },
+      attachTo: document.body,
+    })
+
+    // Pause lives inside the row that `v-show` hides; without a handoff the
+    // focused button keeps focus while invisible and the keyboard is stranded.
+    const pause = wrapper.get('.game-control-actions button').element as HTMLElement
+    pause.focus()
+    expect(document.activeElement).toBe(pause)
+
+    shortViewport.value = true
+    await nextTick()
+    await flushPromises()
+
+    expect((wrapper.get('.game-control-scroller').element as HTMLElement).style.display).toBe(
+      'none'
+    )
+    expect(document.activeElement).toBe(
+      wrapper.get('button[aria-label^="Expand game controls"]').element
+    )
+    wrapper.unmount()
+  })
+
+  it('folds the control row behind a summary dock on short viewports', async () => {
+    vi.mocked(useMediaQuery).mockReturnValue(ref(true))
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    expect((wrapper.get('.game-control-scroller').element as HTMLElement).style.display).toBe(
+      'none'
+    )
+
+    await wrapper.get('button[aria-label^="Expand game controls"]').trigger('click')
+    expect((wrapper.get('.game-control-scroller').element as HTMLElement).style.display).not.toBe(
+      'none'
+    )
+
+    await wrapper.get('button[aria-label^="Collapse game controls"]').trigger('click')
+    expect((wrapper.get('.game-control-scroller').element as HTMLElement).style.display).toBe(
+      'none'
+    )
   })
 
   it('keeps pause and spawn controls inside the panel box', () => {

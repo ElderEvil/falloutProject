@@ -22,6 +22,7 @@ import DwellerRarityBadge from './DwellerRarityBadge.vue'
 import DwellerFilterPanel from './DwellerFilterPanel.vue'
 import DwellerFilterGroup from './DwellerFilterGroup.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
+import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
 
 type RarityFilter = 'all' | components['schemas']['RarityEnum']
 type GenderFilter = 'all' | components['schemas']['GenderEnum']
@@ -88,6 +89,19 @@ const unassignedDwellers = computed(() => {
 })
 
 const isDraggingOver = ref(false)
+
+const { isSelected, select } = useDwellerTapMove()
+
+// Coarse pointers pick the dweller up; the room grid owns the assignment.
+const handleTapSelect = (
+  event: MouseEvent | KeyboardEvent,
+  dweller: DwellerShort,
+  fromKeyboard = false
+) => {
+  if (!fromKeyboard && !isTapActivation(event)) return
+  event.stopPropagation()
+  select(dweller)
+}
 
 // The panel folds itself away when the roster empties and unfolds when the
 // first dweller needs assigning. The watch drives off the unfiltered roster so
@@ -250,10 +264,17 @@ const handleDropZoneDrop = async (event: DragEvent) => {
           v-for="dweller in unassignedDwellers"
           :key="dweller.id"
           class="dweller-card"
+          :class="{ 'dweller-card--selected': isSelected(dweller.id) }"
           v-bind="{
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           draggable="true"
+          role="button"
+          tabindex="0"
+          :aria-pressed="isSelected(dweller.id)"
+          @click="handleTapSelect($event, dweller)"
+          @keydown.enter.prevent="handleTapSelect($event, dweller, true)"
+          @keydown.space.prevent="handleTapSelect($event, dweller, true)"
           @dragstart="handleDragStart($event, dweller)"
           @dragend="handleDragEnd"
         >
@@ -568,5 +589,10 @@ const handleDropZoneDrop = async (event: DragEvent) => {
 
 .dweller-card:hover .drag-indicator {
   opacity: 1;
+}
+
+.dweller-card--selected {
+  border-color: var(--color-theme-primary);
+  box-shadow: 0 0 12px var(--color-theme-glow);
 }
 </style>

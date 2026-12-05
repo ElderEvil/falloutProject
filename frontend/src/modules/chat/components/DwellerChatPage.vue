@@ -98,7 +98,9 @@ onMounted(async () => {
 .dweller-chat-page {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: calc(100vh - var(--chrome-height));
+  height: calc(100dvh - var(--chrome-height));
+  min-height: 0;
   overflow: hidden;
   box-sizing: border-box;
   background-color: var(--color-surface-dark);

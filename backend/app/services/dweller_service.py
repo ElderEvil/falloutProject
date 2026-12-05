@@ -50,6 +50,7 @@ from app.schemas.dweller import (
     DwellerRosterFilters,
     DwellerUpdate,
     DwellerUpdateRequest,
+    DwellerVisualAttributes,
 )
 from app.services.chat.guardrail import screen_input
 from app.services.exploration.event_service import event_service
@@ -92,6 +93,20 @@ logger = logging.getLogger(__name__)
 
 #: Fields a player may write that end up as dweller prompt material.
 PROFILE_TEXT_FIELDS = ("first_name", "last_name", "bio")
+
+#: Every field ``update_player_dweller`` may write; everything else is loop/AI-produced game state.
+_PLAYER_EDITABLE_FIELDS = frozenset(
+    {
+        "first_name",
+        "last_name",
+        "bio",
+        "bio_entries",
+        "visual_attributes",
+        "image_url",
+        "thumbnail_url",
+        "room_id",
+    }
+)
 
 
 async def _screen_player_profile(
@@ -416,6 +431,22 @@ class DwellerService:
     ) -> Sequence[Dweller]:
         return await crud.dweller.get_deleted_by_vault(db_session, vault_id, skip=skip, limit=limit)
 
+    @staticmethod
+    def _merge_player_visual_attributes(
+        stored: Mapping[str, Any] | None, incoming: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Merge an appearance edit over the stored JSONB, dropping identity keys a race change orphans."""
+        current = dict(stored or {})
+        merged = {**current, **incoming}
+        if "race" in incoming and incoming["race"] != current.get("race"):
+            # A faction or state carried over from the old race can be invalid for the new one. The
+            # old whole-object replacement dropped them; keep that behavior for identity only.
+            if "faction" not in incoming:
+                merged.pop("faction", None)
+            if "state_of_being" not in incoming:
+                merged.pop("state_of_being", None)
+        return merged
+
     async def update_player_dweller(
         self,
         db_session: AsyncSession,
@@ -430,17 +461,46 @@ class DwellerService:
         enforced on one endpoint only — the same reason chat screening lives at a shared boundary.
         """
         data = dweller_data if isinstance(dweller_data, dict) else dweller_data.model_dump(exclude_unset=True)
+        system_written = set(data) - _PLAYER_EDITABLE_FIELDS
+        if system_written:
+            # The request schema already forbids these, but in-process callers pass DwellerUpdate/dicts, which
+            # carry level/experience/status. Progression must not ride in through that door either.
+            raise ValidationException(
+                detail=f"Fields are system-written and cannot be edited: {', '.join(sorted(system_written))}"
+            )
+        if "visual_attributes" in data:
+            attributes = data["visual_attributes"]
+            if not isinstance(attributes, dict):
+                raise ValidationException(detail="Visual attributes must be an object.")
+            if "progression" in attributes:
+                raise ValidationException(detail="Visual attribute progression is system-written.")
+
         stored = await crud.dweller.get(db_session, dweller_id)
+        if "visual_attributes" in data:
+            try:
+                normalized = DwellerVisualAttributes.model_validate(attributes).model_dump(exclude_unset=True)
+                if "race" in normalized or "faction" in normalized:
+                    DwellerVisualAttributes.model_validate(
+                        self._merge_player_visual_attributes(stored.visual_attributes, normalized)
+                    )
+            except ValueError as exc:
+                raise ValidationException(detail=f"Invalid visual attributes: {exc}") from exc
+            data["visual_attributes"] = normalized
+
         await _screen_player_profile(
             db_session, user_id=user_id, data=data, age_group=stored.age_group if stored is not None else None
         )
-        return await self.update_dweller(db_session, dweller_id, data)
+        return await self.update_dweller(
+            db_session, dweller_id, data, merge_player_visual_attributes="visual_attributes" in data
+        )
 
     async def update_dweller(
         self,
         db_session: AsyncSession,
         dweller_id: UUID,
         dweller_data: DwellerUpdate | DwellerUpdateRequest | dict[str, Any],
+        *,
+        merge_player_visual_attributes: bool = False,
     ) -> Any:
         """Update a dweller, computing room-based status automatically from the target room's category."""
         data = dweller_data if isinstance(dweller_data, dict) else dweller_data.model_dump(exclude_unset=True)
@@ -455,9 +515,16 @@ class DwellerService:
         room_changed = "room_id" in data and existing is not None and room_id != existing.room_id
 
         if room_changed:
+            from app.services.combat.arena_service import arena_service
+
+            # Arena state is locked before the dweller: match startup takes those locks in this
+            # order, and the staged training cancel below also writes the dweller row.
+            await arena_service.clear_fighter_slots_for_dweller(db_session, dweller_id, commit=False)
+
+        if room_changed:
             active_training = await training_crud.training.get_active_by_dweller(db_session, dweller_id)
             if active_training:
-                await training_service.cancel_training(db_session, active_training.id, dweller=existing)
+                await training_service.cancel_training(db_session, active_training.id, dweller=existing, commit=False)
 
         # An unchanged posting must preserve the active match's busy status.
         if room_changed:
@@ -468,33 +535,49 @@ class DwellerService:
                 room_obj = ensure_found(room_obj, Room, identifier=room_id)
                 data["status"] = determine_status_for_room(room_obj.category, room_obj.name)
 
-        if room_changed:
-            from app.services.combat.arena_service import arena_service
-
-            await arena_service.clear_fighter_slots_for_dweller(db_session, dweller_id, commit=False)
-
-        updated = await crud.dweller.update(db_session, dweller_id, DwellerUpdate(**data), commit=False)
+        update: DwellerUpdate | dict[str, Any] = DwellerUpdate(**data)
+        previous_race = None
+        if merge_player_visual_attributes:
+            # Lock at the last moment: the room/training/arena steps above may commit or take other
+            # rows, and moderation has finished. This serializes the read-merge-write on PostgreSQL.
+            update_data = update.model_dump(exclude_unset=True)
+            incoming = update_data.get("visual_attributes")
+            if incoming is not None:
+                locked = ensure_found(
+                    await crud.dweller.get_for_update(db_session, dweller_id), Dweller, identifier=dweller_id
+                )
+                previous_race = race_of(locked)
+                merged = self._merge_player_visual_attributes(locked.visual_attributes, incoming)
+                if "race" in incoming or "faction" in incoming:
+                    try:
+                        DwellerVisualAttributes.model_validate(merged)
+                    except ValueError as exc:
+                        raise ValidationException(detail=f"Invalid visual attributes: {exc}") from exc
+                update_data["visual_attributes"] = merged
+                update = update_data
+        updated = await crud.dweller.update(db_session, dweller_id, update, commit=False)
         if name_changed:
             updated.content_provenance = ContentProvenanceEnum.PLAYER_EDITED
 
         if "visual_attributes" in data:
             if is_ageless(race_of(updated)):
-                if updated.age_group == AgeGroupEnum.ELDER:
-                    updated.age_group = AgeGroupEnum.ADULT
-                updated.radiation = 0
-                if updated.radaway > 0:
-                    vault_id = self._require_vault_id(updated)
-                    storage = await storage_crud.get_by_vault_for_update(db_session, vault_id)
-                    if storage is None:
-                        storage = Storage(vault_id=vault_id)
-                    # The tick clamps storage to capacity and reports the cut as negative production, so
-                    # only what fits may leave the dweller; the rest stays carried.
-                    rooms = await crud.room.get_all_by_vault(db_session, vault_id)
-                    free = max(0, compute_medical_capacity(rooms)["radaway"] - storage.radaway)
-                    moved = min(updated.radaway, free)
-                    if moved:
-                        storage.radaway += moved
-                        updated.radaway -= moved
+                if not merge_player_visual_attributes or race_of(updated) != previous_race:
+                    if updated.age_group == AgeGroupEnum.ELDER:
+                        updated.age_group = AgeGroupEnum.ADULT
+                    updated.radiation = 0
+                    if updated.radaway > 0:
+                        vault_id = self._require_vault_id(updated)
+                        storage = await storage_crud.get_by_vault_for_update(db_session, vault_id)
+                        if storage is None:
+                            storage = Storage(vault_id=vault_id)
+                        # The tick clamps storage to capacity and reports the cut as negative production, so
+                        # only what fits may leave the dweller; the rest stays carried.
+                        rooms = await crud.room.get_all_by_vault(db_session, vault_id)
+                        free = max(0, compute_medical_capacity(rooms)["radaway"] - storage.radaway)
+                        moved = min(updated.radaway, free)
+                        if moved:
+                            storage.radaway += moved
+                            updated.radaway -= moved
                         db_session.add(storage)
             elif updated.age_group in (AgeGroupEnum.ADULT, AgeGroupEnum.ELDER):
                 updated.age_group = (

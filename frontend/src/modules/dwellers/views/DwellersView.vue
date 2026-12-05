@@ -787,6 +787,7 @@ const handleTreatIrradiated = async () => {
 .vault-layout {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .main-content {
@@ -800,6 +801,14 @@ const handleTreatIrradiated = async () => {
 
 .main-content.collapsed {
   margin-left: 64px;
+}
+
+/* Short landscape keeps the compact icon rail, so reserve just its width. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .main-content,
+  .main-content.collapsed {
+    margin-left: 64px;
+  }
 }
 
 .happiness-overview > summary {

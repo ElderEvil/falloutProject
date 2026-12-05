@@ -211,7 +211,9 @@ async def _recent_notifications(db: AsyncSession, vault_id: UUID) -> list[dict[s
     except Exception:
         logger.warning("Death notifications lookup failed for vault %s", vault_id, exc_info=True)
         deaths = []
-    rows = await crud.notification.get_recent_for_vault(db, vault_id, limit=5)
+    # Headline-worthy notifications have to survive the noise types the script drops downstream
+    # (training rounds, combat alerts), so read more rows than the segment shows.
+    rows = await crud.notification.get_recent_for_vault(db, vault_id, limit=12)
     seen: set[UUID] = set()
     merged: list[Notification] = []
     for row in [*deaths, *rows]:

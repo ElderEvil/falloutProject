@@ -299,14 +299,18 @@ class NotificationService:
         """Explain whether a finished round continues or reached its goal."""
         metadata = meta_data or {}
         outcome = "Training complete"
+        explanation = "Training complete."
         if metadata.get("training_continues"):
             outcome = "Training continues"
+            explanation = "Training continues toward the goal."
         elif metadata.get("goal_reached"):
             outcome = "Goal reached"
+            explanation = "Goal reached, training finished."
         old_value, new_value = metadata.get("old_value"), metadata.get("new_value")
         message = f"{dweller_name} finished training {stat_name}!"
         if isinstance(old_value, int) and isinstance(new_value, int):
-            message = f"{stat_name.capitalize()} +{new_value - old_value} ({new_value}). {outcome}."
+            # Spell the numbers out: "Strength +1 (5)" reads like a code to anyone who was not watching the bar.
+            message = f"{stat_name.capitalize()} improved by {new_value - old_value}, now {new_value}. {explanation}"
         return await NotificationService.create_and_send(
             db,
             user_id=user_id,

@@ -48,6 +48,8 @@ and 10, and carry into every successor round. Lowering a goal never cancels or r
 The game loop performs this while the app is closed. Every round snapshots the current room tier and
 equipped pet bonus; the gain, completed session and successor persist together. Completion events and
 bell/toast notifications still fire for every round, distinguishing continued training from reaching the goal.
+The daily radio broadcast omits them: a busy vault finishes several rounds a day and the headlines segment is
+reserved for events a listener can act on.
 
 Turning repeat off lets the current round finish normally. Canceling, reassigning or losing a dweller
 stops that dweller's training. A capped trainee is released normally; the toggle does not auto-assign

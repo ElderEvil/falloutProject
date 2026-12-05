@@ -117,6 +117,18 @@ export const explorationApi = {
     )
   },
 
+  /**
+   * Sell every junk entry and common-rarity weapon/outfit at once. Rare and legendary
+   * gear stays held, so a full vault can clear clutter without losing it.
+   */
+  async sellOverflowBulk(explorationId: string): Promise<OverflowActionResponse> {
+    return apiPost<OverflowActionResponse>(
+      `/api/v1/explorations/${explorationId}/overflow/sell-bulk`,
+      {},
+      { skipErrorNotification: true }
+    )
+  },
+
   /** Unresolved exploration loot that the return screen still needs to surface. */
   async getPendingOverflow(vaultId: string): Promise<PendingOverflowRead[]> {
     return apiGet<PendingOverflowRead[]>(`/api/v1/explorations/vault/${vaultId}/pending-overflow`)

@@ -63,11 +63,41 @@ const resolvedExplorationId = computed(
   () => safeRewards.value.exploration_id || props.explorationId
 )
 const busyIndex = ref<number | null>(null)
+const bulkBusy = ref(false)
 const legacyOverflow = ref(false)
 const requiresResolution = computed(() => hasOverflow.value && !legacyOverflow.value)
+const overflowBusy = computed(() => busyIndex.value !== null || bulkBusy.value)
+
+const statusOf = (error: unknown): number | undefined =>
+  (error as { status?: number | null }).status ??
+  (error as { response?: { status?: number } }).response?.status
+
+/** Junk of any rarity, or common-rarity gear; rare and legendary gear stays for the player. */
+const isBulkSellable = (entry: (typeof unclaimed.value)[number]): boolean => {
+  const itemType = entry.item_type ?? 'junk'
+  if (itemType === 'stimpak' || itemType === 'radaway') return false
+  if (itemType === 'weapon' || itemType === 'outfit')
+    return (entry.rarity ?? '').toLowerCase() === 'common'
+  return true
+}
+
+const bulkSellCandidates = computed(() => unclaimed.value.filter(isBulkSellable))
+
+// Only quote caps when every candidate carries its catalog price; otherwise the label stays honest.
+const bulkEstimate = computed(() => {
+  const candidates = bulkSellCandidates.value
+  if (candidates.length === 0 || candidates.some((entry) => typeof entry.value !== 'number')) return null
+  return candidates.reduce((total, entry) => total + (entry.value as number) * (entry.quantity || 1), 0)
+})
+
+const bulkSellLabel = computed(() =>
+  bulkEstimate.value === null
+    ? 'Sell junk & commons'
+    : `Sell junk & commons (+${bulkEstimate.value} caps)`
+)
 
 const resolveOverflow = async (action: 'take' | 'sell', index: number, notify = true) => {
-  if (!resolvedExplorationId.value || !authStore.token || busyIndex.value !== null) return undefined
+  if (!resolvedExplorationId.value || !authStore.token || overflowBusy.value) return undefined
   const name = unclaimed.value[index]?.item_name ?? 'Item'
   busyIndex.value = index
   try {
@@ -84,10 +114,7 @@ const resolveOverflow = async (action: 'take' | 'sell', index: number, notify = 
       )
     return result
   } catch (error) {
-    const status =
-      (error as { status?: number | null }).status ??
-      (error as { response?: { status?: number } }).response?.status
-    if (status === 404) {
+    if (statusOf(error) === 404) {
       legacyOverflow.value = true
       toast.info('These items were left behind before overflow resolution was available')
       return undefined
@@ -101,6 +128,27 @@ const resolveOverflow = async (action: 'take' | 'sell', index: number, notify = 
 
 const reportBulkSale = (sold: number, caps: number) => {
   if (sold) toast.success(`Sold ${sold} item${sold === 1 ? '' : 's'} for +${caps} caps`)
+}
+
+const sellJunkAndCommons = async () => {
+  if (!resolvedExplorationId.value || !authStore.token || overflowBusy.value) return
+  const sold = bulkSellCandidates.value.length
+  bulkBusy.value = true
+  try {
+    const result = await explorationStore.resolveOverflowBulk(resolvedExplorationId.value)
+    unclaimed.value = result.unclaimed_loot
+    emit('resolved')
+    reportBulkSale(sold, result.caps_granted)
+  } catch (error) {
+    if (statusOf(error) === 404) {
+      legacyOverflow.value = true
+      toast.info('These items were left behind before overflow resolution was available')
+      return
+    }
+    notifyErrorOnce(error, 'Could not sell junk and common gear')
+  } finally {
+    bulkBusy.value = false
+  }
 }
 
 const sellAll = async () => {
@@ -194,6 +242,10 @@ const tryClose = () => emit('close', requiresResolution.value)
           This report predates overflow resolution. These items were left behind.
         </p>
         <div v-else class="flex flex-col gap-3">
+          <p class="text-sm text-theme-primary/70">
+            Storage is full, so these items are waiting outside it. Sell the junk and common gear
+            to clear the clutter; rares and legendaries stay here until you decide.
+          </p>
           <ExplorationItemRow
             v-for="(item, index) in unclaimed"
             :key="`${item.item_name}-${index}`"
@@ -202,7 +254,7 @@ const tryClose = () => emit('close', requiresResolution.value)
             <div class="overflow-actions flex shrink-0 gap-2">
               <Button
                 size="sm"
-                :disabled="busyIndex !== null"
+                :disabled="overflowBusy"
                 @click="resolveOverflow('take', index)"
               >
                 <Icon v-if="busyIndex === index" icon="mdi:loading" class="animate-spin" />
@@ -211,23 +263,36 @@ const tryClose = () => emit('close', requiresResolution.value)
               <Button
                 size="sm"
                 variant="secondary"
-                :disabled="busyIndex !== null"
+                :disabled="overflowBusy"
                 @click="resolveOverflow('sell', index)"
               >
                 Sell
               </Button>
             </div>
           </ExplorationItemRow>
-          <Button
-            v-if="unclaimed.length > 1"
-            size="sm"
-            variant="secondary"
-            class="sell-all-btn self-end"
-            :disabled="busyIndex !== null"
-            @click="sellAll"
-          >
-            Sell all remaining
-          </Button>
+          <div class="flex flex-wrap justify-end gap-2">
+            <Button
+              v-if="bulkSellCandidates.length > 0"
+              size="sm"
+              variant="outline"
+              class="sell-junk-btn"
+              :disabled="overflowBusy"
+              @click="sellJunkAndCommons"
+            >
+              <Icon v-if="bulkBusy" icon="mdi:loading" class="animate-spin" />
+              {{ bulkSellLabel }}
+            </Button>
+            <Button
+              v-if="unclaimed.length > 1"
+              size="sm"
+              variant="secondary"
+              class="sell-all-btn"
+              :disabled="overflowBusy"
+              @click="sellAll"
+            >
+              Sell all remaining
+            </Button>
+          </div>
         </div>
       </div>
 

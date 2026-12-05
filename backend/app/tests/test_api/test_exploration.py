@@ -452,3 +452,25 @@ async def test_complete_and_recall_finished_exploration_returns_400(
         response = await async_client.post(f"/explorations/{run.id}/{action}", json={}, headers=superuser_token_headers)
         assert response.status_code == 400
         assert "not active" in response.json()["detail"].lower()
+
+
+@pytest.mark.parametrize(("missing_run", "headers", "expected"), [(True, "superuser", 404), (False, "owner", 403)])
+async def test_sell_overflow_bulk_guards_missing_run_and_foreign_vault(
+    async_client,
+    async_session,
+    vault,
+    dweller,
+    superuser_token_headers,
+    normal_user_token_headers,
+    missing_run,
+    headers,
+    expected,
+) -> None:
+    """The bulk sale shares the single-item access guard: 404 for an unknown run, 403 for a foreign vault."""
+    run = await _make_exploration(async_session, vault, dweller)
+    run_id = uuid4() if missing_run else run.id
+    response = await async_client.post(
+        f"/explorations/{run_id}/overflow/sell-bulk",
+        headers=superuser_token_headers if headers == "superuser" else normal_user_token_headers,
+    )
+    assert response.status_code == expected

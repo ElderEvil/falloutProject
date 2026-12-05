@@ -113,9 +113,7 @@ onMounted(() => {
             :activeIncidentCount="happinessDashboardData.activeIncidentCount"
             :lowResourceCount="happinessDashboardData.lowResourceCount"
             :radioHappinessMode="happinessDashboardData.radioHappinessMode"
-            :severelyIrradiatedDwellerCount="
-              happinessDashboardData.severelyIrradiatedDwellerCount
-            "
+            :severelyIrradiatedDwellerCount="happinessDashboardData.severelyIrradiatedDwellerCount"
             :treatingDwellers="treatingDwellers"
             @assign-idle="handleAssignIdle"
             @activate-radio="handleActivateRadio"

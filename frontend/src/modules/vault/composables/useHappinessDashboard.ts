@@ -4,7 +4,11 @@ import { useVaultStore } from '../stores/vault'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
-import { isSeverelyIrradiated, needsCare, type DwellerShort } from '@/modules/dwellers/models/dweller'
+import {
+  isSeverelyIrradiated,
+  needsCare,
+  type DwellerShort,
+} from '@/modules/dwellers/models/dweller'
 import {
   happinessService,
   type DwellerHappinessDistribution,
@@ -34,7 +38,9 @@ export function useHappinessDashboard(options: UseHappinessDashboardOptions) {
   const { medical: dwellerMedicalStore } = useDwellerStore()
 
   const vaultId = computed(() => route.params.id as string)
-  const currentVault = computed(() => (vaultId.value ? vaultStore.loadedVaults[vaultId.value] : null))
+  const currentVault = computed(() =>
+    vaultId.value ? vaultStore.loadedVaults[vaultId.value] : null
+  )
   const dwellers = computed(() => toValue(options.dwellers))
   const distribution = computed(() =>
     options.distribution

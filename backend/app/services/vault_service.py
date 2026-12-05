@@ -19,6 +19,7 @@ from app.schemas.vault import (
     VaultNumber,
     VaultReadWithNumbers,
     VaultUpdate,
+    VaultUpdateRequest,
 )
 from app.services.broadcast_service import delete_audio_keys
 from app.services.resource_manager_service import compute_medical_capacity
@@ -37,9 +38,10 @@ class VaultService:
     async def list_vaults(self, db_session: AsyncSession, *, skip: int = 0, limit: int = 100) -> Sequence[Vault]:
         return await vault_crud.get_multi(db_session, skip=skip, limit=limit)
 
-    async def update_vault(self, db_session: AsyncSession, vault_id: UUID, vault_data: VaultUpdate) -> Vault:
+    async def update_vault(self, db_session: AsyncSession, vault_id: UUID, vault_data: VaultUpdateRequest) -> Vault:
         """Update a vault; the service owns the commit."""
-        vault = await vault_crud.update(db_session, vault_id, vault_data, commit=False)
+        # exclude_unset matches CRUDBase.update's own model path: only supplied fields are written.
+        vault = await vault_crud.update(db_session, vault_id, vault_data.model_dump(exclude_unset=True), commit=False)
         await db_session.commit()
         return vault
 

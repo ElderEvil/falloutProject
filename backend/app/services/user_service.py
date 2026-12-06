@@ -13,7 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core import security
-from app.core.config import settings
+from app.core.config import is_allowed_avatar_url, settings
 from app.core.email import send_verification_email
 from app.crud.user_profile import profile_crud
 from app.models.user import User
@@ -25,6 +25,7 @@ from app.services.auth_service import auth_service
 from app.utils.exceptions import (
     AccessDeniedException,
     AccountChangeCooldownException,
+    AvatarUrlNotAllowedException,
     EmailDeliveryException,
     ResourceConflictException,
     ResourceNotFoundException,
@@ -227,10 +228,25 @@ class UserService:
         return profile
 
     async def update_profile(self, db_session: AsyncSession, user_id: UUID, profile_data: ProfileUpdate) -> UserProfile:
-        """Update the user's editable profile fields; the service owns the commit."""
+        """Update the user's editable profile fields; the service owns the commit.
+
+        ProfileEditor.vue resends ``avatar_url`` on every save, so only a genuine change is
+        validated: re-checking an unchanged value would let a stored legacy external URL
+        422 every bio or preference edit.
+        """
         profile = await profile_crud.get_by_user_id(db_session, user_id)
         profile = ensure_found(profile, UserProfile, identifier=user_id)
-        updated = await profile_crud.update(db_session, id=profile.id, obj_in=profile_data, commit=False)
+
+        updates = profile_data.model_dump(exclude_unset=True)
+        avatar_url = profile_data.avatar_url
+        if avatar_url is None or avatar_url in ("", profile.avatar_url):
+            updates.pop("avatar_url", None)
+        elif not is_allowed_avatar_url(avatar_url):
+            raise AvatarUrlNotAllowedException
+        if not updates:
+            return profile
+
+        updated = await profile_crud.update(db_session, id=profile.id, obj_in=updates, commit=False)
         await db_session.commit()
         return updated
 

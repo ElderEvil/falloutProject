@@ -1,4 +1,4 @@
-"""User schema boundaries: verification is readable, secrets never serialize, avatars stay internal."""
+"""User schema boundaries: verification is readable, secrets never serialize, avatars stay bounded."""
 
 import pytest
 from pydantic import ValidationError
@@ -21,20 +21,16 @@ def test_user_schemas_keep_verification_readable_and_secrets_private() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "avatar_url",
-    [None, "", "/static/x.png", "https://s3-api.evillab.tech/user-avatars/abc.png"],
-)
-def test_profile_update_accepts_internal_avatar_urls(avatar_url: str | None) -> None:
-    assert ProfileUpdate(avatar_url=avatar_url).avatar_url == avatar_url
+def test_profile_update_accepts_avatar_urls_up_to_the_column_limit() -> None:
+    for avatar_url in (None, "", "/static/x.png", "https://s3-api.evillab.tech/user-avatars/abc.png", "/" + "a" * 2047):
+        assert ProfileUpdate(avatar_url=avatar_url).avatar_url == avatar_url
 
 
-def test_profile_update_rejects_external_avatar_url() -> None:
-    with pytest.raises(ValidationError, match="avatar/import"):
-        ProfileUpdate(avatar_url="https://example.com/a.png")
+def test_profile_update_rejects_an_avatar_url_over_the_column_limit() -> None:
+    with pytest.raises(ValidationError):
+        ProfileUpdate(avatar_url="/" + "a" * 2048)
 
 
-def test_profile_update_rejects_plain_http_even_on_our_own_host() -> None:
-    """CSP is https-only for *.evillab.tech, so an http avatar would render broken."""
-    with pytest.raises(ValidationError, match="avatar/import"):
-        ProfileUpdate(avatar_url="http://s3-api.evillab.tech/user-avatars/abc.png")
+def test_profile_update_schema_does_not_judge_the_avatar_host() -> None:
+    """Host policy lives in user_service.update_profile, which can see the stored value."""
+    assert ProfileUpdate(avatar_url="https://example.com/a.png").avatar_url == "https://example.com/a.png"

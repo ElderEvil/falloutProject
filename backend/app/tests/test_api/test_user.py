@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -10,6 +10,7 @@ from app.core.security import create_access_token
 from app.crud.game_state import game_state_crud
 from app.schemas.user import UserCreate
 from app.services import avatar_import_service
+from app.services.user_service import user_service
 from app.tests.factory.users import create_fake_user
 from app.tests.utils.user import user_authentication_headers
 
@@ -164,6 +165,23 @@ async def test_update_profile_rejects_external_avatar_url(async_client, async_se
     )
 
     assert response.status_code == 422
+
+
+async def test_update_profile_saves_when_the_editor_resends_a_legacy_external_avatar(async_client, async_session):
+    """ProfileEditor.vue resends avatar_url; a stored external URL must not 422 every save."""
+    token_headers, user_data = await create_isolated_user_with_token(async_client, async_session)
+    profile = await user_service.get_or_create_profile(async_session, UUID(user_data["id"]))
+    legacy = "https://example.com/legacy.png"
+    profile.avatar_url = legacy
+    await async_session.commit()
+
+    response = await async_client.put(
+        "/users/me/profile", json={"bio": "Edited anyway", "avatar_url": legacy}, headers=token_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["bio"] == "Edited anyway"
+    assert response.json()["avatar_url"] == legacy
 
 
 async def test_avatar_import_rejects_private_host(async_client, async_session, monkeypatch):

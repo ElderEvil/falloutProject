@@ -18,7 +18,7 @@ from app.schemas.user_profile import ProfileUpdate
 from app.services.user_service import user_service
 from app.tests.factory.users import create_fake_user
 from app.tests.test_services._transaction_helpers import counting_commit, fail_sql
-from app.utils.exceptions import ResourceConflictException
+from app.utils.exceptions import AvatarUrlNotAllowedException, ResourceConflictException
 
 
 def _inserts_profile(statement: str) -> bool:
@@ -170,3 +170,70 @@ async def test_update_profile_owns_one_commit_and_survives_a_failed_write(async_
     await async_session.rollback()
     await async_session.refresh(profile)
     assert profile.bio == "Changed bio"
+
+
+async def _user_with_profile(async_session: AsyncSession):
+    user = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
+    await user_service.get_or_create_profile(async_session, user.id)
+    return user
+
+
+@pytest.mark.parametrize(
+    "avatar_url",
+    [
+        "https://example.com/a.png",
+        "http://s3-api.evillab.tech/user-avatars/abc.png",
+        "///evil.example/a.png",
+        "/\\evil.example/a.png",
+    ],
+)
+async def test_update_profile_rejects_an_avatar_change_to_an_external_url(
+    async_session: AsyncSession, avatar_url: str
+) -> None:
+    user = await _user_with_profile(async_session)
+
+    with pytest.raises(AvatarUrlNotAllowedException) as exc_info:
+        await user_service.update_profile(async_session, user.id, ProfileUpdate(avatar_url=avatar_url))
+
+    assert exc_info.value.status_code == 422
+
+
+async def test_update_profile_accepts_a_relative_avatar_path(async_session: AsyncSession) -> None:
+    user = await _user_with_profile(async_session)
+
+    updated = await user_service.update_profile(async_session, user.id, ProfileUpdate(avatar_url="/static/x.png"))
+
+    assert updated.avatar_url == "/static/x.png"
+
+
+async def test_update_profile_ignores_an_unchanged_legacy_external_avatar(async_session: AsyncSession) -> None:
+    """ProfileEditor.vue resends avatar_url on every save; a legacy external value must not block it."""
+    user = await _user_with_profile(async_session)
+    legacy = "https://example.com/legacy.png"
+    profile = await profile_crud.get_by_user_id(async_session, user.id)
+    assert profile is not None
+    profile.avatar_url = legacy
+    await async_session.commit()
+
+    commits = counting_commit(async_session)
+    updated = await user_service.update_profile(
+        async_session, user.id, ProfileUpdate(bio="Still editable", avatar_url=legacy)
+    )
+
+    assert len(commits) == 1
+    assert updated.bio == "Still editable"
+    assert updated.avatar_url == legacy
+
+
+@pytest.mark.parametrize("avatar_url", [None, ""])
+async def test_update_profile_does_not_write_an_absent_or_empty_avatar(
+    async_session: AsyncSession, avatar_url: str | None
+) -> None:
+    """A resend of nothing is a no-op, not a write."""
+    user = await _user_with_profile(async_session)
+
+    commits = counting_commit(async_session)
+    updated = await user_service.update_profile(async_session, user.id, ProfileUpdate(avatar_url=avatar_url))
+
+    assert commits == []
+    assert updated.avatar_url is None

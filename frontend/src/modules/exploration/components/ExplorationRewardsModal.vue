@@ -86,8 +86,12 @@ const bulkSellCandidates = computed(() => unclaimed.value.filter(isBulkSellable)
 // Only quote caps when every candidate carries its catalog price; otherwise the label stays honest.
 const bulkEstimate = computed(() => {
   const candidates = bulkSellCandidates.value
-  if (candidates.length === 0 || candidates.some((entry) => typeof entry.value !== 'number')) return null
-  return candidates.reduce((total, entry) => total + (entry.value as number) * (entry.quantity || 1), 0)
+  if (candidates.length === 0 || candidates.some((entry) => typeof entry.value !== 'number'))
+    return null
+  return candidates.reduce(
+    (total, entry) => total + (entry.value as number) * (entry.quantity || 1),
+    0
+  )
 })
 
 const bulkSellLabel = computed(() =>
@@ -243,8 +247,8 @@ const tryClose = () => emit('close', requiresResolution.value)
         </p>
         <div v-else class="flex flex-col gap-3">
           <p class="text-sm text-theme-primary/70">
-            Storage is full, so these items are waiting outside it. Sell the junk and common gear
-            to clear the clutter; rares and legendaries stay here until you decide.
+            Storage is full, so these items are waiting outside it. Sell the junk and common gear to
+            clear the clutter; rares and legendaries stay here until you decide.
           </p>
           <ExplorationItemRow
             v-for="(item, index) in unclaimed"
@@ -252,11 +256,7 @@ const tryClose = () => emit('close', requiresResolution.value)
             :item="item"
           >
             <div class="overflow-actions flex shrink-0 gap-2">
-              <Button
-                size="sm"
-                :disabled="overflowBusy"
-                @click="resolveOverflow('take', index)"
-              >
+              <Button size="sm" :disabled="overflowBusy" @click="resolveOverflow('take', index)">
                 <Icon v-if="busyIndex === index" icon="mdi:loading" class="animate-spin" />
                 Take
               </Button>

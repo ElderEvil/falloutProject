@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.78.3 (2026-12-06)
+
+### Bug Fixes
+
+* workshop materials, crafted-item stats, overflow bulk sale, training headlines ([#1721](https://github.com/ElderEvil/falloutProject/issues/1721)) 54d1213
+
 ## 3.78.2 (2026-12-05)
 
 ### Code Refactoring

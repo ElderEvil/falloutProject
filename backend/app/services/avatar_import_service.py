@@ -119,7 +119,13 @@ async def _fetch_avatar(url: str, client: httpx.AsyncClient) -> tuple[bytes, str
                     location = response.headers.get("location")
                     if not location:
                         raise AvatarImportRejectedException(detail="Avatar host redirected without a Location header.")
-                    current = urljoin(current, location)
+                    try:
+                        current = urljoin(current, location)
+                    except ValueError as error:
+                        # A Location such as ``https://[bad`` makes urljoin raise; reject it, never 500.
+                        raise AvatarImportRejectedException(
+                            detail="Avatar host redirected to a malformed URL."
+                        ) from error
                     continue
                 if response.status_code >= 400:
                     raise AvatarImportUpstreamException(detail=f"Avatar host returned HTTP {response.status_code}.")

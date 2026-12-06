@@ -131,6 +131,19 @@ async def test_import_rejects_redirect_onto_link_local(
             await import_avatar(async_session, user_with_profile.id, "https://cdn.example.com/a.png", client=client)
 
 
+async def test_import_rejects_redirect_to_a_malformed_location(
+    async_session, user_with_profile, public_resolver
+) -> None:
+    """A Location of ``https://[bad`` makes urljoin raise; it must be a rejection, not a 500."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "https://[bad"})
+
+    async with _client(handler) as client:
+        with pytest.raises(AvatarImportRejectedException):
+            await import_avatar(async_session, user_with_profile.id, "https://cdn.example.com/a.png", client=client)
+
+
 async def test_import_rejects_redirect_loop(async_session, user_with_profile, public_resolver):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(302, headers={"location": "https://cdn.example.com/a.png"})

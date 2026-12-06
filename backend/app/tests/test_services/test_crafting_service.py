@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.enums import CraftingOrderStatus, GenderEnum, JunkTypeEnum, NotificationType, RarityEnum, RoomTypeEnum
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
+from app.models.crafting_order import CraftingOrder
 from app.models.dweller import Dweller
 from app.models.junk import Junk
 from app.models.notification import Notification
@@ -729,3 +730,72 @@ async def test_cancelling_the_bench_order_pulls_the_queue_forward(async_session,
     assert [order.id for order in active] == [second.id]
     assert active[0].started_at <= utcnow()
     assert active[0].estimated_completion_at - active[0].started_at == duration
+
+
+async def test_pause_compensation_keeps_the_queue_spaced(async_session, vault) -> None:
+    from app.crud.crafting_order import crafting_order as crafting_order_crud
+
+    storage, room = await _weapon(async_session, vault, count=20)
+    resumed_at = utcnow()
+    paused_from = resumed_at - timedelta(hours=1)
+    first = CraftingOrder(
+        vault_id=vault.id,
+        room_id=room.id,
+        item_name=COMMON_WEAPON,
+        item_type="weapon",
+        rarity=RarityEnum.COMMON,
+        required_stat="agility",
+        started_at=paused_from - timedelta(minutes=1),
+        estimated_completion_at=paused_from + timedelta(minutes=9),
+    )
+    second = CraftingOrder(
+        vault_id=vault.id,
+        room_id=room.id,
+        item_name=COMMON_WEAPON,
+        item_type="weapon",
+        rarity=RarityEnum.COMMON,
+        required_stat="agility",
+        started_at=paused_from + timedelta(minutes=9),
+        estimated_completion_at=paused_from + timedelta(minutes=19),
+    )
+    async_session.add(first)
+    async_session.add(second)
+    await async_session.commit()
+
+    await crafting_order_crud.shift_completion_clocks(
+        async_session, vault.id, paused=timedelta(hours=1), now=resumed_at
+    )
+    await async_session.commit()
+    await async_session.refresh(second)
+
+    assert second.started_at >= first.estimated_completion_at
+    assert second.estimated_completion_at - second.started_at == timedelta(minutes=10)
+
+
+async def test_failed_cancellation_leaves_caps_junk_and_the_queue_untouched(
+    async_session, vault, monkeypatch
+) -> None:
+    """The refund and the queue shift are one write: a failure after both must undo both."""
+    storage, _ = await _theme(async_session, vault, count=6, caps=1_000)
+    await _add_junk(async_session, storage, RarityEnum.RARE, 3, JunkTypeEnum.CLOTH)
+    first = await crafting_service.start_order(async_session, vault.id, "Halloween theme", "theme")
+    second = await crafting_service.start_order(async_session, vault.id, PARTY_THEME, "theme")
+    junk_before = sorted(str(item.id) for item in (await async_session.execute(select(Junk))).scalars().all())
+    second_window = (second.started_at, second.estimated_completion_at)
+
+    async def fail_rechain(*_args, **_kwargs):
+        raise RuntimeError("Queue re-chain failed")
+
+    monkeypatch.setattr(crud.crafting_order, "get_active_by_vault_for_update", fail_rechain)
+    with pytest.raises(RuntimeError, match="Queue re-chain failed"):
+        await crafting_service.cancel_order(async_session, vault.id, first.id)
+    await async_session.rollback()
+
+    refreshed = await crud.vault.get(async_session, vault.id)
+    junk_after = sorted(str(item.id) for item in (await async_session.execute(select(Junk))).scalars().all())
+    orders = {order.id: order for order in await crud.crafting_order.get_active_by_vault(async_session, vault.id)}
+
+    assert refreshed.bottle_caps == 1_000
+    assert junk_after == junk_before
+    assert first.id in orders
+    assert (orders[second.id].started_at, orders[second.id].estimated_completion_at) == second_window

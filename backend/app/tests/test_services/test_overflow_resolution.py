@@ -364,6 +364,49 @@ async def test_bulk_sale_clears_junk_and_common_gear_only(
     assert exploration.unclaimed_loot == remaining
 
 
+async def test_failed_bulk_sale_restores_caps_and_every_held_entry(async_session, vault, dweller, make_vault_storage):
+    from sqlalchemy import event
+
+    weapon, outfit = game_data_store.weapons[0], game_data_store.outfits[0]
+    loots = [
+        _loot("Wonderglue", 2, "Common"),
+        _loot("Pre-War Money", 1, "Rare"),
+        _loot(weapon.name, 1, "Common", "weapon"),
+        _loot(outfit.name, 1, "Rare", "outfit"),
+        _loot(weapon.name, 1, "Legendary", "weapon"),
+    ]
+    await make_vault_storage(0)
+    exploration, _ = await _completed_with_overflow(async_session, vault, dweller, loots=loots)
+    await async_session.refresh(vault)
+    caps_before = vault.bottle_caps
+    unclaimed_before = [dict(entry) for entry in exploration.unclaimed_loot]
+    exploration_id, vault_id = exploration.id, vault.id
+    observed = []
+
+    async def caps_event(_kind, event_vault_id, data):
+        if event_vault_id == vault_id and data.get("resource_type") == "caps":
+            observed.append(data)
+
+    def fail_commit(_session):
+        raise RuntimeError("Bulk sale commit failed")
+
+    event_bus.subscribe(GameEvent.RESOURCE_COLLECTED, caps_event)
+    event.listen(async_session.sync_session, "before_commit", fail_commit)
+    try:
+        with pytest.raises(RuntimeError, match="Bulk sale commit failed"):
+            await rewards_service.sell_unclaimed_bulk(async_session, exploration_id)
+        assert observed == []
+    finally:
+        event_bus.unsubscribe(GameEvent.RESOURCE_COLLECTED, caps_event)
+        event.remove(async_session.sync_session, "before_commit", fail_commit)
+        await async_session.rollback()
+
+    restored = await crud.exploration.get(async_session, exploration_id)
+    assert restored.unclaimed_loot == unclaimed_before
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == caps_before
+
+
 @pytest.mark.asyncio
 async def test_bulk_sale_leaves_rare_and_legendary_gear_untouched(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, make_vault_storage

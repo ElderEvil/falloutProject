@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
+from app.core.enums import NotificationType
 from app.crud.broadcast import (
     clear_audio_keys,
     count_trigger_on_date,
@@ -18,7 +19,6 @@ from app.crud.broadcast import (
     get_audio_keys_before,
     get_today_broadcast,
 )
-from app.core.enums import NotificationType
 from app.models.notification import Notification
 from app.models.vault import Vault
 from app.schemas.broadcast import BroadcastRead

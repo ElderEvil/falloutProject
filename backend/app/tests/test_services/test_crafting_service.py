@@ -9,6 +9,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.core.config import settings
 from app.core.enums import CraftingOrderStatus, GenderEnum, JunkTypeEnum, NotificationType, RarityEnum, RoomTypeEnum
+from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
 from app.models.junk import Junk
@@ -275,6 +276,49 @@ async def test_each_tier_accepts_its_rarity_or_better(async_session, vault) -> N
     order = await crafting_service.start_order(async_session, vault.id, RARE_WEAPON, "weapon")
     assert order.junk_spent == sum(recipe.values())
     assert await _junk_rarities(async_session) == [RarityEnum.RARE]
+
+
+async def test_failed_start_order_rolls_back_caps_and_substituted_junk(async_session, vault) -> None:
+    from sqlalchemy import event
+
+    await _ready(async_session, vault, [(RarityEnum.RARE, RARE_JUNK + 1)], caps=1_000)
+    junk_before = sorted(
+        (row.id, row.name, row.rarity) for row in (await async_session.execute(select(Junk))).scalars().all()
+    )
+    vault_id = vault.id
+    caps_before = (await crud.vault.get(async_session, vault_id)).bottle_caps
+    observed = []
+
+    async def success_event(kind, event_vault_id, data):
+        if event_vault_id == vault_id:
+            observed.append((kind, data))
+
+    def fail_commit(_session):
+        raise RuntimeError("Crafting start commit failed")
+
+    for kind in (GameEvent.RESOURCE_COLLECTED, GameEvent.ITEM_COLLECTED):
+        event_bus.subscribe(kind, success_event)
+    event.listen(async_session.sync_session, "before_commit", fail_commit)
+    try:
+        with pytest.raises(RuntimeError, match="Crafting start commit failed"):
+            await crafting_service.start_order(async_session, vault_id, RARE_WEAPON, "weapon")
+        assert observed == []
+    finally:
+        for kind in (GameEvent.RESOURCE_COLLECTED, GameEvent.ITEM_COLLECTED):
+            event_bus.unsubscribe(kind, success_event)
+        event.remove(async_session.sync_session, "before_commit", fail_commit)
+        await async_session.rollback()
+
+    assert (await crud.vault.get(async_session, vault_id)).bottle_caps == caps_before
+    junk_after = sorted(
+        (row.id, row.name, row.rarity) for row in (await async_session.execute(select(Junk))).scalars().all()
+    )
+    assert junk_after == junk_before
+    assert await crud.crafting_order.get_by_vault(async_session, vault_id) == []
+    notices = (
+        (await async_session.execute(select(Notification).where(Notification.vault_id == vault_id))).scalars().all()
+    )
+    assert [notice for notice in notices if notice.notification_type == NotificationType.CRAFTING_COMPLETE] == []
 
 
 async def test_exact_rarity_is_spent_before_better_stock(async_session, vault) -> None:

@@ -53,9 +53,7 @@ async def test_excluded_types_never_crowd_the_page(async_session, vault):
 
 async def test_no_exclusion_keeps_every_type(async_session, vault):
     """The exclusion is opt-in: other callers still see the unfiltered feed."""
-    async_session.add(
-        _notify(vault, NotificationType.TRAINING_COMPLETE, "Charisma improved by 1.", at=utcnow())
-    )
+    async_session.add(_notify(vault, NotificationType.TRAINING_COMPLETE, "Charisma improved by 1.", at=utcnow()))
     await async_session.commit()
 
     rows = await crud.notification.get_recent_for_vault(async_session, vault.id, limit=12)

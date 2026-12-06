@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.78.4 (2026-12-06)
+
+### Bug Fixes
+
+* **crafting:** run the workshop queue in sequence and refresh it in place ([#1722](https://github.com/ElderEvil/falloutProject/issues/1722)) 3819315
+
 ## 3.78.3 (2026-12-06)
 
 ### Bug Fixes

@@ -417,12 +417,14 @@ class CraftingService:
         Completed orders must be collected; collected and cancelled orders cannot
         be cancelled again.
         """
+        # Lock the vault before any order row: start_order takes the same lock first, and taking the
+        # order first while another cancel holds the vault is how two cancels deadlock.
+        vault = await crud.vault.lock_for_update(db_session, vault_id)
         order = await crud.crafting_order.get_for_vault_for_update(db_session, order_id, vault_id)
         order = ensure_found(order, CraftingOrder, order_id)
         if not order.is_active():
             raise ValidationException(f"Only active orders can be cancelled; this order is {order.status}")
 
-        vault = await crud.vault.lock_for_update(db_session, vault_id)
         if order.caps_spent:
             await vault_service.deposit_caps(
                 db_session=db_session,
@@ -483,13 +485,13 @@ class CraftingService:
 
     async def collect_order(self, db_session: AsyncSession, vault_id: UUID, order_id: UUID) -> CraftResultRead:
         """Move a finished order's item into storage."""
+        # Vault lock before the order row, the same order cancel_order and start_order use.
+        await crud.vault.lock_for_update(db_session, vault_id)
         order = await crud.crafting_order.get_for_vault_for_update(db_session, order_id, vault_id)
         order = ensure_found(order, CraftingOrder, order_id)
         if not order.is_completed():
             raise ValidationException("Order is not ready to collect")
 
-        # Lock the vault so a concurrent collect cannot claim the same free slot.
-        await crud.vault.lock_for_update(db_session, vault_id)
         snapshot = order.item_snapshot or {}
 
         if order.item_type == "theme":

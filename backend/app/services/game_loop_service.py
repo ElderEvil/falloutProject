@@ -372,7 +372,11 @@ class GameLoopService:
         game_state = await game_state_crud.get_or_create(db_session, vault_id)
         from app import crud
 
-        # Share the maintenance storage lock before adjusting per-item clocks.
+        # Share the maintenance storage lock before adjusting per-item clocks, and take the vault
+        # row lock that start_order holds: schedule changes and bench scheduling must not race.
+        # NO KEY UPDATE, not FOR UPDATE: the shift below inserts rows with an FK to the vault, and a
+        # plain FOR UPDATE would fight the storage tick's FOR KEY SHARE and deadlock the resume.
+        await crud.vault.lock_for_no_key_update(db_session, vault_id)
         await crud.storage.get_storage_by_vault_for_update(db_session, vault_id)
         await db_session.refresh(game_state, with_for_update=True)
         if game_state.is_paused and game_state.paused_at:

@@ -774,10 +774,18 @@ async def test_pause_compensation_keeps_the_queue_spaced(async_session, vault) -
 
 async def test_failed_cancellation_leaves_caps_junk_and_the_queue_untouched(async_session, vault, monkeypatch) -> None:
     """The refund and the queue shift are one write: a failure after both must undo both."""
+    # Capture the ids first: the rollback below expires every instance in the session, so reading
+    # an attribute afterwards would emit sync IO and raise MissingGreenlet.
+    vault_id = vault.id
     storage, _ = await _theme(async_session, vault, count=6, caps=1_000)
     await _add_junk(async_session, storage, RarityEnum.RARE, 3, JunkTypeEnum.CLOTH)
-    first = await crafting_service.start_order(async_session, vault.id, "Halloween theme", "theme")
-    second = await crafting_service.start_order(async_session, vault.id, PARTY_THEME, "theme")
+    first = await crafting_service.start_order(async_session, vault_id, "Halloween theme", "theme")
+    second = await crafting_service.start_order(async_session, vault_id, PARTY_THEME, "theme")
+    first_id, second_id = first.id, second.id
+    # start_order already committed the crafting cost, so snapshot the committed balance here: the
+    # cancel's refund must not survive the failed transaction.
+    await async_session.refresh(vault)
+    caps_before = vault.bottle_caps
     junk_before = sorted(str(item.id) for item in (await async_session.execute(select(Junk))).scalars().all())
     second_window = (second.started_at, second.estimated_completion_at)
 
@@ -786,14 +794,14 @@ async def test_failed_cancellation_leaves_caps_junk_and_the_queue_untouched(asyn
 
     monkeypatch.setattr(crud.crafting_order, "get_active_by_vault_for_update", fail_rechain)
     with pytest.raises(RuntimeError, match="Queue re-chain failed"):
-        await crafting_service.cancel_order(async_session, vault.id, first.id)
+        await crafting_service.cancel_order(async_session, vault_id, first_id)
     await async_session.rollback()
 
-    refreshed = await crud.vault.get(async_session, vault.id)
+    refreshed = await crud.vault.get(async_session, vault_id)
     junk_after = sorted(str(item.id) for item in (await async_session.execute(select(Junk))).scalars().all())
-    orders = {order.id: order for order in await crud.crafting_order.get_active_by_vault(async_session, vault.id)}
+    orders = {order.id: order for order in await crud.crafting_order.get_active_by_vault(async_session, vault_id)}
 
-    assert refreshed.bottle_caps == 1_000
+    assert refreshed.bottle_caps == caps_before
     assert junk_after == junk_before
-    assert first.id in orders
-    assert (orders[second.id].started_at, orders[second.id].estimated_completion_at) == second_window
+    assert first_id in orders
+    assert (orders[second_id].started_at, orders[second_id].estimated_completion_at) == second_window

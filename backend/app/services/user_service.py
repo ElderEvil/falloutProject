@@ -239,8 +239,12 @@ class UserService:
 
         updates = profile_data.model_dump(exclude_unset=True)
         avatar_url = profile_data.avatar_url
-        if avatar_url is None or avatar_url in ("", profile.avatar_url):
+        if "avatar_url" not in profile_data.model_fields_set or avatar_url == profile.avatar_url:
+            # Absent or unchanged: never re-validate a value already stored (it may predate this rule).
             updates.pop("avatar_url", None)
+        elif not avatar_url:
+            # ProfileEditor.vue sends null when the field is emptied: that is a clear, not a no-op.
+            updates["avatar_url"] = None
         elif not is_allowed_avatar_url(avatar_url):
             raise AvatarUrlNotAllowedException
         if not updates:

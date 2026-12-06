@@ -226,14 +226,27 @@ async def test_update_profile_ignores_an_unchanged_legacy_external_avatar(async_
 
 
 @pytest.mark.parametrize("avatar_url", [None, ""])
-async def test_update_profile_does_not_write_an_absent_or_empty_avatar(
-    async_session: AsyncSession, avatar_url: str | None
-) -> None:
-    """A resend of nothing is a no-op, not a write."""
+async def test_update_profile_clears_an_existing_avatar(async_session: AsyncSession, avatar_url: str | None) -> None:
+    """ProfileEditor.vue sends null when the field is emptied: that clears the avatar, it is not a no-op."""
     user = await _user_with_profile(async_session)
+    profile = await profile_crud.get_by_user_id(async_session, user.id)
+    assert profile is not None
+    profile.avatar_url = "https://s3-api.evillab.tech/user-avatars/abc.png"
+    await async_session.commit()
 
-    commits = counting_commit(async_session)
     updated = await user_service.update_profile(async_session, user.id, ProfileUpdate(avatar_url=avatar_url))
 
-    assert commits == []
     assert updated.avatar_url is None
+
+
+async def test_update_profile_does_not_touch_an_avatar_that_was_not_sent(async_session: AsyncSession) -> None:
+    """A bio-only payload must leave the stored avatar alone."""
+    user = await _user_with_profile(async_session)
+    profile = await profile_crud.get_by_user_id(async_session, user.id)
+    assert profile is not None
+    profile.avatar_url = "https://s3-api.evillab.tech/user-avatars/abc.png"
+    await async_session.commit()
+
+    updated = await user_service.update_profile(async_session, user.id, ProfileUpdate(bio="New bio"))
+
+    assert updated.avatar_url == "https://s3-api.evillab.tech/user-avatars/abc.png"

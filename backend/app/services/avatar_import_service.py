@@ -169,17 +169,30 @@ async def fetch_avatar_payload(
             await http_client.aclose()
 
 
-def _avatar_key(avatar_url: str | None) -> str | None:
-    """Object key of a previous avatar inside our own bucket, or None when it is not ours to delete."""
+def _avatar_key(avatar_url: str | None, user_id: UUID) -> str | None:
+    """Object key of a previous avatar this user owns, or None when it is not ours to delete.
+
+    Host membership does not prove ownership: user A can store user B's public avatar URL through
+    ``update_profile``, and deleting its key would empty B's avatar.
+    """
     if not avatar_url:
         return None
-    parsed = urlparse(avatar_url)
-    if not is_our_avatar_host(parsed.hostname or ""):
+    try:
+        parsed = urlparse(avatar_url)
+        host = parsed.hostname or ""
+    except ValueError:
+        # A legacy value such as ``https://[bad`` must not fail an import that already committed.
+        return None
+    if not is_our_avatar_host(host):
         return None
     prefix = f"/{AVATAR_BUCKET}/"
     if not parsed.path.startswith(prefix):
         return None
-    return parsed.path.removeprefix(prefix) or None
+    key = parsed.path.removeprefix(prefix)
+    # Current scheme is ``{user_id}/{uuid}.{ext}``; the legacy one is ``{user_id}.{ext}``.
+    if not key.startswith((f"{user_id}/", f"{user_id}.")):
+        return None
+    return key
 
 
 async def _delete_avatar_object(storage: _AvatarStorage, file_name: str) -> None:
@@ -235,7 +248,11 @@ async def import_avatar(
         await _delete_avatar_object(storage, file_name)
         raise
 
-    previous_key = _avatar_key(previous_url)
+    previous_key = _avatar_key(previous_url, user_id)
     if previous_key is not None:
-        await _delete_avatar_object(storage, previous_key)
+        # A parallel profile save can restore the previous URL after this commit; deleting its object
+        # would leave that save pointing at nothing. The fresh read narrows the window to this check.
+        stored = await profile_crud.get_by_user_id(db_session, user_id, fresh=True)
+        if stored is not None and stored.avatar_url == avatar_url:
+            await _delete_avatar_object(storage, previous_key)
     return updated

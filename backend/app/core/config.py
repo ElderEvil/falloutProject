@@ -387,7 +387,9 @@ def is_our_avatar_host(host: str) -> bool:
 
 def is_allowed_avatar_url(avatar_url: str) -> bool:
     """Only relative paths and our own https hosts stay settable; external images are imported."""
-    if "\\" in avatar_url:
+    # urlparse strips tab, CR, LF and NUL, so ``/\t//evil.example/a.png`` parses as a relative path while a
+    # browser strips the same character and resolves it off-site. Reject every C0 control before parsing.
+    if "\\" in avatar_url or any(ord(character) < 0x20 or ord(character) == 0x7F for character in avatar_url):
         return False
     try:
         parsed = urlparse(avatar_url)

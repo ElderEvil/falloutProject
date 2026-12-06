@@ -127,6 +127,9 @@ class TestPublicUrl:
     def test_imported_avatar_url_passes_the_profile_validator(self, monkeypatch, hostname):
         """Round trip: without RUSTFS_PUBLIC_URL the URL falls back to the internal host, which the
         avatar column's own validator must accept."""
+        # Pin the scheme: with RUSTFS_USE_HTTPS=false this test would build an http URL and fail on the
+        # developer's .env rather than on a regression.
+        monkeypatch.setattr(settings, "RUSTFS_USE_HTTPS", True)
         monkeypatch.setattr(settings, "RUSTFS_PUBLIC_URL", None)
         monkeypatch.setattr(settings, "RUSTFS_HOSTNAME", hostname)
         monkeypatch.setattr(settings, "RUSTFS_ACCESS_KEY", "test-access-key")

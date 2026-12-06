@@ -35,8 +35,9 @@ reusable_oauth2 = OAuth2PasswordBearer(
 # Reuse this Depends object across routes and keep request caching enabled.
 # Re-entering the limited dependency with use_cache=False can deadlock a request.
 DBSession = Annotated[AsyncSession, Depends(get_async_session, max_concurrency=settings.API_DB_SESSION_CONCURRENCY)]
-# Streams must use this throughout their auth/access dependency tree: the normal request-scoped permit would otherwise
-# remain held for the lifetime of the stream.
+# Streams and other routes that wait on a third party (the avatar import download) must use this throughout
+# their auth/access dependency tree: the normal request-scoped permit would otherwise remain held until the
+# dependency's cleanup, which runs after the response.
 StreamDBSession = Annotated[AsyncSession, Depends(get_async_session)]
 
 # Model dependencies keep query fields flat alongside endpoint filters. Direct
@@ -94,6 +95,14 @@ async def get_current_active_user(current_user: CurrentUser) -> User:
 
 
 CurrentActiveUser = Annotated[User, Depends(get_current_active_user)]
+
+
+async def get_stream_active_user(user: StreamUser) -> User:
+    """Apply the same active-user policy on the uncapped session."""
+    return await get_current_active_user(user)
+
+
+StreamActiveUser = Annotated[User, Depends(get_stream_active_user)]
 
 
 async def get_current_verified_user(current_user: CurrentActiveUser) -> User:

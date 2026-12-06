@@ -185,6 +185,10 @@ async def _user_with_profile(async_session: AsyncSession):
         "http://s3-api.evillab.tech/user-avatars/abc.png",
         "///evil.example/a.png",
         "/\\evil.example/a.png",
+        # urlparse strips these, leaving a relative path a browser still resolves off-site.
+        "/\t//evil.example/a.png",
+        "/\r//evil.example/a.png",
+        "/\n//evil.example/a.png",
     ],
 )
 async def test_update_profile_rejects_an_avatar_change_to_an_external_url(

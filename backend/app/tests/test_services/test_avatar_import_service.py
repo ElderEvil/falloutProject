@@ -3,6 +3,7 @@
 import asyncio
 import base64
 from collections.abc import AsyncGenerator
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -296,3 +297,82 @@ async def test_failed_commit_keeps_the_previous_avatar_and_object(
     assert storage.objects == {previous_key: b"previous-avatar"}
     # The orphaned upload is cleaned up; the live object is not touched.
     assert storage.deleted == [new_key]
+
+
+async def test_import_never_deletes_another_users_object(
+    async_session, user_with_profile, public_resolver, monkeypatch: pytest.MonkeyPatch
+):
+    """A known public URL for someone else's object is not ownership; the cleanup must leave it alone."""
+    storage = _FakeStorage()
+    monkeypatch.setattr(avatar_import_service, "get_storage_client", lambda: storage)
+    foreign_key = f"{uuid4()}/their-avatar.png"
+    storage.objects[foreign_key] = b"their-avatar"
+    profile = await profile_crud.get_by_user_id(async_session, user_with_profile.id)
+    assert profile is not None
+    profile.avatar_url = f"{STORAGE_BASE}/user-avatars/{foreign_key}"
+    await async_session.commit()
+
+    async with _client(lambda request: _image_response()) as client:
+        await import_avatar(async_session, user_with_profile.id, "https://cdn.example.com/a.png", client=client)
+
+    assert storage.deleted == []
+    assert storage.objects[foreign_key] == b"their-avatar"
+
+
+async def test_cleanup_ignores_a_malformed_previous_url(
+    async_session, user_with_profile, public_resolver, monkeypatch: pytest.MonkeyPatch
+):
+    """A legacy ``https://[bad`` makes urlparse raise; that must not 500 an import that already committed."""
+    storage = _FakeStorage()
+    monkeypatch.setattr(avatar_import_service, "get_storage_client", lambda: storage)
+    profile = await profile_crud.get_by_user_id(async_session, user_with_profile.id)
+    assert profile is not None
+    profile.avatar_url = "https://[bad"
+    await async_session.commit()
+
+    async with _client(lambda request: _image_response()) as client:
+        imported = await import_avatar(
+            async_session, user_with_profile.id, "https://cdn.example.com/a.png", client=client
+        )
+
+    assert imported.avatar_url == f"{STORAGE_BASE}/user-avatars/{storage.uploads[0]['file_name']}"
+    assert storage.deleted == []
+
+
+async def test_cleanup_keeps_a_previous_object_the_profile_still_references(
+    async_session, user_with_profile, public_resolver, monkeypatch: pytest.MonkeyPatch
+):
+    """A parallel save that restores the previous URL after our commit still points at its object."""
+    storage = _FakeStorage()
+    monkeypatch.setattr(avatar_import_service, "get_storage_client", lambda: storage)
+    user_id = user_with_profile.id
+    previous_key = f"{user_id}.png"
+    previous_url = f"{STORAGE_BASE}/user-avatars/{previous_key}"
+    storage.objects[previous_key] = b"previous-avatar"
+    profile = await profile_crud.get_by_user_id(async_session, user_id)
+    assert profile is not None
+    profile.avatar_url = previous_url
+    await async_session.commit()
+
+    commit = async_session.commit
+
+    async def commit_then_restore() -> None:
+        await commit()
+        # The interleaving: another save puts the previous URL back before the cleanup reads the row.
+        restored = await profile_crud.get_by_user_id(async_session, user_id)
+        assert restored is not None
+        restored.avatar_url = previous_url
+        async_session.add(restored)
+        await commit()
+
+    monkeypatch.setattr(async_session, "commit", commit_then_restore)
+
+    async with _client(lambda request: _image_response()) as client:
+        await import_avatar(async_session, user_id, "https://cdn.example.com/a.png", client=client)
+
+    new_key = storage.uploads[0]["file_name"]
+    assert storage.deleted == []
+    assert storage.objects == {previous_key: b"previous-avatar", new_key: PNG_BYTES}
+    reloaded = await profile_crud.get_by_user_id(async_session, user_id, fresh=True)
+    assert reloaded is not None
+    assert reloaded.avatar_url == previous_url

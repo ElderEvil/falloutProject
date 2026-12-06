@@ -9,7 +9,15 @@ from fastapi import APIRouter, Body, Depends
 from pydantic.networks import EmailStr
 from redis.asyncio import Redis
 
-from app.api.deps import CurrentActiveUser, CurrentSuperuser, DBSession, PaginationParams, get_redis_client
+from app.api.deps import (
+    CurrentActiveUser,
+    CurrentSuperuser,
+    DBSession,
+    PaginationParams,
+    StreamActiveUser,
+    StreamDBSession,
+    get_redis_client,
+)
 from app.models.user import User
 from app.models.user_profile import UserProfile
 from app.schemas.ai_usage import AIUsageResponse
@@ -149,12 +157,20 @@ async def update_my_profile(
 @router.post("/me/profile/avatar/import", response_model=ProfileRead)
 async def import_my_avatar(
     *,
-    db_session: DBSession,
+    db_session: StreamDBSession,
     payload: AvatarImportRequest,
-    user: CurrentActiveUser,
+    user: StreamActiveUser,
 ) -> UserProfile:
-    """Copy an external image into RustFS and set it as the current user's avatar."""
-    return await import_avatar(db_session, user.id, payload.url)
+    """Copy an external image into RustFS and set it as the current user's avatar.
+
+    The download waits on a third-party host, so this route uses the uncapped session the SSE streams
+    use: a request-scoped permit would otherwise be held for the whole fetch.
+    """
+    user_id = user.id  # the rollback below expires the row
+    # End auth's read transaction here, before any network work: nothing is staged, and the connection
+    # returns to the pool, so a slow host holds neither a connection nor a permit.
+    await db_session.rollback()
+    return await import_avatar(db_session, user_id, payload.url)
 
 
 @router.get("/me/profile/statistics", response_model=DeathStatsResponse)

@@ -26,6 +26,10 @@ def _is_internal_avatar_url(avatar_url: str) -> bool:
     parsed = urlparse(avatar_url)
     if parsed.scheme == "" and parsed.netloc == "":
         return avatar_url.startswith("/")
+    # Absolute must be https: the frontend CSP allows https://*.evillab.tech only, and an http
+    # avatar would be blocked as mixed content on the https page anyway.
+    if parsed.scheme != "https":
+        return False
     host = (parsed.hostname or "").lower()
     return host == _allowed_avatar_host() or host.endswith(f".{AVATAR_HOST_SUFFIX}")
 

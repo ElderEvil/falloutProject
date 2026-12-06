@@ -32,3 +32,9 @@ def test_profile_update_accepts_internal_avatar_urls(avatar_url: str | None) -> 
 def test_profile_update_rejects_external_avatar_url() -> None:
     with pytest.raises(ValidationError, match="avatar/import"):
         ProfileUpdate(avatar_url="https://example.com/a.png")
+
+
+def test_profile_update_rejects_plain_http_even_on_our_own_host() -> None:
+    """CSP is https-only for *.evillab.tech, so an http avatar would render broken."""
+    with pytest.raises(ValidationError, match="avatar/import"):
+        ProfileUpdate(avatar_url="http://s3-api.evillab.tech/user-avatars/abc.png")

@@ -368,6 +368,28 @@ describe('ExplorationRewardsModal', () => {
     expect(mockResolveBulk).toHaveBeenCalledTimes(1)
   })
 
+  it('drops a stale sale response when a newer report took over the modal', async () => {
+    let finish!: (value: { caps_granted: number; unclaimed_loot: unknown[] }) => void
+    mockResolveBulk.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    const wrapper = mountModal()
+
+    await wrapper.get('.sell-junk-btn').trigger('click')
+    await wrapper.setProps({
+      explorationId: 'exp-2',
+      rewards: { ...rewardsWithOverflow, overflow_items: [item('Newer drop')] },
+    })
+    finish({ caps_granted: 10, unclaimed_loot: [] })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Newer drop')
+    expect(wrapper.emitted('resolved')).toBeFalsy()
+  })
+
   it('shows a pending storage decision above the reward summary, not below the fold', () => {
     // The decision is the actionable part; opening it under a full grid of reward cards left the
     // player with nothing to click but "Resolve Later".

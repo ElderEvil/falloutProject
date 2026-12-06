@@ -102,14 +102,13 @@ const bulkSellLabel = computed(() =>
 
 const resolveOverflow = async (action: 'take' | 'sell', index: number, notify = true) => {
   if (!resolvedExplorationId.value || !authStore.token || overflowBusy.value) return undefined
+  const explorationId = resolvedExplorationId.value
   const name = unclaimed.value[index]?.item_name ?? 'Item'
   busyIndex.value = index
   try {
-    const result = await explorationStore.resolveOverflowItem(
-      resolvedExplorationId.value,
-      action,
-      index
-    )
+    const result = await explorationStore.resolveOverflowItem(explorationId, action, index)
+    // A newer report may have taken over the modal while the request was in flight; its list wins.
+    if (resolvedExplorationId.value !== explorationId) return undefined
     unclaimed.value = result.unclaimed_loot
     emit('resolved')
     if (notify)
@@ -136,10 +135,13 @@ const reportBulkSale = (sold: number, caps: number) => {
 
 const sellJunkAndCommons = async () => {
   if (!resolvedExplorationId.value || !authStore.token || overflowBusy.value) return
+  const explorationId = resolvedExplorationId.value
   const sold = bulkSellCandidates.value.length
   bulkBusy.value = true
   try {
-    const result = await explorationStore.resolveOverflowBulk(resolvedExplorationId.value)
+    const result = await explorationStore.resolveOverflowBulk(explorationId)
+    // A newer report may have taken over the modal while the sale was in flight; its list wins.
+    if (resolvedExplorationId.value !== explorationId) return
     unclaimed.value = result.unclaimed_loot
     emit('resolved')
     reportBulkSale(sold, result.caps_granted)

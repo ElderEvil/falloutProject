@@ -15,6 +15,9 @@ import {
   type ExplorationSendRequest,
 } from '../api/exploration'
 import type { ExplorationEventType } from '@/modules/exploration/models/exploration'
+import type { components } from '@/core/types/api.generated'
+
+type OverflowActionResponse = components['schemas']['OverflowActionResponse']
 
 export interface ExplorationEvent {
   type: ExplorationEventType
@@ -145,6 +148,29 @@ export interface RewardsSummary {
 export interface OverflowResolution {
   caps_granted: number
   unclaimed_loot: LootItem[]
+}
+
+/**
+ * The API hands loot back as open-ended records (the list is shaped by the loot tables), so
+ * normalize them once here instead of casting at every call site.
+ */
+function toLootItem(entry: Record<string, unknown>): LootItem {
+  return {
+    item_name: typeof entry.item_name === 'string' ? entry.item_name : 'Item',
+    quantity: typeof entry.quantity === 'number' ? entry.quantity : 1,
+    rarity: typeof entry.rarity === 'string' ? entry.rarity : 'common',
+    found_at: typeof entry.found_at === 'string' ? entry.found_at : '',
+    ...(typeof entry.item_type === 'string' ? { item_type: entry.item_type } : {}),
+    ...(typeof entry.value === 'number' ? { value: entry.value } : {}),
+    ...(entry.equipped === true ? { equipped: true } : {}),
+  }
+}
+
+function toOverflowResolution(response: OverflowActionResponse): OverflowResolution {
+  return {
+    caps_granted: response.caps_granted,
+    unclaimed_loot: (response.unclaimed_loot ?? []).map(toLootItem),
+  }
 }
 
 export interface PendingOverflow {
@@ -596,11 +622,9 @@ export const useExplorationStore = defineStore('exploration', () => {
     index: number
   ): Promise<OverflowResolution> {
     try {
-      return (await explorationApi.resolveOverflowItem(
-        explorationId,
-        action,
-        index
-      )) as unknown as OverflowResolution
+      return toOverflowResolution(
+        await explorationApi.resolveOverflowItem(explorationId, action, index)
+      )
     } catch (err) {
       // Legacy reports are explained by the reward modal instead of a second error toast.
       if (!isNotFoundError(err)) {
@@ -612,7 +636,7 @@ export const useExplorationStore = defineStore('exploration', () => {
 
   async function resolveOverflowBulk(explorationId: string): Promise<OverflowResolution> {
     try {
-      return (await explorationApi.sellOverflowBulk(explorationId)) as unknown as OverflowResolution
+      return toOverflowResolution(await explorationApi.sellOverflowBulk(explorationId))
     } catch (err) {
       // Legacy reports are explained by the reward modal instead of a second error toast.
       if (!isNotFoundError(err)) {

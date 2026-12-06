@@ -685,3 +685,47 @@ async def test_crafting_tick_does_not_revive_a_cancelled_order(async_session, va
     assert stats["completed"] == 0
     await async_session.refresh(order)
     assert order.status == CraftingOrderStatus.CANCELLED
+
+
+async def test_a_second_order_waits_for_the_bench(async_session, vault) -> None:
+    await _weapon(async_session, vault, count=20)
+    first = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    second = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    duration = first.estimated_completion_at - first.started_at
+
+    assert first.started_at <= utcnow()
+    assert second.started_at == first.estimated_completion_at
+    assert second.estimated_completion_at - second.started_at == duration
+
+
+async def test_the_tick_completes_only_the_order_on_the_bench(async_session, vault) -> None:
+    await _weapon(async_session, vault, count=20)
+    first = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    second = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    first.started_at = utcnow() - timedelta(hours=2)
+    first.estimated_completion_at = utcnow() - timedelta(seconds=1)
+    async_session.add(first)
+    await async_session.commit()
+
+    completed = await crafting_service.advance_orders(async_session, vault.id)
+    active = {order.id: order for order in await crud.crafting_order.get_active_by_vault(async_session, vault.id)}
+    await async_session.refresh(first)
+
+    assert completed == 1
+    assert first.status == CraftingOrderStatus.COMPLETED
+    assert second.id in active
+    assert active[second.id].progress == 0.0
+
+
+async def test_cancelling_the_bench_order_pulls_the_queue_forward(async_session, vault) -> None:
+    await _weapon(async_session, vault, count=20)
+    first = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    second = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    duration = second.estimated_completion_at - second.started_at
+
+    await crafting_service.cancel_order(async_session, vault.id, first.id)
+    active = await crud.crafting_order.get_active_by_vault(async_session, vault.id)
+
+    assert [order.id for order in active] == [second.id]
+    assert active[0].started_at <= utcnow()
+    assert active[0].estimated_completion_at - active[0].started_at == duration

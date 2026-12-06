@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.78.5 (2026-12-06)
+
+### Bug Fixes
+
+* **crafting:** keep the queue spaced across a pause and lock the vault first ([#1723](https://github.com/ElderEvil/falloutProject/issues/1723)) 896c722
+
 ## 3.78.4 (2026-12-06)
 
 ### Bug Fixes

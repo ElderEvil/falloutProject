@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.79.0 (2026-12-06)
+
+### Features
+
+* **profile:** ingest avatar URLs into RustFS and reject external hosts ([#1724](https://github.com/ElderEvil/falloutProject/issues/1724)) aab2408
+
 ## 3.78.5 (2026-12-06)
 
 ### Bug Fixes

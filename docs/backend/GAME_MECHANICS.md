@@ -912,6 +912,16 @@ calls hit the cache even when the provider chain differs. The existing
 "already has an audio line" guard (`voice_line_url` present) fires before
 cache lookup and raises `ContentNoChangeException` unchanged.
 
+## Crafting orders
+
+Each workshop (weapon, outfit, theme) has **one bench**, so a vault's orders run in sequence
+instead of in parallel: a new order starts when the last order on the same workshop ends, and its
+`estimated_completion_at` is that start plus its own duration. Different workshops work at the same
+time. Materials and caps are taken when the order is queued, so a queue cannot hold orders the vault
+never paid for. Cancelling an order refunds its junk and caps and pulls the rest of that workshop's
+queue forward — the order already on the bench keeps its clock, and waiting orders keep their
+durations. A paused vault shifts every order's window by the paused span, preserving the sequence.
+
 ## Room themes (Diner and Living Quarters)
 
 - Only Diner and Living Quarters accept non-default themes; `apply_room_style` rejects any other room.

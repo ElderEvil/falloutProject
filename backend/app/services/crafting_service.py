@@ -6,7 +6,7 @@ order. Theme orders grant permanent vault ownership (crafted_at on vault_theme) 
 """
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -346,14 +346,18 @@ class CraftingService:
         required_stat = self._required_stat(entry)
         ability_sum = sum(int(getattr(dweller, required_stat, 0) or 0) for dweller in workers)
         now = utcnow()
+        duration = timedelta(seconds=self.order_duration_seconds(rarity, ability_sum))
+        # A workshop has one bench: a new order waits for the bench to clear, so the queue runs in
+        # sequence instead of every order racing its own clock from the moment it was paid for.
+        starts_at = await self._bench_free_at(db_session, vault_id, item_type, now)
         order = CraftingOrder(
             vault_id=vault_id,
             room_id=room.id,
             item_name=str(entry["name"]),
             item_type=item_type,
             rarity=rarity,
-            started_at=now,
-            estimated_completion_at=now + timedelta(seconds=self.order_duration_seconds(rarity, ability_sum)),
+            started_at=starts_at,
+            estimated_completion_at=starts_at + duration,
             required_stat=required_stat,
             ability_sum_at_start=ability_sum,
             item_snapshot=dict(entry),
@@ -373,6 +377,39 @@ class CraftingService:
     async def list_orders(self, db_session: AsyncSession, vault_id: UUID) -> list[CraftingOrder]:
         """Every order for a vault, newest first."""
         return await crud.crafting_order.get_by_vault(db_session, vault_id)
+
+    async def _bench_free_at(self, db_session: AsyncSession, vault_id: UUID, item_type: str, now: datetime) -> datetime:
+        """When this workshop's bench clears: now, or the end of the last order still queued on it.
+
+        Read without a row lock on purpose: the caller already holds the vault lock, which
+        serialises starts and cancels, and locking order rows here would invert the lock order
+        ``cancel_order`` uses (order, then vault).
+        """
+        active = await crud.crafting_order.get_active_by_vault(db_session, vault_id)
+        ends = [order.estimated_completion_at for order in active if order.item_type == item_type]
+        return max([now, *ends])
+
+    async def _rechain_bench(
+        self, db_session: AsyncSession, vault_id: UUID, item_type: str, *, order_id: UUID, now: datetime
+    ) -> None:
+        """Pull a workshop's queue forward after a cancellation frees the bench.
+
+        The order already running keeps its clock. Everything still waiting moves up to start when
+        the order before it ends — immediately when the bench is already idle. Durations are kept.
+        """
+        # Sessions run without autoflush, and the row-locked read below replaces instance state:
+        # flush first so the cancellation is what the query sees.
+        await db_session.flush()
+        active = await crud.crafting_order.get_active_by_vault_for_update(db_session, vault_id, skip_locked=False)
+        on_bench = [order for order in active if order.item_type == item_type and order.id != order_id]
+        running = [order for order in on_bench if order.started_at <= now]
+        cursor = max([now, *(order.estimated_completion_at for order in running)])
+        for waiting in sorted((order for order in on_bench if order.started_at > now), key=lambda o: o.started_at):
+            duration = waiting.estimated_completion_at - waiting.started_at
+            waiting.started_at = cursor
+            waiting.estimated_completion_at = cursor + duration
+            db_session.add(waiting)
+            cursor = waiting.estimated_completion_at
 
     async def cancel_order(self, db_session: AsyncSession, vault_id: UUID, order_id: UUID) -> CraftingOrder:
         """Cancel an active order and refund the caps and junk it consumed.
@@ -415,6 +452,8 @@ class CraftingService:
         order.cancelled_at = utcnow()
         order.progress = 0.0
         db_session.add(order)
+        # The bench is free now; everything behind this order moves up instead of idling.
+        await self._rechain_bench(db_session, vault_id, order.item_type, order_id=order.id, now=order.cancelled_at)
         await db_session.commit()
         await db_session.refresh(order)
         logger.info(f"Cancelled {order.item_type} '{order.item_name}' for vault {vault_id}")

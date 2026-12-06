@@ -772,9 +772,7 @@ async def test_pause_compensation_keeps_the_queue_spaced(async_session, vault) -
     assert second.estimated_completion_at - second.started_at == timedelta(minutes=10)
 
 
-async def test_failed_cancellation_leaves_caps_junk_and_the_queue_untouched(
-    async_session, vault, monkeypatch
-) -> None:
+async def test_failed_cancellation_leaves_caps_junk_and_the_queue_untouched(async_session, vault, monkeypatch) -> None:
     """The refund and the queue shift are one write: a failure after both must undo both."""
     storage, _ = await _theme(async_session, vault, count=6, caps=1_000)
     await _add_junk(async_session, storage, RarityEnum.RARE, 3, JunkTypeEnum.CLOTH)

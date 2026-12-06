@@ -14,8 +14,9 @@ from app.models.user import User
 from app.models.user_profile import UserProfile
 from app.schemas.ai_usage import AIUsageResponse
 from app.schemas.user import DeathStatsResponse, UserCreate, UserRead, UserUpdate, UserWithTokens
-from app.schemas.user_profile import ProfileRead, ProfileUpdate
+from app.schemas.user_profile import AvatarImportRequest, ProfileRead, ProfileUpdate
 from app.services.admin_service import create_user_account, update_user_account
+from app.services.avatar_import_service import import_avatar
 from app.services.family.death_service import death_service
 from app.services.user_service import user_service
 
@@ -143,6 +144,17 @@ async def update_my_profile(
     managed internally by the game and cannot be modified directly.
     """
     return await user_service.update_profile(db_session, user.id, profile_data)
+
+
+@router.post("/me/profile/avatar/import", response_model=ProfileRead)
+async def import_my_avatar(
+    *,
+    db_session: DBSession,
+    payload: AvatarImportRequest,
+    user: CurrentActiveUser,
+) -> UserProfile:
+    """Copy an external image into RustFS and set it as the current user's avatar."""
+    return await import_avatar(db_session, user.id, payload.url)
 
 
 @router.get("/me/profile/statistics", response_model=DeathStatsResponse)

@@ -342,3 +342,17 @@ class OAuthFlowError(DomainError):
         if status_code is not None:
             self.status_code = status_code
         super().__init__(detail=detail or code)
+
+
+class AvatarImportRejectedException(DomainError):
+    """Raised when a remote avatar URL or payload is not importable (scheme, host, type, size)."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    default_detail = "The avatar URL cannot be imported."
+
+
+class AvatarImportUpstreamException(DomainError):
+    """Raised when the avatar host is unreachable, times out or answers with an error status."""
+
+    status_code = status.HTTP_502_BAD_GATEWAY
+    default_detail = "The avatar host could not be reached."

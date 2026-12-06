@@ -99,6 +99,7 @@ class Settings(BaseSettings):
         "outfit-images",
         "weapon-images",
         "room-images",
+        "user-avatars",
     ]
 
     PYDANTIC_AI_GATEWAY_API_KEY: str | None = None

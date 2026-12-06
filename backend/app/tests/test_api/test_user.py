@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.crud.game_state import game_state_crud
 from app.schemas.user import UserCreate
+from app.services import avatar_import_service
 from app.tests.factory.users import create_fake_user
 from app.tests.utils.user import user_authentication_headers
 
@@ -154,11 +155,36 @@ async def test_profile_rejects_unknown_notification_category(async_client, async
     assert response.status_code == 422
 
 
+async def test_update_profile_rejects_external_avatar_url(async_client, async_session):
+    token_headers, _ = await create_isolated_user_with_token(async_client, async_session)
+    await async_client.get("/users/me/profile", headers=token_headers)
+
+    response = await async_client.put(
+        "/users/me/profile", json={"avatar_url": "https://example.com/a.png"}, headers=token_headers
+    )
+
+    assert response.status_code == 422
+
+
+async def test_avatar_import_rejects_private_host(async_client, async_session, monkeypatch):
+    monkeypatch.setattr(avatar_import_service, "_resolve_host", lambda host, port: ["169.254.169.254"])
+    token_headers, _ = await create_isolated_user_with_token(async_client, async_session)
+
+    response = await async_client.post(
+        "/users/me/profile/avatar/import", json={"url": "https://example.com/a.png"}, headers=token_headers
+    )
+
+    assert response.status_code == 422
+
+
 async def test_profile_endpoints_require_authentication(async_client):
     response = await async_client.get("/users/me/profile")
     assert response.status_code == 401
 
     response = await async_client.put("/users/me/profile", json={"bio": "No auth"})
+    assert response.status_code == 401
+
+    response = await async_client.post("/users/me/profile/avatar/import", json={"url": "https://example.com/a.png"})
     assert response.status_code == 401
 
 

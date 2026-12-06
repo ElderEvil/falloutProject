@@ -8,6 +8,7 @@ sys.modules.pop("app.services.storage", None)
 
 from botocore.exceptions import ClientError
 
+from app.core.config import is_allowed_avatar_url, settings
 from app.services.storage.rustfs_adapter import RustFSAdapter
 from app.utils.exceptions import BucketNotFoundError, FileDownloadError, FileUploadError
 
@@ -121,6 +122,23 @@ class TestDownloadFile:
 class TestPublicUrl:
     def test_public_url_disabled_returns_empty(self, adapter_disabled):
         assert adapter_disabled.public_url(file_name="test.txt") == ""
+
+    @pytest.mark.parametrize("hostname", [None, "s3-api.evillab.dev"])
+    def test_imported_avatar_url_passes_the_profile_validator(self, monkeypatch, hostname):
+        """Round trip: without RUSTFS_PUBLIC_URL the URL falls back to the internal host, which the
+        avatar column's own validator must accept."""
+        # Pin the scheme: with RUSTFS_USE_HTTPS=false this test would build an http URL and fail on the
+        # developer's .env rather than on a regression.
+        monkeypatch.setattr(settings, "RUSTFS_USE_HTTPS", True)
+        monkeypatch.setattr(settings, "RUSTFS_PUBLIC_URL", None)
+        monkeypatch.setattr(settings, "RUSTFS_HOSTNAME", hostname)
+        monkeypatch.setattr(settings, "RUSTFS_ACCESS_KEY", "test-access-key")
+        monkeypatch.setattr(settings, "RUSTFS_SECRET_KEY", "test-secret-key")
+
+        url = RustFSAdapter().public_url(file_name="abc.png", bucket_name="user-avatars")
+
+        assert url.endswith("/user-avatars/abc.png")
+        assert is_allowed_avatar_url(url), url
 
 
 class TestDeleteFile:

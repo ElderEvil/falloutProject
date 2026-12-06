@@ -9,13 +9,22 @@ from fastapi import APIRouter, Body, Depends
 from pydantic.networks import EmailStr
 from redis.asyncio import Redis
 
-from app.api.deps import CurrentActiveUser, CurrentSuperuser, DBSession, PaginationParams, get_redis_client
+from app.api.deps import (
+    CurrentActiveUser,
+    CurrentSuperuser,
+    DBSession,
+    PaginationParams,
+    StreamActiveUser,
+    StreamDBSession,
+    get_redis_client,
+)
 from app.models.user import User
 from app.models.user_profile import UserProfile
 from app.schemas.ai_usage import AIUsageResponse
 from app.schemas.user import DeathStatsResponse, UserCreate, UserRead, UserUpdate, UserWithTokens
-from app.schemas.user_profile import ProfileRead, ProfileUpdate
+from app.schemas.user_profile import AvatarImportRequest, ProfileRead, ProfileUpdate
 from app.services.admin_service import create_user_account, update_user_account
+from app.services.avatar_import_service import import_avatar
 from app.services.family.death_service import death_service
 from app.services.user_service import user_service
 
@@ -143,6 +152,25 @@ async def update_my_profile(
     managed internally by the game and cannot be modified directly.
     """
     return await user_service.update_profile(db_session, user.id, profile_data)
+
+
+@router.post("/me/profile/avatar/import", response_model=ProfileRead)
+async def import_my_avatar(
+    *,
+    db_session: StreamDBSession,
+    payload: AvatarImportRequest,
+    user: StreamActiveUser,
+) -> UserProfile:
+    """Copy an external image into RustFS and set it as the current user's avatar.
+
+    The download waits on a third-party host, so this route uses the uncapped session the SSE streams
+    use: a request-scoped permit would otherwise be held for the whole fetch.
+    """
+    user_id = user.id  # the rollback below expires the row
+    # End auth's read transaction here, before any network work: nothing is staged, and the connection
+    # returns to the pool, so a slow host holds neither a connection nor a permit.
+    await db_session.rollback()
+    return await import_avatar(db_session, user_id, payload.url)
 
 
 @router.get("/me/profile/statistics", response_model=DeathStatsResponse)

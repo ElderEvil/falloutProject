@@ -1,16 +1,22 @@
 from datetime import UTC, datetime
+from inspect import signature
+from typing import get_args
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from app import crud
+from app.api.v1.endpoints.user import import_my_avatar
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.crud.game_state import game_state_crud
 from app.schemas.user import UserCreate
+from app.services import avatar_import_service
+from app.services.user_service import user_service
 from app.tests.factory.users import create_fake_user
 from app.tests.utils.user import user_authentication_headers
+from app.utils.exceptions import AvatarImportRejectedException
 
 pytestmark = pytest.mark.asyncio(scope="module")
 
@@ -154,11 +160,91 @@ async def test_profile_rejects_unknown_notification_category(async_client, async
     assert response.status_code == 422
 
 
+async def test_update_profile_rejects_external_avatar_url(async_client, async_session):
+    token_headers, _ = await create_isolated_user_with_token(async_client, async_session)
+    await async_client.get("/users/me/profile", headers=token_headers)
+
+    response = await async_client.put(
+        "/users/me/profile", json={"avatar_url": "https://example.com/a.png"}, headers=token_headers
+    )
+
+    assert response.status_code == 422
+
+
+async def test_update_profile_saves_when_the_editor_resends_a_legacy_external_avatar(async_client, async_session):
+    """ProfileEditor.vue resends avatar_url; a stored external URL must not 422 every save."""
+    token_headers, user_data = await create_isolated_user_with_token(async_client, async_session)
+    profile = await user_service.get_or_create_profile(async_session, UUID(user_data["id"]))
+    legacy = "https://example.com/legacy.png"
+    profile.avatar_url = legacy
+    await async_session.commit()
+
+    response = await async_client.put(
+        "/users/me/profile", json={"bio": "Edited anyway", "avatar_url": legacy}, headers=token_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["bio"] == "Edited anyway"
+    assert response.json()["avatar_url"] == legacy
+
+
+async def test_avatar_import_rejects_private_host(async_client, async_session, monkeypatch):
+    monkeypatch.setattr(avatar_import_service, "_resolve_host", lambda host, port: ["169.254.169.254"])
+    token_headers, _ = await create_isolated_user_with_token(async_client, async_session)
+
+    response = await async_client.post(
+        "/users/me/profile/avatar/import", json={"url": "https://example.com/a.png"}, headers=token_headers
+    )
+
+    assert response.status_code == 422
+
+
+async def test_avatar_import_ends_the_auth_transaction_before_the_download(async_client, async_session, monkeypatch):
+    """Auth's read must not still hold the session's transaction when the fetch starts."""
+    token_headers, _ = await create_isolated_user_with_token(async_client, async_session)
+    transaction_states: list[bool] = []
+
+    async def probe(url: str, *, client=None) -> tuple[bytes, str, str]:
+        transaction_states.append(async_session.in_transaction())
+        raise AvatarImportRejectedException(detail="probe stops the import")
+
+    monkeypatch.setattr(avatar_import_service, "fetch_avatar_payload", probe)
+    response = await async_client.post(
+        "/users/me/profile/avatar/import", json={"url": "https://example.com/a.png"}, headers=token_headers
+    )
+
+    assert response.status_code == 422
+    assert transaction_states == [False]
+
+
+def test_avatar_import_route_does_not_take_a_capped_session() -> None:
+    """A request-scoped permit would be held for the whole download, so the route must not use one."""
+    (session_dependency,) = get_args(signature(import_my_avatar).parameters["db_session"].annotation)[1:]
+    assert session_dependency.max_concurrency is None
+
+
+async def test_avatar_import_rejects_an_inactive_user(async_client, async_session):
+    token_headers, user_data = await create_isolated_user_with_token(async_client, async_session)
+    user = await crud.user.get(async_session, UUID(user_data["id"]))
+    assert user is not None
+    user.is_active = False
+    await async_session.commit()
+
+    response = await async_client.post(
+        "/users/me/profile/avatar/import", json={"url": "https://example.com/a.png"}, headers=token_headers
+    )
+
+    assert response.status_code == 403
+
+
 async def test_profile_endpoints_require_authentication(async_client):
     response = await async_client.get("/users/me/profile")
     assert response.status_code == 401
 
     response = await async_client.put("/users/me/profile", json={"bio": "No auth"})
+    assert response.status_code == 401
+
+    response = await async_client.post("/users/me/profile/avatar/import", json={"url": "https://example.com/a.png"})
     assert response.status_code == 401
 
 

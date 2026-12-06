@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any, Literal, Protocol
+from urllib.parse import urlparse
 
 from pydantic import AliasChoices, EmailStr, Field, PostgresDsn, field_validator, model_validator
 from pydantic_core.core_schema import FieldValidationInfo
@@ -99,6 +100,7 @@ class Settings(BaseSettings):
         "outfit-images",
         "weapon-images",
         "room-images",
+        "user-avatars",
     ]
 
     PYDANTIC_AI_GATEWAY_API_KEY: str | None = None
@@ -351,6 +353,57 @@ class Settings(BaseSettings):
 # endpoint too, so any Content-Security-Policy that plays stored audio must allow
 # it as well (guarded by app/tests/test_infra/test_asset_csp.py).
 DEFAULT_RUSTFS_HOSTNAME = "s3.evillab.dev"
+
+AVATAR_HOST_SUFFIX = "evillab.tech"
+
+
+def rustfs_endpoint_hostname() -> str:
+    """Host the S3 client talks to; ``public_url`` falls back to it when no public URL is set."""
+    hostname = getattr(settings, "RUSTFS_HOSTNAME", None) or DEFAULT_RUSTFS_HOSTNAME
+    return hostname.lower()
+
+
+def allowed_avatar_hosts() -> frozenset[str]:
+    """Exact hosts an ``avatar_url`` may point at, derived from the storage config in one place.
+
+    The public host alone is not enough: ``RustFSAdapter.public_url`` falls back to the
+    internal endpoint when ``RUSTFS_PUBLIC_URL`` is unset, so an imported avatar would
+    otherwise be rejected by the very validator that guards its own column.
+    """
+    hosts = {rustfs_endpoint_hostname()}
+    public_url = getattr(settings, "RUSTFS_PUBLIC_URL", None)
+    if public_url:
+        public_host = urlparse(public_url).hostname
+        if public_host:
+            hosts.add(public_host.lower())
+    return frozenset(hosts)
+
+
+def is_our_avatar_host(host: str) -> bool:
+    """True for a hostname our own storage or CDN serves avatars from."""
+    normalised = host.lower()
+    return normalised in allowed_avatar_hosts() or normalised.endswith(f".{AVATAR_HOST_SUFFIX}")
+
+
+def is_allowed_avatar_url(avatar_url: str) -> bool:
+    """Only relative paths and our own https hosts stay settable; external images are imported."""
+    # urlparse strips tab, CR, LF and NUL, so ``/\t//evil.example/a.png`` parses as a relative path while a
+    # browser strips the same character and resolves it off-site. Reject every C0 control before parsing.
+    if "\\" in avatar_url or any(ord(character) < 0x20 or ord(character) == 0x7F for character in avatar_url):
+        return False
+    try:
+        parsed = urlparse(avatar_url)
+    except ValueError:
+        return False
+    if parsed.scheme == "" and parsed.netloc == "":
+        # Exactly one leading slash: ``//host`` and ``///host`` are scheme-relative and a
+        # browser resolves them off-site.
+        return avatar_url.startswith("/") and not avatar_url.startswith("//")
+    # Absolute must be https: the frontend CSP allows https://*.evillab.tech only, and an http
+    # avatar would be blocked as mixed content on the https page anyway.
+    if parsed.scheme != "https":
+        return False
+    return is_our_avatar_host(parsed.hostname or "")
 
 
 settings = Settings()

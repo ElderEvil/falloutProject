@@ -16,8 +16,18 @@ logger = logging.getLogger(__name__)
 
 
 class CRUDUserProfile(CRUDBase[UserProfile, UserProfileBase, ProfileUpdate]):
-    async def get_by_user_id(self, db_session: AsyncSession, user_id: UUID) -> UserProfile | None:
-        response = await db_session.execute(select(self.model).where(self.model.user_id == user_id))
+    async def get_by_user_id(
+        self, db_session: AsyncSession, user_id: UUID, *, fresh: bool = False
+    ) -> UserProfile | None:
+        """Load the user's profile; ``fresh`` re-reads a row already in the identity map.
+
+        After a commit the mapper keeps the values it wrote, so a concurrent save stays invisible
+        unless the query populates the existing instance.
+        """
+        statement = select(self.model).where(self.model.user_id == user_id)
+        if fresh:
+            statement = statement.execution_options(populate_existing=True)
+        response = await db_session.execute(statement)
         return response.scalar_one_or_none()
 
     async def create_for_user(self, db_session: AsyncSession, user_id: UUID) -> UserProfile:

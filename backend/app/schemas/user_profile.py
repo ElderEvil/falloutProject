@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from sqlmodel import SQLModel
 
 from app.core.profile_preferences import validate_profile_preferences
@@ -16,9 +16,15 @@ class ProfileRead(UserProfileBase):
     updated_at: UTCDateTimeJSON
 
 
+class AvatarImportRequest(SQLModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
 class ProfileUpdate(SQLModel):
     bio: str | None = None
-    avatar_url: str | None = None
+    # Host policy lives in user_service.update_profile: it needs the stored value to tell a
+    # genuine change from ProfileEditor.vue resending the current one.
+    avatar_url: str | None = Field(default=None, max_length=2048)
     preferences: dict | None = None
 
     @field_validator("preferences")

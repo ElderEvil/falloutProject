@@ -34,6 +34,9 @@ MEDICAL_ITEM_TYPES = frozenset({"stimpak", "radaway"})
 # reward path tolerates a rogue catalog string.
 _KNOWN_RARITIES = frozenset(rarity.value for rarity in RarityEnum)
 
+# Equipment is the only loot a player keeps for its rarity; junk is clutter at every rarity.
+GEAR_ITEM_TYPES = frozenset({"weapon", "outfit"})
+
 
 class LootOverflowService:
     """Rules shared by every owner that can hold loot back."""
@@ -119,6 +122,18 @@ class LootOverflowService:
             case "outfit":
                 return next((outfit for outfit in game_data_store.outfits if outfit.name.lower() == name), None)
         return None
+
+    def qualifies_for_bulk_sale(self, loot_item: dict) -> bool:
+        """Junk of any rarity, or common-rarity gear.
+
+        Rare and legendary weapons/outfits are what a player keeps, so the bulk sale never touches them.
+        """
+        item_type = loot_item.get("item_type", "junk")
+        if item_type in MEDICAL_ITEM_TYPES:
+            return False
+        if item_type in GEAR_ITEM_TYPES:
+            return self._rarity_of(loot_item) is RarityEnum.COMMON
+        return True
 
     @staticmethod
     def _rarity_of(loot_item: dict) -> RarityEnum:

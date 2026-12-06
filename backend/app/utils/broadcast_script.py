@@ -14,8 +14,10 @@ from app.utils.time import utcnow
 if TYPE_CHECKING:
     from datetime import datetime
 
-# Action alerts belong in the live bell, not a retrospective news broadcast.
-_NON_HEADLINE_TYPES = {NotificationType.COMBAT_STARTED.value}
+# Action alerts belong in the live bell, not a retrospective news broadcast. Training rounds are bookkeeping
+# noise: a busy vault finishes several per day and each one would read as "Luck +1 (5). Training continues.",
+# which says nothing a listener can act on.
+_NON_HEADLINE_TYPES = {NotificationType.COMBAT_STARTED.value, NotificationType.TRAINING_COMPLETE.value}
 
 
 def _pick(options: tuple[str, ...], seed: str) -> str:

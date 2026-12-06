@@ -287,6 +287,39 @@ class RewardsService:
             )
         return value, unclaimed
 
+    async def sell_unclaimed_bulk(self, db_session: AsyncSession, exploration_id: UUID) -> tuple[int, list[dict]]:
+        """Sell every junk entry and every common-rarity weapon/outfit for caps.
+
+        Rare and legendary gear stays held so a full vault can clear clutter without losing it. Needs no storage
+        space; empty or legacy lists are a no-op.
+        """
+        exploration, unclaimed = await self._load_unclaimed(db_session, exploration_id)
+        indexes = [
+            index
+            for index, loot_item in enumerate(unclaimed)
+            if loot_overflow_service.qualifies_for_bulk_sale(loot_item)
+        ]
+        # Sell from the back so each popped index still points at the entry the player saw.
+        total = 0
+        for index in reversed(indexes):
+            value, unclaimed = await loot_overflow_service.settle_sell_decision(
+                db_session,
+                unclaimed,
+                index,
+                owner=Exploration,
+                owner_id=exploration.id,
+                vault_id=exploration.vault_id,
+            )
+            total += value
+        exploration.unclaimed_loot = unclaimed
+        db_session.add(exploration)
+        await db_session.commit()
+        if total > 0:
+            await event_bus.emit(
+                GameEvent.RESOURCE_COLLECTED, exploration.vault_id, {"resource_type": "caps", "amount": total}
+            )
+        return total, unclaimed
+
     async def _grant_member_xp(
         self,
         db_session: AsyncSession,

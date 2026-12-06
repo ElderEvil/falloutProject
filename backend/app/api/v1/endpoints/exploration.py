@@ -257,6 +257,21 @@ async def sell_overflow_item(
     return OverflowActionResponse(caps_granted=caps, unclaimed_loot=remaining)
 
 
+@router.post("/{exploration_id}/overflow/sell-bulk", response_model=OverflowActionResponse)
+async def sell_overflow_bulk(
+    exploration_id: UUID,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> OverflowActionResponse:
+    """Sell all junk and common-rarity gear in the overflow list for caps.
+
+    Rare and legendary gear stays held, so a full vault can clear clutter in one click.
+    """
+    await verify_exploration_access(exploration_id, user, db_session)
+    caps, remaining = await rewards_service.sell_unclaimed_bulk(db_session, exploration_id)
+    return OverflowActionResponse(caps_granted=caps, unclaimed_loot=remaining)
+
+
 @router.post("/{exploration_id}/generate_event", response_model=ExplorationRead)
 async def generate_event(
     exploration_id: UUID,

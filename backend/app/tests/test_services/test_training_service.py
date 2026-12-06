@@ -523,11 +523,15 @@ async def test_failed_demolition_rolls_back_training_cancellation(
 
 
 @pytest.mark.parametrize(
-    ("repeat", "goal", "outcome"),
-    [(True, 10, "Training continues"), (True, 6, "Goal reached"), (False, 10, "Training complete")],
+    ("repeat", "goal", "outcome", "explanation"),
+    [
+        (True, 10, "Training continues", "Training continues toward the goal."),
+        (True, 6, "Goal reached", "Goal reached, training finished."),
+        (False, 10, "Training complete", "Training complete."),
+    ],
 )
 async def test_training_notification_explains_round_outcome(
-    async_session, vault, dweller, training_service, continuous_trainee, repeat, goal, outcome
+    async_session, vault, dweller, training_service, continuous_trainee, repeat, goal, outcome, explanation
 ):
     training, _ = continuous_trainee
     vault.continuous_training = repeat
@@ -538,4 +542,4 @@ async def test_training_notification_explains_round_outcome(
     notifications = await notification_crud.get_user_notifications(async_session, vault.user_id)
     completed = next(item for item in notifications if item.notification_type == NotificationType.TRAINING_COMPLETE)
     assert completed.title == f"{dweller.first_name} {dweller.last_name or ''}".strip() + f" — {outcome}"
-    assert completed.message == f"[Vault {vault.number}] Strength +1 (6). {outcome}."
+    assert completed.message == f"[Vault {vault.number}] Strength improved by 1, now 6. {explanation}"

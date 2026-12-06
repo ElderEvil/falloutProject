@@ -47,11 +47,11 @@ async def _recipes(session: AsyncSession, vault: Vault) -> dict:
     return {r.name: r for r in await crafting_service.list_recipes(session, vault.id, "weapon")}
 
 
-def test_rare_and_legendary_recipes_are_gated_by_default():
+def test_legendary_recipes_are_gated_by_default_and_rare_are_not():
     rare = catalog_entry("weapon", RARE_WEAPON)
     assert rare is not None
-    assert scrap_unlock_count(rare) == game_config.crafting.scrap_unlock_count("rare") == 1
-    assert is_gated(rare) is True
+    assert scrap_unlock_count(rare) == game_config.crafting.scrap_unlock_count("rare") == 0
+    assert is_gated(rare) is False
     legendary = catalog_entry("weapon", LEGENDARY_WEAPON)
     assert legendary is not None
     assert scrap_unlock_count(legendary) == game_config.crafting.scrap_unlock_count("legendary") == 1
@@ -60,7 +60,7 @@ def test_rare_and_legendary_recipes_are_gated_by_default():
 
 
 def test_unlock_hint_names_the_exact_item():
-    assert unlock_hint(catalog_entry("weapon", RARE_WEAPON)) == "Scrap a Baseball bat to learn it"
+    assert unlock_hint(catalog_entry("weapon", RARE_WEAPON)) is None
     assert unlock_hint(catalog_entry("weapon", LEGENDARY_WEAPON)) == "Scrap a Power fist to learn it"
     assert unlock_hint(catalog_entry("weapon", COMMON_WEAPON)) is None
     assert unlock_hint(None) is None
@@ -68,8 +68,11 @@ def test_unlock_hint_names_the_exact_item():
 
 def test_recipe_description_reports_craft_and_unlock_state():
     assert recipe_description("weapon", COMMON_WEAPON, unlocked_names=set()) == "Craftable — recipe known"
-    assert recipe_description("weapon", RARE_WEAPON, unlocked_names=set()) == "Recipe locked — scrap 1 to learn it"
-    assert recipe_description("weapon", RARE_WEAPON, unlocked_names={RARE_WEAPON}) == "Craftable — recipe known"
+    assert recipe_description("weapon", RARE_WEAPON, unlocked_names=set()) == "Craftable — recipe known"
+    assert recipe_description("weapon", LEGENDARY_WEAPON, unlocked_names=set()) == "Recipe locked — scrap 1 to learn it"
+    assert (
+        recipe_description("weapon", LEGENDARY_WEAPON, unlocked_names={LEGENDARY_WEAPON}) == "Craftable — recipe known"
+    )
 
 
 def test_recipe_description_honours_the_catalog_unlock_override():
@@ -104,10 +107,10 @@ async def test_recipe_unlock_advisory_lock_is_portable(async_session: AsyncSessi
 
 
 async def test_scrapping_a_gated_item_unlocks_its_recipe(async_session: AsyncSession, vault: Vault) -> None:
-    entry = catalog_entry("weapon", RARE_WEAPON)
+    entry = catalog_entry("weapon", LEGENDARY_WEAPON)
     assert not await svc.is_unlocked(async_session, vault_id=vault.id, item_type="weapon", entry=entry)
-    unlocked = await _scrap(async_session, vault, RARE_WEAPON)
-    assert unlocked == {"item_type": "weapon", "recipe_name": RARE_WEAPON}
+    unlocked = await _scrap(async_session, vault, LEGENDARY_WEAPON)
+    assert unlocked == {"item_type": "weapon", "recipe_name": LEGENDARY_WEAPON}
     assert await svc.is_unlocked(async_session, vault_id=vault.id, item_type="weapon", entry=entry)
     # An ungated recipe is unlocked for every vault without a lookup.
     common = catalog_entry("weapon", COMMON_WEAPON)
@@ -116,11 +119,12 @@ async def test_scrapping_a_gated_item_unlocks_its_recipe(async_session: AsyncSes
 
 async def test_scrapping_ungated_items_does_nothing(async_session: AsyncSession, vault: Vault) -> None:
     assert await _scrap(async_session, vault, COMMON_WEAPON) is None
+    assert await _scrap(async_session, vault, RARE_WEAPON) is None
 
 
 async def test_a_second_scrap_does_not_re_unlock(async_session: AsyncSession, vault: Vault) -> None:
-    await _scrap(async_session, vault, RARE_WEAPON)
-    assert await _scrap(async_session, vault, RARE_WEAPON) is None
+    await _scrap(async_session, vault, LEGENDARY_WEAPON)
+    assert await _scrap(async_session, vault, LEGENDARY_WEAPON) is None
 
 
 async def test_handler_persists_below_threshold_progress(
@@ -165,8 +169,8 @@ async def test_list_recipes_lists_locked_schematics_with_hint(async_session: Asy
     assert legendary.unlocked is False
     assert legendary.unlock_hint is not None
     assert "learn" in legendary.unlock_hint
-    assert rare.unlocked is False
-    assert rare.unlock_hint == "Scrap a Baseball bat to learn it"
+    assert rare.unlocked is True
+    assert rare.unlock_hint is None
 
 
 async def test_list_recipes_shows_a_legendary_once_learned(async_session: AsyncSession, vault: Vault) -> None:

@@ -95,14 +95,14 @@ async def test_get_storage_items_success(async_client, async_session, superuser_
 async def test_storage_items_describe_recipe_status(async_client, async_session, superuser_token_headers):
     vault, storage = await _vault_with_storage(async_session)
 
-    weapon_entry = catalog_entry("weapon", "Baseball bat")
+    weapon_entry = catalog_entry("weapon", "Power fist")
     outfit_entry = catalog_entry("outfit", "Accountant outfit")
     assert weapon_entry is not None
     assert outfit_entry is not None
     starter_armor = next(outfit for outfit in SEED_OUTFITS if outfit["name"] == "T-51b Power Armor")
     async_session.add_all(
         [
-            build_weapon(weapon_entry, "rare", storage.id),
+            build_weapon(weapon_entry, "legendary", storage.id),
             build_outfit(outfit_entry, "common", storage.id),
             build_outfit(starter_armor, starter_armor["rarity"], storage.id),
         ]
@@ -113,12 +113,12 @@ async def test_storage_items_describe_recipe_status(async_client, async_session,
     assert response.status_code == 200
     data = response.json()
     descriptions = {item["name"]: item["description"] for item in data["weapons"] + data["outfits"]}
-    assert descriptions["Baseball bat"] == "Recipe locked — scrap 1 to learn it"
+    assert descriptions["Power fist"] == "Recipe locked — scrap 1 to learn it"
     assert descriptions["Accountant outfit"] == "Not craftable"
     assert descriptions["T-51b Power Armor"] == "Not craftable"
 
     await crud.vault_recipe_unlock.record_scrap(
-        async_session, vault_id=vault.id, item_type="weapon", recipe_name="Baseball bat", threshold=1
+        async_session, vault_id=vault.id, item_type="weapon", recipe_name="Power fist", threshold=1
     )
     await async_session.flush()
 
@@ -126,7 +126,7 @@ async def test_storage_items_describe_recipe_status(async_client, async_session,
     assert response.status_code == 200
     data = response.json()
     descriptions = {item["name"]: item["description"] for item in data["weapons"] + data["outfits"]}
-    assert descriptions["Baseball bat"] == "Craftable — recipe known"
+    assert descriptions["Power fist"] == "Craftable — recipe known"
 
 
 async def test_get_storage_items_backfills_junk_art(async_client, async_session, superuser_token_headers):

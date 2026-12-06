@@ -36,6 +36,9 @@ class CraftingRecipeRead(SQLModel):
     unlock_hint: str | None = None
     style: str | None = None
     owned: bool = False
+    damage_min: int | None = None
+    damage_max: int | None = None
+    special: dict[str, int] = {}
 
 
 class CraftRequest(SQLModel):

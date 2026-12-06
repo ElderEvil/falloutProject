@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import cast
 from uuid import UUID
@@ -82,14 +83,23 @@ class CRUDNotification(CRUDBase[Notification, NotificationCreate, NotificationUp
         result = await db.execute(query)  # ty: ignore[deprecated] -- Compatible with tick/test SQLAlchemy sessions.
         return list(result.scalars().all())
 
-    async def get_recent_for_vault(self, db: AsyncSession, vault_id: UUID, *, limit: int = 5) -> list[Notification]:
-        """Most recent notifications for one vault, newest first."""
-        query = (
-            select(Notification)
-            .where(Notification.vault_id == vault_id)
-            .order_by(col(Notification.created_at).desc(), col(Notification.id).desc())
-            .limit(limit)
-        )
+    async def get_recent_for_vault(
+        self,
+        db: AsyncSession,
+        vault_id: UUID,
+        *,
+        limit: int = 5,
+        exclude_types: Sequence[NotificationType] | None = None,
+    ) -> list[Notification]:
+        """Most recent notifications for one vault, newest first.
+
+        ``exclude_types`` drops rows the caller never shows, *before* the limit applies — otherwise a
+        burst of one noisy type (training rounds) pushes the rows it should surface out of the page.
+        """
+        query = select(Notification).where(Notification.vault_id == vault_id)
+        if exclude_types:
+            query = query.where(col(Notification.notification_type).notin_(exclude_types))
+        query = query.order_by(col(Notification.created_at).desc(), col(Notification.id).desc()).limit(limit)
         result = await db.execute(query)  # ty: ignore[deprecated] -- Compatible with tick/test SQLAlchemy sessions.
         return list(result.scalars().all())
 

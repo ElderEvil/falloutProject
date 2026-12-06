@@ -91,6 +91,22 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
         )
         return result.scalars().one()
 
+    async def lock_for_no_key_update(self, db_session: AsyncSession, vault_id: UUID) -> Vault:
+        """Lock a vault row FOR NO KEY UPDATE and return its current committed state.
+
+        Use when the transaction goes on to write rows that carry a foreign key to the vault (a
+        notification, a junk item). ``FOR UPDATE`` also blocks those inserts' ``FOR KEY SHARE``
+        check, which deadlocks against any path that holds a storage lock and then inserts: take
+        this mode instead, it still excludes ``lock_for_update`` callers.
+        """
+        result = await db_session.execute(
+            select(self.model)
+            .where(self.model.id == vault_id)
+            .with_for_update(key_share=False)
+            .execution_options(populate_existing=True)
+        )
+        return result.scalars().one()
+
     async def get_for_update(self, db_session: AsyncSession, vault_id: UUID) -> Vault | None:
         """One vault row locked FOR UPDATE, or None when missing.
 

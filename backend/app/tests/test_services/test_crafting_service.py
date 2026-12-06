@@ -789,10 +789,15 @@ async def test_failed_cancellation_leaves_caps_junk_and_the_queue_untouched(asyn
     junk_before = sorted(str(item.id) for item in (await async_session.execute(select(Junk))).scalars().all())
     second_window = (second.started_at, second.estimated_completion_at)
 
-    async def fail_rechain(*_args, **_kwargs):
+    # Wrap the real re-chain instead of mocking CRUD: the row-locked read still runs, and the
+    # failure lands after both the refund and the queue shift so the rollback has to undo both.
+    real_rechain = crafting_service._rechain_bench
+
+    async def fail_after_rechain(*args, **kwargs):
+        await real_rechain(*args, **kwargs)
         raise RuntimeError("Queue re-chain failed")
 
-    monkeypatch.setattr(crud.crafting_order, "get_active_by_vault_for_update", fail_rechain)
+    monkeypatch.setattr(crafting_service, "_rechain_bench", fail_after_rechain)
     with pytest.raises(RuntimeError, match="Queue re-chain failed"):
         await crafting_service.cancel_order(async_session, vault_id, first_id)
     await async_session.rollback()

@@ -38,12 +38,16 @@ Prompts for the four additional creatures and the Yao Guai revision are recorded
 ## Glowing Ghoul
 
 `assembled/glowing-ghoul.webp` is not a separate generation: it is the assembled Feral
-Ghoul sprite with a green emission pass applied, so the enemy keeps its original
-silhouette and only reads as irradiated. The pass is two green layers behind the sprite
-(a tight rim glow and a wide soft bloom built from blurred alpha) plus a 34% green
-multiply wash on the body, composited with alpha preserved and encoded as WebP at
-quality 90. Siblings are unchanged; if the Feral Ghoul sprite is replaced, re-run the
-same pass rather than editing the glow by hand.
+Ghoul sprite with an emission pass applied, so the enemy keeps its original silhouette
+and reads as the same monster after a bad decade in the Glow. The pass mirrors the
+in-game Glowing One, which is luminous all over rather than merely tinted: luminance is
+remapped to a green ramp (deep shadow green through vivid emission green to a pale hot
+core) with the original black outlines preserved, a tight rim glow and a wide soft bloom
+are composited behind the sprite from blurred alpha, and glowing points are painted into
+the two eye sockets. Alpha preserved, WebP quality 90. The pass is
+`backend/scripts/make_glowing_ghoul_art.py` (Pillow only); re-run it after a Feral
+Ghoul sprite change rather than hand-painting the glow, and re-measure the eye
+coordinates in the `EYE_CENTRES` constant if the head moves.
 
 ## Raider
 

@@ -35,19 +35,22 @@ expose a model selector, followed by WebP encoding at quality 90 with alpha pres
 Prompts for the four additional creatures and the Yao Guai revision are recorded in
 `assembled/concept-prompts.json`.
 
-## Glowing Ghoul
+## Glowing variants
 
-`assembled/glowing-ghoul.webp` is not a separate generation: it is the assembled Feral
-Ghoul sprite with an emission pass applied, so the enemy keeps its original silhouette
-and reads as the same monster after a bad decade in the Glow. The pass mirrors the
-in-game Glowing One, which is luminous all over rather than merely tinted: luminance is
-remapped to a green ramp (deep shadow green through vivid emission green to a pale hot
-core) with the original black outlines preserved, a tight rim glow and a wide soft bloom
-are composited behind the sprite from blurred alpha, and glowing points are painted into
-the two eye sockets. Alpha preserved, WebP quality 90. The pass is
-`backend/scripts/make_glowing_ghoul_art.py` (Pillow only); re-run it after a Feral
-Ghoul sprite change rather than hand-painting the glow, and re-measure the eye
-coordinates in the `EYE_CENTRES` constant if the head moves.
+`assembled/glowing-ghoul.webp` and `assembled/glowing-radroach.webp` are not separate
+generations: each is the assembled base sprite with an emission pass applied, so the
+enemy keeps its original silhouette and reads as the same monster after a bad decade in
+the Glow. The pass mirrors the in-game Glowing One, which is luminous all over rather
+than merely tinted: luminance is remapped to a green ramp (deep shadow green through
+vivid emission green to a pale hot core) with the original black outlines preserved, a
+tight rim glow and a wide soft bloom are composited behind the sprite from blurred
+alpha, and glowing points are painted into the eyes. Alpha preserved, WebP quality 90.
+
+The pass is `backend/scripts/make_glowing_creature_art.py` (Pillow only). Run it after a
+base sprite changes rather than hand-painting the glow; eye positions live in the
+`EYES` table and need re-measuring if a sprite is replaced. Note `glowing-ghoul` does
+not prefix its source name: the derived file for the feral ghoul is named for the enemy
+key, which `OUTPUT_STEMS` records.
 
 ## Raider
 

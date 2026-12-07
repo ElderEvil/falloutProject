@@ -9,6 +9,7 @@ describe('getCreatureImagePath', () => {
     ['giant-radscorpion', 'radscorpion'],
     ['feral-ghoul', 'feral-ghoul'],
     ['glowing-ghoul', 'glowing-ghoul'],
+    ['glowing-radroach', 'glowing-radroach'],
     ['training-eyebot', 'eyebot'],
     ['training-protectron', 'protectron'],
     ['training-mr-handy', 'mr-handy'],

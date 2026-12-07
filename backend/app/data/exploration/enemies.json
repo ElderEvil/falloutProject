@@ -14,6 +14,13 @@
     "description": "A pack of mutated mole rats"
   },
   {
+    "name": "Glowing Radroach",
+    "difficulty": 2,
+    "min_damage": 10,
+    "max_damage": 20,
+    "description": "A radroach swollen with radiation, its shell glowing a sickly green"
+  },
+  {
     "name": "Raider gang",
     "difficulty": 3,
     "min_damage": 15,

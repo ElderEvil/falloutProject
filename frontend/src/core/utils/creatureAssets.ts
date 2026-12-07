@@ -56,6 +56,13 @@ export const CREATURE_ASSETS = (
     { name: 'Mole Rat', key: 'mole-rat', modelScale: 0.7, arenaKey: 'mole-rat-pack' },
     { name: 'Radscorpion', key: 'radscorpion', modelScale: 1.3, arenaKey: 'giant-radscorpion' },
     { name: 'Radroach', key: 'radroach', modelScale: 0.5, arenaKey: 'radroach-swarm' },
+    {
+      name: 'Glowing Radroach',
+      key: 'glowing-radroach',
+      modelScale: 0.5,
+      arenaKey: 'glowing-radroach',
+      generated: true,
+    },
     { name: 'Eyebot', key: 'eyebot', modelScale: 0.7, arenaKey: 'training-eyebot' },
     { name: 'Protectron', key: 'protectron', modelScale: 1, arenaKey: 'training-protectron' },
     {

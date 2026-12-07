@@ -28,7 +28,7 @@ from app.services.collectible_service import collectible_service
 from app.services.game_tick.deprivation import output_multiplier
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.collectibles import PRODUCTION_PCT
-from app.utils.happiness import production_efficiency
+from app.utils.happiness import drift_toward_target, production_efficiency
 from app.utils.resource_warnings import get_resource_warnings
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,9 @@ class ResourceManager:
         Returns:
             tuple: Updated resource levels and typed tick events.
         """
+        # Imported here: happiness reaches this module back through radio → room service → vault economy.
+        from app.services.happiness_service import HappinessService
+
         with tick_phase("resources.load"):
             resource_data = await resource_crud.get_vault_resource_data(db_session, vault_id)
 
@@ -86,6 +89,10 @@ class ResourceManager:
             production_multiplier = await collectible_service.bonus_multiplier(
                 db_session, vault_id=vault_id, bonus_type=PRODUCTION_PCT
             )
+            # One target per dweller for the whole window: each slice then prices the happiness the
+            # minute of drift before it would have left, matching what live ticks read.
+            with tick_phase("resources.contentment_targets"):
+                happiness_targets = await HappinessService.get_contentment_targets(db_session, vault_id)
             resource_update, events = self.calculate_resource_window(
                 resource_data.vault,
                 resource_data.rooms,
@@ -95,6 +102,7 @@ class ResourceManager:
                 state=resource_data.game_state,
                 rival_pairs=rival_pairs,
                 production_multiplier=production_multiplier,
+                happiness_targets=happiness_targets,
             )
 
         # Write medical production to Storage (separate from VaultUpdate)
@@ -139,8 +147,13 @@ class ResourceManager:
         state: GameState | None = None,
         rival_pairs: set[frozenset[UUID]] | None = None,
         production_multiplier: float = 1.0,
+        happiness_targets: Mapping[UUID, float] | None = None,
     ) -> tuple[VaultUpdate, ResourceTickEvents]:
         """Calculate net resource change considering production, consumption, and efficiency.
+
+        ``happiness_targets`` projects each worker's happiness across the window: slice *k* is priced at
+        the value *k-1* drift ticks would have left, which is what a live tick reads (resources run
+        before the happiness phase). Omitted, every slice prices ``dweller.happiness`` as before.
 
         Returns:
             tuple: Updated resource levels and typed tick events.
@@ -156,6 +169,17 @@ class ResourceManager:
         dry = dict.fromkeys(("food", "water"), 0)
         scenario = vault_scenario_service.get(vault.scenario_key)
         food_water_multiplier = scenario.food_water_multiplier if scenario else 1.0
+        # Only workers the window prices matter; the projection never writes back to the ORM rows.
+        projected = (
+            {
+                dweller.id: dweller.happiness
+                for _, dwellers in rooms_with_dwellers
+                for dweller in dwellers
+                if dweller.id in happiness_targets
+            }
+            if happiness_targets is not None
+            else {}
+        )
         elapsed = 0
         while elapsed < seconds_passed:
             step = min(60, seconds_passed - elapsed)
@@ -166,7 +190,14 @@ class ResourceManager:
                 stocks["power"],
                 rival_pairs=rival_pairs,
                 production_multiplier=production_multiplier,
+                happiness_by_dweller=projected,
             )
+            if happiness_targets is not None:
+                # Advance by this slice's share of a minute, so a short tail slice drifts less.
+                projected = {
+                    dweller_id: drift_toward_target(happiness, happiness_targets[dweller_id], step / 60.0)
+                    for dweller_id, happiness in projected.items()
+                }
             self.apply_food_water_multiplier(made, food_water_multiplier)
             deprivation_multiplier = output_multiplier(state)
             if deprivation_multiplier != 1.0:
@@ -246,6 +277,7 @@ class ResourceManager:
         *,
         rival_pairs: set[frozenset[UUID]] | None = None,
         production_multiplier: float = 1.0,
+        happiness_by_dweller: Mapping[UUID, float] | None = None,
     ) -> dict[str, float]:
         """Return this room's raw production split across resource keys."""
         totals = dict.fromkeys(("power", "food", "water", "stimpack", "radaway"), 0.0)
@@ -255,7 +287,7 @@ class ResourceManager:
         # The set bonus is vault-wide, so it scales the room's whole output once, after friction,
         # and never leaks into the rate that _apply_room_production prices per resource.
         production = (
-            self._calculate_room_production(room, dwellers, seconds_passed)
+            self._calculate_room_production(room, dwellers, seconds_passed, happiness_by_dweller=happiness_by_dweller)
             * self._friction_multiplier(dwellers, rival_pairs)
             * production_multiplier
         )
@@ -313,6 +345,7 @@ class ResourceManager:
         *,
         rival_pairs: set[frozenset[UUID]] | None = None,
         production_multiplier: float = 1.0,
+        happiness_by_dweller: Mapping[UUID, float] | None = None,
     ) -> dict[str, float]:
         """Calculate resource production from all production rooms."""
         production_totals = {"power": 0.0, "food": 0.0, "water": 0.0, "stimpack": 0.0, "radaway": 0.0}
@@ -334,13 +367,21 @@ class ResourceManager:
                 seconds_passed,
                 rival_pairs=rival_pairs,
                 production_multiplier=production_multiplier,
+                happiness_by_dweller=happiness_by_dweller,
             )
             for resource_type, amount in production.items():
                 production_totals[resource_type] += amount
 
         return production_totals
 
-    def _calculate_room_production(self, room: Room, dwellers: list[Dweller], seconds_passed: int) -> float:
+    def _calculate_room_production(
+        self,
+        room: Room,
+        dwellers: list[Dweller],
+        seconds_passed: int,
+        *,
+        happiness_by_dweller: Mapping[UUID, float] | None = None,
+    ) -> float:
         """Calculate a room's rate-free production from its workers.
 
         The per-resource rate is applied in ``_apply_room_production`` so a room whose
@@ -350,6 +391,10 @@ class ResourceManager:
         Youth posted to a production room are junior workers: they assist at the
         ``junior_worker_output_multiplier`` rate while their apprenticeship trains the
         room's SPECIAL, so a room with a child/teen produces more than adults alone.
+
+        ``happiness_by_dweller`` overrides a worker's happiness for this call, which the offline window
+        uses to price a slice at the value the drift would have reached; without it the row's own value
+        is used, so the live path is unchanged.
         """
         ability = room.ability
         if ability is None:
@@ -364,10 +409,15 @@ class ResourceManager:
         def contribution(dweller: Dweller) -> float:
             # Each worker contributes their own stats scaled by their own faction perk: a
             # production bonus is personal, so it must not inflate neutral coworkers.
+            happiness = (
+                dweller.happiness
+                if happiness_by_dweller is None
+                else happiness_by_dweller.get(dweller.id, dweller.happiness)
+            )
             base = (
                 effective_stat(dweller, ability.lower())
                 * (1 + identity_modifiers_for(dweller).production_pct)
-                * production_efficiency(dweller.happiness)
+                * production_efficiency(happiness)
             )
             return base if dweller.apprentice_stat is None else base * junior_mult
 

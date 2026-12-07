@@ -51,6 +51,15 @@ def drift_share(ticks: float) -> float:
     return 1.0 - (1.0 - game_config.happiness.target_drift) ** max(0.0, ticks)
 
 
+def drift_toward_target(happiness: float, target: float, ticks: float) -> float:
+    """Happiness after ``ticks`` 60-second ticks of drift, bounded as the tick persists it.
+
+    The offline resource window projects with this, so a slice prices the happiness the live happiness
+    phase would have written before it.
+    """
+    return clamp_happiness(target + (happiness - target) * (1.0 - drift_share(ticks)))
+
+
 HAPPINESS_OUTPUT_FLOOR = 0.5
 HAPPINESS_OUTPUT_CEILING = 1.5
 HAPPINESS_NEUTRAL = 50.0

@@ -255,7 +255,11 @@ def texture_asset(asset: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("creatures", nargs="*", default=sorted(EYES), help="creature keys (default: all)")
+    parser.add_argument(
+        "creatures",
+        nargs="*",
+        help="creature keys to build, or assembled asset names with --texture (default: all)",
+    )
     parser.add_argument(
         "--force",
         action="store_true",
@@ -270,10 +274,12 @@ def main() -> None:
 
     if arguments.texture:
         for asset in arguments.creatures or sorted(TEXTURE):
+            if asset not in TEXTURE:
+                parser.error(f"no texture settings for {asset!r}; add them to TEXTURE first")
             texture_asset(asset)
         return
 
-    for creature in arguments.creatures:
+    for creature in arguments.creatures or sorted(EYES):
         if creature not in EYES:
             parser.error(f"no eye points recorded for {creature!r}; add them to EYES first")
         target = ASSEMBLED / f"{OUTPUT_STEMS[creature]}.webp"

@@ -30,16 +30,7 @@ export const CREATURE_ASSETS = (
   [
     { name: 'Deathclaw', key: 'deathclaw', modelScale: 1.5, arenaKey: 'deathclaw' },
     { name: 'Feral Ghoul', key: 'feral-ghoul', modelScale: 1, arenaKey: 'feral-ghoul' },
-    {
-      name: 'Glowing Ghoul',
-      key: 'glowing-ghoul',
-      modelScale: 1,
-      arenaKey: 'glowing-ghoul',
-      // Interim artwork: reuses the feral ghoul webp. Delete the `image` line
-      // after uploading assembled/glowing-ghoul.webp (the default path).
-      image: '/static/creature_images/assembled/feral-ghoul.webp',
-      generated: true,
-    },
+    { name: 'Glowing Ghoul', key: 'glowing-ghoul', modelScale: 1, arenaKey: 'glowing-ghoul' },
     {
       name: 'Raider',
       key: 'raider',

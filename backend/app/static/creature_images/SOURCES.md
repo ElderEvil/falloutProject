@@ -35,6 +35,16 @@ expose a model selector, followed by WebP encoding at quality 90 with alpha pres
 Prompts for the four additional creatures and the Yao Guai revision are recorded in
 `assembled/concept-prompts.json`.
 
+## Glowing Ghoul
+
+`assembled/glowing-ghoul.webp` is not a separate generation: it is the assembled Feral
+Ghoul sprite with a green emission pass applied, so the enemy keeps its original
+silhouette and only reads as irradiated. The pass is two green layers behind the sprite
+(a tight rim glow and a wide soft bloom built from blurred alpha) plus a 34% green
+multiply wash on the body, composited with alpha preserved and encoded as WebP at
+quality 90. Siblings are unchanged; if the Feral Ghoul sprite is replaced, re-run the
+same pass rather than editing the glow by hand.
+
 ## Raider
 
 Raider artwork has its own directory: see [`../raider_images/SOURCES.md`](../raider_images/SOURCES.md).

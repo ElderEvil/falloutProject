@@ -628,6 +628,19 @@ async def test_a_sixty_second_tick_still_prices_the_rows_own_happiness(async_ses
     assert events.production.power == pytest.approx(expected)
 
 
+async def test_a_sixty_second_tick_skips_the_target_query(async_session, vault: Vault) -> None:
+    """The live path must not pay for the projection: a one-slice window fetches no targets."""
+    content, _, _ = await _drifting_generator_vault(async_session, vault.user_id, happiness=30)
+
+    with patch(NO_TARGETS, new_callable=AsyncMock, return_value={}) as live_targets:
+        await ResourceManager().process_vault_resources(async_session, content.id, 60)
+    live_targets.assert_not_awaited()
+
+    with patch(NO_TARGETS, new_callable=AsyncMock, return_value={}) as window_targets:
+        await ResourceManager().process_vault_resources(async_session, content.id, 120)
+    window_targets.assert_awaited_once()
+
+
 def test_each_slice_is_priced_at_its_drifted_happiness() -> None:
     """Slice k prices target + (h0 - target) * (1 - d)^k, and the window never writes the row."""
     target, starting = TARGET, 100.0

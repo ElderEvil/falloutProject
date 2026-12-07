@@ -90,9 +90,12 @@ class ResourceManager:
                 db_session, vault_id=vault_id, bonus_type=PRODUCTION_PCT
             )
             # One target per dweller for the whole window: each slice then prices the happiness the
-            # minute of drift before it would have left, matching what live ticks read.
-            with tick_phase("resources.contentment_targets"):
-                happiness_targets = await HappinessService.get_contentment_targets(db_session, vault_id)
+            # minute of drift before it would have left, matching what live ticks read. A window that
+            # fits in a single slice prices the rows' own happiness, so the projection is a provable
+            # no-op there — skip the queries on the live path.
+            happiness_targets = (
+                await HappinessService.get_contentment_targets(db_session, vault_id) if seconds_passed > 60 else None
+            )
             resource_update, events = self.calculate_resource_window(
                 resource_data.vault,
                 resource_data.rooms,

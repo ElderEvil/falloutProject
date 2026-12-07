@@ -57,6 +57,11 @@ const getDwellerHealthTone = (dweller: DwellerShort) => {
   if (percent < 50) return 'warning'
   return 'ok'
 }
+/** Tone is exposed as a data attribute so tests can assert state without coupling to Tailwind. */
+const healthToneAttrs = (dweller: DwellerShort) => {
+  const tone = getDwellerHealthTone(dweller)
+  return { class: HEALTH_TONE_CLASSES[tone], 'data-health-tone': tone }
+}
 
 function toggle(dwellerId: string) {
   if (!isUnavailable(dwellerId)) emit('toggle', dwellerId)
@@ -136,10 +141,7 @@ function toggle(dwellerId: string) {
             <span class="text-theme-primary/40" aria-hidden="true">·</span>
             <span class="text-theme-primary/60">{{ getDwellerTopSpecial(dweller) }}</span>
             <span class="text-theme-primary/40" aria-hidden="true">·</span>
-            <span
-              class="dweller-health font-bold"
-              :class="HEALTH_TONE_CLASSES[getDwellerHealthTone(dweller)]"
-              :data-health-tone="getDwellerHealthTone(dweller)"
+            <span class="dweller-health font-bold" v-bind="healthToneAttrs(dweller)"
               >HP {{ getDwellerHealth(dweller) }}%</span
             >
           </span>

@@ -10,7 +10,7 @@ import { isOverlayBlocking } from '@/core/composables/useBlockingOverlay'
 // an open registration into later assertions.
 enableAutoUnmount(afterEach)
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: routerPush }) }))

@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import DwellerChildCard from '@/modules/social/components/relationships/DwellerChildCard.vue'
 import { makeDweller } from '../../../helpers/dwellerFixtures'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const child = makeDweller({
   id: 'c1',

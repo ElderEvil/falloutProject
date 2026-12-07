@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 import { computed, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import RewardCard from '@/core/components/common/RewardCard.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'

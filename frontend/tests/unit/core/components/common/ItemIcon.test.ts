@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import ItemIcon from '@/core/components/common/ItemIcon.vue'
 
-vi.mock('@iconify/vue', () => ({
+vi.mock('@iconify/vue/offline', () => ({
   Icon: {
     name: 'Icon',
     props: ['icon'],

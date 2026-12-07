@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { RouterLink, useRouter } from 'vue-router'
 import BackButton from '@/core/components/common/BackButton.vue'
 import { useGoBack } from '@/core/composables/useGoBack'

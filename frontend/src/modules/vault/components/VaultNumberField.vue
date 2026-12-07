@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { parseVaultNumber } from '../schemas/vault'
 import { Input } from '@/core/components/ui/input'

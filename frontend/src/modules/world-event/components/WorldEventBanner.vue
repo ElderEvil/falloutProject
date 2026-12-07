@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import { useWorldEventStore } from '../stores/worldEvent'
 

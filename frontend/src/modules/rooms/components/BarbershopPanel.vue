@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
-import { X } from '@lucide/vue'
 import { Input } from '@/core/components/ui/input'
 import RoomPreviewSection from './RoomPreviewSection.vue'
 import { getTrainingRoomCapacity } from '../utils/room'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/core/components/ui/card'
@@ -560,7 +559,7 @@ async function handleRegenerate(): Promise<void> {
           aria-label="Close slot picker"
           :disabled="busy"
           @click="closeSlot()"
-          ><X
+          ><Icon icon="lucide:x"
         /></Button>
       </div>
       <p class="text-xs text-muted-foreground">

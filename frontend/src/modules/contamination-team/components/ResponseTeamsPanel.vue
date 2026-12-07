@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Card, CardHeader, CardTitle, CardContent } from '@/core/components/ui/card'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'

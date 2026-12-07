@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import ChangelogModal from '@/modules/profile/components/ChangelogModal.vue'
 
 // Mock @iconify/vue
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 

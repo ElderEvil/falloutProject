@@ -10,7 +10,7 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 beforeEach(() => {
   vi.clearAllMocks()

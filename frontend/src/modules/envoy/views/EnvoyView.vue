@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'

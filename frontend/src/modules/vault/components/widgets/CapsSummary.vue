@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { formatCaps, signedCaps, type CapsMovement } from '@/modules/vault/models/capsMovement'
 
 const props = defineProps<{ current: number | null; movement: CapsMovement | null }>()

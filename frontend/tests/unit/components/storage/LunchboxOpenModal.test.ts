@@ -14,7 +14,7 @@ vi.mock('@/core/composables/useSound', () => ({
   useSound: () => ({ playSound: soundMock.playSound }),
 }))
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const result: LunchboxOpened = {
   reward_type: 'lunchbox',

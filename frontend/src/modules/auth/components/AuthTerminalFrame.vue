@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Alert } from '@/core/components/ui/alert'
 import { Card, CardContent, CardFooter, CardHeader } from '@/core/components/ui/card'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'

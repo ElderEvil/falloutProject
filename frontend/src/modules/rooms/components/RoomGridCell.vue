@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import { getIncidentIcon } from '@/modules/combat/models/incident'
 import type { Incident } from '@/modules/combat/models/incident'

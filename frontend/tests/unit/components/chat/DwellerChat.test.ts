@@ -12,7 +12,7 @@ import { useProfileStore } from '@/modules/profile/stores/profile'
 import * as trainingService from '@/modules/progression/services/trainingService'
 
 // iconify's Icon ships with no component name, so VTU stubs can't match it — mock the module instead.
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-stub" :data-icon="icon"></span>' })
 )
 vi.mock('@/core/plugins/axios', () => createAxiosMock())

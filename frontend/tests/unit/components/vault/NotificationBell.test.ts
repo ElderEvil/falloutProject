@@ -22,7 +22,7 @@ import {
  * (`() => sse.value?.event.value ?? null`) is exercised end-to-end: a refactor
  * that drops the optional chaining crashes here instead of in the browser.
  */
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({
     template: '<span class="icon-mock" :data-icon="icon" data-testid="mock-icon" />',
   })
@@ -462,7 +462,7 @@ describe('NotificationBell SSE watcher null-safety', () => {
       type: 'location_ready',
       title: 'Megaton ready',
       message: 'Megaton is ready to be cleared again.',
-      icon: 'mdi:map-marker-refresh',
+      icon: 'mdi:map-marker-check',
     },
     {
       type: 'objective_completed',

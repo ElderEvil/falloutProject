@@ -7,7 +7,7 @@ import {
 } from '@/core/components/ui/tooltip'
 
 import { computed, nextTick, ref, watch } from 'vue'
-import { Zap } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import { parseUtcMs } from '@/core/utils/time'
 import { formatDateTime } from '@/core/utils/format'
@@ -125,10 +125,11 @@ watch(
                 :icon="entry.skillIcon"
                 class="size-3.5 shrink-0 self-center"
               />
-              <Zap
+              <Icon
+                icon="lucide:zap"
                 v-else-if="entry.kind === 'SKILL'"
                 class="size-3.5 shrink-0 self-center"
-                aria-hidden="true"
+                :ariaHidden="true"
               />
               <span
                 class="shrink-0 rounded border border-current/30 px-1 text-[10px] font-bold tracking-wide"

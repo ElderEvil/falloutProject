@@ -7,7 +7,7 @@ import {
   getMergeCandidates,
   getRoomSegmentCount,
 } from '../utils/room'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { Room } from '../models/room'
 import { Button } from '@/core/components/ui/button'
 import {

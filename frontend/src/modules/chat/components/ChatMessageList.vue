@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import LoadingInline from '@/core/components/common/LoadingInline.vue'
 import { Button } from '@/core/components/ui/button'
 import {

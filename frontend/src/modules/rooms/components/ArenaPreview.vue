@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { Bot, PawPrint, Plus, X, ArrowLeftRight } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Input } from '@/core/components/ui/input'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
@@ -273,7 +273,7 @@ const modeLabel = computed(
                         }" /></template
                   ></DwellerPortrait>
                 </div>
-                <PawPrint v-else class="size-12 text-theme-primary" />
+                <Icon icon="lucide:paw-print" v-else class="size-12 text-theme-primary" />
                 <CombatPet
                   v-if="fighter.pet && !fighter.is_creature && !fighter.is_robot"
                   :pet="fighter.pet"
@@ -294,7 +294,7 @@ const modeLabel = computed(
                   :aria-label="`Change ${fighter.name}`"
                   :title="`Change ${fighter.name}`"
                   @click="activateSlot(team.side, index)"
-                  ><ArrowLeftRight class="size-3.5"
+                  ><Icon icon="lucide:arrow-left-right" class="size-3.5"
                 /></Button>
                 <Button
                   size="icon-sm"
@@ -303,7 +303,7 @@ const modeLabel = computed(
                   :aria-label="`Remove ${fighter.name} from fight`"
                   :title="`Remove ${fighter.name} from fight`"
                   @click="clearSlot(team.side, index, fighter)"
-                  ><X class="size-3.5"
+                  ><Icon icon="lucide:x" class="size-3.5"
                 /></Button>
               </div>
             </template>
@@ -318,9 +318,11 @@ const modeLabel = computed(
               @click="activateSlot(team.side, index)"
             >
               <span class="relative flex h-32 w-full items-center justify-center sm:h-44"
-                ><Bot
+                ><Icon
+                  icon="lucide:bot"
                   v-if="isOpponent(team.side) && match.mode === 'training'"
-                  class="size-12" /><PawPrint
+                  class="size-12" /><Icon
+                  icon="lucide:paw-print"
                   v-else-if="isOpponent(team.side)"
                   class="size-12" /><span
                   v-else
@@ -330,7 +332,7 @@ const modeLabel = computed(
                     '--dweller-silhouette': emptySilhouetteUrl
                       ? `url('${emptySilhouetteUrl}')`
                       : 'none',
-                  }" /><Plus class="absolute bottom-1 right-1 size-4"
+                  }" /><Icon icon="lucide:plus" class="absolute bottom-1 right-1 size-4"
               /></span>
               <span class="pb-2 text-[9px] font-semibold">{{
                 isOpponent(team.side)
@@ -388,7 +390,7 @@ const modeLabel = computed(
           variant="ghost"
           aria-label="Close fighter picker"
           @click="closePickers()"
-          ><X
+          ><Icon icon="lucide:x"
         /></Button>
       </div>
       <div class="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
@@ -435,7 +437,7 @@ const modeLabel = computed(
           variant="ghost"
           aria-label="Close creature picker"
           @click="closePickers()"
-          ><X
+          ><Icon icon="lucide:x"
         /></Button>
       </div>
       <div class="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">

@@ -1,47 +1,33 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import {
-  Bomb,
-  ChevronsRight,
-  Crosshair,
-  Expand,
-  FastForward,
-  Flame,
-  Hammer,
-  HandFist,
-  MoveUpRight,
-  ScanLine,
-  Sword,
-  Zap,
-  type LucideIcon,
-} from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { CombatSkillIcon } from '../models/playback'
 
 const props = defineProps<{ icon?: CombatSkillIcon | null }>()
 
 // Category selection belongs to WeaponSkill; the glyph depicts the skill's action.
-const icons: Record<CombatSkillIcon, LucideIcon> = {
-  unarmed: HandFist,
-  'melee-blunt': Hammer,
-  'melee-edged': Sword,
-  'melee-pointed': MoveUpRight,
-  'gun-pistol': FastForward,
-  'gun-rifle': Crosshair,
-  'gun-shotgun': Expand,
-  'energy-pistol': Zap,
-  'energy-rifle': ScanLine,
-  'heavy-automatic': ChevronsRight,
-  'heavy-flamer': Flame,
-  'heavy-explosive': Bomb,
+const icons: Record<CombatSkillIcon, string> = {
+  unarmed: 'lucide:hand-fist',
+  'melee-blunt': 'lucide:hammer',
+  'melee-edged': 'lucide:sword',
+  'melee-pointed': 'lucide:move-up-right',
+  'gun-pistol': 'lucide:fast-forward',
+  'gun-rifle': 'lucide:crosshair',
+  'gun-shotgun': 'lucide:expand',
+  'energy-pistol': 'lucide:zap',
+  'energy-rifle': 'lucide:scan-line',
+  'heavy-automatic': 'lucide:chevrons-right',
+  'heavy-flamer': 'lucide:flame',
+  'heavy-explosive': 'lucide:bomb',
 }
 const selected = computed(() => (props.icon && props.icon in icons ? props.icon : 'unarmed'))
 </script>
 
 <template>
-  <component
-    :is="icons[selected]"
+  <Icon
+    :icon="icons[selected]"
     class="shrink-0"
     v-bind="{ 'data-skill-icon': selected }"
-    aria-hidden="true"
+    :ariaHidden="true"
   />
 </template>

@@ -7,7 +7,7 @@ import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { IncidentType, IncidentStatus } from '@/modules/combat/models/incident'
 import type { Incident, IncidentTeamMember } from '@/modules/combat/models/incident'
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 

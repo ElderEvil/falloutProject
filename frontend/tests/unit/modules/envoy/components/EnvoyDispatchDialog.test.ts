@@ -6,7 +6,7 @@ import EnvoyDispatchDialog, {
 } from '@/modules/envoy/components/EnvoyDispatchDialog.vue'
 import type { EnvoySignal, TreatyKind } from '@/modules/envoy/models/envoy'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 function signal(overrides: Partial<EnvoySignal> = {}): EnvoySignal {
   return {

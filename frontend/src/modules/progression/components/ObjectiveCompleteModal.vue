@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import RewardItemCard from '@/core/components/common/RewardItemCard.vue'

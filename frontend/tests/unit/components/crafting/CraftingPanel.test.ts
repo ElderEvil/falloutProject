@@ -28,7 +28,7 @@ vi.mock('@/modules/crafting/services/craftingService', () => ({
     collectOrder: vi.fn(),
   },
 }))
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<i class="icon" :data-icon="icon" />' })
 )
 

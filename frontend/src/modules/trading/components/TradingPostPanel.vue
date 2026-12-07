@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import DwellerListRow from '@/modules/dwellers/components/DwellerListRow.vue'
 import DwellerCardSkeleton from '@/modules/dwellers/components/cards/DwellerCardSkeleton.vue'

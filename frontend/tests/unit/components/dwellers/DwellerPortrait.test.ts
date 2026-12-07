@@ -3,7 +3,7 @@ import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-mock" :data-icon="icon" />' })
 )
 

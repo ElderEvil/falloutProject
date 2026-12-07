@@ -22,7 +22,7 @@
  */
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { defineAsyncComponent } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 
 interface Props {
   /** Page title text */

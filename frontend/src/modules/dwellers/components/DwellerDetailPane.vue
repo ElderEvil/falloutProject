@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import PageNavigation from '@/core/components/common/PageNavigation.vue'
 import { Button } from '@/core/components/ui/button'
 import { useToast } from '@/core/composables/useToast'

@@ -8,7 +8,7 @@ import { useWorldEventStore, type WorldEvent } from '@/modules/world-event/store
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 
 // Iconify is mocked so icon assertions read the resolved name from `data-icon`.
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<svg :data-icon="icon"></svg>' }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<svg :data-icon="icon"></svg>' }))
 
 function eventFixture(overrides: Partial<WorldEvent> = {}): WorldEvent {
   return {

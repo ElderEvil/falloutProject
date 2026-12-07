@@ -15,7 +15,7 @@ import type {
   ArenaRoomState,
 } from '@/modules/rooms/api/arena'
 
-vi.mock('@iconify/vue', () => ({
+vi.mock('@iconify/vue/offline', () => ({
   Icon: { props: ['icon'], template: '<span :data-icon="icon" />' },
 }))
 

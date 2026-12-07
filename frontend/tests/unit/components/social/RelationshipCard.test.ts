@@ -6,7 +6,7 @@ import RelationshipCard from '@/modules/social/components/relationships/Relation
 import { makeDweller } from '../../helpers/dwellerFixtures'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const dweller1 = {
   id: 'd1',

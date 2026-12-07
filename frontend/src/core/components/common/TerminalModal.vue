@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, type Ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { Button } from '@/core/components/ui/button'
 import {

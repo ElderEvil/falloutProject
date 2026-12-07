@@ -10,7 +10,7 @@ import { makeDweller } from '../../helpers/dwellerFixtures'
 import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // Mock components
 vi.mock('@/modules/dwellers/components/stats/DwellerStatusBadge.vue', () => ({

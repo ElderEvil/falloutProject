@@ -3,7 +3,7 @@ import { formatPower, getClearanceOutlook, sumCombatPower } from '../utils/clear
 import { riskLabel } from '../utils/dangerStyle'
 import { computed, nextTick, useId, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'

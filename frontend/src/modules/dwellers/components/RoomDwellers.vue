@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
-import { Icon } from '@iconify/vue'
-import { PawPrint } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import type { DwellerShort } from '../models/dweller'
 import {
@@ -157,7 +156,7 @@ const handleDragEnd = () => {
               alt=""
               @error="failedPetImages.add(dweller.pet.id)"
             />
-            <PawPrint v-else class="dweller-pet-fallback size-3" />
+            <Icon icon="lucide:paw-print" v-else class="dweller-pet-fallback size-3" />
           </span>
         </div>
       </TooltipTrigger>

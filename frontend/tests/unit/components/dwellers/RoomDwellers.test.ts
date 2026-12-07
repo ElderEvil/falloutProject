@@ -15,7 +15,7 @@ import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapM
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
-vi.mock('@iconify/vue', () => ({
+vi.mock('@iconify/vue/offline', () => ({
   Icon: {
     name: 'Icon',
     props: ['icon'],

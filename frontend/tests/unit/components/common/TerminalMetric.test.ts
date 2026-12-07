@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-mock" :data-icon="icon" />' })
 )
 

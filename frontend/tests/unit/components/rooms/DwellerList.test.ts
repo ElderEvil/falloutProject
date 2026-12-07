@@ -6,7 +6,7 @@ import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
-vi.mock('@iconify/vue', () => ({ Icon: { template: '<i />' } }))
+vi.mock('@iconify/vue/offline', () => ({ Icon: { template: '<i />' } }))
 
 const dweller = (over: Partial<DwellerShort> & { id: string; first_name: string }) =>
   ({

@@ -8,7 +8,7 @@ import { useQuestStore, type EligibleDweller } from '@/modules/progression/store
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import type { VaultQuest } from '@/modules/progression/models/quest'
 
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<i />', props: [] }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<i />', props: [] }))
 
 const socializingDweller = {
   id: 'dweller-1',

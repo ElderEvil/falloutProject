@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import ExplorationItemRow from '@/modules/exploration/components/ExplorationItemRow.vue'
 import type { LootItem } from '@/modules/exploration/stores/exploration'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const loot = (patch: Partial<LootItem> = {}): LootItem => ({
   item_name: 'Hunting rifle',

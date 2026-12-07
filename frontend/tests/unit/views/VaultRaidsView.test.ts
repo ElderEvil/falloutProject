@@ -22,7 +22,7 @@ vi.mock('vue-router', async () => ({
   ...(await vi.importActual('vue-router')),
   useRoute: () => route,
 }))
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => createToastMock() }))
 vi.mock('@/modules/pvp/services/pvpDuelService', () => ({ pvpDuelService: api }))
 vi.mock('@/modules/dwellers/services/dwellerService', () => ({ getDwellersByVault: getDwellers }))

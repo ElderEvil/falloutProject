@@ -4,7 +4,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import SignalCard from '@/modules/envoy/components/SignalCard.vue'
 import type { EnvoySignal } from '@/modules/envoy/models/envoy'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 function signal(overrides: Partial<EnvoySignal> = {}): EnvoySignal {
   return {

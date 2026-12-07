@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
 import { getDwellerDisplayName, type DwellerShort } from '@/modules/dwellers/models/dweller'
 import type { BlockedDweller } from '@/modules/dwellers/models/eligibility'

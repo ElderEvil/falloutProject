@@ -238,7 +238,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import {
   COMMITTED_RELATIONSHIP_TYPES,
   isRelationshipType,

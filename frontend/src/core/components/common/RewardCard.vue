@@ -6,7 +6,7 @@
  * value. Variants map to shared color themes (experience, caps, distance,
  * enemies, events) or default to the theme accent.
  */
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 
 withDefaults(
   defineProps<{

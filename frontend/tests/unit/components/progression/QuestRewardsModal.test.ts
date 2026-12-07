@@ -6,7 +6,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import QuestRewardsModal from '@/modules/progression/components/QuestRewardsModal.vue'
 import type { QuestReward, VaultQuest } from '@/modules/progression/models/quest'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const quest = {
   id: 'quest-1',

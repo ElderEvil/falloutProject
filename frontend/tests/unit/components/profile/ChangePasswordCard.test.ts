@@ -7,7 +7,7 @@ import { ApiError } from '@/core/utils/api'
 const changePassword = vi.hoisted(() => vi.fn())
 
 vi.mock('@/modules/profile/services/accountService', () => ({ changePassword }))
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 import ChangePasswordCard from '@/modules/profile/components/ChangePasswordCard.vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'

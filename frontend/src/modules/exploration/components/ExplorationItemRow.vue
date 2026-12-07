@@ -9,7 +9,7 @@
  * Trailing content (check mark or Take/Sell actions) comes from the default
  * slot so each call site keeps its own markup.
  */
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { LootItem } from '@/modules/exploration/stores/exploration'
 import { getRarityColor } from '@/modules/exploration/models/exploration'
 import { formatItemLabel, getItemIcon } from '@/core/models/items'

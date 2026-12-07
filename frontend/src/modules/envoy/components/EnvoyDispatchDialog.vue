@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'

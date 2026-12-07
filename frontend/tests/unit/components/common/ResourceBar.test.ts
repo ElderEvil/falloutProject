@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import ResourceBar from '@/modules/vault/components/shell/ResourceBar.vue'
 
 // Mock @iconify/vue
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 

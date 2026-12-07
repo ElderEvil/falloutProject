@@ -5,7 +5,7 @@ import { getVaultVitals } from '@/modules/vault/api/vault'
 import type { VaultVitalsHistory } from '@/modules/vault/api/vault'
 import type { VitalsMetric } from '@/modules/vault/models/vitalsChart'
 
-vi.mock('@iconify/vue', () => ({
+vi.mock('@iconify/vue/offline', () => ({
   Icon: { name: 'Icon', props: ['icon'], template: '<i class="mock-icon" />' },
 }))
 

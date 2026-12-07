@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Card, CardContent, CardHeader, CardTitle } from '@/core/components/ui/card'
 import type { UserProfile } from '../models/profile'
 

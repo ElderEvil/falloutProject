@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import MapMarker from '@/modules/map/components/MapMarker.vue'
 import { MARKER_GLYPH_SIZE } from '@/modules/map/models/markerTypeMeta'
 

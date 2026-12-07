@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Label } from '@/core/components/ui/label'
 import { Button } from '@/core/components/ui/button'
 import { Slider } from '@/core/components/ui/slider'

@@ -45,7 +45,7 @@ vi.mock('@/core/utils/errorHandler', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/core/utils/errorHandler')>()),
   handleStoreError: vi.fn(),
 }))
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<span />', props: [] }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<span />', props: [] }))
 vi.mock('@vueuse/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@vueuse/core')>()),
   useMediaQuery: vi.fn(() => ref(false)),

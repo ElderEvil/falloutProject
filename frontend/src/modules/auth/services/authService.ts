@@ -2,9 +2,14 @@ import { refreshSession } from '@/core/utils/authSession'
 import { apiRequest } from '@/core/utils/api'
 import type { AxiosResponse } from 'axios'
 import type { components } from '@/core/types/api.generated'
-import { AuthError, type Token, type UserWithTokens } from '../types/auth'
+import {
+  AuthError,
+  type LoginFormData,
+  type RegisterFormData,
+  type Token,
+  type UserWithTokens,
+} from '../types/auth'
 import type { User } from '../types/user'
-import type { LoginFormData, RegisterFormData } from '../schemas/auth'
 
 type MessageResponse = components['schemas']['MessageResponse']
 

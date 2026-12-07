@@ -25,7 +25,7 @@ from app.core.game_config import game_config
 from app.models.notification import Notification
 from app.models.relationship import Relationship
 from app.models.vault import Vault
-from app.options.petitions import CASE_COOLDOWN_HOURS, RECONCILE_AFFINITY, RECONCILE_CAPS
+from app.options.petitions import CASE_CAPACITY_BASE, CASE_COOLDOWN_HOURS, RECONCILE_AFFINITY, RECONCILE_CAPS
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.services.game_loop_service import game_loop_service
@@ -433,6 +433,29 @@ async def test_limit_truncates_the_ranked_board(async_session, vault) -> None:
     assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=1)) == [feud.id]
     assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=2)) == [feud.id, friction.id]
     assert await petition_service.get_open_cases(async_session, vault.id, limit=0) == []
+
+
+async def test_a_pair_off_the_board_cannot_be_ruled(async_session, vault) -> None:
+    """The board is capacity-bounded, so a pair it does not render has no case to rule."""
+    room = await _training_room(async_session, vault)
+    room_id = room.id
+    dwellers = [await _adult(async_session, vault, name) for name in ("Ada", "Bea", "Cid", "Dee")]
+    await _pair(async_session, dwellers[0], dwellers[1], affinity=-90, room=room)
+    off_board = await _pair(async_session, dwellers[2], dwellers[3], affinity=-10, room=room)
+    caps_before = vault.bottle_caps
+
+    board = await petition_service.get_open_cases(async_session, vault.id, limit=CASE_CAPACITY_BASE)
+    assert off_board.id not in {case.relationship_id for case in board}, "a vacant chair renders the feud only"
+
+    for option_key in ("reconcile", "separate"):
+        with pytest.raises(ResourceConflictException):
+            await petition_service.rule(async_session, vault.id, off_board.id, option_key)
+
+    await async_session.rollback()
+    await async_session.refresh(vault)
+    await async_session.refresh(dwellers[3])
+    assert vault.bottle_caps == caps_before, "no caps spent on a petition that is not on the board"
+    assert dwellers[3].room_id == room_id, "the subject keeps its posting"
 
 
 async def test_neglect_locks_the_vault_before_it_reads_the_board(async_session, vault) -> None:

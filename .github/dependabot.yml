@@ -53,6 +53,30 @@ updates:
         versions:
           - ">=7.0.0"
 
+  # Rust (Tauri desktop shell) - the JS side auto-bumps through npm, so without
+  # this the runtime crate drifts behind the @tauri-apps/api it is paired with.
+  - package-ecosystem: "cargo"
+    directory: "/frontend/src-tauri"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    open-pull-requests-limit: 5
+    groups:
+      production:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    # `desktop` is what opts the Desktop CI packaging job in; a cargo bump is
+    # unverified until that job builds it.
+    labels:
+      - "desktop"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
   # GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"

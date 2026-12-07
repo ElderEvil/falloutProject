@@ -204,6 +204,8 @@ class PetitionService:
         vault = await vault_crud.get_for_update(db_session, vault_id)
         if vault is None:
             raise ResourceNotFoundException(Vault, vault_id)
+        overseer = await get_overseer(db_session, vault)
+        capacity = case_capacity(0 if overseer is None else authority(overseer))
 
         pair = await relationship_crud.get(db_session, relationship_id)
         if pair is None:
@@ -215,7 +217,7 @@ class PetitionService:
         case = next(
             (
                 case
-                for case in await PetitionService._open_cases(db_session, vault_id)
+                for case in await PetitionService.get_open_cases(db_session, vault_id, limit=capacity)
                 if case.relationship_id == pair.id
             ),
             None,

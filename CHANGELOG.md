@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.79.1 (2026-12-07)
+
+### Bug Fixes
+
+* **auth:** verify legacy bcrypt passwords past 72 bytes before upgrading ([#1734](https://github.com/ElderEvil/falloutProject/issues/1734)) 68dfdd6
+
 ## 3.79.0 (2026-12-06)
 
 ### Features

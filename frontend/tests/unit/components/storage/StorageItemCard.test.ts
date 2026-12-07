@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import StorageItemCard from '@/modules/storage/components/StorageItemCard.vue'
 
@@ -42,11 +42,13 @@ function renderedTooltip(): HTMLElement {
 // sibling AISettingsPanel.test.ts uses for reka-ui pointer/keyboard behaviour.
 const expectTooltip = async (button: ReturnType<typeof findButton>, text: string) => {
   button.element.dispatchEvent(new FocusEvent('focus'))
+  await flushPromises()
   await nextTick()
   const tooltip = renderedTooltip()
   expect(tooltip.textContent).toContain(text)
   expect(button.attributes('aria-describedby')).toBe(tooltip.id)
   button.element.dispatchEvent(new FocusEvent('blur'))
+  await flushPromises()
   await nextTick()
 }
 

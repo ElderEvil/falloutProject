@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.81.1 (2026-12-07)
+
+### Bug Fixes
+
+* **gameplay:** bound petition rulings and order the vault lock first ([#1741](https://github.com/ElderEvil/falloutProject/issues/1741)) 88ada94
+
 ## 3.81.0 (2026-12-07)
 
 ### Features

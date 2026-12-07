@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
+import { flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { mountWithSetup } from '../../helpers/mountWithSetup'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
@@ -123,6 +124,7 @@ describe('PageHeaderMetric', () => {
     expect(metric.attributes('tabindex')).toBe('0')
     const element = metric.element as HTMLElement
     element.focus()
+    await flushPromises()
     await nextTick()
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
       'Finished objectives with rewards ready to claim'

@@ -627,6 +627,7 @@ describe('QuestsView', () => {
       const tip = activeTab?.find('span[aria-label]')
       expect(tip?.attributes('aria-label')).toBe('2 rewards ready to claim')
       activeTab?.element.dispatchEvent(new FocusEvent('focus'))
+      await flushPromises()
       await nextTick()
       expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
         '2 rewards ready to claim'

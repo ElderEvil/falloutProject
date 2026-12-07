@@ -14,6 +14,13 @@
     "description": "A pack of mutated mole rats"
   },
   {
+    "name": "Glowing Radroach",
+    "difficulty": 2,
+    "min_damage": 10,
+    "max_damage": 20,
+    "description": "A radroach swollen with radiation, its shell glowing a sickly green"
+  },
+  {
     "name": "Raider gang",
     "difficulty": 3,
     "min_damage": 15,
@@ -26,6 +33,13 @@
     "min_damage": 20,
     "max_damage": 40,
     "description": "A massive irradiated scorpion"
+  },
+  {
+    "name": "Glowing Ghoul",
+    "difficulty": 4,
+    "min_damage": 22,
+    "max_damage": 42,
+    "description": "A feral ghoul bloated with radiation, its skin glowing a sickly green"
   },
   {
     "name": "Deathclaw",

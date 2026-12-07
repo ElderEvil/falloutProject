@@ -25,11 +25,19 @@ SITE_ENEMY_POOLS: dict[ExpeditionSceneId, frozenset[str]] = {
         {"giant-radscorpion", "night-stalker", "raider", "super-mutant", "mole-rat-pack", "bloatfly"}
     ),
     ExpeditionSceneId.SUPERMARKET_INTERIOR: frozenset({"raider", "feral-ghoul", "radroach-swarm"}),
-    ExpeditionSceneId.SUBWAY_STATION: frozenset({"feral-ghoul", "radroach-swarm", "mole-rat-pack"}),
+    ExpeditionSceneId.SUBWAY_STATION: frozenset(
+        {"feral-ghoul", "radroach-swarm", "mole-rat-pack", "glowing-ghoul", "glowing-radroach"}
+    ),
     ExpeditionSceneId.AMUSEMENT_PARK: frozenset({"raider", "feral-ghoul", "radroach-swarm", "mole-rat-pack"}),
-    ExpeditionSceneId.ARCTIC_RESEARCH_STATION: frozenset({"raider", "feral-ghoul"}),
-    ExpeditionSceneId.GLOOMWATER_BOG: frozenset({"mole-rat-pack", "radroach-swarm", "bloatfly", "feral-ghoul"}),
-    ExpeditionSceneId.GLOOMWATER_BOG_NIGHT: frozenset({"feral-ghoul", "night-stalker", "mole-rat-pack"}),
+    ExpeditionSceneId.ARCTIC_RESEARCH_STATION: frozenset(
+        {"raider", "feral-ghoul", "glowing-ghoul", "glowing-radroach"}
+    ),
+    ExpeditionSceneId.GLOOMWATER_BOG: frozenset(
+        {"mole-rat-pack", "radroach-swarm", "bloatfly", "feral-ghoul", "glowing-ghoul", "glowing-radroach"}
+    ),
+    ExpeditionSceneId.GLOOMWATER_BOG_NIGHT: frozenset(
+        {"feral-ghoul", "night-stalker", "mole-rat-pack", "glowing-ghoul", "glowing-radroach"}
+    ),
     ExpeditionSceneId.OUTSKIRTS_INTERCHANGE: frozenset({"raider", "feral-ghoul", "super-mutant"}),
     ExpeditionSceneId.RED_ROCKET: frozenset({"raider", "feral-ghoul", "radroach-swarm"}),
     ExpeditionSceneId.RAIDER_TOLLBOOTH: frozenset({"raider", "feral-ghoul", "radroach-swarm"}),

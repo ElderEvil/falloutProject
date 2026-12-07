@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.82.0 (2026-12-07)
+
+### Features
+
+* **frontend:** show who a dweller is in the party picker and the wasteland ([#1742](https://github.com/ElderEvil/falloutProject/issues/1742)) dfd9a69
+
 ## 3.81.1 (2026-12-07)
 
 ### Bug Fixes

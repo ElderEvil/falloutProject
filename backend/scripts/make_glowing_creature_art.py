@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import random
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
@@ -43,6 +44,11 @@ EYE_CORE = (235, 255, 235)
 EYE_HALO = (120, 255, 130)
 
 OUTLINE_CUTOFF = 0.06  # luminance below this is treated as line art
+
+# Assets whose shipped artwork is a generated repaint rather than this pass. The
+# script can still build a stand-in for them, but only when asked explicitly, so a
+# routine run never replaces better art with a derivation.
+GENERATED_ELSEWHERE = frozenset({"glowing-radroach"})
 
 # creature -> output file stem. The glowing ghoul is a distinct enemy key, so its
 # derivation does not simply prefix its source sprite's name.
@@ -100,6 +106,44 @@ def radial(radius: int, colour: tuple[int, int, int], peak_alpha: int, falloff: 
     dot = Image.new("RGBA", (diameter, diameter), (*colour, 0))
     dot.putalpha(gradient.point(to_alpha))
     return dot
+
+
+# asset -> (grain radius in px, strength as a fraction of full range) for the
+# noise map applied on top. Irradiated carapace should read as rough and mottled
+# rather than as flat lacquer, which is also what stops a generated repaint from
+# looking like glossy plastic.
+TEXTURE: dict[str, tuple[float, float]] = {
+    "glowing-ghoul": (2.5, 0.10),
+    "glowing-radroach": (1.2, 0.42),
+}
+
+
+def noise_map(size: tuple[int, int], grain: float, seed: int) -> Image.Image:
+    """Two-octave Gaussian value noise: coarse mottling plus fine grain.
+
+    `random` is seeded before each effect_noise call, since Pillow draws the field
+    from the module-level generator — without it every run would texture differently.
+    """
+    random.seed(seed)
+    coarse_scale = max(4, int(grain * 6))
+    width, height = max(2, size[0] // coarse_scale), max(2, size[1] // coarse_scale)
+    coarse = Image.effect_noise((width, height), 128).resize(size, Image.Resampling.BICUBIC)
+    random.seed(seed + 1)
+    fine = Image.effect_noise(size, 110).filter(ImageFilter.GaussianBlur(grain))
+    return Image.blend(coarse, fine, 0.55)
+
+
+def apply_noise(body: Image.Image, asset: str) -> Image.Image:
+    """Modulate a finished asset with a noise map, preserving alpha."""
+    grain, strength = TEXTURE.get(asset, (0.0, 0.0))
+    if strength <= 0:
+        return body
+
+    noise = noise_map(body.size, grain, seed=sum(asset.encode()))
+    lut = [max(0, min(255, round(255 * (1 + (value / 255 - 0.5) * strength)))) for value in range(256)]
+    textured = ImageChops.multiply(body.convert("RGB"), noise.point(lut).convert("RGB"))
+    textured.putalpha(body.getchannel("A"))
+    return textured
 
 
 def _rim_alpha(value: int) -> int:
@@ -166,6 +210,7 @@ def build(creature: str, source: pathlib.Path, target: pathlib.Path) -> None:
 
     body = Image.new("RGBA", size, (0, 0, 0, 0))
     body.paste(green, (PAD, PAD), green)
+    body = apply_noise(body, OUTPUT_STEMS[creature])
 
     eyes = eyes_layer(size, EYES[creature])
     eye_bloom = Image.new("RGBA", size, (*EYE_HALO, 0))
@@ -186,15 +231,43 @@ def build(creature: str, source: pathlib.Path, target: pathlib.Path) -> None:
     print(f"wrote {target.name} ({target.stat().st_size} bytes, {out.size[0]}x{out.size[1]}) from {source.name}")
 
 
+def texture_asset(asset: str) -> None:
+    """Apply the noise map in place to an already-assembled asset."""
+    path = ASSEMBLED / f"{asset}.webp"
+    body = Image.open(path).convert("RGBA")
+    textured = apply_noise(body, asset)
+    textured.save(path, "WEBP", quality=90, method=6)
+    print(f"textured {path.name} ({path.stat().st_size} bytes, {textured.size[0]}x{textured.size[1]})")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("creatures", nargs="*", default=sorted(EYES), help="creature keys (default: all)")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="overwrite assets listed in GENERATED_ELSEWHERE with the derived stand-in",
+    )
+    parser.add_argument(
+        "--texture",
+        action="store_true",
+        help="apply the noise map in place to the named assembled assets instead of building them",
+    )
     arguments = parser.parse_args()
+
+    if arguments.texture:
+        for asset in arguments.creatures or sorted(TEXTURE):
+            texture_asset(asset)
+        return
 
     for creature in arguments.creatures:
         if creature not in EYES:
             parser.error(f"no eye points recorded for {creature!r}; add them to EYES first")
-        build(creature, ASSEMBLED / f"{creature}.webp", ASSEMBLED / f"{OUTPUT_STEMS[creature]}.webp")
+        target = ASSEMBLED / f"{OUTPUT_STEMS[creature]}.webp"
+        if target.stem in GENERATED_ELSEWHERE and not arguments.force:
+            print(f"skipping {target.name}: shipped art is a generated repaint (use --force for the stand-in)")
+            continue
+        build(creature, ASSEMBLED / f"{creature}.webp", target)
 
 
 if __name__ == "__main__":

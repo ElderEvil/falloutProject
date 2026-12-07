@@ -37,10 +37,9 @@ Prompts for the four additional creatures and the Yao Guai revision are recorded
 
 ## Glowing variants
 
-`assembled/glowing-ghoul.webp` and `assembled/glowing-radroach.webp` are not separate
-generations: each is the assembled base sprite with an emission pass applied, so the
-enemy keeps its original silhouette and reads as the same monster after a bad decade in
-the Glow. The pass mirrors the in-game Glowing One, which is luminous all over rather
+`assembled/glowing-ghoul.webp` is the assembled Feral Ghoul sprite with an emission pass
+applied, so the enemy keeps its original silhouette and reads as the same monster after
+a bad decade in the Glow. The pass mirrors the in-game Glowing One, which is luminous all over rather
 than merely tinted: luminance is remapped to a green ramp (deep shadow green through
 vivid emission green to a pale hot core) with the original black outlines preserved, a
 tight rim glow and a wide soft bloom are composited behind the sprite from blurred
@@ -52,12 +51,27 @@ base sprite changes rather than hand-painting the glow; eye positions live in th
 not prefix its source name: the derived file for the feral ghoul is named for the enemy
 key, which `OUTPUT_STEMS` records.
 
-The feral ghoul sprite already carries its own shading, so it needs none. The radroach
-art is almost flat, so it gets the `SHADING` blend: a bottom-heavy blend toward the
-shadow green plus a dark band just inside the silhouette, which is how the in-game
-glowing radroach separates its plates from the glow. It approximates that sprite rather
-than matching it — the reference is a hand-painted render with shadow shapes this pass
-cannot invent from flat line art.
+`assembled/glowing-radroach.webp` is a **generated repaint**, not a derivation: the
+emission pass could only approximate the in-game glowing radroach, whose plates carry
+painted shadow shapes that flat line art cannot supply. It was edited from
+`radroach.webp` against the in-game sprite as reference; the prompt and reference URL are
+recorded in `assembled/generation-prompts.json`, and the cutout (flood-filled from white,
+edge pixels recoloured to emission green so the glow rim reads green on the game
+background) is described there too.
+
+The repaint is deliberately flat — two tones per plate, no gloss — and then given a
+two-octave noise map so the carapace reads as rough irradiated tissue instead of lacquer:
+coarse mottling plus fine grain, multiplied over the body with alpha preserved. The same
+script applies it in place to a finished asset:
+
+    .venv/bin/python scripts/make_glowing_creature_art.py --texture glowing-radroach
+
+Grain and strength per asset live in `TEXTURE`, and the noise is seeded per asset name so
+a re-run reproduces the same field rather than a new one.
+
+The emission pass still carries `radroach` in its `EYES`/`SHADING` tables so a stand-in
+can be built, but `GENERATED_ELSEWHERE` makes a routine run skip it: use `--force` if
+the generated art ever needs replacing with the derivation.
 
 ## Raider
 

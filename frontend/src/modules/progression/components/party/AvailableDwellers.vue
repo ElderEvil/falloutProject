@@ -2,7 +2,15 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
-import { getDwellerDisplayName, type DwellerShort } from '@/modules/dwellers/models/dweller'
+import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import {
+  ABILITY_CONFIG,
+  getDwellerDisplayName,
+  getHealthPercentage,
+  getHighestSpecialKey,
+  RARITY_CONFIG_MAP,
+  type DwellerShort,
+} from '@/modules/dwellers/models/dweller'
 import type { BlockedDweller } from '@/modules/dwellers/models/eligibility'
 
 interface Props {
@@ -32,6 +40,18 @@ const partyFull = computed(() => props.selectedIds.length >= props.maxPartySize)
 const isUnavailable = (dwellerId: string) => partyFull.value && !isSelected(dwellerId)
 const getDwellerName = (dweller: DwellerShort) => getDwellerDisplayName(dweller)
 const getDwellerLevel = (dweller: DwellerShort) => dweller.level || 1
+const getDwellerRarity = (dweller: DwellerShort) => RARITY_CONFIG_MAP[dweller.rarity]?.label ?? ''
+const getDwellerTopSpecial = (dweller: DwellerShort) => {
+  const key = getHighestSpecialKey(dweller)
+  return `${ABILITY_CONFIG[key].letter} ${dweller[key]}`
+}
+const getDwellerHealth = (dweller: DwellerShort) => Math.round(getHealthPercentage(dweller))
+const getDwellerHealthClass = (dweller: DwellerShort) => {
+  const percent = getDwellerHealth(dweller)
+  if (percent < 25) return 'text-danger'
+  if (percent < 50) return 'text-warning'
+  return 'text-theme-primary/60'
+}
 
 function toggle(dwellerId: string) {
   if (!isUnavailable(dwellerId)) emit('toggle', dwellerId)
@@ -92,13 +112,29 @@ function toggle(dwellerId: string) {
             class="size-4"
           />
         </div>
+        <DwellerPortrait
+          class="dweller-portrait shrink-0"
+          :thumbnail-url="dweller.thumbnail_url"
+          :alt="getDwellerName(dweller)"
+          :zoom="false"
+          image-class="size-8 rounded-sm object-cover"
+          fallback-class="size-5 text-theme-primary/50"
+        />
         <div class="dweller-info flex min-w-0 flex-1 flex-col">
           <span class="dweller-name wrap-anywhere text-sm font-bold text-theme-primary">{{
             getDwellerName(dweller)
           }}</span>
-          <span class="dweller-stats text-xs text-theme-primary/60"
-            >Level {{ getDwellerLevel(dweller) }}</span
-          >
+          <span class="dweller-stats flex flex-wrap items-center gap-x-1.5 text-xs">
+            <span class="text-theme-primary/60">Lv {{ getDwellerLevel(dweller) }}</span>
+            <span class="text-theme-primary/40" aria-hidden="true">·</span>
+            <span class="text-theme-primary/60">{{ getDwellerRarity(dweller) }}</span>
+            <span class="text-theme-primary/40" aria-hidden="true">·</span>
+            <span class="text-theme-primary/60">{{ getDwellerTopSpecial(dweller) }}</span>
+            <span class="text-theme-primary/40" aria-hidden="true">·</span>
+            <span class="dweller-health font-bold" :class="getDwellerHealthClass(dweller)"
+              >HP {{ getDwellerHealth(dweller) }}%</span
+            >
+          </span>
         </div>
         <div v-if="dweller.status !== 'idle'" class="dweller-status shrink-0">
           <Badge variant="outline" class="text-xs border-warning/60 text-warning">

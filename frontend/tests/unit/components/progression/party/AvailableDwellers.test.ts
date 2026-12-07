@@ -6,13 +6,32 @@ import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
 vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<i />', props: [] }))
 
-const dweller = (id: string, firstName: string, status = 'idle', level = 1): DwellerShort =>
+const dweller = (
+  id: string,
+  firstName: string,
+  status = 'idle',
+  level = 1,
+  overrides: Partial<DwellerShort> = {}
+): DwellerShort =>
   ({
     id,
     first_name: firstName,
     last_name: 'Dweller',
     level,
     status,
+    thumbnail_url: `/static/dweller_thumbnails/${id}.png`,
+    health: 100,
+    max_health: 100,
+    radiation: 0,
+    rarity: 'common',
+    strength: 3,
+    perception: 4,
+    endurance: 5,
+    charisma: 2,
+    intelligence: 8,
+    agility: 6,
+    luck: 1,
+    ...overrides,
   }) as DwellerShort
 
 const mountList = (props: Record<string, unknown> = {}) =>
@@ -43,6 +62,45 @@ describe('AvailableDwellers', () => {
 
     await items[0].trigger('click')
     expect(wrapper.emitted('toggle')).toEqual([['a']])
+  })
+
+  it('identifies each candidate with a portrait, level, rarity, top SPECIAL and health', () => {
+    const wrapper = mountList({
+      dwellers: [
+        dweller('a', 'Lucy', 'idle', 12, {
+          rarity: 'rare',
+          health: 82,
+          max_health: 100,
+          thumbnail_url: '/static/dweller_thumbnails/lucy.png',
+        }),
+      ],
+    })
+
+    const portrait = wrapper.find('.dweller-item img')
+    expect(portrait.exists()).toBe(true)
+    expect(portrait.attributes('alt')).toBe('Lucy Dweller')
+    expect(portrait.attributes('src')).toContain('/static/dweller_thumbnails/lucy.png')
+
+    const meta = wrapper.find('.dweller-stats').text()
+    expect(meta).toContain('Lv 12')
+    expect(meta).toContain('Rare')
+    expect(meta).toContain('I 8')
+    expect(meta).toContain('HP 82%')
+  })
+
+  it('tints low and critical health so a damaged pick reads at a glance', () => {
+    const wrapper = mountList({
+      dwellers: [
+        dweller('a', 'Lucy', 'idle', 5, { health: 40 }),
+        dweller('b', 'Max', 'idle', 5, { health: 10 }),
+      ],
+    })
+
+    const [hurt, critical] = wrapper.findAll('.dweller-health')
+    expect(hurt.text()).toBe('HP 40%')
+    expect(hurt.classes()).toContain('text-warning')
+    expect(critical.text()).toBe('HP 10%')
+    expect(critical.classes()).toContain('text-danger')
   })
 
   it('exposes checkbox semantics bound to the selected state', () => {

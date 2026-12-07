@@ -368,6 +368,23 @@ export function getHighestSpecial(dweller: Pick<Dweller, SpecialLetter>): Specia
   return SPECIAL_LETTER_TO_STAT[best]
 }
 
+/**
+ * Highest SPECIAL for roster rows. `DwellerReadLess` carries the long stat names
+ * instead of the S–L fields, so map them onto the ranking helper rather than
+ * re-deriving the tie-break order.
+ */
+export function getHighestSpecialKey(dweller: Pick<DwellerShort, SpecialKey>): SpecialKey {
+  return getHighestSpecial({
+    S: dweller.strength,
+    P: dweller.perception,
+    E: dweller.endurance,
+    C: dweller.charisma,
+    I: dweller.intelligence,
+    A: dweller.agility,
+    L: dweller.luck,
+  })
+}
+
 /** Radiation as a 0-100 share of a dweller's maximum health. */
 export function getRadiationPercentage(
   radiation: number | null | undefined,

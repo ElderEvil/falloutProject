@@ -212,6 +212,69 @@ describe('WastelandPanel', () => {
     })
   })
 
+  it('names an explorer who is missing from the short roster', async () => {
+    explorationStore.activeExplorations = {
+      'exploration-9': {
+        id: 'exploration-9',
+        dweller_id: 'dweller-9',
+        status: 'active',
+        duration: 4,
+        start_time: new Date().toISOString(),
+        total_distance: 3,
+        loot_collected: [],
+        total_caps_found: 0,
+        enemies_encountered: 0,
+      } as never,
+    }
+    // The overview's roster never contains explorers (they are away), so only the
+    // detailed map can supply the name and portrait.
+    dwellerStore.dwellers = []
+    dwellerStore.detailedDwellers = {
+      'dweller-9': {
+        id: 'dweller-9',
+        first_name: 'Nora',
+        last_name: 'Quinn',
+        image_url: '/static/dweller_images/nora.png',
+        thumbnail_url: '/static/dweller_thumbnails/nora.png',
+        health: 80,
+        max_health: 100,
+        radiation: 0,
+      } as never,
+    }
+
+    const wrapper = mountPanel({ ActiveExplorationList: false })
+    await flushPromises()
+
+    const card = wrapper.find('.explorer-card')
+    expect(card.text()).toContain('Nora Quinn')
+    const portrait = card.find('img')
+    expect(portrait.attributes('alt')).toBe('Nora Quinn')
+    expect(portrait.attributes('src')).toContain('/static/dweller_images/nora.png')
+  })
+
+  it('falls back to a plain Dweller label when neither record is loaded', async () => {
+    explorationStore.activeExplorations = {
+      'exploration-9': {
+        id: 'exploration-9',
+        dweller_id: 'missing',
+        status: 'active',
+        duration: 4,
+        start_time: new Date().toISOString(),
+        total_distance: 0,
+        loot_collected: [],
+        total_caps_found: 0,
+        enemies_encountered: 0,
+      } as never,
+    }
+    dwellerStore.dwellers = []
+    dwellerStore.detailedDwellers = {}
+
+    const wrapper = mountPanel({ ActiveExplorationList: false })
+    await flushPromises()
+
+    expect(wrapper.find('.explorer-card').text()).toContain('Dweller')
+  })
+
   it('does not reopen a manually acknowledged completion report from its SSE event', async () => {
     const rewards = { caps: 100, items: [], experience: 25, distance: 8 }
     explorationStore.activeExplorations = {

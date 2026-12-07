@@ -88,7 +88,7 @@ describe('AvailableDwellers', () => {
     expect(meta).toContain('HP 82%')
   })
 
-  it('tints low and critical health so a damaged pick reads at a glance', () => {
+  it('marks low and critical health so a damaged pick reads at a glance', () => {
     const wrapper = mountList({
       dwellers: [
         dweller('a', 'Lucy', 'idle', 5, { health: 40 }),
@@ -98,9 +98,9 @@ describe('AvailableDwellers', () => {
 
     const [hurt, critical] = wrapper.findAll('.dweller-health')
     expect(hurt.text()).toBe('HP 40%')
-    expect(hurt.classes()).toContain('text-warning')
+    expect(hurt.attributes('data-health-tone')).toBe('warning')
     expect(critical.text()).toBe('HP 10%')
-    expect(critical.classes()).toContain('text-danger')
+    expect(critical.attributes('data-health-tone')).toBe('critical')
   })
 
   it('exposes checkbox semantics bound to the selected state', () => {

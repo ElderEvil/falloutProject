@@ -46,11 +46,16 @@ const getDwellerTopSpecial = (dweller: DwellerShort) => {
   return `${ABILITY_CONFIG[key].letter} ${dweller[key]}`
 }
 const getDwellerHealth = (dweller: DwellerShort) => Math.round(getHealthPercentage(dweller))
-const getDwellerHealthClass = (dweller: DwellerShort) => {
+const HEALTH_TONE_CLASSES = {
+  ok: 'text-theme-primary/60',
+  warning: 'text-warning',
+  critical: 'text-danger',
+} as const
+const getDwellerHealthTone = (dweller: DwellerShort) => {
   const percent = getDwellerHealth(dweller)
-  if (percent < 25) return 'text-danger'
-  if (percent < 50) return 'text-warning'
-  return 'text-theme-primary/60'
+  if (percent < 25) return 'critical'
+  if (percent < 50) return 'warning'
+  return 'ok'
 }
 
 function toggle(dwellerId: string) {
@@ -131,7 +136,10 @@ function toggle(dwellerId: string) {
             <span class="text-theme-primary/40" aria-hidden="true">·</span>
             <span class="text-theme-primary/60">{{ getDwellerTopSpecial(dweller) }}</span>
             <span class="text-theme-primary/40" aria-hidden="true">·</span>
-            <span class="dweller-health font-bold" :class="getDwellerHealthClass(dweller)"
+            <span
+              class="dweller-health font-bold"
+              :class="HEALTH_TONE_CLASSES[getDwellerHealthTone(dweller)]"
+              :data-health-tone="getDwellerHealthTone(dweller)"
               >HP {{ getDwellerHealth(dweller) }}%</span
             >
           </span>

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.81.0 (2026-12-07)
+
+### Features
+
+* **encounters:** add glowing ghoul and radroach enemies ([#1726](https://github.com/ElderEvil/falloutProject/issues/1726)) 53dbe1c
+
 ## 3.80.0 (2026-12-07)
 
 ### Features

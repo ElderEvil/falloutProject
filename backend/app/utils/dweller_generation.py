@@ -6,8 +6,6 @@ import random
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from faker import Faker
-
 from app.core.enums import AgeGroupEnum, ContentProvenanceEnum, GenderEnum, RarityEnum
 from app.core.game_config import game_config
 from app.options.presets import archetypes
@@ -18,8 +16,9 @@ from app.utils.dwellers import (
     _max_health_for_level,
     _roll_identity,
     elder_birth_threshold,
-    fake,
+    get_faker,
     get_race_based_name,
+    get_seeded_faker,
     get_stats_by_rarity,
     rarity_level_bounds,
     roll_spawn_birth_date,
@@ -29,6 +28,8 @@ from app.utils.time import utcnow
 
 if TYPE_CHECKING:
     from types import ModuleType
+
+    from faker import Faker
 
     from app.schemas.dweller_catalog import DwellerArchetype
 
@@ -102,9 +103,7 @@ def create_random_common_dweller(
     dweller (pregen CLI --seed).
     """
     rng: random.Random | ModuleType = random.Random(seed) if seed is not None else random
-    faker: Faker = Faker() if seed is not None else fake
-    if seed is not None:
-        faker.seed_instance(seed)
+    faker: Faker = get_seeded_faker(seed) if seed is not None else get_faker()
 
     gender = gender or rng.choice(list(GenderEnum))
     stats = get_stats_by_rarity(rarity, rng)

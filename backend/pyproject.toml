@@ -18,7 +18,6 @@ dependencies = [
     "pillow>=13.0.0",
     "pydantic>=2.14.0,<2.15",
     "pydantic-settings>=2.15.0,<3",
-    "pydantic-extra-types>=2.11.0",
     "PyJWT>=2.9.0",
     "redis>=8.1.0",
     "sqlalchemy>=2.1,<2.2",
@@ -33,13 +32,7 @@ dependencies = [
     "uvloop>=0.21.0; sys_platform != 'win32'",
     "fastapi-guard>=7.7.0,<9",
     "beautifulsoup4>=4.15.0",
-    "cryptography>=50.0.0",
     "guard-core>=3.12.0,<5",
-]
-
-[project.optional-dependencies]
-typesafe = [
-    "pydantic-ai-slim[typesafe]>=2.65.0",
 ]
 
 [dependency-groups]

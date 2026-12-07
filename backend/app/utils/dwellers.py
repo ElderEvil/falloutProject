@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import random
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
-
-from faker import Faker
 
 from app.core.enums import GenderEnum, RarityEnum, SynthTypeEnum
 from app.core.game_config import game_config
@@ -22,12 +21,29 @@ from app.utils.leveling import calculate_xp_required
 if TYPE_CHECKING:
     from types import ModuleType
 
-fake: Faker = Faker()
+    from faker import Faker
+
+
+@lru_cache(maxsize=1)
+def get_faker() -> Faker:
+    """Shared Faker, built on first draw: importing and building it costs ~120 ms of process startup."""
+    from faker import Faker
+
+    return Faker()
+
+
+def get_seeded_faker(seed: int) -> Faker:
+    """Isolated Faker with a fixed seed, so seeded draws never disturb the shared instance."""
+    from faker import Faker
+
+    seeded = Faker()
+    seeded.seed_instance(seed)
+    return seeded
 
 
 def get_gender_based_name(gender: GenderEnum, faker: Faker | None = None) -> str:
     """Generate a gender-based first name for production use."""
-    source = faker if faker is not None else fake
+    source = faker if faker is not None else get_faker()
     return source.first_name_male() if gender == GenderEnum.MALE else source.first_name_female()
 
 

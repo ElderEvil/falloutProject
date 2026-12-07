@@ -33,13 +33,12 @@ def _roll_lunchbox_rarity() -> RarityEnum:
 
 def _lunchbox_common_dweller_data(level: int, rarity: RarityEnum) -> dict[str, Any]:
     """Build the procedural fallback used for common lunchbox dwellers."""
-    from app.utils.dwellers import fake as name_faker
-    from app.utils.dwellers import get_gender_based_name
+    from app.utils.dwellers import get_faker, get_gender_based_name
 
     gender = random.choice([GenderEnum.MALE, GenderEnum.FEMALE])
     return {
         "first_name": get_gender_based_name(gender),
-        "last_name": name_faker.last_name(),
+        "last_name": get_faker().last_name(),
         "rarity": rarity,
         "level": level,
         "gender": gender,

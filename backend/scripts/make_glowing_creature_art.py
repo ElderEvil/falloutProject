@@ -113,7 +113,6 @@ def radial(radius: int, colour: tuple[int, int, int], peak_alpha: int, falloff: 
 # rather than as flat lacquer, which is also what stops a generated repaint from
 # looking like glossy plastic.
 TEXTURE: dict[str, tuple[float, float]] = {
-    "glowing-ghoul": (2.5, 0.10),
     "glowing-radroach": (1.2, 0.42),
 }
 
@@ -179,10 +178,14 @@ def shade(body: Image.Image, creature: str) -> Image.Image:
 def glow_layer(
     alpha: Image.Image, size: tuple[int, int], radius: int, colour: tuple[int, int, int], strength: float
 ) -> Image.Image:
-    layer = Image.new("RGBA", size, (0, 0, 0, 0))
-    patch = Image.new("RGBA", alpha.size, (*colour, 0))
-    patch.putalpha(alpha.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: int(v * strength)))
-    layer.paste(patch, (PAD, PAD), patch)
+    # Blur on the padded canvas: blurring at source size and pasting afterwards cuts
+    # the bloom off at the sprite's own edge, where the silhouette reaches the border.
+    padded = Image.new("L", size, 0)
+    padded.paste(alpha, (PAD, PAD))
+    bloom = padded.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: int(v * strength))
+
+    layer = Image.new("RGBA", size, (*colour, 0))
+    layer.putalpha(bloom)
     return layer
 
 
@@ -209,7 +212,7 @@ def build(creature: str, source: pathlib.Path, target: pathlib.Path) -> None:
     green = shade(green, creature)
 
     body = Image.new("RGBA", size, (0, 0, 0, 0))
-    body.paste(green, (PAD, PAD), green)
+    body.alpha_composite(green, (PAD, PAD))
     body = apply_noise(body, OUTPUT_STEMS[creature])
 
     eyes = eyes_layer(size, EYES[creature])
@@ -218,7 +221,7 @@ def build(creature: str, source: pathlib.Path, target: pathlib.Path) -> None:
 
     out = Image.new("RGBA", size, (0, 0, 0, 0))
     for layer in (
-        glow_layer(alpha, size, radius=36, colour=BLOOM_COLOUR, strength=1.0),
+        glow_layer(alpha, size, radius=36, colour=BLOOM_COLOUR, strength=0.5),
         glow_layer(alpha, size, radius=5, colour=RIM_COLOUR, strength=0.9),
         body,
         eye_bloom,

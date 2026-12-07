@@ -10,7 +10,8 @@ import {
 } from '@/core/components/ui/tooltip'
 import { getItemIcon } from '@/core/models/items'
 import type { Exploration } from '@/modules/exploration/stores/exploration'
-import type { Dweller, DetailedDweller } from '@/modules/dwellers/models/dweller'
+import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import type { DetailedDweller, DwellerShort } from '@/modules/dwellers/models/dweller'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
 import {
   canRecall,
@@ -22,8 +23,8 @@ import ExplorerActions from './ExplorerActions.vue'
 
 interface Props {
   explorations: Exploration[]
-  dwellers: Dweller[]
-  detailedDwellers: Record<string, DetailedDweller>
+  dwellers: DwellerShort[]
+  detailedDwellers: Record<string, DetailedDweller | null>
   vaultId: string
 }
 
@@ -62,8 +63,16 @@ const getDwellerPet = (dwellerId: string) => {
 
 // Status badges prefer the detailed record (live vitals) but fall back to the
 // roster dweller so the AT RISK chip still works before details load.
-const getDwellerForBadges = (dwellerId: string): DetailedDweller | Dweller | null =>
+const getDwellerForBadges = (dwellerId: string): DetailedDweller | DwellerShort | null =>
   getDetailedDweller(dwellerId) ?? getDwellerById(dwellerId) ?? null
+
+// Explorers are away from the vault, so the short roster often omits them —
+// the detailed record is the only place their name and portrait survive.
+const getExplorerName = (dwellerId: string) =>
+  getDwellerDisplayName(getDwellerForBadges(dwellerId)) || 'Dweller'
+const getExplorerImage = (dwellerId: string) => getDetailedDweller(dwellerId)?.image_url ?? null
+const getExplorerThumbnail = (dwellerId: string) =>
+  getDwellerForBadges(dwellerId)?.thumbnail_url ?? null
 
 // Ready-to-collect first, then highest progress — keeps the actionable cards on top.
 const sortedExplorations = computed(() =>
@@ -96,9 +105,18 @@ const isReady = (exploration: Exploration) => isReadyToComplete(exploration)
         <div class="explorer-info">
           <div class="flex items-center justify-between gap-2">
             <div class="flex min-w-0 items-center gap-1.5">
-              <Icon icon="mdi:account" class="h-4 w-4 shrink-0 text-wasteland" />
+              <DwellerPortrait
+                class="explorer-portrait shrink-0"
+                :image-url="getExplorerImage(exploration.dweller_id)"
+                :thumbnail-url="getExplorerThumbnail(exploration.dweller_id)"
+                :alt="getExplorerName(exploration.dweller_id)"
+                :zoom="false"
+                object-position="center top"
+                image-class="h-6 w-6 rounded-sm object-cover"
+                fallback-class="h-4 w-4 text-wasteland"
+              />
               <span class="truncate text-xs font-bold text-wasteland">{{
-                getDwellerDisplayName(getDwellerById(exploration.dweller_id))
+                getExplorerName(exploration.dweller_id)
               }}</span>
             </div>
             <ExplorationStatusBadges
@@ -114,7 +132,7 @@ const isReady = (exploration: Exploration) => isReadyToComplete(exploration)
               :model-value="getProgressPercentage(exploration)"
               class="h-1.5 flex-1"
               :fill="'linear-gradient(90deg, rgb(205 133 63 / 0.6), rgb(205 133 63))'"
-              :aria-label="`Exploration progress for ${getDwellerById(exploration.dweller_id)?.first_name ?? 'dweller'}`"
+              :aria-label="`Exploration progress for ${getExplorerName(exploration.dweller_id)}`"
             />
             <span
               class="shrink-0 whitespace-nowrap rounded-full border border-[rgba(205,133,63,0.35)] bg-[rgba(205,133,63,0.1)] px-1.5 py-0.5 font-mono text-[0.65rem] font-bold text-wasteland"

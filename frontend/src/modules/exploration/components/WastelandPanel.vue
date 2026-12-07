@@ -14,11 +14,7 @@ import { useExplorationFinish } from '@/modules/exploration/composables/useExplo
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useToast } from '@/core/composables/useToast'
 import { usePolling } from '@/core/composables/usePolling'
-import {
-  canUseRadaway,
-  getDwellerDisplayName,
-  type Dweller,
-} from '@/modules/dwellers/models/dweller'
+import { canUseRadaway, getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
 import WastelandDropzone from '@/modules/exploration/components/WastelandDropzone.vue'
 import ActiveExplorationList from '@/modules/exploration/components/ActiveExplorationList.vue'
 import ExplorationDurationModal from '@/modules/exploration/components/ExplorationDurationModal.vue'
@@ -195,17 +191,6 @@ const closeRewardsModal = async () => {
   if (!(await refreshIfDirty())) return
   resetRewards()
 }
-
-// Type assertion: dwellerStore.dwellers is DwellerShort[] at runtime but
-// ActiveExplorationList expects Dweller[] (=DwellerReadFull). Both share
-// id/first_name/last_name — the only fields the component reads.
-const dwellerList = computed(() => dwellerStore.dwellers as unknown as Dweller[])
-
-// Type assertion: dwellerStore.detailedDwellers can contain null values but
-// ActiveExplorationList handles missing entries via `|| null` internally.
-const detailedDwellerMap = computed(
-  () => dwellerStore.detailedDwellers as unknown as Record<string, Dweller>
-)
 </script>
 
 <template>
@@ -213,8 +198,8 @@ const detailedDwellerMap = computed(
     <WastelandDropzone @drop-dweller="handleDropDweller" @drop-error="handleDropError">
       <ActiveExplorationList
         :explorations="activeExplorationsArray"
-        :dwellers="dwellerList"
-        :detailed-dwellers="detailedDwellerMap"
+        :dwellers="dwellerStore.dwellers"
+        :detailed-dwellers="dwellerStore.detailedDwellers"
         :vault-id="vaultId"
         @recall="recallDweller"
         @complete="handleCompleteExploration"

@@ -28,6 +28,13 @@
     "description": "A massive irradiated scorpion"
   },
   {
+    "name": "Glowing Ghoul",
+    "difficulty": 4,
+    "min_damage": 22,
+    "max_damage": 42,
+    "description": "A feral ghoul bloated with radiation, its skin glowing a sickly green"
+  },
+  {
     "name": "Deathclaw",
     "difficulty": 5,
     "min_damage": 30,

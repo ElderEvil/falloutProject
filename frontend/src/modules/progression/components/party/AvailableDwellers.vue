@@ -10,6 +10,7 @@ import {
   getHighestSpecialKey,
   RARITY_CONFIG_MAP,
   type DwellerShort,
+  type SpecialKey,
 } from '@/modules/dwellers/models/dweller'
 import type { BlockedDweller } from '@/modules/dwellers/models/eligibility'
 
@@ -41,6 +42,22 @@ const isUnavailable = (dwellerId: string) => partyFull.value && !isSelected(dwel
 const getDwellerName = (dweller: DwellerShort) => getDwellerDisplayName(dweller)
 const getDwellerLevel = (dweller: DwellerShort) => dweller.level || 1
 const getDwellerRarity = (dweller: DwellerShort) => RARITY_CONFIG_MAP[dweller.rarity]?.label ?? ''
+const SPECIAL_KEYS: SpecialKey[] = [
+  'strength',
+  'perception',
+  'endurance',
+  'charisma',
+  'intelligence',
+  'agility',
+  'luck',
+]
+// PartySelectionModal keeps a partial record when an eligible dweller is missing
+// from the roster, so stats can legitimately be absent — show nothing rather than
+// "I undefined" / "HP 0%".
+const hasSpecial = (dweller: DwellerShort) =>
+  SPECIAL_KEYS.every((key) => typeof dweller[key] === 'number')
+const hasHealth = (dweller: DwellerShort) =>
+  typeof dweller.max_health === 'number' && dweller.max_health > 0
 const getDwellerTopSpecial = (dweller: DwellerShort) => {
   const key = getHighestSpecialKey(dweller)
   return `${ABILITY_CONFIG[key].letter} ${dweller[key]}`
@@ -52,7 +69,8 @@ const HEALTH_TONE_CLASSES = {
   critical: 'text-danger',
 } as const
 const getDwellerHealthTone = (dweller: DwellerShort) => {
-  const percent = getDwellerHealth(dweller)
+  // Thresholds compare the unrounded percentage: 249/500 is still "low".
+  const percent = getHealthPercentage(dweller)
   if (percent < 25) return 'critical'
   if (percent < 50) return 'warning'
   return 'ok'
@@ -122,28 +140,39 @@ function toggle(dwellerId: string) {
             class="size-4"
           />
         </div>
-        <DwellerPortrait
-          class="dweller-portrait shrink-0"
-          :thumbnail-url="dweller.thumbnail_url"
-          :alt="getDwellerName(dweller)"
-          :zoom="false"
-          image-class="size-8 rounded-sm object-cover"
-          fallback-class="size-5 text-theme-primary/50"
-        />
+        <span
+          class="dweller-portrait-frame flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+        >
+          <DwellerPortrait
+            :thumbnail-url="dweller.thumbnail_url"
+            :alt="getDwellerName(dweller)"
+            :zoom="false"
+            image-class="size-full object-cover"
+            fallback-class="size-5 text-theme-primary/50"
+          />
+        </span>
         <div class="dweller-info flex min-w-0 flex-1 flex-col">
           <span class="dweller-name wrap-anywhere text-sm font-bold text-theme-primary">{{
             getDwellerName(dweller)
           }}</span>
           <span class="dweller-stats flex flex-wrap items-center gap-x-1.5 text-xs">
             <span class="text-theme-primary/60">Lv {{ getDwellerLevel(dweller) }}</span>
-            <span class="text-theme-primary/40" aria-hidden="true">·</span>
-            <span class="text-theme-primary/60">{{ getDwellerRarity(dweller) }}</span>
-            <span class="text-theme-primary/40" aria-hidden="true">·</span>
-            <span class="text-theme-primary/60">{{ getDwellerTopSpecial(dweller) }}</span>
-            <span class="text-theme-primary/40" aria-hidden="true">·</span>
-            <span class="dweller-health font-bold" v-bind="healthToneAttrs(dweller)"
-              >HP {{ getDwellerHealth(dweller) }}%</span
+            <span v-if="getDwellerRarity(dweller)" class="text-theme-primary/40" aria-hidden="true"
+              >·</span
             >
+            <span v-if="getDwellerRarity(dweller)" class="text-theme-primary/60">{{
+              getDwellerRarity(dweller)
+            }}</span>
+            <template v-if="hasSpecial(dweller)">
+              <span class="text-theme-primary/40" aria-hidden="true">·</span>
+              <span class="text-theme-primary/60">{{ getDwellerTopSpecial(dweller) }}</span>
+            </template>
+            <template v-if="hasHealth(dweller)">
+              <span class="text-theme-primary/40" aria-hidden="true">·</span>
+              <span class="dweller-health font-bold" v-bind="healthToneAttrs(dweller)"
+                >HP {{ getDwellerHealth(dweller) }}%</span
+              >
+            </template>
           </span>
         </div>
         <div v-if="dweller.status !== 'idle'" class="dweller-status shrink-0">

@@ -105,16 +105,19 @@ const isReady = (exploration: Exploration) => isReadyToComplete(exploration)
         <div class="explorer-info">
           <div class="flex items-center justify-between gap-2">
             <div class="flex min-w-0 items-center gap-1.5">
-              <DwellerPortrait
-                class="explorer-portrait shrink-0"
-                :image-url="getExplorerImage(exploration.dweller_id)"
-                :thumbnail-url="getExplorerThumbnail(exploration.dweller_id)"
-                :alt="getExplorerName(exploration.dweller_id)"
-                :zoom="false"
-                object-position="center top"
-                image-class="h-6 w-6 rounded-sm object-cover"
-                fallback-class="h-4 w-4 text-wasteland"
-              />
+              <span
+                class="explorer-portrait-frame flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+              >
+                <DwellerPortrait
+                  :image-url="getExplorerImage(exploration.dweller_id)"
+                  :thumbnail-url="getExplorerThumbnail(exploration.dweller_id)"
+                  :alt="getExplorerName(exploration.dweller_id)"
+                  :zoom="false"
+                  object-position="center top"
+                  image-class="size-full object-cover"
+                  fallback-class="size-4 text-wasteland"
+                />
+              </span>
               <span class="truncate text-xs font-bold text-wasteland">{{
                 getExplorerName(exploration.dweller_id)
               }}</span>

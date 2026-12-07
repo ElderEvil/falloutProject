@@ -103,6 +103,41 @@ describe('AvailableDwellers', () => {
     expect(critical.attributes('data-health-tone')).toBe('critical')
   })
 
+  it('reads the health threshold from the unrounded percentage', () => {
+    const wrapper = mountList({
+      dwellers: [
+        dweller('a', 'Near', 'idle', 5, { health: 249, max_health: 500 }),
+        dweller('b', 'Edge', 'idle', 5, { health: 124, max_health: 500 }),
+      ],
+    })
+
+    // 49.8% rounds to 50 for the label but is still the warning band; 24.8% rounds to 25 but is critical.
+    const [near, edge] = wrapper.findAll('.dweller-health')
+    expect(near.text()).toBe('HP 50%')
+    expect(near.attributes('data-health-tone')).toBe('warning')
+    expect(edge.text()).toBe('HP 25%')
+    expect(edge.attributes('data-health-tone')).toBe('critical')
+  })
+
+  it('renders no stat placeholders for an eligible dweller missing from the roster', () => {
+    // PartySelectionModal keeps a partial record for eligibility ids the roster has not loaded.
+    const partial = {
+      id: 'c',
+      first_name: 'Ghost',
+      last_name: null,
+      level: 1,
+      status: 'idle',
+    } as unknown as DwellerShort
+
+    const wrapper = mountList({ dwellers: [partial] })
+    const stats = wrapper.find('.dweller-stats').text()
+
+    expect(stats).toBe('Lv 1')
+    expect(stats).not.toContain('undefined')
+    expect(stats).not.toContain('HP')
+    expect(wrapper.find('.dweller-health').exists()).toBe(false)
+  })
+
   it('exposes checkbox semantics bound to the selected state', () => {
     const wrapper = mountList({
       dwellers: [dweller('a', 'Lucy'), dweller('b', 'Max')],

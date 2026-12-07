@@ -5,7 +5,7 @@ import WastelandDropzone from '@/modules/exploration/components/WastelandDropzon
 import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 afterEach(() => {
   useDwellerTapMove().clear()

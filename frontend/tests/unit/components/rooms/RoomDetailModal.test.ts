@@ -12,7 +12,7 @@ import { useIncidentStore } from '@/modules/combat/stores/incident'
 import axios from '@/core/plugins/axios'
 import { audioManager } from '@/core/audio/audioManager'
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 

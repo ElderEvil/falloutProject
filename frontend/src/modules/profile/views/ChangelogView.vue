@@ -3,7 +3,7 @@
  * ChangelogView - Full changelog page
  */
 import { ref, onMounted, computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Card, CardContent } from '@/core/components/ui/card'
 import { Button } from '@/core/components/ui/button'
 import { Input } from '@/core/components/ui/input'

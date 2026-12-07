@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
 import ArenaRing from '@/modules/rooms/components/ArenaRing.vue'

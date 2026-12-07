@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
 import { Badge } from '@/core/components/ui/badge'

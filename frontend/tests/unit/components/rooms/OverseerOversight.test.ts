@@ -6,7 +6,7 @@ import OverseerOversight from '@/modules/rooms/components/OverseerOversight.vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import type { PetitionBoard, PetitionCase } from '@/modules/social/models/petition'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const { getBoard, recall, rule } = vi.hoisted(() => ({
   getBoard: vi.fn(),

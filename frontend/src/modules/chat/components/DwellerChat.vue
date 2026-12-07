@@ -2,7 +2,7 @@
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { chatApi } from '@/modules/chat/api/chat'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useEmailVerificationResend } from '@/modules/auth/composables/useEmailVerificationResend'

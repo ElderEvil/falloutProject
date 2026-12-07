@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/core/components/ui/card'
 import { useAuthStore } from '@/modules/auth/stores/auth'

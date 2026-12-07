@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UserRound, PawPrint } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import type { ArenaFighter, ArenaRoomState } from '../api/arena'
 import { creatureKeyOf } from '../models/arena'
@@ -291,7 +291,7 @@ const actionFor = (fighter: ArenaFighter) => {
                       { '-scale-x-100': team.side === 'B' && fighter.is_robot },
                     ]"
                   />
-                  <PawPrint v-else class="size-full text-danger" />
+                  <Icon icon="lucide:paw-print" v-else class="size-full text-danger" />
                 </template>
                 <DwellerPortrait
                   v-else
@@ -304,7 +304,8 @@ const actionFor = (fighter: ArenaFighter) => {
                   image-class="size-full object-contain drop-shadow-lg"
                   fallback-class="hidden"
                 />
-                <UserRound
+                <Icon
+                  icon="lucide:user-round"
                   v-if="
                     !fighter.is_creature &&
                     !fighter.is_robot &&

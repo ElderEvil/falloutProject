@@ -2,6 +2,13 @@
 import { beforeEach } from 'vite-plus/test'
 import apiClient from '@/core/plugins/axios'
 
+// Register the shipped icon subset, as main.ts does. Without it every <Icon> would render
+// nothing in tests, so components would silently look glyphless.
+import iconSubset from '@/core/icons/offline-icons.json'
+import { registerOfflineIcons } from '@/core/icons/offline'
+
+registerOfflineIcons(iconSubset)
+
 // Never let tests hit the network: jsdom XHRs settle on macrotasks and can
 // outlive the test file, crashing the vitest worker with
 // EnvironmentTeardownError ("Closing rpc while onUserConsoleLog was pending")

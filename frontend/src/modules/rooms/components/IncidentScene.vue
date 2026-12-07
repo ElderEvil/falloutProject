@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { Icon } from '@iconify/vue'
-import { ShieldAlert, UserRound } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Progress } from '@/core/components/ui/progress'
 import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
@@ -313,11 +312,11 @@ const actorStyle = (responder: IncidentParticipant) => ({
                   :zoom="false"
                   prefer-thumbnail
                 />
-                <UserRound
+                <Icon
+                  icon="lucide:user-round"
                   v-else
                   class="h-full w-full max-w-16 text-theme-primary drop-shadow-lg"
-                  :aria-label="responder.name"
-                  role="img"
+                  v-bind="{ role: 'img', 'aria-label': responder.name }"
                 />
               </CombatantMotion>
               <CombatPet
@@ -420,11 +419,11 @@ const actorStyle = (responder: IncidentParticipant) => ({
                 @error="creatureFailed"
               />
             </div>
-            <UserRound
+            <Icon
+              icon="lucide:user-round"
               v-else-if="incident.type === 'raider_attack'"
               class="size-full text-danger drop-shadow-lg"
-              role="img"
-              aria-label="Raider"
+              v-bind="{ role: 'img', 'aria-label': 'Raider' }"
             />
             <Icon
               v-else
@@ -444,7 +443,7 @@ const actorStyle = (responder: IncidentParticipant) => ({
           {{ displayedProgress.target }}</span
         >
         <span class="flex shrink-0 items-center gap-1 text-warning"
-          ><ShieldAlert class="size-3.5" aria-hidden="true" />{{
+          ><Icon icon="lucide:shield-alert" class="size-3.5" :ariaHidden="true" />{{
             incident.risk.rooms_affected
           }}
           room{{ incident.risk.rooms_affected === 1 ? '' : 's' }} affected</span

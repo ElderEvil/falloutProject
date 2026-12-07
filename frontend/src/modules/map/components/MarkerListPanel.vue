@@ -2,7 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { Button } from '@/core/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/core/components/ui/tabs'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type {
   ExpeditionSiteMarkerRead,
   MarkerClickPayload,

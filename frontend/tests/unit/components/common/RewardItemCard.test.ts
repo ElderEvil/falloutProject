@@ -3,7 +3,7 @@ import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
 import RewardItemCard from '@/core/components/common/RewardItemCard.vue'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const mountCard = (props: Record<string, unknown>) => mount(RewardItemCard, { props })
 

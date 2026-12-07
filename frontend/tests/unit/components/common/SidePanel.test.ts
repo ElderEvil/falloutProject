@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { nextTick } from 'vue'
 import SidePanel from '@/core/components/common/SidePanel.vue'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // The panel reads the world-event flag for its "Relay" entry; keep it off here while
 // leaving the gated Envoy Terminal entry on, so the base navigation stays complete.

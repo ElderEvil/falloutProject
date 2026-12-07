@@ -13,7 +13,7 @@ import HappinessDashboard from '../components/HappinessDashboard.vue'
 import { useActivateRadio } from '../composables/useActivateRadio'
 import { useHappinessDashboard } from '../composables/useHappinessDashboard'
 import { Button } from '@/core/components/ui/button'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 
 const { isCollapsed } = useSidePanel()
 const router = useRouter()

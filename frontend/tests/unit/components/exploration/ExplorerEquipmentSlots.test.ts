@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import { createIconifyMock } from '../../helpers/mocks'
 import ExplorerEquipmentSlots from '@/modules/exploration/components/ExplorerEquipmentSlots.vue'
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-mock" :data-icon="icon" />' })
 )
 

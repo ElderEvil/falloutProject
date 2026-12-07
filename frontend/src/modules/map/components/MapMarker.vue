@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch, type CSSProperties } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { getStaticImageUrl, normalizeImageUrl } from '@/core/utils/image'
 import { MARKER_GLYPH_SIZE, markerTypeMeta, type MarkerType } from '../models/markerTypeMeta'
 import { shapeMeta, type MarkerShape } from '../models/markerShape'

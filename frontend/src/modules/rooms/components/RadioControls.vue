@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import type { RecruitOddsCopy } from '@/modules/rooms/models/radioRecruitOdds'
 import { Alert } from '@/core/components/ui/alert'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Heart } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import type { CombatSkillIcon as SkillIconKey } from '@/modules/combat/models/playback'
 import { Button } from '@/core/components/ui/button'
@@ -64,7 +64,11 @@ const actionPulsing = computed(
       >{{ name }}</span
     >
     <div class="flex min-h-4 items-center gap-1">
-      <Heart class="size-3 shrink-0 fill-danger text-danger" aria-hidden="true" />
+      <Icon
+        icon="lucide:heart"
+        class="size-3 shrink-0 fill-danger text-danger"
+        :ariaHidden="true"
+      />
       <Progress
         size="xs"
         :tone="tone"

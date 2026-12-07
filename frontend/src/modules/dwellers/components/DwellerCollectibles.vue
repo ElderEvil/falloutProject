@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { useAuthStore } from '@/modules/auth/stores/auth'

@@ -21,7 +21,7 @@ vi.mock('@/modules/dwellers/services/dwellerService', () => ({
     .mockResolvedValue({ races: [], factions_by_race: {}, states_by_race: {} }),
 }))
 
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<span class="icon-mock" />' }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<span class="icon-mock" />' }))
 
 enableAutoUnmount(afterEach)
 

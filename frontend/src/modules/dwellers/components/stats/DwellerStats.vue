@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import type { Dweller } from '../../models/dweller'
 import { describeBonusSources, getSpecialBreakdown } from '../../models/specialBreakdown'

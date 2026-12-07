@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useEquipmentStore } from '@/modules/combat/stores/equipment'
 import { usePetsStore } from '@/modules/pets/stores/pets'
 import { useAuthStore } from '@/modules/auth/stores/auth'

@@ -2,7 +2,7 @@
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useConfirmDialog } from '@vueuse/core'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { AcceptableValue } from 'reka-ui'
 import { Button } from '@/core/components/ui/button'
 import { Card } from '@/core/components/ui/card'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useRoomStore } from '../stores/room'
 import { getRoomSegmentCount } from '../utils/room'
 import { isRadioRoom } from '../models/roomParts'

@@ -15,7 +15,7 @@ import WastelandScene from '@/modules/exploration/components/WastelandScene.vue'
 import type { AvailableSiteView, SiteRoomView } from '@/modules/exploration/api/expeditionSite'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // Mock ExplorationRewardsModal
 vi.mock('@/modules/exploration/components/ExplorationRewardsModal.vue', () => ({

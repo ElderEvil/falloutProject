@@ -9,7 +9,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import type { Dweller } from '@/modules/dwellers/models/dweller'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // Avoid real network call for vault map place links
 vi.mock('@/modules/map/services/mapService', () => ({

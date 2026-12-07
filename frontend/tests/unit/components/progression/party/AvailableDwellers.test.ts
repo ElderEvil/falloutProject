@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import AvailableDwellers from '@/modules/progression/components/party/AvailableDwellers.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<i />', props: [] }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<i />', props: [] }))
 
 const dweller = (id: string, firstName: string, status = 'idle', level = 1): DwellerShort =>
   ({

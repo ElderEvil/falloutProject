@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useDwellerStore, compareDwellers, matchesAgeGroup } from '../stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useToast } from '@/core/composables/useToast'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { components } from '@/core/types/api.generated'
 import { getRarityColor } from '@/core/models/items'
 import {

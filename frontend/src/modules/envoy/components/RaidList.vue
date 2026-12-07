@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useNow } from '@vueuse/core'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import { formatRemaining } from '@/core/utils/time'

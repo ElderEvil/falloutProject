@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { AcceptableValue } from 'reka-ui'
 import { useAsyncAction } from '@/core/composables/useAsyncAction'
 import { useToast } from '@/core/composables/useToast'

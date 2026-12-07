@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import { usePvpStore } from '../stores/pvp'
 

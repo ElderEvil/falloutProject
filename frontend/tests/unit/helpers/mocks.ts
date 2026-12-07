@@ -174,13 +174,13 @@ export interface IconifyMockOptions {
 }
 
 /**
- * Module-namespace mock for `@iconify/vue`. The iconify stub is intentionally
+ * Module-namespace mock for `@iconify/vue/offline`. The iconify stub is intentionally
  * per-file (not global) because the suite uses ~10 different templates that
  * tests can assert on; pass the file's existing template to preserve behaviour.
  *
  * ```ts
- * vi.mock('@iconify/vue', () => createIconifyMock())
- * vi.mock('@iconify/vue', () => createIconifyMock({ template: '<i />' }))
+ * vi.mock('@iconify/vue/offline', () => createIconifyMock())
+ * vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<i />' }))
  * ```
  */
 export function createIconifyMock(options: IconifyMockOptions = {}): Record<string, unknown> {

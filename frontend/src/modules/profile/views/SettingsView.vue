@@ -614,7 +614,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 import { useBackNavigation } from '@/core/composables/useBackNavigation'
 import { useVaultStore } from '@/modules/vault/stores/vault'

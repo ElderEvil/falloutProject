@@ -14,7 +14,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import { useExpeditionSiteStore } from '@/modules/exploration/stores/expeditionSite'
 import type { AvailableSiteView, SiteRoomView } from '@/modules/exploration/api/expeditionSite'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 enableAutoUnmount(afterEach)
 
 const { mockList, mockEnter, mockResolve, mockRetreat } = vi.hoisted(() => ({

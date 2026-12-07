@@ -13,7 +13,7 @@ import type { Objective } from '@/modules/progression/models/objective'
 import type { VaultQuest } from '@/modules/progression/models/quest'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-123' } }))
 enableAutoUnmount(afterEach)
 

@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import QuestRushDialog from '@/modules/progression/components/QuestRushDialog.vue'
 import type { VaultQuest } from '@/modules/progression/models/quest'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const quest = {
   id: 'quest-1',

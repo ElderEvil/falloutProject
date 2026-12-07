@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import {
   Tooltip,
   TooltipContent,
@@ -380,7 +380,7 @@ const getNotificationIcon = (notification: InboxNotification): string => {
     radio_auto_switched_to_happiness: 'mdi:radio-tower',
     resource_low: 'mdi:alert',
     location_cleared: 'mdi:flag-checkered',
-    location_ready: 'mdi:map-marker-refresh',
+    location_ready: 'mdi:map-marker-check',
   }
   return iconMap[notification.notification_type] || 'mdi:information'
 }

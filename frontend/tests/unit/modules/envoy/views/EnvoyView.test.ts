@@ -31,7 +31,7 @@ interface FlagsMock {
 }
 const flagsState = vi.hoisted(() => ({ store: null as unknown as FlagsMock }))
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
 // Reactive: the terminal branches on `loaded`, so a plain object would freeze the render.
 vi.mock('@/core/stores/featureFlags', async () => {

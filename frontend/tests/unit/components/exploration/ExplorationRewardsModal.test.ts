@@ -7,7 +7,7 @@ import { Dialog } from '@/core/components/ui/dialog'
 import ExplorationRewardsModal from '@/modules/exploration/components/ExplorationRewardsModal.vue'
 import type { RewardsSummary } from '@/modules/exploration/stores/exploration'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const mockToast = createToastMock()
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import TerminalModal from './TerminalModal.vue'
 import TerminalModalActions from './TerminalModalActions.vue'

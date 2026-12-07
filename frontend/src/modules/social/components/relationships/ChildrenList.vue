@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import DwellerChildCard from './DwellerChildCard.vue'
 import { allChildren } from '../../models/dwellerFamily'

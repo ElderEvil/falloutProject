@@ -13,7 +13,7 @@
  *   in App.vue) is populated on mount with duration-0 toasts.
  */
 import { onMounted, ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'

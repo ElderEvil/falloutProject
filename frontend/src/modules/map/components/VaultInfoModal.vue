@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'

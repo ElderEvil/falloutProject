@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import type { components } from '@/core/types/api.generated'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { PawPrint } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import { isFlyingPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
@@ -42,10 +42,10 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
         :class="{ '-scale-x-100': facing === 'left' }"
         @error="onError"
       />
-      <PawPrint
+      <Icon
+        icon="lucide:paw-print"
         v-else
-        role="img"
-        :aria-label="label"
+        v-bind="{ role: 'img', 'aria-label': label }"
         class="size-full text-theme-primary/70"
         :class="{ '-scale-x-100': facing === 'left' }"
       />

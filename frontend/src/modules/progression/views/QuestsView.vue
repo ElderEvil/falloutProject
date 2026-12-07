@@ -16,7 +16,7 @@ import { getErrorMessage } from '@/core/utils/errorHandler'
 import { usePolling } from '@/core/composables/usePolling'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Tabs, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 import {
   Tooltip,

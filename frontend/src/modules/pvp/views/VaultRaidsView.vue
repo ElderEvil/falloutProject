@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import { Badge } from '@/core/components/ui/badge'

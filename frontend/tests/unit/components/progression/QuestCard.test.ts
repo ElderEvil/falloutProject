@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Progress } from '@/core/components/ui/progress'
 import QuestCard from '@/modules/progression/components/QuestCard.vue'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'

@@ -9,6 +9,7 @@
     "desktop:serve": "vp dev --mode desktop-dev --host 127.0.0.1 --port 5173 --strictPort",
     "desktop:bundle": "vp build --mode desktop",
     "types:generate": "openapi-typescript http://localhost:8000/api/v1/openapi.json -o src/core/types/api.generated.ts",
+    "icons:subset": "node scripts/icon-subset.mjs",
     "dev": "pnpm types:generate && vp dev",
     "build": "vp build",
     "analyze": "vp build --mode analyze",
@@ -30,7 +31,6 @@
   },
   "dependencies": {
     "@iconify/vue": "5.0.5",
-    "@lucide/vue": "1.84.0",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-notification": "2.8.1",
     "@tauri-apps/plugin-opener": "2.7.3",
@@ -50,6 +50,10 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@iconify-json/fa6-solid": "1.2.4",
+    "@iconify-json/game-icons": "1.2.4",
+    "@iconify-json/lucide": "1.2.162",
+    "@iconify-json/mdi": "1.2.3",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "2.13.0",

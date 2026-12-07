@@ -8,7 +8,7 @@ import DwellerBulkActions from '@/modules/dwellers/components/DwellerBulkActions
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
 vi.mock('@/core/components/ui/tooltip', () => {

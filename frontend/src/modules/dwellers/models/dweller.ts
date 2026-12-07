@@ -224,7 +224,7 @@ export const FACTION_CONFIG_MAP: Record<
   railroad: { icon: 'mdi:train', label: 'Railroad' },
   // 'NCR' diverges from formatIdentityLabel's title case ('Ncr') — the acronym reads wrong.
   ncr: { icon: 'mdi:shield-star-outline', label: 'NCR' },
-  caesars_legion: { icon: 'mdi:roman-numerals', label: 'Caesars Legion' },
+  caesars_legion: { icon: 'mdi:roman-numeral-1', label: 'Caesars Legion' },
 }
 
 export const RARITY_CONFIG_MAP: Record<components['schemas']['RarityEnum'], BadgeConfig> = {

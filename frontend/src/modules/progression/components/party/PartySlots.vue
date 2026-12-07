@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { getDwellerDisplayName, type DwellerShort } from '@/modules/dwellers/models/dweller'
 
 interface Props {

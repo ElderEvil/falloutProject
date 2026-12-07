@@ -8,7 +8,7 @@ import {
   watch,
   defineAsyncComponent,
 } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useRouter, useRoute } from 'vue-router'

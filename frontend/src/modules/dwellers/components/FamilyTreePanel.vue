@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useLineage } from '../composables/useLineage'
 import type { LineageMember } from '../services/lineageService'
 import { useDwellerDetailContext } from './DwellerDetailContext'

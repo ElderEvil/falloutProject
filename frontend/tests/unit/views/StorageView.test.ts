@@ -29,7 +29,7 @@ vi.mock('@/modules/auth/services/authService', async (importOriginal) => {
 })
 
 // Mock Iconify so icon-only assertions read the resolved icon name
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // Composables outside the scope of the pets-bucket tests
 const mockToast = createToastMock()

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import ItemCard from '@/core/components/common/ItemCard.vue'
 import { Button } from '@/core/components/ui/button'
 import type { ItemCardSource } from '@/core/models/items'

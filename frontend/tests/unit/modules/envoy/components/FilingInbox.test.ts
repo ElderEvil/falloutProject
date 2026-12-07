@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import FilingInbox from '@/modules/envoy/components/FilingInbox.vue'
 import type { EnvoyFiling } from '@/modules/envoy/models/envoy'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 function filing(overrides: Partial<EnvoyFiling> = {}): EnvoyFiling {
   return {

@@ -10,7 +10,7 @@ import { getRoomImageUrl } from '@/core/utils/image'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<i :data-icon="icon" />' }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<i :data-icon="icon" />' }))
 
 const room = {
   name: 'Power Generator',

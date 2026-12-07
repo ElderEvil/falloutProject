@@ -8,7 +8,7 @@ import { Dialog } from '@/core/components/ui/dialog'
 import { Slider } from '@/core/components/ui/slider'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 let originalTeleportStub: unknown
 

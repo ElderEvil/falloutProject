@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
-import { PersonStanding } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import {
   getAbilityConfig,
@@ -92,7 +91,10 @@ const activate = () => {
           :zoom="false"
         >
           <template #fallback
-            ><PersonStanding class="scene-dweller-icon text-theme-primary" aria-hidden="true"
+            ><Icon
+              icon="lucide:person-standing"
+              class="scene-dweller-icon text-theme-primary"
+              :ariaHidden="true"
           /></template>
         </DwellerPortrait>
         <template v-else>

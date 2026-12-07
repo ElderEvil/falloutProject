@@ -59,15 +59,24 @@ recorded in `assembled/generation-prompts.json`, and the cutout (flood-filled fr
 edge pixels recoloured to emission green so the glow rim reads green on the game
 background) is described there too.
 
-The repaint is deliberately flat — two tones per plate, no gloss — and then given a
-two-octave noise map so the carapace reads as rough irradiated tissue instead of lacquer:
-coarse mottling plus fine grain, multiplied over the body with alpha preserved. The same
-script applies it in place to a finished asset:
+Asking the generator for flat shading is not enough: it still paints each plate as a
+gradient from a bright top to a mid tone, which reads as gloss — a shiny carapace with
+reflective highlights, not the game's cel shading. So the sprite takes a **finishing
+pass**, and the shipped file is the finished one:
 
-    .venv/bin/python scripts/make_glowing_creature_art.py --texture glowing-radroach
+    .venv/bin/python scripts/make_glowing_creature_art.py --finish glowing-radroach
 
-Grain and strength per asset live in `TEXTURE`, and the noise is seeded per asset name so
-a re-run reproduces the same field rather than a new one.
+1. **Flatten** — median-cut to a 7-colour palette with dithering off. Gradients collapse
+   into flat hard-edged regions, which is what cel shading looks like; quantizing the
+   luminance instead only bands the gradient and leaves the highlight shapes intact.
+2. **Texture** — a two-octave noise map (coarse mottling plus fine grain) multiplied over
+   the body with alpha preserved, so the flat carapace reads as rough irradiated tissue
+   rather than clean lacquer.
+
+Palette size, grain and strength per asset live in `FINISH`; a palette size of 0 turns
+the pass off. The noise field is seeded from the asset name, so a re-run reproduces the
+same result instead of a new one. Keep the pre-finish file if the params need retuning:
+the pass is in place and destructive.
 
 The emission pass still carries `radroach` in its `EYES`/`SHADING` tables so a stand-in
 can be built, but `GENERATED_ELSEWHERE` makes a routine run skip it: use `--force` if

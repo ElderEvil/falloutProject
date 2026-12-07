@@ -108,12 +108,16 @@ def radial(radius: int, colour: tuple[int, int, int], peak_alpha: int, falloff: 
     return dot
 
 
-# asset -> (grain radius in px, strength as a fraction of full range) for the
-# noise map applied on top. Irradiated carapace should read as rough and mottled
-# rather than as flat lacquer, which is also what stops a generated repaint from
-# looking like glossy plastic.
-TEXTURE: dict[str, tuple[float, float]] = {
-    "glowing-radroach": (1.2, 0.42),
+# asset -> (palette size, grain radius in px, noise strength) for the finishing pass.
+#
+# Two steps, because a generated repaint is not flat the way the game's art is: it
+# shades every plate with a gradient band, which reads as gloss/highlight rather than
+# cel shading. Median-cut to a small palette with dithering off collapses those
+# gradients into flat hard-edged regions; the noise map then gives the flat result a
+# mottled irradiated surface instead of clean lacquer. Palette size 0 disables the
+# pass for an asset.
+FINISH: dict[str, tuple[int, float, float]] = {
+    "glowing-radroach": (7, 1.2, 0.42),
 }
 
 
@@ -132,17 +136,29 @@ def noise_map(size: tuple[int, int], grain: float, seed: int) -> Image.Image:
     return Image.blend(coarse, fine, 0.55)
 
 
-def apply_noise(body: Image.Image, asset: str) -> Image.Image:
-    """Modulate a finished asset with a noise map, preserving alpha."""
-    grain, strength = TEXTURE.get(asset, (0.0, 0.0))
-    if strength <= 0:
-        return body
+def flatten_plates(body: Image.Image, colors: int) -> Image.Image:
+    """Collapse gradient shading into flat regions: palette quantization, no dither."""
+    flat = body.convert("RGB").quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    out = flat.convert("RGBA")
+    out.putalpha(body.getchannel("A"))
+    return out
 
+
+def apply_noise(body: Image.Image, asset: str, grain: float, strength: float) -> Image.Image:
+    """Modulate a finished asset with a noise map, preserving alpha."""
     noise = noise_map(body.size, grain, seed=sum(asset.encode()))
     lut = [max(0, min(255, round(255 * (1 + (value / 255 - 0.5) * strength)))) for value in range(256)]
     textured = ImageChops.multiply(body.convert("RGB"), noise.point(lut).convert("RGB"))
     textured.putalpha(body.getchannel("A"))
     return textured
+
+
+def finish_asset(body: Image.Image, asset: str) -> Image.Image:
+    """Flatten the shading, then texture it — the finishing pass for generated art."""
+    colors, grain, strength = FINISH.get(asset, (0, 0.0, 0.0))
+    if colors <= 0:
+        return body
+    return apply_noise(flatten_plates(body, colors), asset, grain, strength)
 
 
 def _rim_alpha(value: int) -> int:
@@ -213,7 +229,6 @@ def build(creature: str, source: pathlib.Path, target: pathlib.Path) -> None:
 
     body = Image.new("RGBA", size, (0, 0, 0, 0))
     body.alpha_composite(green, (PAD, PAD))
-    body = apply_noise(body, OUTPUT_STEMS[creature])
 
     eyes = eyes_layer(size, EYES[creature])
     eye_bloom = Image.new("RGBA", size, (*EYE_HALO, 0))
@@ -234,13 +249,13 @@ def build(creature: str, source: pathlib.Path, target: pathlib.Path) -> None:
     print(f"wrote {target.name} ({target.stat().st_size} bytes, {out.size[0]}x{out.size[1]}) from {source.name}")
 
 
-def texture_asset(asset: str) -> None:
-    """Apply the noise map in place to an already-assembled asset."""
+def finish_existing(asset: str) -> None:
+    """Apply the finishing pass in place to an already-assembled asset."""
     path = ASSEMBLED / f"{asset}.webp"
     body = Image.open(path).convert("RGBA")
-    textured = apply_noise(body, asset)
-    textured.save(path, "WEBP", quality=90, method=6)
-    print(f"textured {path.name} ({path.stat().st_size} bytes, {textured.size[0]}x{textured.size[1]})")
+    finished = finish_asset(body, asset)
+    finished.save(path, "WEBP", quality=90, method=6)
+    print(f"finished {path.name} ({path.stat().st_size} bytes, {finished.size[0]}x{finished.size[1]})")
 
 
 def main() -> None:
@@ -252,15 +267,15 @@ def main() -> None:
         help="overwrite assets listed in GENERATED_ELSEWHERE with the derived stand-in",
     )
     parser.add_argument(
-        "--texture",
+        "--finish",
         action="store_true",
-        help="apply the noise map in place to the named assembled assets instead of building them",
+        help="apply the finishing pass (flatten + noise) in place to the named assembled assets",
     )
     arguments = parser.parse_args()
 
-    if arguments.texture:
-        for asset in arguments.creatures or sorted(TEXTURE):
-            texture_asset(asset)
+    if arguments.finish:
+        for asset in arguments.creatures or sorted(FINISH):
+            finish_existing(asset)
         return
 
     for creature in arguments.creatures:

@@ -25,7 +25,7 @@ from __future__ import annotations
 import argparse
 import pathlib
 
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 ASSEMBLED = pathlib.Path(__file__).resolve().parents[1] / "app/static/creature_images/assembled"
 
@@ -53,7 +53,16 @@ OUTPUT_STEMS: dict[str, str] = {"feral-ghoul": "glowing-ghoul", "radroach": "glo
 # the radroach has one large eye on the left of its carapace.
 EYES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
     "feral-ghoul": ((350, 216, 9, 26), (445, 208, 9, 26)),
-    "radroach": ((517, 422, 16, 44),),
+    "radroach": ((517, 422, 11, 32),),
+}
+
+# creature -> (top, bottom) blend weights toward SHADOW, where 1.0 keeps the
+# emission colour. The feral ghoul sprite carries its own shading so it needs
+# none; the radroach art is nearly flat, and the in-game glowing radroach is
+# strongly shaded from a lit back down to a deep green belly.
+SHADING: dict[str, tuple[float, float]] = {
+    "feral-ghoul": (1.0, 1.0),
+    "radroach": (1.0, 0.45),
 }
 
 
@@ -93,6 +102,36 @@ def radial(radius: int, colour: tuple[int, int, int], peak_alpha: int, falloff: 
     return dot
 
 
+def _rim_alpha(value: int) -> int:
+    return min(255, int(value * 0.9))
+
+
+def shade(body: Image.Image, creature: str) -> Image.Image:
+    """Blend a bottom-heavy shadow green into the body, keeping alpha intact.
+
+    Blending toward the shadow colour rather than multiplying by a grey keeps the
+    dark areas saturated, which is how the in-game sprite shades.
+    """
+    top, bottom = SHADING[creature]
+    if (top, bottom) == (1.0, 1.0):
+        return body
+
+    gradient = Image.linear_gradient("L").resize(body.size, Image.Resampling.BILINEAR)
+    lut = [max(0, min(255, round(255 * (top + (bottom - top) * value / 255)))) for value in range(256)]
+    mask = gradient.point(lut)
+    darkest = Image.new("RGB", body.size, SHADOW)
+
+    lit = Image.composite(body.convert("RGB"), darkest, mask)
+
+    # Darken a soft band just inside the silhouette: the in-game sprite separates
+    # its plates from the glow with a deep green rim rather than a bright edge.
+    rim = ImageChops.subtract(body.getchannel("A"), body.getchannel("A").filter(ImageFilter.GaussianBlur(9)))
+    lit = Image.composite(darkest, lit, rim.point(_rim_alpha))
+
+    lit.putalpha(body.getchannel("A"))
+    return lit
+
+
 def glow_layer(
     alpha: Image.Image, size: tuple[int, int], radius: int, colour: tuple[int, int, int], strength: float
 ) -> Image.Image:
@@ -123,6 +162,7 @@ def build(creature: str, source: pathlib.Path, target: pathlib.Path) -> None:
 
     green = ImageOps.grayscale(base.convert("RGB")).point(green_ramp_lut(), "RGB")
     green.putalpha(alpha)
+    green = shade(green, creature)
 
     body = Image.new("RGBA", size, (0, 0, 0, 0))
     body.paste(green, (PAD, PAD), green)

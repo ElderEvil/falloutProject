@@ -52,6 +52,13 @@ base sprite changes rather than hand-painting the glow; eye positions live in th
 not prefix its source name: the derived file for the feral ghoul is named for the enemy
 key, which `OUTPUT_STEMS` records.
 
+The feral ghoul sprite already carries its own shading, so it needs none. The radroach
+art is almost flat, so it gets the `SHADING` blend: a bottom-heavy blend toward the
+shadow green plus a dark band just inside the silhouette, which is how the in-game
+glowing radroach separates its plates from the glow. It approximates that sprite rather
+than matching it — the reference is a hand-painted render with shadow shapes this pass
+cannot invent from flat line art.
+
 ## Raider
 
 Raider artwork has its own directory: see [`../raider_images/SOURCES.md`](../raider_images/SOURCES.md).

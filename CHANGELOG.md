@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.80.0 (2026-12-07)
+
+### Features
+
+* **frontend:** ship icons offline and drop @lucide/vue ([#1739](https://github.com/ElderEvil/falloutProject/issues/1739)) 05a579f
+
 ## 3.79.1 (2026-12-07)
 
 ### Bug Fixes

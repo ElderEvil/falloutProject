@@ -120,8 +120,8 @@ TEXTURE: dict[str, tuple[int, float]] = {
 }
 
 
-def blotch_map(size: tuple[int, int], cell: int, strength: float, seed: int, steps: int = 3) -> Image.Image:
-    """Large mottled patches: a low-frequency field cut into a few flat tone steps.
+def blotch_bands(size: tuple[int, int], cell: int, seed: int, steps: int = 3) -> Image.Image:
+    """Large mottled patches as flat tone bands: each pixel carries its band index, 0..steps-1.
 
     The grid is filled from a seeded `random.Random`, not `Image.effect_noise`: that
     helper draws from C-level state that Python's seed cannot reach, so it returns a
@@ -133,24 +133,47 @@ def blotch_map(size: tuple[int, int], cell: int, strength: float, seed: int, ste
     grid.putdata([max(0, min(255, int(128 + rng.gauss(0, 70)))) for _ in range(width * height)])
     field = grid.resize(size, Image.Resampling.BICUBIC)
 
-    tones = [1 - strength / 2, 1.0, 1 + strength / 2] if steps == 3 else [1 - strength / 2, 1 + strength / 2]
-    edges = [255 * (i + 1) / (len(tones) + 1) for i in range(len(tones))]
+    # Cut the bands at the field's own quantiles: a fixed 0..255 split leaves the top band
+    # empty whenever the noise happens to sit low, and an empty band is a missing tone.
+    histogram = field.histogram()
+    total = size[0] * size[1]
+    edges: list[int] = []
+    seen = 0
+    for value, count in enumerate(histogram):
+        seen += count
+        while len(edges) < steps - 1 and seen >= total * (len(edges) + 1) / steps:
+            if edges and value <= edges[-1]:
+                break
+            edges.append(value)
 
-    def level(value: int) -> int:
-        index = min(sum(1 for edge in edges if value >= edge), len(tones) - 1)
-        return max(0, min(255, round(255 * tones[index])))
+    def band(value: int) -> int:
+        return min(sum(1 for edge in edges if value >= edge), steps - 1)
 
-    return field.point([level(v) for v in range(256)])
+    return field.point([band(value) for value in range(256)])
 
 
 def apply_noise(body: Image.Image, asset: str) -> Image.Image:
-    """Multiply the blotch map over a finished asset, preserving alpha."""
+    """Darken the low band and lighten the high band of the blotch field, preserving alpha.
+
+    A multiplier cannot brighten past the 255 clamp, so a tone above 1.0 lands on the
+    same value as the neutral band and the step disappears. Signed offsets make all
+    three tones distinct instead.
+    """
     cell, strength = TEXTURE.get(asset, (0, 0.0))
     if strength <= 0:
         return body
 
-    blotches = blotch_map(body.size, cell, strength, seed=sum(asset.encode()))
-    textured = ImageChops.multiply(body.convert("RGB"), blotches.convert("RGB"))
+    bands = blotch_bands(body.size, cell, seed=sum(asset.encode()))
+    base = body.convert("RGB")
+    dark_lut = [max(0, round(value * (1 - strength))) for value in range(256)]
+    light_lut = [min(255, round(value + (255 - value) * strength)) for value in range(256)]
+    darkened = base.point(dark_lut * 3)  # RGB needs one 256-entry table per channel
+    brightened = base.point(light_lut * 3)
+    dark_mask = bands.point([255 if index == 0 else 0 for index in range(256)])
+    light_mask = bands.point([255 if index >= 2 else 0 for index in range(256)])
+
+    textured = Image.composite(brightened, base, light_mask)
+    textured = Image.composite(darkened, textured, dark_mask)
     textured.putalpha(body.getchannel("A"))
     return textured
 

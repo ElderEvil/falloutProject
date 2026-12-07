@@ -59,15 +59,28 @@ recorded in `assembled/generation-prompts.json`, and the cutout (flood-filled fr
 edge pixels recoloured to emission green so the glow rim reads green on the game
 background) is described there too.
 
-The repaint is deliberately flat — two tones per plate, no gloss — and then given a
-two-octave noise map so the carapace reads as rough irradiated tissue instead of lacquer:
-coarse mottling plus fine grain, multiplied over the body with alpha preserved. The same
-script applies it in place to a finished asset:
+Getting it to read as *irradiated* rather than as a pretty green grasshopper took two
+passes: the first repaint came back clean and vivid — fresh cartoon green, glossy plates —
+so it was regenerated from the in-game sprite as sickly discoloured olive with dark
+damage patches, acid light leaking from the plate seams, and a matte surface. That one was
+then refined against itself (never regenerated from scratch again) to add the segmented
+wing-case plates, thicker jointed legs and the seam glow. Two manual fixes followed, both
+recorded in `generation-prompts.json`: the eye came back as a glassy pale sphere, so the
+sphere is darkened inside its own black ring (feathered mask, outline masked out) with one
+small glint; and the olive was graded back toward the in-game green — saturation 1.6 with
+a green tint — so the creature still reads as the same radioactive family.
+
+Finally the carapace gets a **blotch pass**: a low-frequency field cut into three flat
+tone steps, multiplied over the body with alpha preserved. Patches, not grain — at a few
+hundred pixels of draw size, fine grain vanishes and only ~200 px cells survive as visible
+discolouration. The pass applies in place:
 
     .venv/bin/python scripts/make_glowing_creature_art.py --texture glowing-radroach
 
-Grain and strength per asset live in `TEXTURE`, and the noise is seeded per asset name so
-a re-run reproduces the same field rather than a new one.
+Cell size and strength live in `TEXTURE`. The field is built from a seeded
+`random.Random` grid: Pillow's `Image.effect_noise` draws from C-level state that a Python
+seed cannot reach, so it returns a different field every call and the pass would not be
+reproducible. With the grid, re-running gives byte-identical pixels.
 
 The emission pass still carries `radroach` in its `EYES`/`SHADING` tables so a stand-in
 can be built, but `GENERATED_ELSEWHERE` makes a routine run skip it: use `--force` if

@@ -108,39 +108,49 @@ def radial(radius: int, colour: tuple[int, int, int], peak_alpha: int, falloff: 
     return dot
 
 
-# asset -> (grain radius in px, strength as a fraction of full range) for the
-# noise map applied on top. Irradiated carapace should read as rough and mottled
-# rather than as flat lacquer, which is also what stops a generated repaint from
-# looking like glossy plastic.
-TEXTURE: dict[str, tuple[float, float]] = {
-    "glowing-radroach": (1.2, 0.42),
+# asset -> (blotch cell size in px, strength as a fraction of full range).
+#
+# The mottling wants to read as large patches of discoloured carapace, not as fine
+# grain: grain at sprite scale disappears when the sprite is drawn at a few hundred
+# pixels, while 200 px cells survive the downscale as visible blotches. The field is
+# cut into three flat tone steps, so the patches have hard edges instead of fading
+# in like cloud shadow.
+TEXTURE: dict[str, tuple[int, float]] = {
+    "glowing-radroach": (200, 0.35),
 }
 
 
-def noise_map(size: tuple[int, int], grain: float, seed: int) -> Image.Image:
-    """Two-octave Gaussian value noise: coarse mottling plus fine grain.
+def blotch_map(size: tuple[int, int], cell: int, strength: float, seed: int, steps: int = 3) -> Image.Image:
+    """Large mottled patches: a low-frequency field cut into a few flat tone steps.
 
-    `random` is seeded before each effect_noise call, since Pillow draws the field
-    from the module-level generator — without it every run would texture differently.
+    The grid is filled from a seeded `random.Random`, not `Image.effect_noise`: that
+    helper draws from C-level state that Python's seed cannot reach, so it returns a
+    different field on every run and the pass would not be reproducible.
     """
-    random.seed(seed)
-    coarse_scale = max(4, int(grain * 6))
-    width, height = max(2, size[0] // coarse_scale), max(2, size[1] // coarse_scale)
-    coarse = Image.effect_noise((width, height), 128).resize(size, Image.Resampling.BICUBIC)
-    random.seed(seed + 1)
-    fine = Image.effect_noise(size, 110).filter(ImageFilter.GaussianBlur(grain))
-    return Image.blend(coarse, fine, 0.55)
+    rng = random.Random(seed)
+    width, height = max(2, size[0] // cell), max(2, size[1] // cell)
+    grid = Image.new("L", (width, height))
+    grid.putdata([max(0, min(255, int(128 + rng.gauss(0, 70)))) for _ in range(width * height)])
+    field = grid.resize(size, Image.Resampling.BICUBIC)
+
+    tones = [1 - strength / 2, 1.0, 1 + strength / 2] if steps == 3 else [1 - strength / 2, 1 + strength / 2]
+    edges = [255 * (i + 1) / (len(tones) + 1) for i in range(len(tones))]
+
+    def level(value: int) -> int:
+        index = min(sum(1 for edge in edges if value >= edge), len(tones) - 1)
+        return max(0, min(255, round(255 * tones[index])))
+
+    return field.point([level(v) for v in range(256)])
 
 
 def apply_noise(body: Image.Image, asset: str) -> Image.Image:
-    """Modulate a finished asset with a noise map, preserving alpha."""
-    grain, strength = TEXTURE.get(asset, (0.0, 0.0))
+    """Multiply the blotch map over a finished asset, preserving alpha."""
+    cell, strength = TEXTURE.get(asset, (0, 0.0))
     if strength <= 0:
         return body
 
-    noise = noise_map(body.size, grain, seed=sum(asset.encode()))
-    lut = [max(0, min(255, round(255 * (1 + (value / 255 - 0.5) * strength)))) for value in range(256)]
-    textured = ImageChops.multiply(body.convert("RGB"), noise.point(lut).convert("RGB"))
+    blotches = blotch_map(body.size, cell, strength, seed=sum(asset.encode()))
+    textured = ImageChops.multiply(body.convert("RGB"), blotches.convert("RGB"))
     textured.putalpha(body.getchannel("A"))
     return textured
 

@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -22,46 +23,50 @@ from app.options.races import discomfort_between
 from app.services.radio_service import RadioService
 from app.utils.exceptions import ResourceNotFoundException
 from app.utils.happiness import (
-    RESOURCE_CRITICAL,
-    RESOURCE_LOW,
-    RESOURCE_OK,
     DwellerSituation,
     clamp_happiness,
     contentment_target,
     drift_share,
+    resource_state_from_ratios,
 )
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ContentmentContext:
+    """Every input to one vault's contentment targets, resolved once per tick.
+
+    The resource window and the happiness phase both price the same tick, so they read one set of targets
+    instead of each recomputing the situation.
+    """
+
+    vault: Vault
+    dwellers: list[Dweller]
+    vault_factors: dict
+    rooms_by_id: dict[UUID, Room]
+    partners_by_id: dict[UUID, Dweller]
+    dwellers_by_room: dict[UUID, list[Dweller]]
+    rivals_by_dweller: dict[UUID, set[UUID]]
+    targets: dict[UUID, float]
+    # Kept so the resource window can re-derive a target when a slice moves the stock ratios.
+    situations: dict[UUID, DwellerSituation]
 
 
 class HappinessService:
     """Service for managing dweller happiness."""
 
     @staticmethod
-    async def update_vault_happiness(
-        db_session: AsyncSession,
-        vault_id: UUID,
-        seconds_passed: int = 60,
-    ) -> dict:
-        """Update happiness for all dwellers in a vault based on conditions."""
-        try:
-            vault = await vault_crud.get(db_session, vault_id)
-        except ResourceNotFoundException:
-            return {"error": "Vault not found"}
+    async def load_contentment_context(db_session: AsyncSession, vault_id: UUID) -> ContentmentContext:
+        """Resolve the vault-wide happiness inputs and every dweller's target once.
 
-        # Get all dwellers via CRUD
-        dwellers = await dweller_crud.get_multi_by_vault(db_session, vault_id)
-
-        if not dwellers:
-            return {"dwellers_processed": 0, "happiness_changes": 0}
-
-        # Get active incidents via CRUD
+        Raises:
+            ResourceNotFoundException: when the vault no longer exists.
+        """
+        vault = await vault_crud.get(db_session, vault_id)
+        dwellers = list(await dweller_crud.get_multi_by_vault(db_session, vault_id))
         active_incidents = await incident_crud.get_active_by_vault(db_session, vault_id)
-
-        # Get radio rooms for happiness bonus calculation
         radio_rooms = await RadioService.get_radio_rooms(db_session, vault_id)
-
-        # Calculate vault-wide factors
         vault_factors = await HappinessService._calculate_vault_factors(
             db_session, vault, active_incidents, radio_rooms
         )
@@ -87,6 +92,62 @@ class HappinessService:
             rivals_by_dweller.setdefault(relationship.dweller_1_id, set()).add(relationship.dweller_2_id)
             rivals_by_dweller.setdefault(relationship.dweller_2_id, set()).add(relationship.dweller_1_id)
 
+        situations = {
+            dweller.id: HappinessService._resolve_situation(
+                dweller,
+                vault_factors,
+                rooms_by_id=rooms_by_id,
+                partners_by_id=partners_by_id,
+                dwellers_by_room=dwellers_by_room,
+                rivals_by_dweller=rivals_by_dweller,
+            )
+            for dweller in dwellers
+        }
+        targets = {dweller_id: contentment_target(situation)[0] for dweller_id, situation in situations.items()}
+        return ContentmentContext(
+            vault=vault,
+            dwellers=dwellers,
+            vault_factors=vault_factors,
+            rooms_by_id=rooms_by_id,
+            partners_by_id=partners_by_id,
+            dwellers_by_room=dwellers_by_room,
+            rivals_by_dweller=rivals_by_dweller,
+            targets=targets,
+            situations=situations,
+        )
+
+    @staticmethod
+    async def get_contentment_targets(db_session: AsyncSession, vault_id: UUID) -> dict[UUID, float]:
+        """Dweller id → the happiness they drift toward, for pricing a window of drifted output."""
+        return (await HappinessService.load_contentment_context(db_session, vault_id)).targets
+
+    @staticmethod
+    async def get_contentment_situations(db_session: AsyncSession, vault_id: UUID) -> dict[UUID, DwellerSituation]:
+        """Dweller id → the resolved situation its target is built from.
+
+        The window needs the inputs, not just the answer: a slice that changes the stock ratios changes
+        ``resource_state``, and the happiness it advances toward has to follow.
+        """
+        return (await HappinessService.load_contentment_context(db_session, vault_id)).situations
+
+    @staticmethod
+    async def update_vault_happiness(
+        db_session: AsyncSession,
+        vault_id: UUID,
+        seconds_passed: int = 60,
+    ) -> dict:
+        """Update happiness for all dwellers in a vault based on conditions."""
+        try:
+            context = await HappinessService.load_contentment_context(db_session, vault_id)
+        except ResourceNotFoundException:
+            return {"error": "Vault not found"}
+
+        vault = context.vault
+        dwellers = context.dwellers
+
+        if not dwellers:
+            return {"dwellers_processed": 0, "happiness_changes": 0}
+
         stats = {
             "dwellers_processed": 0,
             "happiness_increased": 0,
@@ -108,12 +169,10 @@ class HappinessService:
             change = await HappinessService._calculate_happiness_change(
                 db_session,
                 dweller,
-                vault_factors,
+                context.vault_factors,
                 seconds_passed,
-                rooms_by_id=rooms_by_id,
-                partners_by_id=partners_by_id,
-                dwellers_by_room=dwellers_by_room,
-                rivals_by_dweller=rivals_by_dweller,
+                target=context.targets[dweller.id],
+                partners_by_id=context.partners_by_id,
             )
 
             # Apply change
@@ -201,12 +260,9 @@ class HappinessService:
         room_name = (room.name or "").lower() if room is not None else ""
         health_ratio = dweller.health / dweller.effective_max_health
         rival_ids = rival_ids or set()
-        if vault_factors["has_critical_resources"]:
-            resources = RESOURCE_CRITICAL
-        elif vault_factors["has_low_resources"]:
-            resources = RESOURCE_LOW
-        else:
-            resources = RESOURCE_OK
+        resources = resource_state_from_ratios(
+            vault_factors["power_ratio"], vault_factors["food_ratio"], vault_factors["water_ratio"]
+        )
         return DwellerSituation(
             working=dweller.status == "working",
             healthy=health_ratio > game_config.happiness.high_health_threshold,
@@ -234,6 +290,26 @@ class HappinessService:
         )
 
     @staticmethod
+    def _resolve_situation(
+        dweller: Dweller,
+        vault_factors: dict,
+        *,
+        rooms_by_id: dict[UUID, Room] | None = None,
+        partners_by_id: dict[UUID, Dweller] | None = None,
+        dwellers_by_room: dict[UUID, list[Dweller]] | None = None,
+        rivals_by_dweller: dict[UUID, set[UUID]] | None = None,
+    ) -> DwellerSituation:
+        """One dweller's situation from maps the caller loaded once."""
+        room = rooms_by_id.get(dweller.room_id) if rooms_by_id and dweller.room_id else None
+        partner = partners_by_id.get(dweller.partner_id) if partners_by_id and dweller.partner_id else None
+        same_room = dwellers_by_room.get(dweller.room_id, []) if dwellers_by_room and dweller.room_id else []
+        coworkers = [coworker for coworker in same_room if coworker.id != dweller.id]
+        rival_ids = rivals_by_dweller.get(dweller.id, set()) if rivals_by_dweller else None
+        return HappinessService._situation(
+            dweller, vault_factors, room=room, partner=partner, coworkers=coworkers, rival_ids=rival_ids
+        )
+
+    @staticmethod
     def _target_delta(
         dweller: Dweller,
         vault_factors: dict,
@@ -245,14 +321,14 @@ class HappinessService:
         rivals_by_dweller: dict[UUID, set[UUID]] | None = None,
     ) -> float:
         """One tick of drift toward the dweller's contentment target."""
-        room = rooms_by_id.get(dweller.room_id) if rooms_by_id and dweller.room_id else None
-        partner = partners_by_id.get(dweller.partner_id) if partners_by_id and dweller.partner_id else None
-        same_room = dwellers_by_room.get(dweller.room_id, []) if dwellers_by_room and dweller.room_id else []
-        coworkers = [coworker for coworker in same_room if coworker.id != dweller.id]
-        rival_ids = rivals_by_dweller.get(dweller.id, set()) if rivals_by_dweller else None
         target, _parts = contentment_target(
-            HappinessService._situation(
-                dweller, vault_factors, room=room, partner=partner, coworkers=coworkers, rival_ids=rival_ids
+            HappinessService._resolve_situation(
+                dweller,
+                vault_factors,
+                rooms_by_id=rooms_by_id,
+                partners_by_id=partners_by_id,
+                dwellers_by_room=dwellers_by_room,
+                rivals_by_dweller=rivals_by_dweller,
             )
         )
         return (target - dweller.happiness) * drift_share(tick_multiplier)
@@ -264,12 +340,17 @@ class HappinessService:
         vault_factors: dict,
         seconds_passed: int,
         *,
+        target: float | None = None,
         rooms_by_id: dict[UUID, Room] | None = None,
         partners_by_id: dict[UUID, Dweller] | None = None,
         dwellers_by_room: dict[UUID, list[Dweller]] | None = None,
         rivals_by_dweller: dict[UUID, set[UUID]] | None = None,
     ) -> float:
-        """Calculate happiness change for a single dweller."""
+        """Calculate happiness change for a single dweller.
+
+        ``target`` comes from the caller's resolved contentment context; omitting it recomputes the
+        situation from the passed maps, which is what tests and one-off callers do.
+        """
         # Normalize to 60-second ticks
         tick_multiplier = seconds_passed / 60.0
 
@@ -278,15 +359,17 @@ class HappinessService:
             logger.warning("Clearing stale partner reference for dweller %s", dweller.id)
             dweller.partner_id = None
 
-        return HappinessService._target_delta(
-            dweller,
-            vault_factors,
-            tick_multiplier,
-            rooms_by_id=rooms_by_id,
-            partners_by_id=partners_by_id,
-            dwellers_by_room=dwellers_by_room,
-            rivals_by_dweller=rivals_by_dweller,
-        )
+        if target is None:
+            return HappinessService._target_delta(
+                dweller,
+                vault_factors,
+                tick_multiplier,
+                rooms_by_id=rooms_by_id,
+                partners_by_id=partners_by_id,
+                dwellers_by_room=dwellers_by_room,
+                rivals_by_dweller=rivals_by_dweller,
+            )
+        return (target - dweller.happiness) * drift_share(tick_multiplier)
 
     @staticmethod
     async def get_happiness_modifiers(

@@ -21,6 +21,21 @@ RESOURCE_LOW = "low"
 RESOURCE_CRITICAL = "critical"
 
 
+def resource_state_from_ratios(power_ratio: float, food_ratio: float, water_ratio: float) -> str:
+    """The shortage rung a vault sits on, from its stock ratios.
+
+    One definition for both readers: the happiness phase resolves it once per tick, and the resource
+    window re-resolves it per slice so a vault that refills mid-window drifts toward the target that
+    actually applies by then.
+    """
+    ratios = (power_ratio, food_ratio, water_ratio)
+    if min(ratios) < game_config.happiness.critical_resource_threshold:
+        return RESOURCE_CRITICAL
+    if min(ratios) < game_config.resource.low_threshold:
+        return RESOURCE_LOW
+    return RESOURCE_OK
+
+
 @dataclass(frozen=True)
 class DwellerSituation:
     """Everything a contentment target cares about, resolved once by the caller."""
@@ -49,6 +64,15 @@ def drift_share(ticks: float) -> float:
     overshooting past it, and the result stays inside 0..1 for any tick count.
     """
     return 1.0 - (1.0 - game_config.happiness.target_drift) ** max(0.0, ticks)
+
+
+def drift_toward_target(happiness: float, target: float, ticks: float) -> float:
+    """Happiness after ``ticks`` 60-second ticks of drift, bounded as the tick persists it.
+
+    The offline resource window projects with this, so a slice prices the happiness the live happiness
+    phase would have written before it.
+    """
+    return clamp_happiness(target + (happiness - target) * (1.0 - drift_share(ticks)))
 
 
 HAPPINESS_OUTPUT_FLOOR = 0.5

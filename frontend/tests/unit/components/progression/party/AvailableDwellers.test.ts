@@ -47,6 +47,20 @@ const mountList = (props: Record<string, unknown> = {}) =>
     },
   })
 
+describe('status label', () => {
+  it('labels an idle dweller instead of leaving the row unlabelled', () => {
+    const wrapper = mountList({ dwellers: [dweller('1', 'Ada')] })
+
+    expect(wrapper.find('.dweller-status').text()).toBe('Idle')
+  })
+
+  it('uses the roster vocabulary rather than the raw status key', () => {
+    const wrapper = mountList({ dwellers: [dweller('1', 'Ben', 'resting')] })
+
+    expect(wrapper.find('.dweller-status').text()).toBe('Socializing')
+  })
+})
+
 describe('AvailableDwellers', () => {
   it('renders dwellers, marks the selected one and emits toggle on click', async () => {
     const wrapper = mountList({

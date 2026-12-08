@@ -162,7 +162,10 @@ async def test_grant_item_storage_full_raises(async_session: AsyncSession) -> No
     weapon = {"name": "Filler", "rarity": "common", "weapon_type": "melee", "weapon_subtype": "blunt"}
     async_session.add(Weapon(**weapon, stat="strength", damage_min=1, damage_max=3, storage_id=storage.id))
     await async_session.commit()
-    with pytest.raises(ResourceConflictException, match="Storage full"):
+    with pytest.raises(
+        ResourceConflictException,
+        match="Storage is full — this reward needs 1 free slot and 0 are open",
+    ):
         await items.grant_item(async_session, vault.id, {"item_type": "weapon", "name": "Test Weapon"})
 
 

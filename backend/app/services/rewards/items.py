@@ -44,12 +44,22 @@ def _parse_quantity(data: dict[str, Any]) -> int:
     return max(1, qty)
 
 
+def storage_full_message(needed: int, available: int) -> str:
+    """Player-facing refusal: what the reward needs and what is open right now."""
+    slots = "slot" if needed == 1 else "slots"
+    verb = "is" if available == 1 else "are"
+    return (
+        f"Storage is full — this reward needs {needed} free {slots} and {available} {verb} open. "
+        "Free up space in Storage, then try again."
+    )
+
+
 async def _ensure_storage(db_session: AsyncSession, vault_id: UUID, quantity: int):
     storage_obj = await storage_crud.get_by_vault(db_session, vault_id)
     storage_obj = ensure_found(storage_obj, Storage, vault_id, identifier_type="vault_id")
     available = await get_available_space(db_session, storage_obj.id)
     if available < quantity:
-        raise ResourceConflictException(f"Storage full for vault {vault_id}: need {quantity}, available {available}")
+        raise ResourceConflictException(storage_full_message(quantity, max(available, 0)))
     return storage_obj
 
 

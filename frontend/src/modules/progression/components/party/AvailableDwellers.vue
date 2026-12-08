@@ -8,6 +8,7 @@ import {
   getDwellerDisplayName,
   getHealthPercentage,
   getHighestSpecialKey,
+  getStatusConfig,
   RARITY_CONFIG_MAP,
   type DwellerShort,
   type SpecialKey,
@@ -42,6 +43,11 @@ const isUnavailable = (dwellerId: string) => partyFull.value && !isSelected(dwel
 const getDwellerName = (dweller: DwellerShort) => getDwellerDisplayName(dweller)
 const getDwellerLevel = (dweller: DwellerShort) => dweller.level || 1
 const getDwellerRarity = (dweller: DwellerShort) => RARITY_CONFIG_MAP[dweller.rarity]?.label ?? ''
+// Every row is labelled, the same way the roster labels it: an idle dweller is a real status,
+// not an absence one. Only a dweller who is busy elsewhere earns the warning tone.
+const getDwellerStatus = (dweller: DwellerShort) => getStatusConfig(dweller.status).label
+const BUSY_STATUSES = new Set(['working', 'training', 'resting'])
+const isBusyElsewhere = (dweller: DwellerShort) => BUSY_STATUSES.has(dweller.status)
 const SPECIAL_KEYS: SpecialKey[] = [
   'strength',
   'perception',
@@ -174,9 +180,17 @@ function toggle(dwellerId: string) {
             </template>
           </span>
         </div>
-        <div v-if="dweller.status !== 'idle'" class="dweller-status shrink-0">
-          <Badge variant="outline" class="text-xs border-warning/60 text-warning">
-            {{ dweller.status === 'resting' ? 'Socializing' : dweller.status }}
+        <div class="dweller-status shrink-0">
+          <Badge
+            variant="outline"
+            class="text-xs"
+            :class="
+              isBusyElsewhere(dweller)
+                ? 'border-warning/60 text-warning'
+                : 'border-theme-primary/25 text-theme-primary/65'
+            "
+          >
+            {{ getDwellerStatus(dweller) }}
           </Badge>
         </div>
       </div>

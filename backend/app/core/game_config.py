@@ -219,8 +219,6 @@ _DEFAULT_WEAPON_STAT_WEIGHTS: dict[str, dict[str, float]] = {
         "strength": 0.2,
         "perception": 0.1,
         "endurance": 0.1,
-        "charisma": 0.1,
-        "intelligence": 0.1,
         "agility": 0.1,
         "luck": 0.1,
     },
@@ -273,10 +271,15 @@ class CombatConfig(BaseSettings):
         description="Per-incident threat-health multiplier for progress denominators (higher = tankier)",
     )
     # Per weapon-type SPECIAL weights for combat_power (keys: weapon type value or "unarmed").
-    # Primary stats ~0.3, secondary ~0.15, unused 0; unarmed is a balanced spread with a strength lean.
+    # Primary stats ~0.3, secondary ~0.15, unused 0; unarmed is a body spread with a strength lean
+    # and no INT/CHA — a dumb mutant must not punch softer than a clever one.
     weapon_stat_weights: dict[str, dict[str, float]] = Field(
         default=_DEFAULT_WEAPON_STAT_WEIGHTS,
         description='SPECIAL weights per weapon type, e.g. COMBAT_WEAPON_STAT_WEIGHTS=\'{"melee": {"strength": 0.3}}\'',
+    )
+    # Fists are a real weapon: unarmed attack power is effective Strength times this knob.
+    unarmed_damage_per_strength: float = Field(
+        default=1.0, ge=0.0, description="Unarmed damage per point of effective Strength"
     )
     level_bonus_multiplier: int = Field(default=2, ge=0)
     arena_morale_bonus: int = Field(

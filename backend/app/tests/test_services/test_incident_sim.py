@@ -287,9 +287,11 @@ def test_outcome_depends_on_responder_power_not_population():
 def test_synthetic_defenders_are_formula_locked():
     profiles = _synth(3)
     assert len(profiles) == 3
+    unarmed_weight_sum = sum(game_config.combat.weapon_stat_weights["unarmed"].values())
     for profile in profiles:
-        # unarmed stat weights sum to 0.8; weapon damage and level bonus add on top.
-        assert profile.power == pytest.approx(4.0 * 0.8 + 10.0 + 5 * 2)
+        # Unarmed stat weights (0.6 by default) plus weapon damage and the level bonus; the
+        # synthetic defender is armed, so the unarmed fists damage does not apply.
+        assert profile.power == pytest.approx(4.0 * unarmed_weight_sum + 10.0 + 5 * 2)
         assert (
             profile.max_health
             == game_config.leveling.base_max_health + (5 - 1) * game_config.leveling.hp_gain_per_level

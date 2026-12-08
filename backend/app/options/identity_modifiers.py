@@ -11,7 +11,12 @@ from app.core.enums import SPECIAL_STATS
 from app.core.game_config import game_config
 from app.options.factions import FactionPerks, perks_for_faction
 from app.options.pet_modifiers import MAX_DAMAGE_PCT_BONUS, pet_modifiers_for
-from app.options.races import RaceModifiers, modifiers_for_race, state_stat_deltas_for
+from app.options.races import (
+    RaceModifiers,
+    melee_damage_pct_for,
+    modifiers_for_race,
+    state_stat_deltas_for,
+)
 from app.utils.collectibles import magazine_boon_bonus
 from app.utils.equipped import equipped_outfit
 
@@ -42,7 +47,10 @@ class IdentityModifiers:
 
 
 def _combine(
-    race: RaceModifiers, faction: FactionPerks, state_deltas: dict[str, int] | None = None
+    race: RaceModifiers,
+    faction: FactionPerks,
+    state_deltas: dict[str, int] | None = None,
+    race_melee_pct: float = 0.0,
 ) -> IdentityModifiers:
     deltas = state_deltas or {}
     return IdentityModifiers(
@@ -56,7 +64,7 @@ def _combine(
         radiation_immune=race.radiation_immune,
         radiation_resist_pct=min(1.0, race.radiation_resist_pct + faction.radiation_resist_pct),
         energy_weapon_damage_pct=faction.energy_weapon_damage_pct,
-        melee_damage_pct=faction.melee_damage_pct,
+        melee_damage_pct=faction.melee_damage_pct + race_melee_pct,
         incident_response_pct=faction.incident_response_pct,
         production_pct=faction.production_pct,
     )
@@ -72,12 +80,15 @@ def identity_modifiers_for(entity: object) -> IdentityModifiers:
     """
     race = modifiers_for_race(entity)
     state_deltas = state_stat_deltas_for(entity)
+    # Body melee bonus (a behemoth's fists) is a race rule, so it follows the race switch.
+    race_melee_pct = melee_damage_pct_for(entity)
     if not game_config.features.race_mechanics:
         race = RaceModifiers(radiation_immune=race.radiation_immune)
         state_deltas = {}
+        race_melee_pct = 0.0
 
     faction = perks_for_faction(entity) if game_config.features.faction_mechanics else FactionPerks()
-    return _combine(race, faction, state_deltas)
+    return _combine(race, faction, state_deltas, race_melee_pct)
 
 
 def effective_stat(entity: object, stat: str) -> int:

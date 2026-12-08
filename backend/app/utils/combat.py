@@ -21,10 +21,17 @@ def weapon_average_damage(weapon: WeaponDamage) -> float:
 
 
 def attack_power(dweller: Dweller, *, apply_bonus: bool = True) -> float:
-    """Equipped weapon's average damage, scaled by weapon-type damage bonuses unless *apply_bonus* is False."""
+    """Damage this dweller deals per attack, scaled by weapon-type bonuses unless *apply_bonus* is False.
+
+    Unarmed is not zero: fists hit for ``strength * unarmed_damage_per_strength`` and take the
+    melee bonus, so a super mutant's body is worth something even with no weapon equipped.
+    """
     weapon = dweller.weapon
     if weapon is None:
-        return 0.0
+        damage = effective_stat(dweller, "strength") * game_config.combat.unarmed_damage_per_strength
+        if not apply_bonus:
+            return damage
+        return damage * (1 + weapon_damage_pct(dweller, "melee"))
     damage = weapon_average_damage(weapon)
     if not apply_bonus:
         return damage

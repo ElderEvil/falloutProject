@@ -60,6 +60,8 @@ class RaceModifiers:
     luck: int = 0
     radiation_immune: bool = False
     radiation_resist_pct: float = 0.0
+    health_multiplier: float = 1.0
+    melee_damage_pct: float = 0.0
 
 
 #: Racial modifiers keyed by race; humans are the baseline every other race trades against.
@@ -67,7 +69,9 @@ class RaceModifiers:
 RACE_MODIFIERS: dict[RaceOption, RaceModifiers] = {
     RaceOption.HUMAN: RaceModifiers(),
     RaceOption.GHOUL: RaceModifiers(endurance=2, radiation_immune=True),
-    RaceOption.SUPER_MUTANT: RaceModifiers(strength=3, endurance=2, perception=-2, radiation_immune=True),
+    RaceOption.SUPER_MUTANT: RaceModifiers(
+        strength=3, endurance=2, perception=-2, radiation_immune=True, health_multiplier=1.5, melee_damage_pct=0.5
+    ),
     RaceOption.SYNTH: RaceModifiers(perception=1, intelligence=1, radiation_immune=True),
 }
 
@@ -243,6 +247,62 @@ def state_stat_deltas_for(entity: object) -> dict[str, int]:
     if race is None or state is None:
         return {}
     return dict(STATE_STAT_DELTAS.get((race.value, state), {}))
+
+
+#: State-of-being combat modifiers applied on read beside the racial baseline.
+#: Health multipliers are ABSOLUTE per (race, state), never multiplicative: a
+#: behemoth is 2.5x a human body, not 1.5 x 2.5. Keys are (race value, state
+#: value); absent pairs fall back to the race modifier below.
+STATE_COMBAT_MODIFIERS: dict[tuple[str, str], dict[str, float]] = {
+    ("super_mutant", "behemoth"): {"health_multiplier": 2.5, "melee_damage_pct": 1.0},
+}
+
+
+def state_combat_modifiers_for(entity: object) -> dict[str, float]:
+    """Combat modifiers for an entity's state-of-being; empty when none apply."""
+    race, state = _race_and_state(entity)
+    if race is None or state is None:
+        return {}
+    return dict(STATE_COMBAT_MODIFIERS.get((race.value, state), {}))
+
+
+def _race_and_state(entity: object) -> tuple[RaceOption | None, str | None]:
+    """Race and state from an ORM object with ``visual_attributes`` or a bare attributes dict.
+
+    Generation code holds the attributes dict before a row exists, so both shapes read
+    the same table instead of asking every caller to build a throwaway object.
+    """
+    attrs = entity if isinstance(entity, Mapping) else getattr(entity, "visual_attributes", None)
+    if not isinstance(attrs, Mapping):
+        return None, None
+    raw_race = attrs.get("race")
+    try:
+        race = RaceOption(raw_race) if raw_race is not None else None
+    except ValueError:
+        race = None
+    raw_state = attrs.get("state_of_being")
+    state = raw_state if isinstance(raw_state, str) and raw_state else None
+    return race, state
+
+
+def _combat_modifier_for(entity: object, key: str) -> float:
+    """State value when the (race, state) pair is tabled, otherwise the race modifier."""
+    state_modifiers = state_combat_modifiers_for(entity)
+    if key in state_modifiers:
+        return state_modifiers[key]
+    race, _ = _race_and_state(entity)
+    modifiers = RACE_MODIFIERS.get(race) if race is not None else None
+    return float(getattr(modifiers or RACE_MODIFIERS[RaceOption.HUMAN], key))
+
+
+def health_multiplier_for(entity: object) -> float:
+    """Absolute max-health multiplier for a race/state: behemoth 2.5, super mutant 1.5, else 1.0."""
+    return _combat_modifier_for(entity, "health_multiplier")
+
+
+def melee_damage_pct_for(entity: object) -> float:
+    """Melee damage bonus from race/state: behemoth +100%, super mutant +50%, else zero."""
+    return _combat_modifier_for(entity, "melee_damage_pct")
 
 
 #: Synth models whose artificial nature is visible; the rest pass as human.

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.82.1 (2026-12-08)
+
+### Bug Fixes
+
+* **game-loop:** price catch-up slices with the happiness decay would have produced ([#1744](https://github.com/ElderEvil/falloutProject/issues/1744)) 862ef25
+
 ## 3.82.0 (2026-12-07)
 
 ### Features

@@ -463,7 +463,7 @@ describe('NavBar', () => {
     const img = button.find('img')
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('https://example.com/overseer.png')
-    expect(img.classes()).toContain('size-7')
+    expect(img.classes()).toContain('size-9')
     wrapper.unmount()
   })
 
@@ -492,7 +492,7 @@ describe('NavBar', () => {
     useProfileStore().profile = { bio: null, avatar_url: null } as ProfileRead
     wrapper = await mountNavBar()
     expect(wrapper.find('button[aria-label="User menu for Overseer"] img').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="User menu for Overseer"] .h-7.w-7').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="User menu for Overseer"] .h-9.w-9').exists()).toBe(true)
     wrapper.unmount()
   })
 

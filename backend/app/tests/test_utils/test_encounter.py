@@ -19,7 +19,9 @@ def test_reference_power_is_base_special_unarmed():
     assert reference_power(1) == pytest.approx(body + step)
     assert reference_power(5) == pytest.approx(body + 5 * step)
     # Fists are damage on this curve; without them the reference would be a weaponless dweller.
-    assert body > sum(BASELINE_SPECIAL * weight for weight in game_config.combat.weapon_stat_weights["unarmed"].values())
+    assert body > sum(
+        BASELINE_SPECIAL * weight for weight in game_config.combat.weapon_stat_weights["unarmed"].values()
+    )
 
 
 def test_profile_bands_are_inclusive_at_each_threshold():

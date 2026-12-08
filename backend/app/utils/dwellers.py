@@ -208,7 +208,8 @@ def level_progress(level: int, health_multiplier: float = 1.0) -> tuple[int, int
 def _max_health_for_level(level: int, health_multiplier: float = 1.0) -> int:
     """Health a dweller should hold at ``level`` under flat per-level gains, scaled by body size."""
     return round_health(
-        (game_config.leveling.base_max_health + (level - 1) * game_config.leveling.hp_gain_per_level) * health_multiplier
+        (game_config.leveling.base_max_health + (level - 1) * game_config.leveling.hp_gain_per_level)
+        * health_multiplier
     )
 
 

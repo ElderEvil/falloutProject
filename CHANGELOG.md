@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.82.4 (2026-12-08)
+
+### Bug Fixes
+
+* **progression:** make reward toasts player-facing ([#1748](https://github.com/ElderEvil/falloutProject/issues/1748)) be9824e
+
 ## 3.82.3 (2026-12-08)
 
 ### Bug Fixes

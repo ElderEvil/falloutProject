@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.82.2 (2026-12-08)
+
+### Code Refactoring
+
+* **dwellers:** one eligibility predicate over the whole roster ([#1745](https://github.com/ElderEvil/falloutProject/issues/1745)) b001675
+
 ## 3.82.1 (2026-12-08)
 
 ### Bug Fixes

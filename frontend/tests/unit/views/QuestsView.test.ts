@@ -641,6 +641,29 @@ describe('QuestsView', () => {
       expect(activeTab?.find('[data-slot="badge"]').exists()).toBe(false)
     })
 
+    it('hands the picker the whole roster, not the filtered page', async () => {
+      const filtered = { id: 'dweller-ben', first_name: 'Ben', last_name: null, level: 3, status: 'idle' }
+      const hidden = { id: 'dweller-ada', first_name: 'Ada', last_name: null, level: 5, status: 'idle' }
+      const filter = useDwellerStore().filter
+      filter.dwellers = [filtered] as never
+      filter.allDwellers = [hidden, filtered] as never
+      filter.allDwellersLoadedVaultId = 'vault-123'
+      useVaultStore().activeVaultId = 'vault-123'
+
+      await mountWithQuests([quest({ id: 'quest-1' })], {
+        QuestCard: true,
+        PartySelectionModal: true,
+      })
+      const actions = wrapper.vm as unknown as { handleAssignParty: (id: string) => void }
+      actions.handleAssignParty('quest-1')
+      await flushPromises()
+
+      const offered = wrapper
+        .findComponent({ name: 'PartySelectionModal' })
+        .props('dwellers') as Array<{ id: string }>
+      expect(offered.map((d) => d.id)).toContain('dweller-ada')
+    })
+
     it('offers header help about quests', async () => {
       await mountWithQuests([quest({ id: 'quest-1' })])
 

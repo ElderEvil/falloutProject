@@ -55,7 +55,7 @@ const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 const { filter: dwellerStore } = useDwellerStore()
 // The picker and the party tables read the whole roster: a persisted status filter must not
-// make a cleared dweller vanish, nor strip a party member's name (#1683).
+// make a cleared dweller vanish, nor strip a party member's name (GH-1683).
 const roster = useVaultRoster()
 const { isCollapsed } = useSidePanel()
 const toast = useToast()
@@ -216,9 +216,15 @@ const loadPartyMembers = async (requestedVault: string | null = vaultId.value) =
 }
 
 // Handle opening party selection modal
-const handleAssignParty = (questId: string) => {
+const handleAssignParty = async (questId: string) => {
   const quest = questStore.vaultQuests.find((q) => q.id === questId)
   if (!quest || !vaultId.value) return
+
+  // The picker can only offer dwellers it can describe, and server clearance can name a dweller
+  // beyond the first page — load the whole vault before the modal opens, not after (GH-1683).
+  if (dwellerStore.allDwellersLoadedVaultId !== vaultId.value) {
+    await dwellerStore.fetchAllDwellers(vaultId.value)
+  }
 
   selectedQuest.value = quest
 

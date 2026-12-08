@@ -98,7 +98,7 @@ watch(
         try {
           const eligible = await questStore.getEligibleDwellers(vaultId, quest.id)
           // Ids only: the roster is the only source of records, so an id it does not hold
-          // cannot turn into a placeholder row with no stats (#1742).
+          // cannot turn into a placeholder row with no stats (GH-1742).
           questEligibleIds.value = eligible.map((entry) => entry.id)
         } catch (error) {
           eligibleDwellersError.value = 'Failed to check eligibility'

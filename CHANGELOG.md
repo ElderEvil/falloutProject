@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.83.0 (2026-12-08)
+
+### Features
+
+* **balance:** give mutants and behemoths a body, not a human's numbers ([#1753](https://github.com/ElderEvil/falloutProject/issues/1753)) 0416e80, closes #1750
+
 ## 3.82.5 (2026-12-08)
 
 ### Bug Fixes

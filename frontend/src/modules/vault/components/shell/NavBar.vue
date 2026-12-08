@@ -477,12 +477,12 @@ onUnmounted(() => {
           </router-link>
 
           <!-- User Dropdown -->
-          <div v-if="isAuthenticated" class="relative" ref="dropdownRef">
+          <div v-if="isAuthenticated" class="relative flex" ref="dropdownRef">
             <button
               @click="toggleDropdown"
               @keydown.escape="closeDropdown"
               :class="[
-                'inline-flex items-center gap-2 text-theme-primary hover:underline hover:bg-theme-primary/10 focus:outline-none focus:ring-2 focus:ring-theme-primary focus:ring-offset-2 focus:ring-offset-surface-warm rounded px-2 py-1 border-2 border-theme-primary/30',
+                'inline-flex h-10 items-center gap-2 text-theme-primary hover:underline hover:bg-theme-primary/10 focus:outline-none focus:ring-2 focus:ring-theme-primary focus:ring-offset-2 focus:ring-offset-surface-warm rounded-full px-2 py-0 border-2 border-theme-primary/30',
                 isProfileRoute ? 'bg-theme-primary/10 shadow-glow-sm' : '',
               ]"
               :aria-expanded="isDropdownOpen"
@@ -493,17 +493,17 @@ onUnmounted(() => {
                 v-if="avatarUrl"
                 :src="avatarUrl"
                 alt=""
-                class="size-7 rounded-full border border-theme-primary/40 object-cover"
+                class="size-9 rounded-full object-cover"
                 @error="avatarLoadFailed = true"
               />
-              <Icon v-else icon="mdi:account-circle" class="h-7 w-7" :ariaHidden="true" />
+              <Icon v-else icon="mdi:account-circle" class="h-9 w-9" :ariaHidden="true" />
               <span class="hidden max-w-24 truncate sm:inline-block">{{ user?.username }}</span>
             </button>
             <Transition name="dropdown">
               <!-- Raw role="menuitem" rows: a DropdownMenu primitive is not vendored (docs/frontend/RAW_NATIVE_CONTROLS.md). -->
               <div
                 v-if="isDropdownOpen"
-                class="absolute right-0 mt-2 w-48 bg-black shadow-[0_0_20px_var(--color-theme-glow)] rounded border border-theme-primary z-50"
+                class="absolute right-0 top-full mt-2 w-48 bg-black shadow-[0_0_20px_var(--color-theme-glow)] rounded border border-theme-primary z-50"
                 role="menu"
                 aria-label="User menu"
               >

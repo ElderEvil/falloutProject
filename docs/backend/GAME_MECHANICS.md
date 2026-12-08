@@ -91,17 +91,22 @@ Health belongs to the body, not to one flat human curve. `RACE_MODIFIERS` and
 (race, state): a super mutant holds **1.5x** the human curve, a behemoth **2.5x**, every
 other race/state 1.0x. A behemoth is 2.5x a human, never 1.5 x 2.5 = 3.75x. Generation
 (`create_random_common_dweller`, `create_dweller_from_template`), leveling
-(`leveling_service`, 13 health per level instead of 5) and the `max_health` backfill all
-read `health_multiplier_for(entity_or_visual_attributes)`, so a big body starts big and
-stays big. `int(round(...))` is not used: health rounds half-up (`round_health`) so a
-levelled row and a migrated row agree with SQL `ROUND`.
+(`leveling_service`) and the `max_health` backfill all read
+`health_multiplier_for(entity_or_visual_attributes)`, so a big body starts big and stays
+big. Two invariants keep those paths honest. First, `int(round(...))` is not used: health
+rounds half-up (`round_health`), matching SQL `ROUND`. Second, leveling adds the
+difference between two rounded curve points rather than a rounded per-level increment, so
+a dweller that levels up ends on exactly the health generation would have given it — a
+behemoth at level 3 holds 275, whether it grew there or was generated there.
 
 **Fists are a real weapon.** `attack_power` returns
 `effective Strength x COMBAT_UNARMED_DAMAGE_PER_STRENGTH x (1 + melee %)` when no weapon
 is equipped, so an unarmed dweller contributes damage to `combat_power` instead of zero.
 The melee bonus combines the race/state part (`melee_damage_pct_for`: behemoth +100%,
 super mutant +50%) with faction perks inside `IdentityModifiers.melee_damage_pct`. The
-`unarmed` SPECIAL weights drop INT and CHA: a dumb mutant must not punch softer than a
+perk cap (`MAX_DAMAGE_PCT_BONUS`) applies to the faction-plus-pet part only: a behemoth's
+fists are anatomy, so a tribe's +15% melee lands on top instead of vanishing into the cap.
+The `unarmed` SPECIAL weights drop INT and CHA: a dumb mutant must not punch softer than a
 clever one.
 
 The body is not free. TRAIN, EXPLORE and SOCIAL stay closed to feral ghouls and

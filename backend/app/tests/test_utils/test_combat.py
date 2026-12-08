@@ -6,6 +6,9 @@ import pytest
 
 from app.core.enums import SPECIAL_STATS
 from app.core.game_config import game_config
+from app.options.factions import FactionOption, perks_for_faction
+from app.options.identity_modifiers import weapon_damage_pct
+from app.options.races import melee_damage_pct_for
 from app.utils.combat import attack_power, combat_power, weapon_average_damage
 
 
@@ -104,6 +107,19 @@ def test_super_mutant_fists_keep_the_race_melee_bonus() -> None:
     assert attack_power(mutant, apply_bonus=False) == pytest.approx(6.0)
     assert attack_power(mutant) == pytest.approx(9.0)
     assert attack_power(mutant) > attack_power(human)
+
+
+def test_faction_melee_perk_stacks_on_a_behemoth_body_outside_the_perk_cap() -> None:
+    """The perk cap guards against gear stacking; the body sits on top of it, so the perk lands."""
+    behemoth = _dweller(
+        weapon=None, faction=FactionOption.SUPER_MUTANT_TRIBE.value, strength=0, race="super_mutant", state="behemoth"
+    )
+    body_bonus = melee_damage_pct_for(behemoth)
+    perk = perks_for_faction(behemoth).melee_damage_pct
+    assert (body_bonus, perk) == pytest.approx((1.0, 0.15))
+
+    assert weapon_damage_pct(behemoth, "melee") == pytest.approx(body_bonus + perk)
+    assert attack_power(behemoth) == pytest.approx(5.0 * (1 + body_bonus + perk))
 
 
 def test_combat_power_counts_unarmed_fists() -> None:

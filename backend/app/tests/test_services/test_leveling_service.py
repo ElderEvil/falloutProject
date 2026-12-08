@@ -41,7 +41,7 @@ async def test_level_up_dweller_at_max_level_direct(
 async def test_behemoth_health_grows_with_its_body(
     async_session: AsyncSession, dweller: Dweller, leveling_service: LevelingService
 ):
-    """5 * 2.5 = 12.5 rounds half-up to 13 per level, not the human 5."""
+    """A behemoth holds 2.5x the human curve, and leveling lands on exactly the generated value."""
     dweller.visual_attributes = {
         **(dweller.visual_attributes or {}),
         "race": "super_mutant",
@@ -55,7 +55,10 @@ async def test_behemoth_health_grows_with_its_body(
     assert (result.level, result.max_health, result.health) == (2, 263, 263)
 
     result = await leveling_service.level_up_dweller(async_session, dweller, levels=2)
-    assert (result.level, result.max_health) == (4, 289)  # 263 + 2 * 13
+    # 288 is the whole curve rounded once, not three rounded 12.5 steps: a behemoth that levels
+    # up holds the same health a behemoth generated at that level would have.
+    assert (result.level, result.max_health) == (4, 288)
+    assert level_progress(4, 2.5)[0] == 288
 
 
 async def test_human_level_up_keeps_the_flat_step(

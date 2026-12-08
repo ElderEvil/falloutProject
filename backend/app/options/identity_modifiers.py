@@ -121,11 +121,17 @@ def effective_stat(entity: object, stat: str) -> int:
 
 
 def weapon_damage_pct(entity: object, weapon_type: str) -> float:
-    """Faction + pet damage bonus for a weapon type; types without a perk return zero.
+    """Damage bonus for a weapon type: capped faction-and-pet perks plus the body's own bonus.
 
-    The total multiplier ``1 + faction + pet`` is capped at ``MAX_DAMAGE_PCT_BONUS``.
+    The total multiplier ``1 + faction + pet`` is capped at ``MAX_DAMAGE_PCT_BONUS``, because that
+    cap guards against perk stacking. A race/state body bonus is anatomy rather than a perk, so it
+    sits outside the cap: a behemoth's fists keep their size on top of a tribe's melee perk.
     """
     field = _WEAPON_PERK_FIELDS.get(weapon_type)
-    faction_bonus = getattr(identity_modifiers_for(entity), field) if field else 0.0
+    if field is None:
+        return 0.0
+    combined = getattr(identity_modifiers_for(entity), field)
+    perks = perks_for_faction(entity) if game_config.features.faction_mechanics else FactionPerks()
+    body_bonus = combined - getattr(perks, field)
     pet_bonus = pet_modifiers_for(entity).damage_pct
-    return min(MAX_DAMAGE_PCT_BONUS - 1.0, faction_bonus + pet_bonus)
+    return min(MAX_DAMAGE_PCT_BONUS - 1.0, getattr(perks, field) + pet_bonus) + body_bonus

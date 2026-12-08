@@ -55,29 +55,30 @@ export function useObjectiveClaim(vaultId: Ref<string | null>) {
     refreshAfterClaim(id)
   }
 
-  async function claimAll(objectiveIds: string[]): Promise<number> {
+  /** Claim every earned objective in order; returns the claims that landed, so the
+   * caller can summarise them. A failure stops the loop but keeps what was granted. */
+  async function claimAll(objectiveIds: string[]): Promise<Objective[]> {
     const id = vaultId.value
-    if (!id || claiming.value || objectiveIds.length === 0) return 0
+    if (!id || claiming.value || objectiveIds.length === 0) return []
     claiming.value = true
     error.value = null
-    let claimedCount = 0
+    const claimed: Objective[] = []
     try {
       for (const objectiveId of objectiveIds) {
         if (vaultId.value !== id) break
-        await objectivesStore.completeObjective(id, objectiveId)
-        claimedCount += 1
+        claimed.push(await objectivesStore.completeObjective(id, objectiveId))
       }
     } catch (err) {
       if (vaultId.value === id) error.value = getErrorMessage(err)
     } finally {
       claiming.value = false
     }
-    if (vaultId.value !== id) return 0
-    if (claimedCount > 0) {
+    if (vaultId.value !== id) return []
+    if (claimed.length > 0) {
       playSound('objectiveClaim')
       refreshAfterClaim(id)
     }
-    return claimedCount
+    return claimed
   }
 
   const clearError = (): void => {

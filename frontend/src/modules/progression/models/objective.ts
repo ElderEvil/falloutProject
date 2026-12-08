@@ -116,6 +116,78 @@ export function objectiveRewardDetails(reward: string) {
   return { kind: 'currency' as const, name: reward, icon: isCaps ? 'mdi:coins' : 'mdi:gift' }
 }
 
+/** Joined clause list: "a", "a and b", "a, b and c". */
+function joinClauses(parts: string[]): string {
+  if (parts.length <= 1) return parts[0] ?? ''
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+}
+
+function withThousands(value: number): string {
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
+/** Fixed output order for the resource rewards a claim can grant. */
+const RESOURCE_ORDER = ['food', 'water', 'power'] as const
+
+/**
+ * Player-facing summary of a batch claim: totals per reward kind instead of one
+ * line per objective. Parses the same reward string grammar as the backend.
+ */
+export function summarizeObjectiveRewards(rewards: string[]): string | null {
+  let caps = 0
+  let xp = 0
+  let lunchboxes = 0
+  let petCarriers = 0
+  const resources = new Map<string, number>()
+  const items: string[] = []
+  const dwellers: string[] = []
+  const other: string[] = []
+
+  for (const reward of rewards) {
+    const text = reward.trim()
+    if (text.includes(':')) {
+      const segments = text.split(':')
+      const kind = segments[0]!.toLowerCase()
+      if (kind === 'weapon' || kind === 'outfit') items.push(segments[segments.length - 1]!.trim())
+      else if (kind === 'dweller') dwellers.push(segments[segments.length - 1]!.trim())
+      else other.push(text)
+      continue
+    }
+    const [rawAmount, ...label] = text.split(/\s+/)
+    const amount = Number(rawAmount)
+    const noun = label.join(' ').toLowerCase()
+    if (!Number.isInteger(amount) || amount <= 0) {
+      other.push(text)
+      continue
+    }
+    if (noun === 'caps') caps += amount
+    else if (RESOURCE_ORDER.some((kind) => kind === noun)) {
+      resources.set(noun, (resources.get(noun) ?? 0) + amount)
+    } else if (noun === 'xp' || noun === 'experience') xp += amount
+    else if (noun === 'lunchbox' || noun === 'lunchboxes') lunchboxes += amount
+    else if (noun === 'pet carrier' || noun === 'pet carriers') petCarriers += amount
+    else other.push(text)
+  }
+
+  const parts: string[] = []
+  if (caps > 0) parts.push(`${withThousands(caps)} caps`)
+  for (const kind of RESOURCE_ORDER) {
+    const amount = resources.get(kind)
+    if (amount) parts.push(`${withThousands(amount)} ${kind}`)
+  }
+  if (xp > 0) parts.push(`${withThousands(xp)} XP`)
+  if (lunchboxes > 0) parts.push(`${lunchboxes} ${lunchboxes === 1 ? 'lunchbox' : 'lunchboxes'}`)
+  if (petCarriers > 0)
+    parts.push(`${petCarriers} pet ${petCarriers === 1 ? 'carrier' : 'carriers'}`)
+  if (items.length > 2) parts.push(`${items.length} items`)
+  else parts.push(...items)
+  if (dwellers.length === 1) parts.push(`${dwellers[0]} (new dweller)`)
+  else if (dwellers.length > 1) parts.push(`${dwellers.length} new dwellers`)
+  parts.push(...other)
+
+  return parts.length > 0 ? joinClauses(parts) : null
+}
+
 /** Existing game surfaces relevant to each objective, without inventing new routes. */
 export function objectiveActionPath(objective: Objective, vaultId: string): string {
   const vault = `/vault/${vaultId}`

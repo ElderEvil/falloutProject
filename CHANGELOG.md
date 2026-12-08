@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.82.3 (2026-12-08)
+
+### Bug Fixes
+
+* **map:** bundle the glyphs the API names, and never render a blank marker ([#1747](https://github.com/ElderEvil/falloutProject/issues/1747)) 580eb17, closes #1739
+* **ui:** label an idle dweller in the party picker ([#1746](https://github.com/ElderEvil/falloutProject/issues/1746)) 3613e57
+
 ## 3.82.2 (2026-12-08)
 
 ### Code Refactoring

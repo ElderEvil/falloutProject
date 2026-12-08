@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.82.5 (2026-12-08)
+
+### Bug Fixes
+
+* **ui:** fill the navbar portrait frame ([#1749](https://github.com/ElderEvil/falloutProject/issues/1749)) 7c19db8
+
 ## 3.82.4 (2026-12-08)
 
 ### Bug Fixes

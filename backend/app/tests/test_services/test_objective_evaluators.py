@@ -666,7 +666,7 @@ async def test_full_storage_reward_rollback_preserves_other_objectives_and_retry
         assert completions == [str(blocked_id), str(healthy_id)]
         assert vault.bottle_caps == initial_caps
 
-        with pytest.raises(ResourceConflictException, match="Storage full"):
+        with pytest.raises(ResourceConflictException, match="Storage is full"):
             await settlement.claim_objective_reward(async_session, blocked_id, vault_id)
         await async_session.refresh(blocked_link)
         assert blocked_link.progress == 1

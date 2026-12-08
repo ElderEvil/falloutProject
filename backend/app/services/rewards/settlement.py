@@ -36,11 +36,22 @@ async def process_quest_rewards(db_session: AsyncSession, vault_id: UUID, quest:
         logger.info(f"Quest '{quest.title}' has no rewards to process")
         return granted_rewards
 
+    due: list[QuestReward] = []
     for reward in rewards:
         if reward.reward_chance < 1.0 and random.random() > reward.reward_chance:
             logger.debug(f"Reward roll failed for quest '{quest.title}' (chance={reward.reward_chance:.3f})")
             continue
+        due.append(reward)
 
+    slots = sum(
+        items.required_storage_slots(reward.reward_data | (reward.item_data or {}))
+        for reward in due
+        if _reward_type_str(reward.reward_type) == RewardType.ITEM
+    )
+    # Size the whole claim before staging any of it: a mid-claim refusal would report the slots already taken.
+    await items.ensure_claim_capacity(db_session, vault_id, slots)
+
+    for reward in due:
         reward_data = reward.reward_data | (reward.item_data or {})
         result = await _process_single_reward(db_session, vault_id, reward.reward_type, reward_data)
         granted_rewards.append(result)
@@ -143,6 +154,10 @@ async def _settle_objective_link(db_session: AsyncSession, vault_id: UUID, link:
         await db_session.commit()
 
 
+def _reward_type_str(reward_type: RewardType | str) -> str:
+    return reward_type.value if isinstance(reward_type, RewardType) else reward_type
+
+
 async def _process_single_reward(
     db_session: AsyncSession,
     vault_id: UUID,
@@ -151,7 +166,7 @@ async def _process_single_reward(
     *,
     emit_event: bool = True,
 ) -> dict[str, Any]:
-    reward_type_str = reward_type.value if isinstance(reward_type, RewardType) else reward_type
+    reward_type_str = _reward_type_str(reward_type)
 
     match reward_type_str:
         case RewardType.CAPS:

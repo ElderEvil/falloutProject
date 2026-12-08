@@ -105,7 +105,7 @@ it('collects earned objectives across tabs and announces the result once', async
   ])
   expect(useObjectivesStore().objectives.filter((item) => item.is_completed)).toHaveLength(3)
   expect(useToast().toasts.value).toEqual([
-    expect.objectContaining({ message: 'Collected 2 rewards', variant: 'success' }),
+    expect.objectContaining({ message: 'Collected 2 rewards: 100 caps', variant: 'success' }),
   ])
   expect(audioManager.play).toHaveBeenCalledExactlyOnceWith('objectiveClaim', 'ui')
 })
@@ -122,7 +122,7 @@ it('announces collected objectives even if a later claim fails, then retries onl
   await flushPromises()
   expect(wrapper.text()).toContain('Claim failed')
   expect(useToast().toasts.value).toContainEqual(
-    expect.objectContaining({ message: 'Collected 1 reward', variant: 'success' })
+    expect.objectContaining({ message: 'Collected 1 reward: 50 caps', variant: 'success' })
   )
   expect(audioManager.play).toHaveBeenCalledExactlyOnceWith('objectiveClaim', 'ui')
   vi.mocked(axios.post)
@@ -171,6 +171,20 @@ it('settles quest claims sequentially and blocks duplicate clicks while pending'
   expect(useQuestStore().questCategories.readyToClaim).toHaveLength(0)
   expect(useToast().toasts.value).toContainEqual(
     expect.objectContaining({ variant: 'success', message: 'Rewards claimed: 50 caps' })
+  )
+})
+
+it('shows the storage refusal verbatim when a claimed quest reward does not fit', async () => {
+  const detail =
+    'Storage is full — this reward needs 1 free slot and 0 are open. Free up space in Storage, then try again.'
+  useQuestStore().vaultQuests = quests.map((item) => ({ ...item }))
+  vi.mocked(axios.post).mockRejectedValue({ response: { status: 409, data: { detail } } })
+  const wrapper = mount(QuestsView, { global: { stubs } })
+  await flushPromises()
+  await wrapper.get(collectButton).trigger('click')
+  await flushPromises()
+  expect(useToast().toasts.value).toContainEqual(
+    expect.objectContaining({ variant: 'error', message: detail })
   )
 })
 

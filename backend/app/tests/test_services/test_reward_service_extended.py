@@ -162,7 +162,10 @@ async def test_grant_item_storage_full_raises(async_session: AsyncSession) -> No
     weapon = {"name": "Filler", "rarity": "common", "weapon_type": "melee", "weapon_subtype": "blunt"}
     async_session.add(Weapon(**weapon, stat="strength", damage_min=1, damage_max=3, storage_id=storage.id))
     await async_session.commit()
-    with pytest.raises(ResourceConflictException, match="Storage full"):
+    with pytest.raises(
+        ResourceConflictException,
+        match="Storage is full — this reward needs 1 free slot and 0 are open",
+    ):
         await items.grant_item(async_session, vault.id, {"item_type": "weapon", "name": "Test Weapon"})
 
 
@@ -396,6 +399,33 @@ async def test_process_quest_dweller_template_reward_uses_canonical_stats(async_
     assert dweller is not None
     assert (dweller.first_name, dweller.last_name, dweller.rarity) == ("Abraham", "Washington", "legendary")
     assert (dweller.strength, dweller.perception, dweller.endurance) == (2, 8, 6)
+
+
+async def test_process_quest_rewards_sizes_the_whole_claim_before_staging(async_session: AsyncSession) -> None:
+    # A mid-claim refusal used to report the slots the claim had already staged; size it up front instead.
+    quest = await _quest(
+        async_session,
+        [
+            (RewardType.ITEM, {"item_name": "Pool Cue", "item_type": "weapon"}, 1.0),
+            (RewardType.ITEM, {"item_name": "Pool Cue", "item_type": "weapon"}, 1.0),
+        ],
+        title="Two Item Quest",
+        long_description="Two items, one free slot",
+        rewards="Pool Cue x2",
+    )
+    vault = await _vault(async_session)
+    storage = Storage(vault_id=vault.id, max_space=2)
+    async_session.add(storage)
+    await async_session.commit()
+    async_session.add(
+        Item(name="Stimpak", item_type=ItemTypeEnum.CONSUMABLE, rarity=RarityEnum.COMMON, storage_id=storage.id)
+    )
+    await async_session.commit()
+
+    with pytest.raises(ResourceConflictException, match="needs 2 free slots and 1 is open"):
+        await settlement.process_quest_rewards(async_session, vault.id, quest)
+
+    assert len((await async_session.execute(select(Item))).scalars().all()) == 1
 
 
 async def test_process_quest_rewards_empty(async_session: AsyncSession) -> None:

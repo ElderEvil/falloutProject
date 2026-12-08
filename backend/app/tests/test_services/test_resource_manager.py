@@ -1,4 +1,5 @@
 import math
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -25,13 +26,20 @@ from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room, prepared_room_payloads
 from app.tests.factory.vaults import create_fake_vault
 from app.utils.collectibles import PRODUCTION_PCT
-from app.utils.happiness import HAPPINESS_NEUTRAL, drift_toward_target, production_efficiency
+from app.utils.happiness import (
+    HAPPINESS_NEUTRAL,
+    RESOURCE_OK,
+    DwellerSituation,
+    contentment_target,
+    drift_toward_target,
+    production_efficiency,
+)
 from app.utils.item_factory import build_outfit
 from app.utils.resource_warnings import get_resource_warnings
 
 RM = "app.services.resource_manager_service"
 # These tests stub the resource data itself, so the contentment lookup has no session to read from.
-NO_TARGETS = "app.services.happiness_service.HappinessService.get_contentment_targets"
+NO_SITUATIONS = "app.services.happiness_service.HappinessService.get_contentment_situations"
 STARTER_ROOM_OUTPUT = 28  # catalog output (2*S*(L+4))-2 at tier 1, size 3
 
 
@@ -190,7 +198,7 @@ async def test_medical_events_match_persisted_storage_change(
         patch(f"{RM}.resource_crud.get_vault_resource_data", new_callable=AsyncMock, return_value=resource_data),
         patch(f"{RM}.event_bus.emit", new_callable=AsyncMock) as emit,
         patch(f"{RM}.relationship_crud.get_involving_any", new_callable=AsyncMock, return_value=[]),
-        patch(NO_TARGETS, new_callable=AsyncMock, return_value={}),
+        patch(NO_SITUATIONS, new_callable=AsyncMock, return_value={}),
     ):
         _, events = await ResourceManager().process_vault_resources(MagicMock(), vault.id, 60)
         await ResourceManager.emit_production_events(vault.id, events)
@@ -218,7 +226,7 @@ async def test_demolishing_the_science_lab_keeps_stored_radaway(vault: Vault) ->
         patch(f"{RM}.resource_crud.get_vault_resource_data", new_callable=AsyncMock, return_value=resource_data),
         patch(f"{RM}.event_bus.emit", new_callable=AsyncMock),
         patch(f"{RM}.relationship_crud.get_involving_any", new_callable=AsyncMock, return_value=[]),
-        patch(NO_TARGETS, new_callable=AsyncMock, return_value={}),
+        patch(NO_SITUATIONS, new_callable=AsyncMock, return_value={}),
     ):
         _, events = await ResourceManager().process_vault_resources(MagicMock(), vault.id, 60)
 
@@ -247,7 +255,7 @@ async def test_stock_above_a_shrunk_medical_cap_is_kept_and_gates_the_payout(vau
         patch(f"{RM}.resource_crud.get_vault_resource_data", new_callable=AsyncMock, return_value=resource_data),
         patch(f"{RM}.event_bus.emit", new_callable=AsyncMock),
         patch(f"{RM}.relationship_crud.get_involving_any", new_callable=AsyncMock, return_value=[]),
-        patch(NO_TARGETS, new_callable=AsyncMock, return_value={}),
+        patch(NO_SITUATIONS, new_callable=AsyncMock, return_value={}),
     ):
         _, events = await ResourceManager().process_vault_resources(MagicMock(), vault.id, 60)
 
@@ -355,7 +363,7 @@ async def test_live_tick_matches_offline_kernel_production_at_default_rate(vault
         patch(f"{RM}.resource_crud.get_vault_resource_data", new_callable=AsyncMock, return_value=resource_data),
         patch(f"{RM}.event_bus.emit", new_callable=AsyncMock),
         patch(f"{RM}.relationship_crud.get_involving_any", new_callable=AsyncMock, return_value=[]),
-        patch(NO_TARGETS, new_callable=AsyncMock, return_value={}),
+        patch(NO_SITUATIONS, new_callable=AsyncMock, return_value={}),
     ):
         _, events = await manager.process_vault_resources(MagicMock(), vault.id, 60)
 
@@ -632,24 +640,45 @@ async def test_a_sixty_second_tick_skips_the_target_query(async_session, vault: 
     """The live path must not pay for the projection: a one-slice window fetches no targets."""
     content, _, _ = await _drifting_generator_vault(async_session, vault.user_id, happiness=30)
 
-    with patch(NO_TARGETS, new_callable=AsyncMock, return_value={}) as live_targets:
+    with patch(NO_SITUATIONS, new_callable=AsyncMock, return_value={}) as live_targets:
         await ResourceManager().process_vault_resources(async_session, content.id, 60)
     live_targets.assert_not_awaited()
 
-    with patch(NO_TARGETS, new_callable=AsyncMock, return_value={}) as window_targets:
+    with patch(NO_SITUATIONS, new_callable=AsyncMock, return_value={}) as window_targets:
         await ResourceManager().process_vault_resources(async_session, content.id, 120)
     window_targets.assert_awaited_once()
 
 
+def _situation(**overrides: Any) -> DwellerSituation:
+    """A content, healthy, working dweller — the baseline every situation test tweaks."""
+    base: dict[str, Any] = {
+        "working": True,
+        "healthy": True,
+        "idle": False,
+        "training": False,
+        "in_living_quarters": False,
+        "working_the_booth": False,
+        "partner_in_room": False,
+        "irradiated": False,
+        "in_combat": False,
+        "resource_state": RESOURCE_OK,
+        "incident_count": 0,
+        "broadcast_active": False,
+    }
+    return DwellerSituation(**{**base, **overrides})
+
+
 def test_each_slice_is_priced_at_its_drifted_happiness() -> None:
     """Slice k prices target + (h0 - target) * (1 - d)^k, and the window never writes the row."""
-    target, starting = TARGET, 100.0
+    starting = 100.0
+    situation = _situation()
+    target = contentment_target(situation)[0]
     room = _room("Power Generator", SPECIALEnum.STRENGTH, 30.0)
     worker = Dweller(id=uuid4(), strength=8, happiness=starting)
-    window = _vault(power=1000, power_max=10_000)
+    window = _vault(power=5_000, power_max=10_000)
 
     _, events = ResourceManager().calculate_resource_window(
-        window, [room], 1, [(room, [worker])], 1800, happiness_targets={worker.id: target}
+        window, [room], 1, [(room, [worker])], 1800, happiness_situations={worker.id: situation}
     )
 
     decay = 1 - game_config.happiness.target_drift
@@ -659,6 +688,86 @@ def test_each_slice_is_priced_at_its_drifted_happiness() -> None:
     )
     assert events.production.power == pytest.approx(expected)
     assert worker.happiness == starting
+
+
+async def _refilling_garden_vault(db_session, user_id, *, happiness: int) -> tuple[Vault, Room, Dweller]:
+    """A vault that starts short on food and refills past the shortage line inside the first minutes."""
+    vault = await crud.vault.create(
+        db_session=db_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=user_id)
+    )
+    vault.power, vault.food, vault.water = 9_000, 150, 135
+    vault.power_max, vault.food_max, vault.water_max = 10_000, 1_000, 150
+    room = await crud.room.create(
+        db_session=db_session,
+        obj_in=RoomCreate(
+            **(
+                create_fake_room()
+                | {
+                    "name": "Garden",
+                    "category": RoomTypeEnum.PRODUCTION,
+                    "ability": SPECIALEnum.AGILITY,
+                    "output": 30,
+                    "tier": 1,
+                    "size": 1,
+                    "size_min": 1,
+                    "size_max": 1,
+                }
+            ),
+            vault_id=vault.id,
+        ),
+    )
+    worker = await crud.dweller.create(
+        db_session=db_session,
+        obj_in=DwellerCreate(
+            **(
+                create_fake_dweller()
+                | {
+                    "agility": 8,
+                    "health": 100,
+                    "max_health": 100,
+                    "radiation": 0,
+                    "age_group": AgeGroupEnum.ADULT,
+                    "status": DwellerStatusEnum.WORKING,
+                    "happiness": happiness,
+                }
+            ),
+            vault_id=vault.id,
+        ),
+    )
+    worker.room_id = room.id
+    db_session.add(worker)
+    await db_session.commit()
+    return vault, room, worker
+
+
+async def _live_food(db_session, vault: Vault, minutes: int) -> float:
+    """The tick's own order, one minute at a time, summing the food the gardener produced."""
+    manager = ResourceManager()
+    total = 0.0
+    for _ in range(minutes):
+        update, events = await manager.process_vault_resources(db_session, vault.id, 60)
+        total += events.production.food
+        await crud.vault.update(db_session=db_session, id=vault.id, obj_in=update)
+        await happiness_service.update_vault_happiness(db_session, vault.id, 60)
+    return total
+
+
+async def test_a_vault_that_refills_mid_window_drifts_toward_the_higher_target(async_session, vault: Vault) -> None:
+    """#1744 review: the target is resource-dependent, so a window that clears the shortage must follow it up.
+
+    Food starts under the low threshold and the gardener lifts it past it in the first minutes. Live ticks
+    therefore spend most of the hour targeting the content rung; a window pinned to the starting rung would
+    price the whole hour as though the vault stayed short.
+    """
+    live, _, _ = await _refilling_garden_vault(async_session, vault.user_id, happiness=60)
+    offline, _, _ = await _refilling_garden_vault(async_session, vault.user_id, happiness=60)
+
+    lived = await _live_food(async_session, live, 60)
+    update, events = await ResourceManager().process_vault_resources(async_session, offline.id, 3600)
+    await crud.vault.update(db_session=async_session, id=offline.id, obj_in=update)
+
+    assert lived > 0
+    assert events.production.food == pytest.approx(lived, rel=0.005)
 
 
 async def test_the_tick_and_the_window_read_one_target(async_session, vault: Vault) -> None:

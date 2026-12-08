@@ -21,6 +21,21 @@ RESOURCE_LOW = "low"
 RESOURCE_CRITICAL = "critical"
 
 
+def resource_state_from_ratios(power_ratio: float, food_ratio: float, water_ratio: float) -> str:
+    """The shortage rung a vault sits on, from its stock ratios.
+
+    One definition for both readers: the happiness phase resolves it once per tick, and the resource
+    window re-resolves it per slice so a vault that refills mid-window drifts toward the target that
+    actually applies by then.
+    """
+    ratios = (power_ratio, food_ratio, water_ratio)
+    if min(ratios) < game_config.happiness.critical_resource_threshold:
+        return RESOURCE_CRITICAL
+    if min(ratios) < game_config.resource.low_threshold:
+        return RESOURCE_LOW
+    return RESOURCE_OK
+
+
 @dataclass(frozen=True)
 class DwellerSituation:
     """Everything a contentment target cares about, resolved once by the caller."""

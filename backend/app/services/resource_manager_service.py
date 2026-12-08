@@ -3,6 +3,7 @@
 import logging
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
@@ -28,7 +29,13 @@ from app.services.collectible_service import collectible_service
 from app.services.game_tick.deprivation import output_multiplier
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.collectibles import PRODUCTION_PCT
-from app.utils.happiness import drift_toward_target, production_efficiency
+from app.utils.happiness import (
+    DwellerSituation,
+    contentment_target,
+    drift_toward_target,
+    production_efficiency,
+    resource_state_from_ratios,
+)
 from app.utils.resource_warnings import get_resource_warnings
 
 logger = logging.getLogger(__name__)
@@ -89,12 +96,12 @@ class ResourceManager:
             production_multiplier = await collectible_service.bonus_multiplier(
                 db_session, vault_id=vault_id, bonus_type=PRODUCTION_PCT
             )
-            # One target per dweller for the whole window: each slice then prices the happiness the
-            # minute of drift before it would have left, matching what live ticks read. A window that
-            # fits in a single slice prices the rows' own happiness, so the projection is a provable
-            # no-op there — skip the queries on the live path.
-            happiness_targets = (
-                await HappinessService.get_contentment_targets(db_session, vault_id) if seconds_passed > 60 else None
+            # One situation per dweller for the whole window: each slice prices the happiness the drift
+            # before it would have left, and re-derives the target whenever the stocks change rung, the
+            # way live ticks do. A window that fits in a single slice prices the rows' own happiness, so
+            # the projection is a provable no-op there — skip the queries on the live path.
+            happiness_situations = (
+                await HappinessService.get_contentment_situations(db_session, vault_id) if seconds_passed > 60 else None
             )
             resource_update, events = self.calculate_resource_window(
                 resource_data.vault,
@@ -105,7 +112,7 @@ class ResourceManager:
                 state=resource_data.game_state,
                 rival_pairs=rival_pairs,
                 production_multiplier=production_multiplier,
-                happiness_targets=happiness_targets,
+                happiness_situations=happiness_situations,
             )
 
         # Write medical production to Storage (separate from VaultUpdate)
@@ -150,13 +157,15 @@ class ResourceManager:
         state: GameState | None = None,
         rival_pairs: set[frozenset[UUID]] | None = None,
         production_multiplier: float = 1.0,
-        happiness_targets: Mapping[UUID, float] | None = None,
+        happiness_situations: Mapping[UUID, DwellerSituation] | None = None,
     ) -> tuple[VaultUpdate, ResourceTickEvents]:
         """Calculate net resource change considering production, consumption, and efficiency.
 
-        ``happiness_targets`` projects each worker's happiness across the window: slice *k* is priced at
-        the value *k-1* drift ticks would have left, which is what a live tick reads (resources run
-        before the happiness phase). Omitted, every slice prices ``dweller.happiness`` as before.
+        ``happiness_situations`` projects each worker's happiness across the window: slice *k* is priced
+        at the value *k-1* drift ticks would have left, which is what a live tick reads (resources run
+        before the happiness phase). The target is re-derived whenever a slice moves the stock ratios,
+        since a vault that refills mid-window stops being short and drifts back up. Omitted, every slice
+        prices ``dweller.happiness`` as before.
 
         Returns:
             tuple: Updated resource levels and typed tick events.
@@ -173,16 +182,18 @@ class ResourceManager:
         scenario = vault_scenario_service.get(vault.scenario_key)
         food_water_multiplier = scenario.food_water_multiplier if scenario else 1.0
         # Only workers the window prices matter; the projection never writes back to the ORM rows.
-        projected = (
-            {
-                dweller.id: dweller.happiness
-                for _, dwellers in rooms_with_dwellers
-                for dweller in dwellers
-                if dweller.id in happiness_targets
-            }
-            if happiness_targets is not None
-            else {}
-        )
+        projected: dict[UUID, float] = {}
+        targets: dict[UUID, float] = {}
+        if happiness_situations is not None:
+            for _, dwellers in rooms_with_dwellers:
+                for dweller in dwellers:
+                    situation = happiness_situations.get(dweller.id)
+                    if situation is None:
+                        continue
+                    projected[dweller.id] = dweller.happiness
+                    targets[dweller.id] = contentment_target(situation)[0]
+        # The rung the targets were built from; a slice that changes it rebuilds them.
+        target_state: str | None = None
         elapsed = 0
         while elapsed < seconds_passed:
             step = min(60, seconds_passed - elapsed)
@@ -195,12 +206,6 @@ class ResourceManager:
                 production_multiplier=production_multiplier,
                 happiness_by_dweller=projected,
             )
-            if happiness_targets is not None:
-                # Advance by this slice's share of a minute, so a short tail slice drifts less.
-                projected = {
-                    dweller_id: drift_toward_target(happiness, happiness_targets[dweller_id], step / 60.0)
-                    for dweller_id, happiness in projected.items()
-                }
             self.apply_food_water_multiplier(made, food_water_multiplier)
             deprivation_multiplier = output_multiplier(state)
             if deprivation_multiplier != 1.0:
@@ -217,6 +222,22 @@ class ResourceManager:
                 consumption[key] += used[key]
                 if key in dry and stocks[key] <= 0:
                     dry[key] += step
+            if happiness_situations is not None:
+                # The happiness phase reads the stocks this slice produced, so re-derive the rung first:
+                # a vault that refilled inside the window stops being short the moment it does.
+                state_now = resource_state_from_ratios(
+                    stocks["power"] / vault.power_max if vault.power_max else 0.0,
+                    stocks["food"] / vault.food_max if vault.food_max else 0.0,
+                    stocks["water"] / vault.water_max if vault.water_max else 0.0,
+                )
+                if state_now != target_state:
+                    target_state = state_now
+                    for dweller_id, situation in happiness_situations.items():
+                        if dweller_id in targets:
+                            targets[dweller_id] = contentment_target(replace(situation, resource_state=state_now))[0]
+                # Advance by this slice's share of a minute, so a short tail slice drifts less.
+                for dweller_id, happiness in projected.items():
+                    projected[dweller_id] = drift_toward_target(happiness, targets[dweller_id], step / 60.0)
             for key in production:
                 production[key] += made[key]
             elapsed += step

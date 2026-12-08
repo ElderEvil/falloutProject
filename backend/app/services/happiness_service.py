@@ -23,13 +23,11 @@ from app.options.races import discomfort_between
 from app.services.radio_service import RadioService
 from app.utils.exceptions import ResourceNotFoundException
 from app.utils.happiness import (
-    RESOURCE_CRITICAL,
-    RESOURCE_LOW,
-    RESOURCE_OK,
     DwellerSituation,
     clamp_happiness,
     contentment_target,
     drift_share,
+    resource_state_from_ratios,
 )
 
 logger = logging.getLogger(__name__)
@@ -51,6 +49,8 @@ class ContentmentContext:
     dwellers_by_room: dict[UUID, list[Dweller]]
     rivals_by_dweller: dict[UUID, set[UUID]]
     targets: dict[UUID, float]
+    # Kept so the resource window can re-derive a target when a slice moves the stock ratios.
+    situations: dict[UUID, DwellerSituation]
 
 
 class HappinessService:
@@ -92,19 +92,18 @@ class HappinessService:
             rivals_by_dweller.setdefault(relationship.dweller_1_id, set()).add(relationship.dweller_2_id)
             rivals_by_dweller.setdefault(relationship.dweller_2_id, set()).add(relationship.dweller_1_id)
 
-        targets = {
-            dweller.id: contentment_target(
-                HappinessService._resolve_situation(
-                    dweller,
-                    vault_factors,
-                    rooms_by_id=rooms_by_id,
-                    partners_by_id=partners_by_id,
-                    dwellers_by_room=dwellers_by_room,
-                    rivals_by_dweller=rivals_by_dweller,
-                )
-            )[0]
+        situations = {
+            dweller.id: HappinessService._resolve_situation(
+                dweller,
+                vault_factors,
+                rooms_by_id=rooms_by_id,
+                partners_by_id=partners_by_id,
+                dwellers_by_room=dwellers_by_room,
+                rivals_by_dweller=rivals_by_dweller,
+            )
             for dweller in dwellers
         }
+        targets = {dweller_id: contentment_target(situation)[0] for dweller_id, situation in situations.items()}
         return ContentmentContext(
             vault=vault,
             dwellers=dwellers,
@@ -114,12 +113,22 @@ class HappinessService:
             dwellers_by_room=dwellers_by_room,
             rivals_by_dweller=rivals_by_dweller,
             targets=targets,
+            situations=situations,
         )
 
     @staticmethod
     async def get_contentment_targets(db_session: AsyncSession, vault_id: UUID) -> dict[UUID, float]:
         """Dweller id → the happiness they drift toward, for pricing a window of drifted output."""
         return (await HappinessService.load_contentment_context(db_session, vault_id)).targets
+
+    @staticmethod
+    async def get_contentment_situations(db_session: AsyncSession, vault_id: UUID) -> dict[UUID, DwellerSituation]:
+        """Dweller id → the resolved situation its target is built from.
+
+        The window needs the inputs, not just the answer: a slice that changes the stock ratios changes
+        ``resource_state``, and the happiness it advances toward has to follow.
+        """
+        return (await HappinessService.load_contentment_context(db_session, vault_id)).situations
 
     @staticmethod
     async def update_vault_happiness(
@@ -251,12 +260,9 @@ class HappinessService:
         room_name = (room.name or "").lower() if room is not None else ""
         health_ratio = dweller.health / dweller.effective_max_health
         rival_ids = rival_ids or set()
-        if vault_factors["has_critical_resources"]:
-            resources = RESOURCE_CRITICAL
-        elif vault_factors["has_low_resources"]:
-            resources = RESOURCE_LOW
-        else:
-            resources = RESOURCE_OK
+        resources = resource_state_from_ratios(
+            vault_factors["power_ratio"], vault_factors["food_ratio"], vault_factors["water_ratio"]
+        )
         return DwellerSituation(
             working=dweller.status == "working",
             healthy=health_ratio > game_config.happiness.high_health_threshold,

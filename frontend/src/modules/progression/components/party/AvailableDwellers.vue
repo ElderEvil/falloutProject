@@ -51,8 +51,7 @@ const SPECIAL_KEYS: SpecialKey[] = [
   'agility',
   'luck',
 ]
-// PartySelectionModal keeps a partial record when an eligible dweller is missing
-// from the roster, so stats can legitimately be absent — show nothing rather than
+// A roster record can be partial — stats that never loaded must show nothing rather than
 // "I undefined" / "HP 0%".
 const hasSpecial = (dweller: DwellerShort) =>
   SPECIAL_KEYS.every((key) => typeof dweller[key] === 'number')

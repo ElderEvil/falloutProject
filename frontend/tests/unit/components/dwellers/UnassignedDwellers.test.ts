@@ -212,6 +212,29 @@ describe('UnassignedDwellers', () => {
   })
 
   describe('roster source', () => {
+    it('renders exactly the assignable roster, in the shared name order', () => {
+      const wrapper = mountPanel([
+        makeDweller({ id: 'd1', first_name: 'Ada', last_name: 'Vance', status: 'idle' }),
+        makeDweller({ id: 'd2', first_name: 'Ben', last_name: 'Ware', status: 'working' }),
+        makeDweller({ id: 'd3', first_name: 'Cy', last_name: 'Jones', status: 'questing' }),
+        makeDweller({ id: 'd4', first_name: 'Dee', last_name: 'Moss', room_id: 'room-1' }),
+        makeDweller({
+          id: 'd5',
+          first_name: 'Eli',
+          last_name: 'Booker',
+          age_group: 'child',
+          status: 'idle',
+        }),
+      ])
+
+      expect(wrapper.findAll('.dweller-name').map((name) => name.text())).toEqual([
+        'Ada Vance',
+        'Ben Ware',
+        'Eli Booker',
+      ])
+      expect(wrapper.get('.count-badge').text()).toBe('3')
+    })
+
     it('keeps non-human dwellers when the filtered page omits them', () => {
       const human = { ...mockDweller, id: 'human-1', first_name: 'Sarah' }
       const ghoul = {

@@ -37,6 +37,12 @@ export interface RosterContext {
   occupied?: number
   /** SPECIAL stat the target values, used to rank the candidates. */
   preference?: SpecialKey | null
+  /**
+   * A server-side answer when the feature has one (quest eligibility). A dweller outside
+   * it is not offered and is not explained: no screen ever had copy for that exclusion, and
+   * inventing some here would change what the player reads.
+   */
+  eligibleIds?: readonly string[]
 }
 
 export interface BlockedDweller {
@@ -142,6 +148,7 @@ export function eligibleDwellers(
   context: RosterContext
 ): RosterResult {
   const selected = new Set(context.selected ?? [])
+  const cleared = context.eligibleIds ? new Set(context.eligibleIds) : null
   const preference = context.preference ?? null
   const taken = selected.size + (context.occupied ?? 0)
   const outOfSlots = context.slots !== undefined && context.slots - taken <= 0
@@ -150,6 +157,10 @@ export function eligibleDwellers(
   const blocked: BlockedDweller[] = []
 
   for (const dweller of roster) {
+    // The server's clearance is checked first: a name it did not clear never had a row,
+    // selected or not. The slots above the list keep a committed pick removable.
+    if (cleared && !cleared.has(dweller.id)) continue
+
     // A committed pick stays offered whatever happens to it next: hiding it would leave the
     // player unable to take it back out.
     if (selected.has(dweller.id)) {

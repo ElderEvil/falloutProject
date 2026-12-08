@@ -125,6 +125,19 @@ describe('dweller-first room assignment', () => {
     expect(axios.post).not.toHaveBeenCalled()
   })
 
+  it('orders the rooms by fit and puts the roster reason on the refused one', async () => {
+    residents = [{ room_id: 'lab' }, { room_id: 'lab' }]
+    const wrapper = await mountPicker()
+
+    expect(choiceButtons(wrapper).map((button) => button.text().split(' · ')[0])).toEqual([
+      'Power Generator',
+      'Science Lab',
+    ])
+    expect(
+      wrapper.findAll('[id^="room-restriction-"]').map((restriction) => restriction.text())
+    ).toEqual(['All worker slots are occupied.'])
+  })
+
   it('offers a youth apprentice slot even when worker slots are full, but blocks a second apprentice', async () => {
     residents = [
       { room_id: 'lab' },

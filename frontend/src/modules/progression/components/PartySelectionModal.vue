@@ -80,7 +80,7 @@ const {
   maxRadaways: () => maxRadaways,
 })
 
-const questEligibleDwellers = ref<DwellerShort[]>([])
+const questEligibleIds = ref<string[]>([])
 const eligibleDwellersError = ref<string | null>(null)
 const isLoadingEligible = ref(false)
 
@@ -94,21 +94,15 @@ watch(
       // Fetch eligible dwellers for this quest
       if (quest && vaultId) {
         isLoadingEligible.value = true
+        questEligibleIds.value = []
         try {
           const eligible = await questStore.getEligibleDwellers(vaultId, quest.id)
-          questEligibleDwellers.value = eligible
-            .map((e) => {
-              const fullDweller = dwellers.find((d) => d.id === e.id)
-              if (fullDweller) return fullDweller
-              return {
-                ...e,
-                status: (e as { status?: string }).status || 'idle',
-              } as unknown as DwellerShort
-            })
-            .filter((d): d is DwellerShort => d !== undefined)
+          // Ids only: the roster is the only source of records, so an id it does not hold
+          // cannot turn into a placeholder row with no stats (GH-1742).
+          questEligibleIds.value = eligible.map((entry) => entry.id)
         } catch (error) {
           eligibleDwellersError.value = 'Failed to check eligibility'
-          questEligibleDwellers.value = []
+          questEligibleIds.value = []
         } finally {
           isLoadingEligible.value = false
         }
@@ -117,12 +111,14 @@ watch(
   }
 )
 
-// The rules live in models/eligibility: this modal supplies the pool and the cap.
+// The rules live in models/eligibility: this modal supplies the roster, the cap and the
+// server's clearance.
 const roster = computed(() =>
-  eligibleDwellers(quest ? questEligibleDwellers.value : dwellers, {
+  eligibleDwellers(dwellers, {
     feature: 'quest-party',
     slots: maxPartySize,
     selected: selectedDwellerIds.value,
+    eligibleIds: quest ? questEligibleIds.value : undefined,
   })
 )
 

@@ -379,10 +379,10 @@ describe('QuestsView', () => {
       vi.spyOn(questStore, 'fetchVaultQuests').mockRejectedValue(new Error('Connection lost'))
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const actions = wrapper.vm as unknown as {
-        handleAssignParty: (id: string) => void
+        handleAssignParty: (id: string) => Promise<void>
         handleAssignAndStart: (ids: string[]) => Promise<void>
       }
-      actions.handleAssignParty('quest-1')
+      await actions.handleAssignParty('quest-1')
 
       try {
         await expect(actions.handleAssignAndStart(['dweller-1'])).resolves.toBeUndefined()
@@ -639,6 +639,45 @@ describe('QuestsView', () => {
 
       const activeTab = wrapper.findAll('[role="tab"]').find((t) => t.text().includes('Active'))
       expect(activeTab?.find('[data-slot="badge"]').exists()).toBe(false)
+    })
+
+    it('loads the whole vault before opening the picker', async () => {
+      const filter = useDwellerStore().filter
+      filter.allDwellersLoadedVaultId = null
+      const fetchAll = vi.spyOn(filter, 'fetchAllDwellers').mockResolvedValue(undefined)
+
+      await mountWithQuests([quest({ id: 'quest-1' })], {
+        QuestCard: true,
+        PartySelectionModal: true,
+      })
+      const actions = wrapper.vm as unknown as { handleAssignParty: (id: string) => Promise<void> }
+      await actions.handleAssignParty('quest-1')
+
+      // Server clearance can name a dweller the first page never returned; the picker needs the record.
+      expect(fetchAll).toHaveBeenCalledWith('vault-123')
+    })
+
+    it('hands the picker the whole roster, not the filtered page', async () => {
+      const filtered = { id: 'dweller-ben', first_name: 'Ben', last_name: null, level: 3, status: 'idle' }
+      const hidden = { id: 'dweller-ada', first_name: 'Ada', last_name: null, level: 5, status: 'idle' }
+      const filter = useDwellerStore().filter
+      filter.dwellers = [filtered] as never
+      filter.allDwellers = [hidden, filtered] as never
+      filter.allDwellersLoadedVaultId = 'vault-123'
+      useVaultStore().activeVaultId = 'vault-123'
+
+      await mountWithQuests([quest({ id: 'quest-1' })], {
+        QuestCard: true,
+        PartySelectionModal: true,
+      })
+      const actions = wrapper.vm as unknown as { handleAssignParty: (id: string) => void }
+      actions.handleAssignParty('quest-1')
+      await flushPromises()
+
+      const offered = wrapper
+        .findComponent({ name: 'PartySelectionModal' })
+        .props('dwellers') as Array<{ id: string }>
+      expect(offered.map((d) => d.id)).toContain('dweller-ada')
     })
 
     it('offers header help about quests', async () => {

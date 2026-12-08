@@ -8,6 +8,7 @@ import { getStoredToken } from '@/core/utils/authSession'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import SidePanel from '@/core/components/common/SidePanel.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import { useSidePanel } from '@/core/composables/useSidePanel'
@@ -53,6 +54,9 @@ const roomStore = useRoomStore()
 const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 const { filter: dwellerStore } = useDwellerStore()
+// The picker and the party tables read the whole roster: a persisted status filter must not
+// make a cleared dweller vanish, nor strip a party member's name (GH-1683).
+const roster = useVaultRoster()
 const { isCollapsed } = useSidePanel()
 const toast = useToast()
 const activeTab = ref('active')
@@ -205,16 +209,22 @@ const loadPartyMembers = async (requestedVault: string | null = vaultId.value) =
   const map: Record<string, DwellerShort[]> = {}
   for (const [questId, members] of Object.entries(questStore.questPartyMap)) {
     map[questId] = members
-      .map((m) => dwellerStore.dwellers.find((d) => d.id === m.dweller_id))
+      .map((m) => roster.value.find((d) => d.id === m.dweller_id))
       .filter((d): d is DwellerShort => d !== undefined)
   }
   questPartyMembersMap.value = map
 }
 
 // Handle opening party selection modal
-const handleAssignParty = (questId: string) => {
+const handleAssignParty = async (questId: string) => {
   const quest = questStore.vaultQuests.find((q) => q.id === questId)
   if (!quest || !vaultId.value) return
+
+  // The picker can only offer dwellers it can describe, and server clearance can name a dweller
+  // beyond the first page — load the whole vault before the modal opens, not after (GH-1683).
+  if (dwellerStore.allDwellersLoadedVaultId !== vaultId.value) {
+    await dwellerStore.fetchAllDwellers(vaultId.value)
+  }
 
   selectedQuest.value = quest
 
@@ -653,7 +663,7 @@ watch(vaultId, async (id) => {
             v-model="showPartyModal"
             :quest="selectedQuest"
             :vault-id="vaultId"
-            :dwellers="dwellerStore.dwellers"
+            :dwellers="roster"
             :current-party="[]"
             @assign="handleAssignAndStart"
           />

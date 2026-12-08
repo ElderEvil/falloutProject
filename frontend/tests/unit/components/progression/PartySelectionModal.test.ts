@@ -53,6 +53,73 @@ describe('PartySelectionModal', () => {
     expect(wrapper.find('.dweller-status').text()).toBe('Socializing')
   })
 
+  // Golden list captured from the pre-migration picker: the roster's own records in the
+  // shared order, the cleared-but-away row with its reason, and no fabricated record.
+  const questRoster = [
+    { id: 'dweller-ada', first_name: 'Ada', last_name: 'Vance', level: 5, status: 'idle' },
+    { id: 'dweller-ben', first_name: 'Ben', last_name: 'Ware', level: 3, status: 'working' },
+    { id: 'dweller-cy', first_name: 'Cy', last_name: 'Jones', level: 9, status: 'questing' },
+  ] as DwellerShort[]
+
+  const clearedForQuest: EligibleDweller[] = [
+    { id: 'dweller-ada', first_name: 'Ada', last_name: 'Vance', level: 5, rarity: 'common' },
+    { id: 'dweller-ben', first_name: 'Ben', last_name: 'Ware', level: 3, rarity: 'common' },
+    { id: 'dweller-cy', first_name: 'Cy', last_name: 'Jones', level: 9, rarity: 'common' },
+    // Cleared by the server, absent from the roster: it must not become a placeholder row.
+    { id: 'dweller-ghost', first_name: 'Ghost', last_name: 'Record', level: 7, rarity: 'rare' },
+  ]
+
+  const mountQuestPicker = async (eligible: EligibleDweller[]) => {
+    const questStore = useQuestStore()
+    vi.spyOn(questStore, 'getEligibleDwellers').mockResolvedValue(eligible)
+    const wrapper = mount(PartySelectionModal, {
+      props: {
+        modelValue: false,
+        quest: { id: 'quest-1', title: 'Test Quest' } as VaultQuest,
+        vaultId: 'vault-1',
+        dwellers: questRoster,
+        currentParty: [],
+        maxPartySize: 3,
+      },
+      global: {
+        stubs: {
+          Teleport: { template: '<div><slot /></div>' },
+        },
+      },
+    })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('renders the cleared roster records and the blocked reason it always showed', async () => {
+    const wrapper = await mountQuestPicker(clearedForQuest)
+
+    expect(wrapper.findAll('.dweller-item .dweller-name').map((name) => name.text())).toEqual([
+      'Ada Vance',
+      'Ben Ware',
+    ])
+    expect(wrapper.findAll('.dweller-blocked-reason').map((reason) => reason.text())).toEqual([
+      'On a quest',
+    ])
+    expect(wrapper.text()).toContain('Level Requirements Met')
+  })
+
+  it('renders no placeholder for a cleared id the roster does not hold', async () => {
+    const wrapper = await mountQuestPicker(clearedForQuest)
+
+    expect(wrapper.text()).not.toContain('Ghost')
+    expect(wrapper.findAll('.dweller-item')).toHaveLength(2)
+    expect(wrapper.findAll('.dweller-blocked')).toHaveLength(1)
+  })
+
+  it('offers nothing when the server clears nobody, even with a loaded roster', async () => {
+    const wrapper = await mountQuestPicker([])
+
+    expect(wrapper.findAll('.dweller-item')).toHaveLength(0)
+    expect(wrapper.text()).toContain('No available dwellers found')
+  })
+
   it('lists the dwellers prop directly and emits assign without start when quest is absent', async () => {
     const questStore = useQuestStore()
     const getEligibleSpy = vi.spyOn(questStore, 'getEligibleDwellers')

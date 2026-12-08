@@ -70,6 +70,45 @@ describe('eligibleDwellers', () => {
       expect(candidates.map((d) => d.id)).toEqual(['1'])
       expect(blocked[0]!.reason).toBe('Party is full')
     })
+
+    it.each([
+      ['one slot left', 3, ['1', '2'], ['1', '2', '3'], 0],
+      ['no slot left', 2, ['1', '2'], ['1', '2'], 1],
+    ])(
+      'draws the capacity line with %s',
+      (_case, slots, selected, expectedCandidates, expectedBlocked) => {
+        const roster = [
+          dweller({ id: '1', first_name: 'Ann' }),
+          dweller({ id: '2', first_name: 'Ben' }),
+          dweller({ id: '3', first_name: 'Cid' }),
+        ]
+
+        const { candidates, blocked } = eligibleDwellers(roster, {
+          feature: 'quest-party',
+          slots,
+          selected,
+        })
+
+        expect(candidates.map((d) => d.id)).toEqual(expectedCandidates)
+        expect(blocked).toHaveLength(expectedBlocked)
+        if (expectedBlocked) expect(blocked[0]!.reason).toBe('Party is full')
+      }
+    )
+
+    it('drops an id the server did not clear, without inventing a reason for it', () => {
+      const roster = [
+        dweller({ id: '1', first_name: 'Cleared' }),
+        dweller({ id: '2', first_name: 'Uncleared' }),
+      ]
+
+      const { candidates, blocked } = eligibleDwellers(roster, {
+        feature: 'quest-party',
+        eligibleIds: ['1'],
+      })
+
+      expect(candidates.map((d) => d.id)).toEqual(['1'])
+      expect(blocked).toEqual([])
+    })
   })
 
   describe('room assignment', () => {
@@ -191,6 +230,30 @@ describe('eligibleDwellers', () => {
       eligibleDwellers(roster, { feature: 'quest-party' })
 
       expect(roster.map((d) => d.id)).toEqual(before)
+    })
+
+    it('orders the blocked list by name', () => {
+      const roster = [
+        dweller({ id: '1', first_name: 'Zed', status: 'questing' }),
+        dweller({ id: '2', first_name: 'Amy', status: 'dead' }),
+      ]
+
+      const { blocked } = eligibleDwellers(roster, { feature: 'quest-party' })
+
+      expect(blocked.map((entry) => entry.dweller.first_name)).toEqual(['Amy', 'Zed'])
+    })
+
+    it('ranks a record with no stats instead of failing on it', () => {
+      // A partial roster record (stats not loaded) still has to answer yes or no.
+      const partial = { id: '1', first_name: 'Bare', last_name: 'Record' } as DwellerShort
+      const full = dweller({ id: '2', first_name: 'Full', luck: 3 })
+
+      const { candidates } = eligibleDwellers([partial, full], {
+        feature: 'quest-party',
+        preference: 'luck',
+      })
+
+      expect(candidates.map((d) => d.id)).toEqual(['2', '1'])
     })
   })
 

@@ -54,12 +54,37 @@ def storage_full_message(needed: int, available: int) -> str:
     )
 
 
-async def _ensure_storage(db_session: AsyncSession, vault_id: UUID, quantity: int):
+def required_storage_slots(item_data: dict[str, Any]) -> int:
+    """Slots a grant_item call will occupy; mirrors its routing so a claim can be sized up front."""
+    from app.schemas.quest import infer_item_type
+
+    item_name = str(item_data.get("item_name", item_data.get("name", "")))
+    item_type = infer_item_type(item_name, item_data)
+    if item_type == "dweller" or _medication_kind(item_name) is not None:
+        return 0
+    return 0 if is_nuka_cola_consumable(item_type, item_name) else _parse_quantity(item_data)
+
+
+async def _storage_for(db_session: AsyncSession, vault_id: UUID) -> Storage:
     storage_obj = await storage_crud.get_by_vault(db_session, vault_id)
-    storage_obj = ensure_found(storage_obj, Storage, vault_id, identifier_type="vault_id")
+    return ensure_found(storage_obj, Storage, vault_id, identifier_type="vault_id")
+
+
+async def ensure_claim_capacity(db_session: AsyncSession, vault_id: UUID, slots: int) -> None:
+    """Refuse a multi-reward claim before any part of it is staged, so one refusal sizes the whole claim."""
+    if slots <= 0:
+        return
+    storage_obj = await _storage_for(db_session, vault_id)
+    available = await get_available_space(db_session, storage_obj.id)
+    if available < slots:
+        raise ResourceConflictException(storage_full_message(slots, available))
+
+
+async def _ensure_storage(db_session: AsyncSession, vault_id: UUID, quantity: int):
+    storage_obj = await _storage_for(db_session, vault_id)
     available = await get_available_space(db_session, storage_obj.id)
     if available < quantity:
-        raise ResourceConflictException(storage_full_message(quantity, max(available, 0)))
+        raise ResourceConflictException(storage_full_message(quantity, available))
     return storage_obj
 
 

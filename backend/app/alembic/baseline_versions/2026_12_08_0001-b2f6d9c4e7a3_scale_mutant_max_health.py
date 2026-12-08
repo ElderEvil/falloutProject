@@ -7,12 +7,13 @@ Create Date: 2026-12-08 00:00:00.000000
 Health is now a property of the body a race/state carries: a super mutant holds
 1.5x the human curve and a behemoth 2.5x (absolute, not stacked). New rows get the
 scaled value from generation and leveling, so this only rewrites rows already
-stored at the flat human curve. The base curve is frozen here the way the
-``leveling`` config shipped it at this revision — ``base_max_health`` 100 and
-``hp_gain_per_level`` 5, rounded half-up like ``app.utils.dwellers.round_health``.
+stored at the flat human curve. It scales the stored value rather than recomputing
+it from ``level``, so a template that deliberately supplied its own max health
+keeps its shape; rounding is half-up, like ``app.utils.dwellers.round_health``.
 
-``health`` is clamped to the new maximum; a wounded mutant stays wounded rather
-than being healed by a data migration.
+``health`` is scaled by the same factor, so a full-health mutant stays full and a wounded
+one keeps its proportion; the clamp only catches rounding that lands a point over the
+new maximum.
 """
 
 from collections.abc import Sequence
@@ -28,15 +29,14 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    """Multiply each super mutant's base-curve max health by its race/state body multiplier."""
+    """Rescale stored health and max health for super mutants by their race/state body multiplier."""
+    body = "CASE WHEN visual_attributes->>'state_of_being' = 'behemoth' THEN 2.5 ELSE 1.5 END"
     op.execute(
         sa.text(
-            """
+            f"""
             UPDATE dweller
-            SET max_health = ROUND(
-                    (100 + (level - 1) * 5)
-                    * CASE WHEN visual_attributes->>'state_of_being' = 'behemoth' THEN 2.5 ELSE 1.5 END
-                )::int
+            SET max_health = ROUND(max_health * {body})::int,
+                health = ROUND(health * {body})::int
             WHERE visual_attributes->>'race' = 'super_mutant'
             """
         )

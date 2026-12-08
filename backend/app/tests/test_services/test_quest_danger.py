@@ -85,9 +85,9 @@ async def test_clean_party_completes_a_combat_quest(async_session: AsyncSession,
     assert (link.is_reward_ready, dweller.status, dweller.health) == (True, DwellerStatusEnum.IDLE, 100)
 
 
-# Fists count in combat power now, so the costly case uses SPECIAL 2: 1.6 * 2 + 2 = 5.2
-# lands inside the quest's costly band [5, 6.5); SPECIAL 5 would clear it outright.
-@pytest.mark.parametrize(("special", "level", "band", "damage"), [(2, 1, "costly", 25), (1, 1, "repelled", 40)])
+# The reference dweller counts its fists too, so a base-SPECIAL party still lands where it did
+# before: SPECIAL 5 at level 1 is power 10.0, exactly the required-power line.
+@pytest.mark.parametrize(("special", "level", "band", "damage"), [(5, 1, "costly", 25), (1, 1, "repelled", 40)])
 async def test_failed_combat_quest_is_retryable_and_nonlethal(
     async_session: AsyncSession, vault, special: int, level: int, band: str, damage: int
 ) -> None:

@@ -28,7 +28,9 @@ def reference_power(level: int) -> float:
     """Power of one base-SPECIAL, unarmed dweller at ``level``."""
     weights = game_config.combat.weapon_stat_weights.get("unarmed") or {}
     stat_power = sum(BASELINE_SPECIAL * weight for weight in weights.values())
-    return stat_power + level * game_config.combat.level_bonus_multiplier
+    # The reference dweller is unarmed, so its fists are damage like any weapon's.
+    fists = BASELINE_SPECIAL * game_config.combat.unarmed_damage_per_strength
+    return stat_power + fists + level * game_config.combat.level_bonus_multiplier
 
 
 def profile_for(difficulty: int) -> EncounterProfile:

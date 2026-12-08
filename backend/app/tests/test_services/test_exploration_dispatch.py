@@ -1026,12 +1026,12 @@ async def test_dispatch_rejects_a_party_below_the_danger_minimum(
 @pytest.mark.usefixtures("default_world_snapshot")
 async def test_dispatch_snapshots_the_danger_band(async_session: AsyncSession, vault: Vault, dweller: Dweller) -> None:
     location, _state = await _settled(async_session, vault, dweller, name="Red Rocket", stats=None)
-    # Base SPECIAL 3 at level 3 (power 10.8): fists now count, so the party sits inside the
-    # costly band rather than clearing it as SPECIAL 5 would.
+    # Base SPECIAL 6 at level 3 (power 15.6) sits inside the costly band: the reference dweller
+    # now counts its fists, so danger 2 requires 14.0 and completes at 18.2.
     await _boost(
         async_session,
         dweller,
-        **{**dict.fromkeys(SPECIAL, 3), "level": 3, "max_health": 100, "health": 100, "radiation": 0},
+        **{**dict.fromkeys(SPECIAL, 6), "level": 3, "max_health": 100, "health": 100, "radiation": 0},
     )
     exploration = await exploration_service.dispatch(async_session, vault.id, [dweller.id], location.id)
     snapshot = exploration.encounter_snapshot

@@ -59,9 +59,7 @@ def promotion_probability(days: int, seconds_passed: int) -> float:
     return 1.0 - (1.0 - p_day) ** (seconds_passed / SECONDS_PER_DAY)
 
 
-def _with_promoted_body_health(
-    dweller: Dweller, attributes: dict | None, update: DwellerUpdate
-) -> DwellerUpdate:
+def _with_promoted_body_health(dweller: Dweller, attributes: dict | None, update: DwellerUpdate) -> DwellerUpdate:
     """Carry the bigger body's health into the promotion write.
 
     A behemoth holds 2.5x the human curve where a super mutant holds 1.5x, so promoting

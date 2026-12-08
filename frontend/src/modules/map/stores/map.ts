@@ -16,6 +16,7 @@ import type {
 } from '../models/map'
 import * as mapService from '../services/mapService'
 import { isKnownLocation } from '../utils/visibility'
+import { serverIconName } from '@/core/icons/server-icons'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -134,7 +135,12 @@ export const useMapStore = defineStore('map', () => {
     discoveryRoutes.value = data.discovery_routes ?? []
     expeditionSites.value = data.expedition_sites ?? []
     combatZone.value = data.combat_zone ?? null
-    placeGroups.value = data.place_groups ?? []
+    // Server glyphs are normalised once, here: an unbundled name renders as nothing, and every
+    // consumer (markers, legend, list, filter chips) would inherit the blank.
+    placeGroups.value = (data.place_groups ?? []).map((group) => ({
+      ...group,
+      icon: serverIconName(group.icon),
+    }))
     collectibleSets.value = data.collectible_sets ?? []
   }
 

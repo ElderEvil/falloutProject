@@ -1,4 +1,7 @@
+import { NEUTRAL_PLACE_ICON, serverIconName } from '@/core/icons/server-icons'
 import type { WastelandLocationWithDwellers } from './map'
+
+export { NEUTRAL_PLACE_ICON }
 
 export type MarkerType =
   | WastelandLocationWithDwellers['type']
@@ -46,9 +49,6 @@ export function markerTypeMeta(type: string): MarkerTypeMeta {
   return BY_TYPE.get(type) ?? { type: type as MarkerType, icon: 'mdi:map-marker', label: type }
 }
 
-/** Glyph for a place the catalog has no archetype for: a map pin, no punctuation. */
-export const NEUTRAL_PLACE_ICON = 'mdi:map-marker-outline'
-
 /**
  * Marker icon for a wasteland location: its site-type archetype icon when the
  * catalog has one, else the generic type icon. Keeps map markers consistent with
@@ -61,7 +61,8 @@ export function locationMarkerIcon(
 ): string {
   if (groupKey) {
     const groupIcon = groupIconByKey.get(groupKey)
-    if (groupIcon) return groupIcon
+    // Guarded: the name comes from the server, and an unbundled glyph renders blank.
+    if (groupIcon) return serverIconName(groupIcon)
   }
   // `origin`/`visited`/`discovery` are discovery states, not identities: a place
   // without an archetype must not borrow a flag, an eye or a question mark.

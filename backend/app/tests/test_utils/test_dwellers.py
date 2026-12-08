@@ -1,16 +1,18 @@
 import random
 from collections import Counter
 from datetime import datetime
+from functools import lru_cache
 
 import pytest
 from pydantic import ValidationError
 
-from app.core.enums import AgeGroupEnum, RarityEnum
+from app.core.enums import AgeGroupEnum, GenderEnum, RarityEnum
 from app.core.game_config import CraftingConfig, DwellerConfig, game_config
 from app.options import bios as bios_catalog
 from app.options.bios import ZONE_RUMORS
 from app.options.factions import faction_restrictions
-from app.options.races import STATE_OF_BEING_VALUES, RaceOption
+from app.options.races import STATE_OF_BEING_VALUES, RaceOption, health_multiplier_for
+from app.schemas.dweller import DwellerTemplate
 from app.utils import bios
 from app.utils.bios import maybe_zone_rumor, render_adopted_child_bio, render_bio, render_newborn_bio
 from app.utils.dweller_generation import (
@@ -25,6 +27,7 @@ from app.utils.dwellers import (
     _roll_identity,
     pick_recruit_rarity,
     roll_spawn_birth_date,
+    round_health,
 )
 from app.utils.places import GENERIC_ORIGIN_SKIP
 from app.utils.static_data import game_data_store
@@ -74,7 +77,8 @@ def test_starting_progression_matches_rarity_band() -> None:
         assert cfg.legendary_start_level_min <= legendary["level"] <= cfg.legendary_start_level_max
         for dweller in (rare, legendary):
             level = dweller["level"]
-            assert dweller["max_health"] == cfg.base_max_health + (level - 1) * cfg.hp_gain_per_level
+            curve = cfg.base_max_health + (level - 1) * cfg.hp_gain_per_level
+            assert dweller["max_health"] == round_health(curve * health_multiplier_for(dweller["visual_attributes"]))
             assert dweller["health"] == dweller["max_health"]
             expected_xp = 0 if level <= 1 else int(cfg.base_xp_requirement * (level**cfg.xp_curve_exponent))
             assert dweller["experience"] == expected_xp
@@ -84,8 +88,78 @@ def test_starting_progression_matches_rarity_band() -> None:
     assert template is not None
     data = create_dweller_from_template(template, seed=1)
     assert cfg.legendary_start_level_min <= data["level"] <= cfg.legendary_start_level_max
-    assert data["max_health"] == cfg.base_max_health + (data["level"] - 1) * cfg.hp_gain_per_level
+    curve = cfg.base_max_health + (data["level"] - 1) * cfg.hp_gain_per_level
+    assert data["max_health"] == round_health(curve * health_multiplier_for(data["visual_attributes"]))
     assert data["experience"] == int(cfg.base_xp_requirement * (data["level"] ** cfg.xp_curve_exponent))
+
+
+@lru_cache(maxsize=1)
+def _first_body_rolls() -> dict[tuple[str, str | None], dict]:
+    """One level-1 common roll per (race, state) pair, cached across the body tests.
+
+    A behemoth is rare under the shipped weights (10% of the 3% super-mutant share, first
+    seen near seed 1139), so the scan is done once and shared.
+    """
+    seen: dict[tuple[str, str | None], dict] = {}
+    for seed in range(1300):
+        dweller = create_random_common_dweller(seed=seed)
+        attrs = dweller["visual_attributes"]
+        if dweller["level"] == 1:
+            seen.setdefault((attrs["race"], attrs.get("state_of_being")), dweller)
+    return seen
+
+
+def test_behemoth_roll_starts_with_a_behemoth_body() -> None:
+    """Level 1 health is the body's, not the human curve's: 100 x 2.5 = 250."""
+    behemoth = _first_body_rolls()["super_mutant", "behemoth"]
+
+    assert behemoth["level"] == 1
+    assert behemoth["max_health"] == 250
+    assert behemoth["health"] == behemoth["max_health"]
+
+
+def test_rolls_keep_their_own_body_health() -> None:
+    """A human stays on the curve, a super mutant holds 1.5x, a behemoth 2.5x."""
+    rolls = _first_body_rolls()
+
+    assert rolls["human", None]["max_health"] == 100
+    assert rolls["super_mutant", "average"]["max_health"] == 150
+    assert rolls["super_mutant", "behemoth"]["max_health"] == 250
+
+
+def test_template_mutant_body_scales_health_to_the_new_max() -> None:
+    template = DwellerTemplate(
+        template_id="grug",
+        first_name="Grug",
+        gender=GenderEnum.MALE,
+        rarity=RarityEnum.COMMON,
+        visual_attributes={"race": "super_mutant", "state_of_being": "behemoth", "faction": "none"},
+        origin_place="Megaton",
+        max_health=100,
+        health=100,
+    )
+    data = create_dweller_from_template(template, seed=1)
+
+    assert data["max_health"] == 250
+    assert data["health"] == 250
+
+
+def test_template_keeps_an_explicitly_wounded_health() -> None:
+    """Scaling must not heal: a template that ships at 40 health stays at 40."""
+    template = DwellerTemplate(
+        template_id="grug",
+        first_name="Grug",
+        gender=GenderEnum.MALE,
+        rarity=RarityEnum.COMMON,
+        visual_attributes={"race": "super_mutant", "state_of_being": "behemoth", "faction": "none"},
+        origin_place="Megaton",
+        max_health=100,
+        health=40,
+    )
+    data = create_dweller_from_template(template, seed=1)
+
+    assert data["max_health"] == 250
+    assert data["health"] == 40
 
 
 def test_create_random_common_dweller_states_and_elders() -> None:

@@ -1026,17 +1026,25 @@ async def test_dispatch_rejects_a_party_below_the_danger_minimum(
 @pytest.mark.usefixtures("default_world_snapshot")
 async def test_dispatch_snapshots_the_danger_band(async_session: AsyncSession, vault: Vault, dweller: Dweller) -> None:
     location, _state = await _settled(async_session, vault, dweller, name="Red Rocket", stats=None)
+    # Base SPECIAL 6 at level 3 (power 15.6) sits inside the costly band: the reference dweller
+    # now counts its fists, so danger 2 requires 14.0 and completes at 18.2.
     await _boost(
         async_session,
         dweller,
-        **{**dict.fromkeys(SPECIAL, 5), "level": 3, "max_health": 100, "health": 100, "radiation": 0},
+        **{**dict.fromkeys(SPECIAL, 6), "level": 3, "max_health": 100, "health": 100, "radiation": 0},
     )
     exploration = await exploration_service.dispatch(async_session, vault.id, [dweller.id], location.id)
     snapshot = exploration.encounter_snapshot
     assert snapshot is not None
     assert (snapshot["danger"], snapshot["min_party"], snapshot["band"]) == (2, 1, "costly")
-    assert snapshot["required_power"] == pytest.approx(10.0)
-    assert snapshot["complete_power"] == pytest.approx(13.0)
+    # The thresholds follow the unarmed stat weights, so read the live profile instead of a
+    # literal: the snapshot must freeze exactly what the encounter curve derives.
+    from app.utils.encounter import profile_for
+
+    profile = profile_for(2)
+    assert snapshot["ref_level"] == profile.ref_level
+    assert snapshot["required_power"] == pytest.approx(profile.required_power)
+    assert snapshot["complete_power"] == pytest.approx(profile.complete_power)
     assert snapshot["damage"][str(dweller.id)] == 25
 
 

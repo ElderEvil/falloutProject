@@ -8,7 +8,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
+from app.options.races import health_multiplier_for
 from app.schemas.dweller import DwellerUpdate
+from app.utils.dwellers import _max_health_for_level
 from app.utils.leveling import calculate_xp_required
 from app.utils.reward_delivery import reward_delivery_is_deferred
 
@@ -66,7 +68,8 @@ class LevelingService:
     ) -> Dweller:
         """Level up a dweller.
 
-        Max health grows by hp_gain_per_level per level; current health tops up to the new max if below.
+        Max health grows by hp_gain_per_level per level, scaled by the dweller's race/state body
+        (a behemoth gains 13 rather than 5); current health tops up to the new max if below.
         commit=False lets a caller batch the write.
         """
         if dweller.level >= game_config.leveling.max_level:
@@ -77,8 +80,11 @@ class LevelingService:
         new_level = min(dweller.level + levels, game_config.leveling.max_level)
         actual_levels = new_level - dweller.level
 
-        # Calculate health increase
-        health_increase = actual_levels * game_config.leveling.hp_gain_per_level
+        # Calculate health increase; a bigger body keeps its size as it levels. The gain is the
+        # difference between two rounded curve points, not a rounded per-level increment, so a
+        # dweller that levels up holds exactly the health generation would have given it.
+        body = health_multiplier_for(dweller)
+        health_increase = _max_health_for_level(new_level, body) - _max_health_for_level(dweller.level, body)
         new_max_health = dweller.max_health + health_increase
 
         # Always fully heal on level-up, up to the radiation-reduced maximum.

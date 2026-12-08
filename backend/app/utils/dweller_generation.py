@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from app.core.enums import AgeGroupEnum, ContentProvenanceEnum, GenderEnum, RarityEnum
 from app.core.game_config import game_config
 from app.options.presets import archetypes
-from app.options.races import RaceOption, is_ageless
+from app.options.races import RaceOption, health_multiplier_for, is_ageless
 from app.utils.appearance_roll import complete_appearance, describe_appearance, roll_appearance
 from app.utils.bios import maybe_zone_rumor, render_bio
 from app.utils.dwellers import (
@@ -22,6 +22,7 @@ from app.utils.dwellers import (
     get_stats_by_rarity,
     rarity_level_bounds,
     roll_spawn_birth_date,
+    round_health,
 )
 from app.utils.leveling import calculate_xp_required
 from app.utils.time import utcnow
@@ -136,7 +137,8 @@ def create_random_common_dweller(
         bio = f"{bio} {rumor}"
 
     level = _rarity_start_level(rarity, rng)
-    starting_health = _max_health_for_level(level)
+    # The body carried by the rolled race/state decides how much health those levels are worth.
+    starting_health = _max_health_for_level(level, health_multiplier_for(identity))
     starting_xp = calculate_xp_required(level)
     first_name, last_name = get_race_based_name(race, identity.get("state_of_being"), gender, faker, rng)
     return {
@@ -206,6 +208,13 @@ def create_dweller_from_template(
         data["health"] = data["max_health"]
         data["experience"] = calculate_xp_required(start_level)
     data["visual_attributes"] = complete_appearance(data, rng)
+    # A super mutant or behemoth body carries more health than a human one; a template that
+    # explicitly supplies a wounded health keeps it, otherwise health tops up to the new max.
+    body_multiplier = health_multiplier_for(data["visual_attributes"])
+    if body_multiplier != 1.0:
+        unscaled_max, supplied_health = data["max_health"], data["health"]
+        data["max_health"] = round_health(unscaled_max * body_multiplier)
+        data["health"] = supplied_health if supplied_health < unscaled_max else data["max_health"]
     data["content_provenance"] = ContentProvenanceEnum.CURATED
     data["_bio_places"] = (origin, visited) if origin or visited else None
     if not data.get("bio"):

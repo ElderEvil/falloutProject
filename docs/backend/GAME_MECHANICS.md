@@ -120,6 +120,18 @@ The body is not free. TRAIN, EXPLORE and SOCIAL stay closed to feral ghouls and
 behemoths (`can_take_purposeful_action`), and their presence carries the room discomfort
 tax. The extra health and fists pay for that shut door, not for a full worker.
 
+## Ageing
+
+- Elders train at `elder_duration_multiplier` (1.5x) the normal duration for the same stat and room
+  tier; a session already in flight keeps the duration it was created with.
+- An elder's max health **declines** by `elder_hp_per_level` (2) per level-up instead of growing with the
+  body curve, floored at `elder_min_health` (25); the level-up heal tops up to the new max as usual.
+- Only humans senesce into elders. Ghouls, super mutants and synths are `AGELESS_RACES`: they mature
+  from youth but never pass adult, so the elder rules never apply to them.
+- Rarity buys longevity, not a longer childhood: `elder_age_rarity_multipliers` scales the age at which
+  an adult becomes an elder (common 70, rare 98, legendary 140 years at defaults), while child → teen →
+  adult maturation stays identical for every rarity.
+
 ## Dweller rarity and templates
 
 Rare and legendary dwellers come from curated JSON templates

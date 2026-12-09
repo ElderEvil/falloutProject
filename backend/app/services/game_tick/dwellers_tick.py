@@ -383,7 +383,7 @@ async def process_apprenticeships(db_session: AsyncSession, vault_id: UUID) -> A
             continue
 
         current_stat = SPECIALModel.get_stat(apprentice, apprentice.apprentice_stat)
-        duration = TrainingService.calculate_training_duration(current_stat, room.tier)
+        duration = TrainingService.calculate_training_duration(current_stat, room.tier, apprentice.age_group)
         if (now - apprentice.apprentice_started_at).total_seconds() < duration:
             continue
 

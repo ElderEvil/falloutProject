@@ -130,7 +130,8 @@ async def build_dweller_activity_briefing(deps: DwellerChatDeps) -> DwellerActiv
                     current_stat=current_stat,
                     capacity_remaining=capacity_remaining,
                     estimated_duration_hours=round(
-                        training_service.calculate_training_duration(current_stat, room.tier) / 3600,
+                        training_service.calculate_training_duration(current_stat, room.tier, deps.dweller.age_group)
+                        / 3600,
                         1,
                     ),
                 )

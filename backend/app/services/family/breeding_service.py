@@ -547,8 +547,12 @@ class BreedingService:
 
         children = await dweller_crud.get_aging_youth(db_session, vault_id, AgeGroupEnum.CHILD, teen_threshold)
 
+        # Rarer dwellers senesce later, so one query uses the youngest elder age in play and each candidate
+        # is then filtered against its own rarity's threshold: pinning the query to a legendary age would
+        # never return a common elder.
+        youngest_rarity = min(RarityEnum, key=game_config.dweller.elder_age_years_for)
         elders = await dweller_crud.get_aging_youth(
-            db_session, vault_id, AgeGroupEnum.ADULT, elder_birth_threshold(now)
+            db_session, vault_id, AgeGroupEnum.ADULT, elder_birth_threshold(now, youngest_rarity)
         )
 
         aged_dwellers = []
@@ -580,7 +584,9 @@ class BreedingService:
             logger.info(f"Teen became adult: {teen.first_name} {teen.last_name} ({teen.id})")
 
         for elder in elders:
-            if is_ageless(race_of(elder)):
+            if is_ageless(race_of(elder)) or elder.birth_date is None:
+                continue
+            if elder.birth_date > elder_birth_threshold(now, elder.rarity):
                 continue
             elder.age_group = AgeGroupEnum.ELDER
             elder.updated_at = now

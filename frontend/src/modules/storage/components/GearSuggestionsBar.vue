@@ -2,6 +2,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Icon } from '@iconify/vue/offline'
+import { Button } from '@/core/components/ui/button'
 import { useStorageStore } from '../stores/storage'
 
 const props = defineProps<{ vaultId: string }>()
@@ -28,9 +29,10 @@ watch(
 
 <template>
   <section v-if="count > 0" aria-label="Gear suggestions" class="font-mono text-xs">
-    <button
-      type="button"
-      class="flex items-center gap-1 text-left text-theme-accent/70 transition-colors hover:text-theme-accent"
+    <Button
+      variant="ghost"
+      size="xs"
+      class="h-auto justify-start gap-1 px-0 py-0 font-normal text-theme-accent/70 hover:bg-transparent hover:text-theme-accent"
       :aria-expanded="expanded"
       :aria-controls="expanded ? listId : undefined"
       @click="expanded = !expanded"
@@ -41,7 +43,7 @@ watch(
         class="size-4 shrink-0"
         :ariaHidden="true"
       />
-    </button>
+    </Button>
     <ul v-if="expanded" :id="listId" class="mt-2 space-y-1">
       <li
         v-for="suggestion in suggestions"

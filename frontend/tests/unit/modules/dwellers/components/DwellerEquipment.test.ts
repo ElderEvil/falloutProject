@@ -261,6 +261,79 @@ describe('DwellerEquipment', () => {
     }
   )
 
+  const outfitPickerStubs = {
+    TerminalModal: { template: '<div v-if="open"><slot /></div>', props: ['open'] },
+    EquippableItemCard: {
+      template: '<div class="outfit-option" :data-id="item.id" />',
+      props: ['item'],
+    },
+  }
+
+  const openOutfitPicker = async (wrapper: VueWrapper) => {
+    await wrapper.findAll('button.empty-slot')[1]!.trigger('click')
+    await flushPromises()
+  }
+
+  const powerRoom = {
+    name: 'Power Generator',
+    ability: 'strength',
+    category: 'production',
+  }
+
+  it('ranks the outfit picker for the stat of the dweller room and explains the order', async () => {
+    availableOutfitsMock.mockReturnValue([
+      { id: 'lucky', name: 'Lucky Formal Wear', luck: 3 },
+      { id: 'power', name: 'Power Armor', strength: 3, endurance: 1 },
+      { id: 'vault', name: 'Vault Suit', strength: 2, agility: 1 },
+    ])
+    const wrapper = mountEquip(makeDweller({ room: powerRoom as never }), {}, outfitPickerStubs)
+
+    await openOutfitPicker(wrapper)
+
+    expect(wrapper.findAll('.outfit-option').map((card) => card.attributes('data-id'))).toEqual([
+      'power',
+      'vault',
+      'lucky',
+    ])
+    expect(wrapper.text()).toContain('Sorted for STRENGTH — this dweller works the Power Generator')
+  })
+
+  it('leaves the outfit picker unlabelled when the dweller has no room ability', async () => {
+    availableOutfitsMock.mockReturnValue([
+      { id: 'lucky', name: 'Lucky Formal Wear', luck: 3 },
+      { id: 'power', name: 'Power Armor', strength: 3, endurance: 1 },
+    ])
+    const wrapper = mountEquip(makeDweller(), {}, outfitPickerStubs)
+
+    await openOutfitPicker(wrapper)
+
+    expect(wrapper.text()).not.toContain('Sorted for')
+    expect(wrapper.findAll('.outfit-option').map((card) => card.attributes('data-id'))).toEqual([
+      'power',
+      'lucky',
+    ])
+  })
+
+  it('applies the gender filter before ranking the outfits', async () => {
+    availableOutfitsMock.mockReturnValue([
+      { id: 'male', name: 'Male Suit', gender: 'male', strength: 3 },
+      { id: 'female', name: 'Female Suit', gender: 'female', strength: 5 },
+      { id: 'unisex', name: 'Unisex Suit', gender: null, strength: 4 },
+    ])
+    const wrapper = mountEquip(
+      makeDweller({ gender: 'male', room: powerRoom as never }),
+      {},
+      outfitPickerStubs
+    )
+
+    await openOutfitPicker(wrapper)
+
+    expect(wrapper.findAll('.outfit-option').map((card) => card.attributes('data-id'))).toEqual([
+      'unisex',
+      'male',
+    ])
+  })
+
   it.each(['exploring', 'questing'] as const)(
     'blocks storage equipment selection while %s',
     async (status) => {

@@ -4,6 +4,7 @@ from collections import defaultdict
 from functools import lru_cache
 from uuid import UUID
 
+from sqlalchemy import inspect as sa_inspect
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
@@ -71,9 +72,9 @@ def worker_endurance(workers: list[Dweller]) -> float:
     """
     total = 0.0
     for dweller in workers:
-        # The room is eager-loaded by ``list_storage_workers``; reading it through
-        # ``__dict__`` never triggers lazy IO, and an unloaded/absent room earns no glow.
-        room = dweller.__dict__.get("room")
+        # ``list_storage_workers`` eager-loads the room; an unloaded one earns no glow
+        # rather than triggering lazy IO inside the tick.
+        room = None if "room" in sa_inspect(dweller).unloaded else dweller.room
         glow = glow_production_pct(room, dweller) if room is not None else 0.0
         total += (
             effective_stat(dweller, "endurance") * (1 + identity_modifiers_for(dweller).production_pct) * (1 + glow)

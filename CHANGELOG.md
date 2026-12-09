@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.90.0 (2026-12-09)
+
+### Features
+
+* **dwellers:** rank outfits by the stat of the room the dweller works ([#1771](https://github.com/ElderEvil/falloutProject/issues/1771)) cee05ec
+
 ## 3.89.0 (2026-12-09)
 
 ### Features

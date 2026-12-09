@@ -943,6 +943,7 @@ dependencies = [
 name = "fallout-desktop"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.89.0 (2026-12-09)
+
+### Features
+
+* **combat:** ghouls regenerate from radiation in irradiating incidents ([#1769](https://github.com/ElderEvil/falloutProject/issues/1769)) d3dd7bc
+
 ## 3.88.0 (2026-12-09)
 
 ### Features

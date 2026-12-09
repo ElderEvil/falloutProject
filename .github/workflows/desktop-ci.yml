@@ -382,12 +382,37 @@ jobs:
                   sys.exit(f'missing signature for {path.name} (expected {sig})')
               return sig.read_text().strip()
 
+          # GitHub rewrites characters it dislikes in release asset names — a local
+          # `Fallout Shelter_3.84.0_amd64.AppImage` is published as
+          # `Fallout.Shelter_3.84.0_amd64.AppImage`. Building the URL from the local
+          # filename therefore publishes a 404 to every installed app, so resolve each
+          # asset against what the release actually holds and fail if it is missing.
+          assets = json.loads(
+              subprocess.run(
+                  ['gh', 'release', 'view', TAG, '--json', 'assets'],
+                  capture_output=True,
+                  text=True,
+                  check=True,
+              ).stdout
+          )['assets']
+
+          def canonical(name):
+              return name.replace(' ', '.').lower()
+
+          published = {canonical(asset['name']): asset['name'] for asset in assets}
+
           def asset_url(path):
-              # Asset names contain spaces; the updater URL must be percent-encoded.
+              name = published.get(canonical(path.name))
+              if name is None:
+                  sys.exit(
+                      f'{path.name} was not attached to {TAG}; release assets are: '
+                      + ', '.join(sorted(asset['name'] for asset in assets))
+                  )
+              # The resolved name still needs encoding (spaces survive if the rewrite ever changes).
               return 'https://github.com/{repo}/releases/download/{tag}/{name}'.format(
                   repo=REPO,
                   tag=urllib.parse.quote(TAG),
-                  name=urllib.parse.quote(path.name),
+                  name=urllib.parse.quote(name),
               )
 
           try:

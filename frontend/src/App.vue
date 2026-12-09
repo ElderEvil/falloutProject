@@ -177,9 +177,12 @@ provide('availableThemes', availableThemes)
       :vault-id="dwellerVaultId"
     />
 
-    <!-- Changelog Modal (lazy: only fetched once a new version is detected) -->
+    <!-- Changelog Modal (lazy: only fetched once a new version is detected).
+         Suppressed while the update prompt is visible: its overlay sits above the
+         update dialog, so on a release day it would hide the prompt and share the
+         Escape key with it. -->
     <ChangelogModal
-      v-if="showChangelogModal"
+      v-if="showChangelogModal && !showDesktopUpdate"
       :show="showChangelogModal"
       :current-version="versionInfo.current"
       :last-seen-version="versionInfo.lastSeen ?? undefined"

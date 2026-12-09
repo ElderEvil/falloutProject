@@ -12,6 +12,7 @@ from app.crud.user_profile import profile_crud
 from app.crud.vault import vault as vault_crud
 from app.models.dweller import Dweller
 from app.models.incident import Incident, effects_for_incident_type, get_incident_definition, hazard_team_for
+from app.options.races import RaceEnum, race_of
 from app.schemas.combat import CombatAction, CombatImpact
 from app.schemas.incident import IncidentRoundResult
 from app.services.combat import incident_math, incident_publishing
@@ -22,6 +23,7 @@ from app.services.notification_service import notification_service
 from app.utils.combat import combat_power
 from app.utils.damage_reductions import damage_reductions
 from app.utils.radiation import apply_radiation_gain
+from app.utils.state_exposure import expose_to_dose
 from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
@@ -119,13 +121,23 @@ async def apply_damage(
         dweller_damage = reductions.apply(dweller_damage)
         damage_taken += dweller_damage
         new_health = max(0, dweller.health - dweller_damage)
+        ghoul_heal = 0
 
         if effects.irradiates and dweller_damage > 1:
             radiation_damage = min(dweller_damage - 1, dweller_damage // 2)
-            apply_radiation_gain(dweller, radiation_damage, team_share=team_share)
+            if race_of(dweller) is RaceEnum.GHOUL:
+                # Immunity zeroes the RAD, but the dose still advances the ladder; the glow then heals.
+                expose_to_dose(dweller, radiation_damage)
+                fraction = game_config.incident.ghoul_glow_heal_fraction
+                ghoul_heal = max(1, round(radiation_damage * fraction)) if fraction > 0 else 0
+            else:
+                apply_radiation_gain(dweller, radiation_damage, team_share=team_share)
             db_session.add(dweller)
 
         new_health = min(new_health, dweller.effective_max_health)
+        # Fold the heal into the round's single health write; a separate write would be overwritten below.
+        if ghoul_heal:
+            new_health = min(dweller.effective_max_health, new_health + ghoul_heal)
 
         if new_health != dweller.health:
             # Direct update - SQLAlchemy session tracks the object, no need to refresh

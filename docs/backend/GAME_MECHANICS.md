@@ -860,6 +860,16 @@ Incident types map to channels via `effects_for_incident_type` in `app/models/in
 FIRE deals fire damage, RADSCORPION_ATTACK deals physical damage and also irradiates, everything
 else deals physical damage without radiation.
 
+**Ghoul regeneration in the glow.** In an irradiating incident each responder's radiation
+magnitude (`min(damage - 1, damage // 2)`) heals a ghoul for
+`IncidentConfig.ghoul_glow_heal_fraction` of that magnitude (default `0.5`, always at least 1 HP)
+instead of dosing them; every other race takes RAD exactly as before. Super mutants and Gen-1/2
+synths are radiation-immune and gain nothing — immunity is not affinity. The same magnitude still
+reaches `expose_to_dose`, so a heal that rewards the ghoul also advances its state ladder. The
+heal rides the round's single health write, applied before the death check, so it clamps at
+`effective_max_health` and can pull a ghoul back from zero; `ghoul_glow_heal_fraction = 0`
+restores the pre-ghoul behaviour.
+
 ### Wave 2 resource reserves
 
 Primary production remains 0.0012 per SPECIAL point per output unit per second.

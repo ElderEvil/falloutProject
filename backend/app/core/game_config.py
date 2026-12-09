@@ -94,6 +94,12 @@ class IncidentConfig(BaseSettings):
         description="Spawns require a vault-view heartbeat within this window, so background tabs start nothing",
         ge=0,
     )
+    ghoul_glow_heal_fraction: float = Field(
+        default=0.5,
+        ge=0.0,
+        le=1.0,
+        description="Share of an irradiating incident's radiation magnitude that heals a ghoul instead of dosing them",
+    )
 
     difficulty_fire: tuple[int, int] = (2, 4)
     difficulty_radroach: tuple[int, int] = (1, 3)

@@ -1219,7 +1219,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
                 ~col(Dweller.is_deleted),
                 Dweller.status == DwellerStatusEnum.WORKING,
             )
-            .options(selectinload(Dweller.outfit), selectinload(Dweller.pet), selectinload(Dweller.room))
+            .options(selectinload(Dweller.outfit), selectinload(Dweller.pet))
         )
         return list(result.scalars().all())
 

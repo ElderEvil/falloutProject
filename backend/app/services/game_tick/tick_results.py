@@ -145,7 +145,6 @@ class TickUpdates(TypedDict, total=False):
     training: TrainingStats
     crafting: CraftingStats
     storage: dict[str, int]
-    ambient_radiation: dict[str, int]
     happiness: dict[str, Any]
     breeding: BreedingStats
     events: EventsStats

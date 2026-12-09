@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import AgeGroupEnum, GenderEnum, RarityEnum, RoomTypeEnum, SPECIALEnum
+from app.core.enums import AgeGroupEnum, DwellerStatusEnum, GenderEnum, RarityEnum, RoomTypeEnum, SPECIALEnum
 from app.models.dweller import Dweller
 from app.models.room import Room
 from app.models.vault import Vault
@@ -194,6 +194,83 @@ async def test_bulk_retries_candidate_in_next_room_when_first_is_busy(
     assert (candidate.room_id, remaining) == (rooms[1].id, [])
     assert len(assignments) == 1
     assert assignments[0]["room_id"] == str(rooms[1].id)
+
+
+def _behemoth(vault_id) -> DwellerCreate:
+    payload = _dweller_create(vault_id, "Behemoth", AgeGroupEnum.ADULT)
+    return payload.model_copy(update={"visual_attributes": {"race": "super_mutant", "state_of_being": "behemoth"}})
+
+
+async def _create_behemoth(session: AsyncSession, vault_id) -> Dweller:
+    return await crud.dweller.create(session, obj_in=_behemoth(vault_id))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "category", "expected_status"),
+    [
+        ("Living Quarters", RoomTypeEnum.CAPACITY, DwellerStatusEnum.RESTING),
+        ("Arena", RoomTypeEnum.ARENA, DwellerStatusEnum.IDLE),
+    ],
+)
+async def test_a_behemoth_can_be_housed_and_can_fight(
+    async_session: AsyncSession, vault: Vault, name: str, category: RoomTypeEnum, expected_status: DwellerStatusEnum
+) -> None:
+    """The rules grant a behemoth exactly two things: a bed and a fight. Both need a room (#1751)."""
+    room = await _create_room(async_session, vault.id, name=name, x=10, category=category)
+    behemoth = await _create_behemoth(async_session, vault.id)
+
+    await dweller_service.move_to_room(async_session, behemoth.id, room.id)
+
+    placed = await crud.dweller.get(async_session, behemoth.id)
+    assert (placed.room_id, placed.status) == (room.id, expected_status)
+
+
+@pytest.mark.asyncio
+async def test_a_behemoth_stays_closed_out_of_production_rooms(async_session: AsyncSession, vault: Vault) -> None:
+    room = await _create_room(async_session, vault.id, name="Power Generator", x=10)
+    behemoth = await _create_behemoth(async_session, vault.id)
+
+    with pytest.raises(ValidationException, match="purposeful"):
+        await dweller_service.move_to_room(async_session, behemoth.id, room.id)
+
+    assert (await crud.dweller.get(async_session, behemoth.id)).room_id is None
+
+
+@pytest.mark.asyncio
+async def test_feral_ghoul_can_be_housed_but_not_posted(async_session: AsyncSession, vault: Vault) -> None:
+    """A feral ghoul hits the same dead end, so the housing gate covers both bodies."""
+    living = await _create_room(async_session, vault.id, name="Living Quarters", x=10, category=RoomTypeEnum.CAPACITY)
+    generator = await _create_room(async_session, vault.id, name="Power Generator", x=13)
+    feral = await _create_adult(async_session, vault.id, "Feral")
+    feral.visual_attributes = {"race": "ghoul", "state_of_being": "feral"}
+    async_session.add(feral)
+    await async_session.commit()
+
+    with pytest.raises(ValidationException, match="purposeful"):
+        await dweller_service.move_to_room(async_session, feral.id, generator.id)
+
+    await dweller_service.move_to_room(async_session, feral.id, living.id)
+    assert (await crud.dweller.get(async_session, feral.id)).room_id == living.id
+
+
+@pytest.mark.asyncio
+async def test_a_reasoning_mutant_still_works_and_still_reaches_the_arena(
+    async_session: AsyncSession, vault: Vault
+) -> None:
+    """Per-room actions must not close production for the sane, nor shut the Arena to reasoning bodies."""
+    arena = await _create_room(async_session, vault.id, name="Arena", x=10, category=RoomTypeEnum.ARENA)
+    generator = await _create_room(async_session, vault.id, name="Power Generator", x=13)
+    mutant = await _create_adult(async_session, vault.id, "Mutant")
+    mutant.visual_attributes = {"race": "super_mutant", "state_of_being": "average"}
+    async_session.add(mutant)
+    await async_session.commit()
+
+    await dweller_service.move_to_room(async_session, mutant.id, generator.id)
+    assert (await crud.dweller.get(async_session, mutant.id)).room_id == generator.id
+
+    await dweller_service.move_to_room(async_session, mutant.id, arena.id)
+    assert (await crud.dweller.get(async_session, mutant.id)).room_id == arena.id
 
 
 # Live-PostgreSQL race: the last free worker slot goes to exactly one request

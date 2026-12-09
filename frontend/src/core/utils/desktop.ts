@@ -3,6 +3,14 @@ import { handleStoreError } from '@/core/utils/errorHandler'
 
 export const isDesktop = () => isTauri()
 
+/**
+ * True only on a real desktop shell. Android and iOS are Tauri too, but neither one has
+ * the desktop plugin set (the updater is a desktop-only dependency), so anything that
+ * talks to those plugins must gate on this instead of `isDesktop`.
+ */
+export const isDesktopShell = () =>
+  isTauri() && !/\b(?:Android|iPhone|iPad|iPod)\b/i.test(navigator.userAgent)
+
 export async function openExternalUrl(url: string): Promise<void> {
   try {
     if (!['http:', 'https:'].includes(new URL(url).protocol)) return

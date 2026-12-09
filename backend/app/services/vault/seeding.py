@@ -42,6 +42,7 @@ from app.models.weapon import Weapon
 from app.schemas.dweller import DwellerCreateCommonOverride, DwellerUpdate
 from app.schemas.room import RoomCreate, RoomCreateWithoutVaultID
 from app.services.family.breeding_service import conception_potential
+from app.services.room_assignment_policy import calculate_room_capacity
 from app.services.training_service import training_service
 from app.services.vault.seed_types import (
     BOOSTED_CRAFTING_ROOM_SPECS,
@@ -267,6 +268,21 @@ def roll_initial_rarity(is_boosted: bool) -> RarityEnum:
     return RarityEnum.RARE if random.random() < chance else RarityEnum.COMMON
 
 
+async def _room_has_worker_slot(db_session: AsyncSession, room: Room) -> bool:
+    """Whether a room still has a seeded worker slot under the assignment policy's own count.
+
+    Seeding runs before any player exists, so it takes no advisory lock; it only has to agree with
+    ``validate_room_worker_capacity`` about the slot count, counting apprentices the same way.
+    """
+    capacity = calculate_room_capacity(room.size if room.size is not None else room.size_min)
+    if capacity <= 0:
+        return True
+    occupants = await dweller_crud.count_in_room(
+        db_session, room.id, include_apprentices=room.category != RoomTypeEnum.PRODUCTION
+    )
+    return occupants < capacity
+
+
 async def seed_working_dweller(
     db_session: AsyncSession,
     vault_id: UUID,
@@ -286,6 +302,13 @@ async def seed_working_dweller(
         enforce_capacity=False,
         commit=False,
     )
+    if not await _room_has_worker_slot(db_session, room):
+        # The crew formulas count a boosted segment as three workers while the assignment policy allows two
+        # per three size units, so a multi-segment production room used to seed one worker past its cap and
+        # no move path could ever undo it. The dweller is still created: it joins the vault unassigned and
+        # the assignment pass posts it once a room opens up.
+        logger.warning("Room %s is at worker capacity; dweller %s seeded unassigned", room.name, dweller_obj.id)
+        return dweller_obj
     await dweller_crud.update(
         db_session=db_session,
         id=dweller_obj.id,

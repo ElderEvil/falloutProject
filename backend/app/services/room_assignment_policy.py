@@ -3,6 +3,7 @@
 # TODO: relocate this room-assignment kernel outside services so CRUD can share it
 # (dweller availability now lives in app/utils/dweller_availability.py).
 
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from uuid import UUID
@@ -11,12 +12,14 @@ from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import db_locks
-from app.core.enums import ADULT_AGE_GROUPS, STAT_BY_SPECIAL, RoomTypeEnum, SPECIALEnum
+from app.core.enums import ADULT_AGE_GROUPS, STAT_BY_SPECIAL, DwellerStatusEnum, RoomTypeEnum, SPECIALEnum
 from app.models.dweller import Dweller
 from app.models.room import Room
 from app.schemas.dweller import DwellerReadFull
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
 from app.utils.exceptions import ResourceConflictException, ValidationException
+
+logger = logging.getLogger(__name__)
 
 ABILITY_TO_STAT_MAP = STAT_BY_SPECIAL
 
@@ -67,6 +70,22 @@ def calculate_room_capacity(room_size: int | None) -> int:
     return (room_size // 3) * 2 if room_size else 0
 
 
+#: The action a room asks of the dweller posted there. Unlisted categories ask for WORK: the
+#: production-side rooms (production, crafting, training, theme, quest, response) all model the
+#: day's posting. The exceptions are the two roles the rules already grant a non-reasoning body —
+#: a fight in the Arena and a bed in the Living Quarters (CAPACITY) — which is why they must not
+#: go through the WORK gate that closes both for feral ghouls and behemoths.
+ROOM_ASSIGNMENT_ACTIONS: dict[RoomTypeEnum, DwellerAction] = {
+    RoomTypeEnum.ARENA: DwellerAction.FIGHT,
+    RoomTypeEnum.CAPACITY: DwellerAction.RESIDE,
+}
+
+
+def room_assignment_action(room: Room) -> DwellerAction:
+    """The action a room requires of an occupant; every unlisted category requires WORK."""
+    return ROOM_ASSIGNMENT_ACTIONS.get(room.category, DwellerAction.WORK)
+
+
 def adult_assignment_conditions() -> tuple:
     """Return database conditions that select mature dwellers for automatic work assignment."""
     return (col(Dweller.age_group).in_(ADULT_AGE_GROUPS),)
@@ -101,13 +120,19 @@ async def validate_room_worker_capacity(db_session: AsyncSession, room: Room) ->
 
 
 async def validate_room_assignment(db_session: AsyncSession, dweller: Dweller, room: Room) -> None:
-    """Allow one youth junior worker in each production room, training its ability.
+    """Gate a manual move on the room's own action, then on its worker slots.
 
-    A junior worker both assists production (at the reduced junior rate in the
-    resource manager) and advances the room's SPECIAL while they are posted there.
+    Most rooms model the day's posting and ask for WORK, but the Arena resolves combat and the
+    Living Quarters houses a dweller: asking for FIGHT and RESIDE instead lets a feral ghoul or a
+    behemoth reach the two things the state rules do grant them, without reopening work, training,
+    exploration or socialising.
+
+    A youth is handled separately: one junior worker per production room both assists production
+    (at the reduced junior rate in the resource manager) and advances the room's SPECIAL while
+    they are posted there.
     """
     if dweller.is_mature:
-        if error := purposeful_action_error(dweller, DwellerAction.WORK):
+        if error := purposeful_action_error(dweller, room_assignment_action(room)):
             raise ValidationException(detail=error)
         await validate_room_worker_capacity(db_session, room)
         return
@@ -130,8 +155,53 @@ async def validate_room_assignment(db_session: AsyncSession, dweller: Dweller, r
 
 
 def validate_automatic_assignment(dweller: Dweller) -> None:
-    """Keep single-dweller auto-assign adult-only; youth are placed by the apprentice pass in room auto-assign flows."""
+    """Keep single-dweller auto-assign adult-only; youth are placed by the apprentice pass in room auto-assign flows.
+
+    Auto-assign only ever targets production rooms, so the WORK gate is the right one here; the
+    per-room action in :func:`room_assignment_action` belongs to the manual move path.
+    """
     if not dweller.is_mature:
         raise ValidationException(detail="Child and teen dwellers must be assigned manually as apprentices")
     if error := purposeful_action_error(dweller, DwellerAction.WORK):
         raise ValidationException(detail=error)
+
+
+async def release_graduated_apprentice(db_session: AsyncSession, dweller: Dweller) -> bool:
+    """Unassign a grown apprentice whose room has no worker slot left; True when they were released.
+
+    An apprentice sits outside a production room's worker cap, so the moment they become an adult
+    they start counting against it. In a room already at capacity that would leave an overfilled
+    room no move path can repair — every move refuses to overfill — so the new adult waits
+    unassigned instead and the assignment pass posts them when a slot opens.
+
+    Only production rooms have this shape; apprentices elsewhere are counted while they are young,
+    so maturing changes nothing. The caller owns the transaction and must have already cleared
+    ``apprentice_stat`` on the row.
+    """
+    if dweller.room_id is None:
+        return False
+
+    from app.crud.dweller import dweller as dweller_crud
+    from app.crud.room import room as room_crud
+
+    room = await room_crud.get_or_none(db_session, dweller.room_id)
+    if room is None or room.category != RoomTypeEnum.PRODUCTION:
+        return False
+    room_size = room.size if room.size is not None else room.size_min
+    capacity = calculate_room_capacity(room_size)
+    if capacity <= 0:
+        return False
+
+    # The session flushes the cleared apprentice fields before this query, so the row would count
+    # itself as a worker; ask the question without them.
+    other_workers = await dweller_crud.count_in_room(
+        db_session, room.id, include_apprentices=False, exclude_dweller_id=dweller.id
+    )
+    if other_workers + 1 <= capacity:
+        return False
+
+    dweller.room_id = None
+    dweller.status = DwellerStatusEnum.IDLE
+    db_session.add(dweller)
+    logger.info("Graduated apprentice %s fits no worker slot in %s; left unassigned", dweller.id, room.name)
+    return True

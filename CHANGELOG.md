@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.84.1 (2026-12-09)
+
+### Bug Fixes
+
+* **release:** resolve update manifest URLs against the published asset names ([#1760](https://github.com/ElderEvil/falloutProject/issues/1760)) ef3c864
+
+## 3.84.0 (2026-12-09)
+
+### Features
+
+* **desktop:** sign and auto-update packaged builds from releases ([#1759](https://github.com/ElderEvil/falloutProject/issues/1759)) d05d197
+
+## 3.83.4 (2026-12-09)
+
+### Bug Fixes
+
+* **gameplay:** a graduating apprentice cannot overfill its production room ([#1758](https://github.com/ElderEvil/falloutProject/issues/1758)) 6afe382, closes #1752
+
+## 3.83.3 (2026-12-09)
+
+### Bug Fixes
+
+* **seeding:** seed a room to its worker cap instead of one past it ([#1757](https://github.com/ElderEvil/falloutProject/issues/1757)) 44dd60a
+
+## 3.83.2 (2026-12-09)
+
+### Bug Fixes
+
+* **gameplay:** a room asks for the action it models, so a behemoth can be housed ([#1756](https://github.com/ElderEvil/falloutProject/issues/1756)) ffd2f29
+
 ## 3.83.1 (2026-12-09)
 
 ### Bug Fixes

@@ -198,9 +198,7 @@ async def test_bulk_retries_candidate_in_next_room_when_first_is_busy(
 
 def _behemoth(vault_id) -> DwellerCreate:
     payload = _dweller_create(vault_id, "Behemoth", AgeGroupEnum.ADULT)
-    return payload.model_copy(
-        update={"visual_attributes": {"race": "super_mutant", "state_of_being": "behemoth"}}
-    )
+    return payload.model_copy(update={"visual_attributes": {"race": "super_mutant", "state_of_being": "behemoth"}})
 
 
 async def _create_behemoth(session: AsyncSession, vault_id) -> Dweller:

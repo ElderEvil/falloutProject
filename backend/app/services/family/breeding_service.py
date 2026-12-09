@@ -32,6 +32,7 @@ from app.options.races import can_breed, is_ageless, race_of
 from app.schemas.dweller import DwellerCreate
 from app.services.bio_service import bio_service
 from app.services.notification_service import notification_service
+from app.services.room_assignment_policy import release_graduated_apprentice
 from app.utils.bios import render_newborn_bio
 from app.utils.dwellers import elder_birth_threshold
 from app.utils.exceptions import NoLivingSpaceError, ValidationException
@@ -572,6 +573,9 @@ class BreedingService:
                 setattr(teen, attr, max(1, min(10, adult_stat)))
             teen.apprentice_stat_gains = {}
             teen.updated_at = now
+            # A production room keeps its apprentice outside the worker cap; now that the teen counts
+            # against it, a full room would be overfilled and no move path could repair it.
+            await release_graduated_apprentice(db_session, teen)
             aged_dwellers.append(teen)
             logger.info(f"Teen became adult: {teen.first_name} {teen.last_name} ({teen.id})")
 

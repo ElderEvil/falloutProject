@@ -3,6 +3,7 @@
 # TODO: relocate this room-assignment kernel outside services so CRUD can share it
 # (dweller availability now lives in app/utils/dweller_availability.py).
 
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from uuid import UUID
@@ -11,12 +12,14 @@ from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import db_locks
-from app.core.enums import ADULT_AGE_GROUPS, STAT_BY_SPECIAL, RoomTypeEnum, SPECIALEnum
+from app.core.enums import ADULT_AGE_GROUPS, STAT_BY_SPECIAL, DwellerStatusEnum, RoomTypeEnum, SPECIALEnum
 from app.models.dweller import Dweller
 from app.models.room import Room
 from app.schemas.dweller import DwellerReadFull
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
 from app.utils.exceptions import ResourceConflictException, ValidationException
+
+logger = logging.getLogger(__name__)
 
 ABILITY_TO_STAT_MAP = STAT_BY_SPECIAL
 
@@ -161,3 +164,42 @@ def validate_automatic_assignment(dweller: Dweller) -> None:
         raise ValidationException(detail="Child and teen dwellers must be assigned manually as apprentices")
     if error := purposeful_action_error(dweller, DwellerAction.WORK):
         raise ValidationException(detail=error)
+
+
+async def release_graduated_apprentice(db_session: AsyncSession, dweller: Dweller) -> bool:
+    """Unassign a grown apprentice whose room has no worker slot left; True when they were released.
+
+    An apprentice sits outside a production room's worker cap, so the moment they become an adult
+    they start counting against it. In a room already at capacity that would leave an overfilled
+    room no move path can repair — every move refuses to overfill — so the new adult waits
+    unassigned instead and the assignment pass posts them when a slot opens.
+
+    Only production rooms have this shape; apprentices elsewhere are counted while they are young,
+    so maturing changes nothing. The caller owns the transaction and must have already cleared
+    ``apprentice_stat`` on the row.
+    """
+    if dweller.room_id is None:
+        return False
+    room = await db_session.get(Room, dweller.room_id)
+    if room is None or room.category != RoomTypeEnum.PRODUCTION:
+        return False
+    room_size = room.size if room.size is not None else room.size_min
+    capacity = calculate_room_capacity(room_size)
+    if capacity <= 0:
+        return False
+
+    from app.crud.dweller import dweller as dweller_crud
+
+    # The session flushes the cleared apprentice fields before this query, so the row would count
+    # itself as a worker; ask the question without them.
+    other_workers = await dweller_crud.count_in_room(
+        db_session, room.id, include_apprentices=False, exclude_dweller_id=dweller.id
+    )
+    if other_workers + 1 <= capacity:
+        return False
+
+    dweller.room_id = None
+    dweller.status = DwellerStatusEnum.IDLE
+    db_session.add(dweller)
+    logger.info("Graduated apprentice %s fits no worker slot in %s; left unassigned", dweller.id, room.name)
+    return True

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.92.0 (2026-12-09)
+
+### Features
+
+* **storage:** surface unassigned gear that would improve a dweller ([#1773](https://github.com/ElderEvil/falloutProject/issues/1773)) 3f53422
+
 ## 3.91.0 (2026-12-09)
 
 ### Features

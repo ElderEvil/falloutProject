@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.83.2 (2026-12-09)
+
+### Bug Fixes
+
+* **gameplay:** a room asks for the action it models, so a behemoth can be housed ([#1756](https://github.com/ElderEvil/falloutProject/issues/1756)) ffd2f29
+
 ## 3.83.1 (2026-12-09)
 
 ### Bug Fixes

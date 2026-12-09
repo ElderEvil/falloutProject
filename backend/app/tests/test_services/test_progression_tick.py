@@ -57,6 +57,8 @@ async def _dweller(
     state: str | None = None,
     days: int = 0,
     stored: int | None = None,
+    max_health: int = 100,
+    health: int | None = None,
 ):
     visual_attributes: dict = {"race": race}
     if state is not None:
@@ -74,8 +76,8 @@ async def _dweller(
             rarity=RarityEnum.COMMON,
             level=1,
             experience=0,
-            max_health=100,
-            health=100,
+            max_health=max_health,
+            health=max_health if health is None else health,
             happiness=50,
             visual_attributes=visual_attributes,
         ),
@@ -167,6 +169,47 @@ async def test_promotion_moves_one_rung_and_persists_in_one_update(async_session
     assert update.await_count == 1
     assert progression_of(first) == 365
     assert state_of_being_of(first) == "average"
+
+
+async def test_promotion_to_behemoth_lifts_health_with_the_body(async_session, vault, progression_on) -> None:
+    """An average mutant carries a 1.5x body; a behemoth carries 2.5x, and the bar must follow."""
+    dweller = await _dweller(
+        async_session, vault, race="super_mutant", state="average", days=365, max_health=150, health=150
+    )
+
+    await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(0.0))
+    await async_session.commit()
+    await async_session.refresh(dweller)
+
+    assert state_of_being_of(dweller) == "behemoth"
+    assert (dweller.max_health, dweller.health) == (250, 250)
+
+
+async def test_a_wounded_promotion_keeps_its_proportion(async_session, vault, progression_on) -> None:
+    dweller = await _dweller(
+        async_session, vault, race="super_mutant", state="average", days=365, max_health=150, health=60
+    )
+
+    await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(0.0))
+    await async_session.commit()
+    await async_session.refresh(dweller)
+
+    # 60/150 becomes 100/250: the ratio is preserved and the promotion is not a free heal.
+    assert (dweller.max_health, dweller.health) == (250, 100)
+
+
+async def test_mild_to_average_keeps_health_unchanged(async_session, vault, progression_on) -> None:
+    """Both rungs carry the same 1.5x body, so the rung change alone must not move health."""
+    dweller = await _dweller(
+        async_session, vault, race="super_mutant", state="mild", days=365, max_health=150, health=120
+    )
+
+    await process_state_progression(async_session, vault.id, seconds_passed=BASE_SECONDS, rng=_rng(0.0))
+    await async_session.commit()
+    await async_session.refresh(dweller)
+
+    assert state_of_being_of(dweller) == "average"
+    assert (dweller.max_health, dweller.health) == (150, 120)
 
 
 @pytest.mark.parametrize("flag_name", ["is_dead", "is_deleted"])

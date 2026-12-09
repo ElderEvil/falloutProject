@@ -20,6 +20,13 @@ type DownloadEvent =
   | { event: 'Progress'; data: { chunkLength: number } }
   | { event: 'Finished' }
 
+function emitDownload(onEvent?: (event: DownloadEvent) => void) {
+  onEvent?.({ event: 'Started', data: { contentLength: 100 } })
+  onEvent?.({ event: 'Progress', data: { chunkLength: 40 } })
+  onEvent?.({ event: 'Progress', data: { chunkLength: 60 } })
+  onEvent?.({ event: 'Finished' })
+}
+
 /** Stand-in for the plugin's `Update` handle. */
 function fakeUpdate(overrides: Record<string, unknown> = {}) {
   return {
@@ -28,14 +35,10 @@ function fakeUpdate(overrides: Record<string, unknown> = {}) {
     body: 'Rooms no longer overfill.',
     date: '2026-12-09T00:00:00Z',
     close: vi.fn().mockResolvedValue(undefined),
-    downloadAndInstall: vi.fn(
-      async (onEvent?: (event: DownloadEvent) => void, _options?: unknown) => {
-        onEvent?.({ event: 'Started', data: { contentLength: 100 } })
-        onEvent?.({ event: 'Progress', data: { chunkLength: 40 } })
-        onEvent?.({ event: 'Progress', data: { chunkLength: 60 } })
-        onEvent?.({ event: 'Finished' })
-      }
-    ),
+    download: vi.fn(async (onEvent?: (event: DownloadEvent) => void) => emitDownload(onEvent)),
+    install: vi.fn().mockResolvedValue(undefined),
+    // Kept so the split can be asserted: the combined call must never come back.
+    downloadAndInstall: vi.fn(),
     ...overrides,
   }
 }
@@ -46,6 +49,8 @@ function arm(authed: Ref<boolean>) {
     isAuthRoute: () => false,
   })
 }
+
+const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
 
 describe('useDesktopUpdate', () => {
   beforeEach(() => {
@@ -62,6 +67,7 @@ describe('useDesktopUpdate', () => {
 
   afterEach(() => {
     resetDesktopUpdate()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
@@ -148,7 +154,37 @@ describe('useDesktopUpdate', () => {
     expect(state.visible.value).toBe(false)
   })
 
-  it('installs with restart deferred, then relaunches only on request', async () => {
+  it('downloads first and only installs when the player asks', async () => {
+    const update = fakeUpdate()
+    mocks.check.mockResolvedValue(update)
+    const authed = ref(true)
+    const state = arm(authed)
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    await state.downloadUpdate()
+
+    // Downloading must never trigger the installer on its own.
+    expect(update.download).toHaveBeenCalledTimes(1)
+    expect(update.downloadAndInstall).not.toHaveBeenCalled()
+    expect(update.install).not.toHaveBeenCalled()
+    expect(state.phase.value).toBe('ready')
+    expect(state.totalBytes.value).toBe(100)
+    expect(state.downloadedBytes.value).toBe(100)
+    expect(state.progress.value).toBe(100)
+    expect(state.visible.value).toBe(true)
+
+    await state.installUpdate()
+
+    expect(update.install).toHaveBeenCalledTimes(1)
+    expect(update.install).toHaveBeenCalledWith({ restartAfterInstall: false })
+    expect(state.phase.value).toBe('installed')
+    expect(mocks.relaunch).not.toHaveBeenCalled()
+
+    await state.relaunchApp()
+    expect(mocks.relaunch).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses to install before the download finished', async () => {
     const update = fakeUpdate()
     mocks.check.mockResolvedValue(update)
     const authed = ref(true)
@@ -157,27 +193,141 @@ describe('useDesktopUpdate', () => {
 
     await state.installUpdate()
 
-    expect(update.downloadAndInstall).toHaveBeenCalledWith(expect.any(Function), {
-      restartAfterInstall: false,
-    })
-    expect(state.phase.value).toBe('installed')
-    expect(state.totalBytes.value).toBe(100)
-    expect(state.downloadedBytes.value).toBe(100)
-    expect(state.progress.value).toBe(100)
-    expect(mocks.relaunch).not.toHaveBeenCalled()
-
-    await state.relaunchApp()
-    expect(mocks.relaunch).toHaveBeenCalledTimes(1)
+    expect(update.install).not.toHaveBeenCalled()
+    expect(state.phase.value).toBe('available')
   })
 
-  it('does not remember a dismissal after a failed install', async () => {
+  it('asks the Windows installer to relaunch after an explicit install', async () => {
+    vi.stubGlobal('navigator', { userAgent: WINDOWS_UA })
+    const update = fakeUpdate()
+    mocks.check.mockResolvedValue(update)
+    const authed = ref(true)
+    const state = arm(authed)
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    await state.downloadUpdate()
+    await state.installUpdate()
+
+    expect(update.install).toHaveBeenCalledWith({ restartAfterInstall: true })
+    expect(state.phase.value).toBe('installed')
+  })
+
+  it('rejects a dismissal while a download is in flight', async () => {
+    let finishDownload: () => void = () => {}
     const update = fakeUpdate({
-      downloadAndInstall: vi.fn().mockRejectedValue(new Error('signature verification failed')),
+      download: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishDownload = resolve
+          })
+      ),
     })
     mocks.check.mockResolvedValue(update)
     const authed = ref(true)
     const state = arm(authed)
     await vi.advanceTimersByTimeAsync(5_000)
+
+    const downloading = state.downloadUpdate()
+    expect(state.phase.value).toBe('downloading')
+    expect(state.deferAllowed.value).toBe(false)
+
+    state.dismiss()
+
+    // The version must not be recorded and the prompt must stay on screen.
+    expect(localStorage.getItem('fallout_desktop_update_dismissed')).toBeNull()
+    expect(state.phase.value).toBe('downloading')
+    expect(state.visible.value).toBe(true)
+
+    finishDownload()
+    await downloading
+    expect(state.phase.value).toBe('ready')
+
+    // Still refused once downloaded but not yet installed.
+    state.dismiss()
+    expect(localStorage.getItem('fallout_desktop_update_dismissed')).toBeNull()
+    expect(state.phase.value).toBe('ready')
+  })
+
+  it('rejects a dismissal while installing', async () => {
+    let finishInstall: () => void = () => {}
+    const update = fakeUpdate({
+      install: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishInstall = resolve
+          })
+      ),
+    })
+    mocks.check.mockResolvedValue(update)
+    const authed = ref(true)
+    const state = arm(authed)
+    await vi.advanceTimersByTimeAsync(5_000)
+    await state.downloadUpdate()
+
+    const installing = state.installUpdate()
+    expect(state.phase.value).toBe('installing')
+
+    state.dismiss()
+
+    expect(localStorage.getItem('fallout_desktop_update_dismissed')).toBeNull()
+    expect(state.phase.value).toBe('installing')
+    expect(state.visible.value).toBe(true)
+
+    finishInstall()
+    await installing
+    expect(state.phase.value).toBe('installed')
+  })
+
+  it('discards a check that resolves after the player logged out', async () => {
+    let resolveCheck: (value: unknown) => void = () => {}
+    mocks.check.mockReturnValue(
+      new Promise((resolve) => {
+        resolveCheck = resolve
+      })
+    )
+    const authed = ref(true)
+    const state = arm(authed)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(mocks.check).toHaveBeenCalledTimes(1)
+
+    authed.value = false
+    // Let the watcher observe the logout before the check resolves.
+    await vi.advanceTimersByTimeAsync(0)
+
+    const update = fakeUpdate()
+    resolveCheck(update)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(state.visible.value).toBe(false)
+    expect(state.phase.value).toBe('idle')
+    expect(state.updateInfo.value).toBeNull()
+    expect(update.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels the pending check on logout and re-arms it on the next login', async () => {
+    mocks.check.mockResolvedValue(null)
+    const authed = ref(true)
+    arm(authed)
+    await vi.advanceTimersByTimeAsync(3_000)
+
+    authed.value = false
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(mocks.check).not.toHaveBeenCalled()
+
+    authed.value = true
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(mocks.check).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not remember a dismissal after a failed install', async () => {
+    const update = fakeUpdate({
+      install: vi.fn().mockRejectedValue(new Error('signature verification failed')),
+    })
+    mocks.check.mockResolvedValue(update)
+    const authed = ref(true)
+    const state = arm(authed)
+    await vi.advanceTimersByTimeAsync(5_000)
+    await state.downloadUpdate()
 
     await state.installUpdate()
     state.dismiss()
@@ -189,12 +339,13 @@ describe('useDesktopUpdate', () => {
 
   it('leaves the running app untouched when the install is rejected', async () => {
     const update = fakeUpdate({
-      downloadAndInstall: vi.fn().mockRejectedValue(new Error('signature verification failed')),
+      install: vi.fn().mockRejectedValue(new Error('signature verification failed')),
     })
     mocks.check.mockResolvedValue(update)
     const authed = ref(true)
     const state = arm(authed)
     await vi.advanceTimersByTimeAsync(5_000)
+    await state.downloadUpdate()
 
     await state.installUpdate()
 

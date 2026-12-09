@@ -173,8 +173,9 @@ provide('availableThemes', availableThemes)
       @mark-as-seen="markVersionAsSeen"
     />
 
-    <!-- Desktop update prompt: rendered only when a signed update is available. -->
-    <DesktopUpdateModal v-if="showDesktopUpdate" />
+    <!-- Desktop update prompt: rendered only when a signed update is available
+         and the player is still on a signed-in, non-auth screen. -->
+    <DesktopUpdateModal v-if="showDesktopUpdate && authStore.isAuthenticated && !isAuthRoute" />
 
     <DwellerDetailModal
       v-if="authStore.isAuthenticated && detailDwellerId"

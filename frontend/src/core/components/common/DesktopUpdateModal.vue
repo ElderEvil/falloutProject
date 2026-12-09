@@ -4,13 +4,16 @@ import { Icon } from '@iconify/vue/offline'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import HealthRadiationBar from '@/core/components/common/HealthRadiationBar.vue'
-import { useDesktopUpdate } from '@/core/composables/useDesktopUpdate'
+import { isWindowsDesktop, useDesktopUpdate } from '@/core/composables/useDesktopUpdate'
 
 /**
  * Signed-update prompt for the packaged desktop build. It only ever renders on
  * top of the running game: nothing here blocks gameplay, and both actions are
  * the player's to take. The check itself is armed by `App.vue`; this reads the
  * shared module state rather than starting a second one.
+ *
+ * Download and install are separate clicks on purpose: on Windows installing
+ * closes the game, so that only happens after an explicit "Install and restart".
  */
 const {
   visible,
@@ -20,12 +23,19 @@ const {
   downloadedBytes,
   totalBytes,
   errorMessage,
+  deferAllowed,
+  downloadUpdate,
   installUpdate,
   relaunchApp,
   dismiss,
 } = useDesktopUpdate()
 
+const onWindows = isWindowsDesktop()
+
 const title = computed(() => {
+  if (phase.value === 'downloading') return 'Downloading update'
+  if (phase.value === 'ready') return 'Update ready to install'
+  if (phase.value === 'installing') return 'Installing update'
   if (phase.value === 'installed') return 'Update installed'
   if (phase.value === 'error') return 'Update failed'
   return 'Update available'
@@ -35,17 +45,37 @@ const busy = computed(() => phase.value === 'downloading' || phase.value === 'in
 
 const confirmLabel = computed(() => {
   if (phase.value === 'downloading') return 'Downloading…'
+  if (phase.value === 'ready') return 'Install and restart'
   if (phase.value === 'installing') return 'Installing…'
   if (phase.value === 'installed') return 'Restart now'
   if (phase.value === 'error') return 'Try again'
-  return 'Download and install'
+  return 'Download'
 })
 
-const confirmIcon = computed(() =>
-  phase.value === 'installed' ? 'mdi:refresh' : 'mdi:package-down'
-)
+const confirmIcon = computed(() => {
+  if (phase.value === 'installed') return 'mdi:refresh'
+  if (phase.value === 'ready') return 'mdi:package-up'
+  return 'mdi:package-down'
+})
 
-const cancelLabel = computed(() => (phase.value === 'installed' ? 'Restart later' : 'Later'))
+/**
+ * Deferral is refused while an operation is running, so the secondary control
+ * stays disabled and says why instead of silently recording a dismissal.
+ */
+const cancelLabel = computed(() => {
+  if (phase.value === 'downloading') return 'Downloading…'
+  if (phase.value === 'ready') return 'Install first'
+  if (phase.value === 'installing') return 'Installing…'
+  if (phase.value === 'installed') return 'Restart later'
+  return 'Later'
+})
+
+const cancelAriaLabel = computed(() => {
+  if (phase.value === 'downloading') return 'Wait for the download to finish before closing'
+  if (phase.value === 'ready') return 'Install or wait; the prompt cannot be dismissed now'
+  if (phase.value === 'installing') return 'Wait for the install to finish before closing'
+  return undefined
+})
 
 const sizeLabel = computed(() => {
   if (totalBytes.value === null || totalBytes.value <= 0) return ''
@@ -55,7 +85,13 @@ const sizeLabel = computed(() => {
 
 function confirm(): void {
   if (phase.value === 'installed') void relaunchApp()
-  else if (!busy.value) void installUpdate()
+  else if (phase.value === 'ready') void installUpdate()
+  else if (!busy.value) void downloadUpdate()
+}
+
+function cancel(): void {
+  if (!deferAllowed.value) return
+  dismiss()
 }
 </script>
 
@@ -68,7 +104,7 @@ function confirm(): void {
     size="xl"
     max-height="80"
     :show-close="false"
-    @close="dismiss"
+    @close="cancel"
   >
     <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
       <p class="flex flex-wrap items-baseline gap-2 text-lg">
@@ -89,20 +125,35 @@ function confirm(): void {
         </p>
       </section>
 
-      <div v-if="busy" class="flex flex-col gap-2">
+      <!-- Progress only exists while downloading: installing has no byte count. -->
+      <div v-if="phase === 'downloading'" class="flex flex-col gap-2">
         <HealthRadiationBar
           :value="progress ?? 0"
           :aria-label="`Update download progress${progress === null ? '' : `: ${progress}%`}`"
           glow
         />
         <p class="text-sm text-muted-foreground">
-          <template v-if="phase === 'downloading'">
-            Downloading{{ progress === null ? '…' : ` ${progress}%` }}
-            <span v-if="sizeLabel"> ({{ sizeLabel }})</span>
-          </template>
-          <template v-else>Installing the signed update…</template>
+          Downloading{{ progress === null ? '…' : ` ${progress}%` }}
+          <span v-if="sizeLabel"> ({{ sizeLabel }})</span>
         </p>
       </div>
+
+      <p v-else-if="phase === 'installing'" class="text-sm text-muted-foreground">
+        Installing the signed update… Do not close the game.
+      </p>
+
+      <p v-if="phase === 'ready'" class="flex items-start gap-2 text-sm text-foreground">
+        <Icon icon="mdi:inbox-arrow-down" class="mt-0.5 h-4 w-4 shrink-0 text-theme-primary" />
+        <span v-if="onWindows">
+          The update is downloaded. Installing starts the installer and
+          <strong>closes Fallout Shelter</strong>; it reopens on the new version once the installer
+          finishes.
+        </span>
+        <span v-else>
+          The update is downloaded. Installing swaps the files in place; the game keeps running
+          until you choose to restart.
+        </span>
+      </p>
 
       <p v-if="phase === 'installed'" class="flex items-start gap-2 text-sm text-foreground">
         <Icon icon="mdi:check-circle" class="mt-0.5 h-4 w-4 shrink-0 text-theme-primary" />
@@ -123,10 +174,12 @@ function confirm(): void {
     <template #footer>
       <TerminalModalActions
         :cancel-label="cancelLabel"
+        :cancel-disabled="!deferAllowed"
+        :cancel-aria-label="cancelAriaLabel"
         :confirm-label="confirmLabel"
         :confirm-icon="confirmIcon"
         :confirm-disabled="busy"
-        @cancel="dismiss"
+        @cancel="cancel"
         @confirm="confirm"
       />
     </template>

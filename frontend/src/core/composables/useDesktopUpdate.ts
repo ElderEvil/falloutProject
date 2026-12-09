@@ -10,6 +10,10 @@ import { handleStoreError } from '@/core/utils/errorHandler'
  * modal renders the same singletons, so a second caller cannot schedule a second
  * check. Everything here is a no-op outside Tauri — the browser build never
  * imports the updater, and `checkForUpdate` returns before it does.
+ *
+ * Download and install are deliberately separate steps. On Windows `install()`
+ * launches the NSIS installer and exits the process, so the player has to ask
+ * for that explicitly instead of losing the game mid-download.
  */
 const CHECK_DELAY_MS = 5000
 const DISMISSED_KEY = 'fallout_desktop_update_dismissed'
@@ -18,6 +22,7 @@ export type DesktopUpdatePhase =
   | 'idle'
   | 'available'
   | 'downloading'
+  | 'ready'
   | 'installing'
   | 'installed'
   | 'error'
@@ -38,9 +43,13 @@ const errorMessage = ref('')
 
 /** The plugin-side handle; only set while the prompt is on screen. */
 let pending: Update | null = null
-let checkInFlight = false
-let armed = false
 let checkTimer: ReturnType<typeof setTimeout> | null = null
+/**
+ * Bumped whenever eligibility changes or a newer check starts. A check that
+ * resolves against a stale token belongs to a session that no longer exists
+ * (logout, auth route, reset) and must not publish anything.
+ */
+let checkToken = 0
 
 const visible = computed(() => phase.value !== 'idle' && updateInfo.value !== null)
 
@@ -49,6 +58,14 @@ const progress = computed<number | null>(() => {
   if (total === null || total <= 0) return null
   return Math.min(100, Math.round((downloadedBytes.value / total) * 100))
 })
+
+/**
+ * Deferral is only safe when nothing is running: recording a dismissal mid
+ * download would hide a failure whose native operation keeps going.
+ */
+const deferAllowed = computed(
+  () => phase.value === 'available' || phase.value === 'error' || phase.value === 'installed'
+)
 
 function dismissedVersion(): string {
   try {
@@ -86,16 +103,47 @@ function releasePending(): void {
 }
 
 /**
+ * `install()` runs the Windows installer, which relaunches the app when asked;
+ * elsewhere the caller has to relaunch through the process plugin. The webview
+ * user agent is the only platform signal available without another plugin.
+ */
+export function isWindowsDesktop(): boolean {
+  return /Windows/i.test(globalThis.navigator?.userAgent ?? '')
+}
+
+/**
+ * The predicates come from `App.vue`; the modal calls this composable without
+ * arguments and shares whatever was registered first, so there is one definition
+ * of "eligible to prompt" for the timer, the check and the render guard.
+ */
+const guards: Required<DesktopUpdateOptions> = {
+  isAuthenticated: () => false,
+  isAuthRoute: () => false,
+}
+
+function eligibleNow(): boolean {
+  return isDesktop() && guards.isAuthenticated() && !guards.isAuthRoute()
+}
+
+/**
  * Asks the configured endpoint for a newer version. Up-to-date, offline and
  * malformed-manifest cases all end silently: an update is never a precondition
  * for playing.
  */
 async function checkForUpdate(): Promise<void> {
-  if (!isDesktop() || checkInFlight) return
-  checkInFlight = true
+  // Captured before the awaits: a logout or an auth route during `check()`
+  // invalidates the request instead of publishing onto a dead session.
+  if (!eligibleNow()) return
+  const token = ++checkToken
   try {
     const { check } = await import('@tauri-apps/plugin-updater')
     const update = await check()
+    if (token !== checkToken || !eligibleNow()) {
+      // Superseded (logout, route change or a newer check): drop this result.
+      if (update)
+        await update.close().catch((error) => logQuietly(error, 'Unable to release a stale update'))
+      return
+    }
     if (!update) return
     // "Later" holds until the next version rather than re-opening on every boot.
     if (update.version === dismissedVersion()) {
@@ -116,17 +164,15 @@ async function checkForUpdate(): Promise<void> {
     phase.value = 'available'
   } catch (error) {
     // A failed check must leave the running app untouched, so it only logs.
-    logQuietly(error, 'Unable to check for desktop updates')
-  } finally {
-    checkInFlight = false
+    if (token === checkToken) logQuietly(error, 'Unable to check for desktop updates')
   }
 }
 
 /**
- * Downloads and installs the pending update. Nothing restarts on its own: the
- * player picks "Restart now" once the install reports success.
+ * Downloads the package and stops at `ready`. Nothing is installed and nothing
+ * restarts until the player confirms on the next click.
  */
-async function installUpdate(): Promise<void> {
+async function downloadUpdate(): Promise<void> {
   const update = pending
   if (!update || (phase.value !== 'available' && phase.value !== 'error')) return
   phase.value = 'downloading'
@@ -134,18 +180,34 @@ async function installUpdate(): Promise<void> {
   downloadedBytes.value = 0
   totalBytes.value = null
   try {
-    await update.downloadAndInstall(
-      (event) => {
-        if (event.event === 'Started') totalBytes.value = event.data.contentLength ?? null
-        else if (event.event === 'Progress') downloadedBytes.value += event.data.chunkLength
-        else phase.value = 'installing'
-      },
-      // Windows' installer defaults to relaunching the app; the player decides.
-      { restartAfterInstall: false }
-    )
+    await update.download((event) => {
+      if (event.event === 'Started') totalBytes.value = event.data.contentLength ?? null
+      else if (event.event === 'Progress') downloadedBytes.value += event.data.chunkLength
+    })
+    phase.value = 'ready'
+  } catch (error) {
+    // A failed download or a rejected signature: the installed build is untouched.
+    phase.value = 'error'
+    errorMessage.value = logQuietly(error, 'Unable to download the desktop update')
+  }
+}
+
+/**
+ * Installs an already downloaded update after an explicit player action.
+ * Windows closes the app here, so it asks the installer to relaunch into the new
+ * version; Linux and macOS stay alive and offer "Restart now" instead.
+ */
+async function installUpdate(): Promise<void> {
+  const update = pending
+  if (!update || phase.value !== 'ready') return
+  const restartAfterInstall = isWindowsDesktop()
+  phase.value = 'installing'
+  errorMessage.value = ''
+  try {
+    await update.install({ restartAfterInstall })
     phase.value = 'installed'
   } catch (error) {
-    // Failed download or a rejected signature: the installed build is untouched.
+    // Failed install or a rejected signature: the installed build is untouched.
     phase.value = 'error'
     errorMessage.value = logQuietly(error, 'Unable to install the desktop update')
   }
@@ -161,11 +223,13 @@ async function relaunchApp(): Promise<void> {
 }
 
 /**
- * Dismisses the prompt and remembers the version so it does not nag. A failed
- * install is not remembered: the player should be offered the retry next launch.
+ * Dismisses the prompt and remembers the version so it does not nag. Refused
+ * while a download or install is in flight: hiding the prompt would hide its
+ * result and record a dismissal for a version that is already being worked on.
  */
 function dismiss(): void {
-  if (phase.value !== 'error') rememberDismissed(updateInfo.value?.version ?? '')
+  if (!deferAllowed.value) return
+  if (phase.value === 'available') rememberDismissed(updateInfo.value?.version ?? '')
   releasePending()
   phase.value = 'idle'
   updateInfo.value = null
@@ -176,8 +240,7 @@ function dismiss(): void {
 export function resetDesktopUpdate(): void {
   if (checkTimer !== null) clearTimeout(checkTimer)
   checkTimer = null
-  armed = false
-  checkInFlight = false
+  checkToken += 1
   releasePending()
   phase.value = 'idle'
   updateInfo.value = null
@@ -192,10 +255,10 @@ export interface DesktopUpdateOptions {
   isAuthRoute?: () => boolean
 }
 
-export function useDesktopUpdate({
-  isAuthenticated = () => false,
-  isAuthRoute = () => false,
-}: DesktopUpdateOptions = {}) {
+export function useDesktopUpdate(options: DesktopUpdateOptions = {}) {
+  if (options.isAuthenticated) guards.isAuthenticated = options.isAuthenticated
+  if (options.isAuthRoute) guards.isAuthRoute = options.isAuthRoute
+
   const clearTimer = () => {
     if (checkTimer === null) return
     clearTimeout(checkTimer)
@@ -204,11 +267,14 @@ export function useDesktopUpdate({
 
   // Wait for authentication and a settled first screen: the check must not
   // compete with the boot splash, the login redirect or the first game tick.
+  // Eligibility is re-evaluated on every change: logging out clears the pending
+  // timer (and invalidates a check already in flight), logging back in re-arms it.
   watch(
-    () => [isAuthenticated(), isAuthRoute()] as const,
-    ([authenticated, authRoute]) => {
-      if (armed || authRoute || !authenticated || !isDesktop()) return
-      armed = true
+    [() => guards.isAuthenticated(), () => guards.isAuthRoute(), () => isDesktop()],
+    ([authenticated, authRoute, desktop]) => {
+      clearTimer()
+      checkToken += 1
+      if (!authenticated || authRoute || !desktop) return
       checkTimer = setTimeout(() => {
         checkTimer = null
         void checkForUpdate()
@@ -227,7 +293,9 @@ export function useDesktopUpdate({
     downloadedBytes: readonly(downloadedBytes),
     totalBytes: readonly(totalBytes),
     errorMessage: readonly(errorMessage),
+    deferAllowed,
     checkForUpdate,
+    downloadUpdate,
     installUpdate,
     relaunchApp,
     dismiss,

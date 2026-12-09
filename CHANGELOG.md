@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.83.3 (2026-12-09)
+
+### Bug Fixes
+
+* **seeding:** seed a room to its worker cap instead of one past it ([#1757](https://github.com/ElderEvil/falloutProject/issues/1757)) 44dd60a
+
 ## 3.83.2 (2026-12-09)
 
 ### Bug Fixes

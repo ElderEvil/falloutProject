@@ -102,9 +102,11 @@ about correctness:
 It pins Rust/pnpm, uses frozen/locked dependencies, and checks Rust formatting and Clippy.
 The build jobs validate Debian metadata/desktop entries and upload packages plus
 `SHA256SUMS` for 14 days. Rust caches are saved on every non-PR run.
-Existing frontend CI owns lint, typechecking, and unit tests. Desktop CI has
-read-only permissions and does not publish releases, change versions, or use
-signing/deployment secrets. Artifacts are unsigned test packages.
+Existing frontend CI owns lint, typechecking, and unit tests. Desktop CI never
+changes versions (semantic-release owns them). Pull-request runs build no
+installers and use no signing secrets; a release run signs the bundles with the
+updater key from GitHub secrets, attaches them to the semantic-release tag and
+publishes `latest.json` (see [Signed updates](#signed-updates)).
 Native Rust tests exercise the tray-host protocol on a private D-Bus daemon,
 including missing/unregistered hosts. Actual GUI/tray behavior remains a manual check.
 
@@ -127,6 +129,88 @@ The Bazzite test installation uses these per-user paths:
 
 Start with `gtk-launch tech.evillab.fallout` or run the installed AppImage directly.
 Remove those three paths to uninstall this test installation.
+
+## Signed updates
+
+Packaged Linux and Windows builds update themselves from GitHub releases.
+**Android is not on this path**: it ships as an APK through GitHub releases and
+is consumed by Obtainium.
+
+### Update flow end-to-end
+
+1. `App.vue` arms `useDesktopUpdate`, which only acts inside Tauri, only after the
+   player is authenticated, never on a login/register screen, and waits five
+   seconds so the check cannot compete with the boot splash or the first tick.
+2. The updater plugin requests
+   `https://github.com/ElderEvil/falloutProject/releases/latest/download/latest.json`.
+   Up to date, offline, rate-limited or malformed: the check stays silent. It
+   never blocks gameplay and a failure only logs.
+3. If `latest.json` advertises a newer SemVer, the CRT
+   `DesktopUpdateModal.vue` shows current → new version, the release notes as
+   plain text (never HTML), **Download and install**, and **Later**. `Later` is
+   the default action and is remembered per version, so the same update does not
+   nag on the next launch.
+4. Downloading reports progress; installing verifies the minisign signature whose
+   public key is compiled into the app. A failed download, a dropped connection
+   or a rejected signature leaves the installed build untouched and offers a retry.
+5. The player restarts. Nothing relaunches on its own: `restartAfterInstall` is
+   explicitly `false` (the Windows installer would otherwise restart the game),
+   and "Restart now" calls `relaunch()` from the process plugin.
+
+`latest.json` is assembled by the `publish-manifest` job in
+[desktop-ci.yml](../../.github/workflows/desktop-ci.yml) after both platform
+builds, using the `.sig` of the exact asset that was uploaded. A missing
+signature fails the job instead of publishing a manifest the app would reject.
+
+### Key custody
+
+- The **public** key in `tauri.conf.json` (`plugins.updater.pubkey`) is compiled
+  into every build. It is safe to commit and is the entire trust anchor.
+- The **private** key and its password live ONLY in the GitHub secrets
+  `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` plus an
+  offline backup. Never in this repository, in CI artifacts, or in a shell profile.
+- **Losing them permanently locks installed apps out of updates**: a new keypair
+  signs nothing that shipped builds accept.
+- **Rotating the key requires a reinstall** on every machine, because existing
+  builds only trust the embedded public key. Treat it as a breaking release.
+- Local packaging needs the key as well: `bundle.createUpdaterArtifacts: true`
+  makes `tauri build` fail without `TAURI_SIGNING_PRIVATE_KEY`. For an unsigned
+  local check use `pnpm run desktop:build --debug --no-bundle`, or pass
+  `--config '{"bundle":{"createUpdaterArtifacts":false}}'`.
+
+### Endpoint and release-flow trap
+
+The endpoint is `releases/latest`, which GitHub defines as the newest
+**published, non-prerelease** release. Drafts and prereleases are invisible to
+it, and a published release without a `latest.json` asset answers 404 (the check
+just stays silent). Every update therefore needs a published release — publishing
+from a draft works only once the draft is published, and a prerelease will never
+be offered.
+
+### Rollback
+
+The updater only moves forward: it installs a version only when it is **greater**
+than the running one. To roll back, publish a release whose version is higher
+than the bad one (e.g. `3.84.1` that reverts the change); deleting or re-tagging
+a release does not downgrade anyone. Downgrading one machine is a manual
+reinstall of an older package.
+
+### Manual test matrix
+
+| Case | Expected |
+| --- | --- |
+| Install the previous release, publish the next one, relaunch | Prompt shows old → new version and notes; download → install → "Restart now"; the new version reports after restart |
+| App already current | No prompt, no visible activity (silent check only) |
+| Offline / GitHub unreachable | No prompt, no dialog; the game plays normally |
+| Download interrupted or asset 404 | "Update failed" in the modal with retry; running build untouched |
+| `Later` | Modal closes; that version stays quiet next launch; the next version prompts again |
+| Invalid signature (hand-edited asset or another key) | Install refused, "Update failed", running build untouched |
+| Draft or prerelease | Not offered (`releases/latest` excludes both) |
+| Linux `.deb` install | In-app install fails cleanly; the updater targets the AppImage, so download the new `.deb` manually |
+
+The Linux in-app path replaces the **AppImage**. A `.deb` install cannot be
+replaced in place by the updater; the failure is non-fatal and surfaced in the
+modal.
 
 ## Validation and rollout gates
 
@@ -151,7 +235,7 @@ them. Preserve Bearer authentication and cookie restrictions when adding OAuth.
 Before release, verify packaged production password login/refresh/sign-out/expiry,
 vault/media/chat/SSE/reconnect, the updated notification icon, external links,
 and Debian installation. Confirm actual media hosts against CSP. Production has
-not been changed as part of this PR. OAuth return handling, signed updates,
-release publishing, and other platforms remain follow-up work.
+not been changed as part of this PR. OAuth return handling and other platforms
+remain follow-up work.
 Desktop CSP permits the Iconify API for named icons. A no-tray-host regression was
 reproduced and verified after the fix using Xvfb/Openbox and an isolated D-Bus session.

@@ -46,6 +46,8 @@
   "bundle": {
     "active": true,
     "targets": ["deb", "appimage"],
+    "category": "Game",
+    "createUpdaterArtifacts": true,
     "resources": { "icons/128x128.png": "notification-icon.png" },
     "icon": [
       "icons/32x32.png",
@@ -56,6 +58,14 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "RWQSTAecpFeE+RKlr5eS303JgSN/QCWaUJEX3XS+8bl/QxrdvNj9wYea",
+      "endpoints": [
+        "https://github.com/ElderEvil/falloutProject/releases/latest/download/latest.json"
+      ]
     }
   }
 }

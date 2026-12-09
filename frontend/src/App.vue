@@ -14,6 +14,7 @@ import { useVaultBoyFeedback } from '@/core/composables/useVaultBoyFeedback'
 import { useVaultBoyEvents } from '@/modules/vault/composables/useVaultBoyEvents'
 import { useResourceWarnings } from '@/modules/vault/composables/useResourceWarnings'
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
+import { useDesktopUpdate } from '@/core/composables/useDesktopUpdate'
 import { useGaryMode } from '@/core/composables/useGaryMode'
 import { useFakeCrash } from '@/core/composables/useFakeCrash'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -24,6 +25,12 @@ import { useSoundProfileSync } from '@/modules/profile/composables/useSoundProfi
 // version is detected, so its chunk must not be preloaded on every boot.
 const ChangelogModal = defineAsyncComponent(
   () => import('@/modules/profile/components/ChangelogModal.vue')
+)
+
+// Desktop-only signed updates; the chunk never loads in the browser build
+// because the composable stays idle without Tauri.
+const DesktopUpdateModal = defineAsyncComponent(
+  () => import('@/core/components/common/DesktopUpdateModal.vue')
 )
 
 // Dweller chat opens as a modal over the current view (dweller detail, map,
@@ -118,6 +125,12 @@ const { showChangelogModal, versionInfo, markVersionAsSeen, hideChangelog } = us
   isAuthRoute: () => isAuthRoute.value,
 })
 
+// Signed desktop updates: silent when current, and never on an auth screen.
+const { visible: showDesktopUpdate } = useDesktopUpdate({
+  isAuthenticated: () => authStore.isAuthenticated,
+  isAuthRoute: () => isAuthRoute.value,
+})
+
 // Easter eggs
 const { isGaryMode } = useGaryMode()
 const { isCrashing, resetCrash } = useFakeCrash()
@@ -159,6 +172,9 @@ provide('availableThemes', availableThemes)
       @close="hideChangelog"
       @mark-as-seen="markVersionAsSeen"
     />
+
+    <!-- Desktop update prompt: rendered only when a signed update is available. -->
+    <DesktopUpdateModal v-if="showDesktopUpdate" />
 
     <DwellerDetailModal
       v-if="authStore.isAuthenticated && detailDwellerId"

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.87.1 (2026-12-09)
+
+### Bug Fixes
+
+* **desktop:** surface the update prompt and format release notes ([#1763](https://github.com/ElderEvil/falloutProject/issues/1763)) c7ee6cf, closes #1760
+
 ## 3.87.0 (2026-12-09)
 
 ### Features

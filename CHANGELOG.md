@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.88.0 (2026-12-09)
+
+### Features
+
+* **ui:** refresh the app icon in black and green ([#1764](https://github.com/ElderEvil/falloutProject/issues/1764)) 46b86c6
+
+### Reverts
+
+* ghoul glow payoff in irradiated power posts ([#1767](https://github.com/ElderEvil/falloutProject/issues/1767)) ae34ec8, closes #1766
+
 ## 3.87.1 (2026-12-09)
 
 ### Bug Fixes

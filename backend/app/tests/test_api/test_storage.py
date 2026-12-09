@@ -4,7 +4,14 @@ import pytest
 
 from app import crud
 from app.core.config import settings
-from app.core.enums import ItemTypeEnum, JunkTypeEnum, RarityEnum
+from app.core.enums import (
+    ItemTypeEnum,
+    JunkTypeEnum,
+    OutfitTypeEnum,
+    RarityEnum,
+    WeaponSubtypeEnum,
+    WeaponTypeEnum,
+)
 from app.crud.vault import vault as vault_crud
 from app.models.item import Item
 from app.models.junk import Junk
@@ -266,3 +273,70 @@ async def test_storage_space_missing_storage_returns_exact_404(async_client, asy
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Storage not found for vault"
+
+
+async def test_gear_suggestions_rank_unassigned_items(async_client, async_session, superuser_token_headers):
+    vault, storage = await _vault_with_storage(async_session)
+    dweller = await crud.dweller.create(
+        async_session,
+        obj_in=DwellerCreate(
+            first_name="Alice",
+            last_name="Tester",
+            gender="female",
+            rarity="common",
+            vault_id=vault.id,
+        ),
+    )
+    weapon = Weapon(
+        name="Hunting rifle",
+        rarity=RarityEnum.COMMON,
+        value=10,
+        weapon_type=WeaponTypeEnum.GUN,
+        weapon_subtype=WeaponSubtypeEnum.PISTOL,
+        stat="perception",
+        damage_min=20,
+        damage_max=36,
+        storage_id=storage.id,
+    )
+    outfit = Outfit(
+        name="Strong suit",
+        rarity=RarityEnum.COMMON,
+        value=10,
+        outfit_type=OutfitTypeEnum.COMMON,
+        strength=2,
+        storage_id=storage.id,
+    )
+    async_session.add_all([weapon, outfit])
+    await async_session.flush()
+
+    response = await async_client.get(f"/storage/vault/{vault.id}/gear-suggestions", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["count"] == 2
+    assert data["suggestions"] == [
+        {
+            "item_id": str(weapon.id),
+            "kind": "weapon",
+            "item_name": "Hunting rifle",
+            "dweller_id": str(dweller.id),
+            "dweller_name": "Alice Tester",
+            "gain_label": "+28 damage",
+            "gain_value": 28.0,
+        },
+        {
+            "item_id": str(outfit.id),
+            "kind": "outfit",
+            "item_name": "Strong suit",
+            "dweller_id": str(dweller.id),
+            "dweller_name": "Alice Tester",
+            "gain_label": "+2 SPECIAL",
+            "gain_value": 2.0,
+        },
+    ]
+
+
+async def test_gear_suggestions_refuses_another_players_vault(async_client, normal_user_token_headers, vault):
+    response = await async_client.get(f"/storage/vault/{vault.id}/gear-suggestions", headers=normal_user_token_headers)
+
+    assert response.status_code == 403

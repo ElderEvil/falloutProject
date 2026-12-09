@@ -59,6 +59,42 @@ const petCarrier = { id: 'carrier-1', name: 'Pet Carrier', item_type: 'pet_carri
 
 const lunchboxResult = { items: [], dweller: { name: 'Lucy', rarity: 'rare' } }
 
+/** A full weapon payload: everything the storage card renders. */
+const weaponFixture = (overrides: Record<string, unknown> = {}) => ({
+  id: 'w1',
+  name: 'Pipe rifle',
+  rarity: 'common',
+  value: 10,
+  weapon_type: 'gun',
+  weapon_subtype: 'rifle',
+  stat: 'agility',
+  damage_min: 10,
+  damage_max: 14,
+  description: 'A rifle made of pipe.',
+  ...overrides,
+})
+
+/** A full outfit payload, including its SPECIAL bonuses. */
+const outfitFixture = (overrides: Record<string, unknown> = {}) => ({
+  id: 'o1',
+  name: 'Vault suit',
+  rarity: 'common',
+  value: 20,
+  outfit_type: 'common_outfit',
+  gender: null,
+  fire_resist: 0,
+  radiation_resist: null,
+  strength: 0,
+  perception: 0,
+  endurance: 1,
+  charisma: 0,
+  intelligence: 0,
+  agility: 0,
+  luck: 0,
+  description: 'Standard vault issue.',
+  ...overrides,
+})
+
 const petFixture = (overrides: Record<string, unknown> = {}) => ({
   id: 'pet-1',
   name: 'Dogmeat',
@@ -320,28 +356,89 @@ describe('StorageView', () => {
     }
   )
 
-  it('stacks identical weapons and sells the whole stack at once', async () => {
+  const soldUrls = () => vi.mocked(axios.post).mock.calls.map(([url]) => url)
+
+  it('stacks weapons whose rendered stats are identical and sells the whole stack', async () => {
     const items = {
       ...noItems(),
       weapons: [
-        { id: 'w1', name: 'Pipe rifle', rarity: 'common', value: 10 },
-        { id: 'w2', name: 'Pipe rifle', rarity: 'common', value: 10 },
-        { id: 'w3', name: 'Pipe rifle', rarity: 'rare', value: 40 },
+        weaponFixture({ id: 'w1' }),
+        weaponFixture({ id: 'w2' }),
+        weaponFixture({ id: 'w3', rarity: 'rare', value: 40 }),
       ],
     }
     const wrapper = await mountWith(items)
 
     const cards = wrapper.findAllComponents({ name: 'StorageItemCard' })
-    // Two commons stack; the rare one is a different item and stays alone.
+    // Two identical commons stack; only the rarity badge differs on the third.
     expect(cards).toHaveLength(2)
     expect(cards[0]!.props('count')).toBe(2)
+    expect(cards[0]!.text()).toContain('10-14')
     expect(cards[1]!.props('count')).toBe(1)
 
     vi.mocked(axios.post).mockResolvedValue({ data: {} })
     cards[0]!.vm.$emit('sellAll')
     await flushPromises()
 
-    expect(axios.post).toHaveBeenCalledTimes(2)
+    expect(soldUrls()).toEqual(['/api/v1/weapons/w1/sell/', '/api/v1/weapons/w2/sell/'])
+    wrapper.unmount()
+  })
+
+  it('keeps weapons that differ only in damage as separate rows that sell on their own', async () => {
+    const items = {
+      ...noItems(),
+      weapons: [
+        weaponFixture({ id: 'w1', damage_min: 10, damage_max: 14 }),
+        weaponFixture({ id: 'w2', damage_min: 30, damage_max: 40 }),
+      ],
+    }
+    const wrapper = await mountWith(items)
+
+    const cards = wrapper.findAllComponents({ name: 'StorageItemCard' })
+    expect(cards).toHaveLength(2)
+    expect(cards.every((card) => card.props('count') === 1)).toBe(true)
+    expect(cards[0]!.text()).toContain('10-14')
+    expect(cards[1]!.text()).toContain('30-40')
+    // A single-instance row offers no "Sell all", so the better rifle cannot be swept up unseen.
+    expect(wrapper.text()).not.toContain('Sell all')
+
+    vi.mocked(axios.post).mockResolvedValue({ data: {} })
+    cards[1]!.vm.$emit('sellAll')
+    await flushPromises()
+    expect(soldUrls()).toEqual(['/api/v1/weapons/w2/sell/'])
+    wrapper.unmount()
+  })
+
+  it('stacks outfits with identical bonuses but keeps differing bonuses apart', async () => {
+    const items = {
+      ...noItems(),
+      outfits: [
+        outfitFixture({ id: 'o1' }),
+        outfitFixture({ id: 'o2' }),
+        outfitFixture({ id: 'o3', endurance: 3 }),
+      ],
+    }
+    const wrapper = await mountWith(items)
+    await clickTab(wrapper, 'Outfits')
+
+    const cards = wrapper.findAllComponents({ name: 'StorageItemCard' })
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!.props('count')).toBe(2)
+    expect(cards[1]!.props('count')).toBe(1)
+    expect(cards[0]!.text()).toContain('+1')
+    expect(cards[1]!.text()).toContain('+3')
+
+    vi.mocked(axios.post).mockResolvedValue({ data: {} })
+    cards[0]!.vm.$emit('sellAll')
+    await flushPromises()
+    cards[1]!.vm.$emit('sellAll')
+    await flushPromises()
+
+    expect(soldUrls()).toEqual([
+      '/api/v1/outfits/o1/sell/',
+      '/api/v1/outfits/o2/sell/',
+      '/api/v1/outfits/o3/sell/',
+    ])
     wrapper.unmount()
   })
 

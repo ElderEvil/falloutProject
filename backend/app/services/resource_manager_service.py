@@ -17,7 +17,6 @@ from app.crud.relationship import relationship_crud
 from app.crud.resource import resource as resource_crud
 from app.models import Dweller, Room, Storage, Vault
 from app.models.game_state import GameState
-from app.options.glow import glow_production_pct
 from app.options.identity_modifiers import effective_stat, identity_modifiers_for
 from app.options.races import DISCOMFORT_EFFECTS, DISCOMFORT_PRODUCTION_FLOOR, discomfort_between
 from app.schemas.vault import (
@@ -442,9 +441,6 @@ class ResourceManager:
             base = (
                 effective_stat(dweller, ability.lower())
                 * (1 + identity_modifiers_for(dweller).production_pct)
-                # Glow is a per-worker multiplier derived from the post itself, so only the
-                # ghoul standing in the irradiated reactor gains it.
-                * (1 + glow_production_pct(room, dweller))
                 * production_efficiency(happiness)
             )
             return base if dweller.apprentice_stat is None else base * junior_mult

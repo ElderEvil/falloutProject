@@ -544,24 +544,6 @@ class ResourceConfig(BaseSettings):
         return multipliers.get(tier, 1.0)
 
 
-class GlowConfig(BaseSettings):
-    """Ambient radiation and ghoul glow-output configuration (issue #1765)."""
-
-    model_config = SettingsConfigDict(env_prefix="GLOW_")
-
-    ambient_rads_by_tier: dict[int, int] = Field(
-        default={1: 0, 2: 3, 3: 6},
-        description="Rads per minute a STRENGTH post delivers to its workers, keyed by room tier",
-    )
-    pct_per_rad: float = Field(default=0.03, ge=0.0, description="Ghoul production bonus per ambient rad per minute")
-    pct_cap: float = Field(default=0.30, ge=0.0, description="Ceiling on the ghoul glow production bonus")
-    max_minutes_per_tick: int = Field(
-        default=5,
-        ge=0,
-        description="Most wall-clock minutes of ambient dose one tick may apply, bounding offline catch-up",
-    )
-
-
 class RelationshipConfig(BaseSettings):
     """Relationship and compatibility configuration."""
 
@@ -1603,7 +1585,6 @@ class GameConfig(BaseSettings):
     training: TrainingConfig = Field(default_factory=TrainingConfig)
     barbershop: BarbershopConfig = Field(default_factory=BarbershopConfig)
     resource: ResourceConfig = Field(default_factory=ResourceConfig)
-    glow: GlowConfig = Field(default_factory=GlowConfig)
     relationship: RelationshipConfig = Field(default_factory=RelationshipConfig)
     breeding: BreedingConfig = Field(default_factory=BreedingConfig)
     leveling: LevelingConfig = Field(default_factory=LevelingConfig)

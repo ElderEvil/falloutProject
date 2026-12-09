@@ -4,14 +4,12 @@ from collections import defaultdict
 from functools import lru_cache
 from uuid import UUID
 
-from sqlalchemy import inspect as sa_inspect
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
 from app.models.weapon import Weapon
-from app.options.glow import glow_production_pct
 from app.options.identity_modifiers import effective_stat, identity_modifiers_for
 from app.schemas.storage import StorageMaintenanceRead
 from app.schemas.weapon import LadderEntry
@@ -64,22 +62,7 @@ def adjacent(name: str, direction: int) -> LadderEntry | None:
 
 
 def worker_endurance(workers: list[Dweller]) -> float:
-    """Total effective END of storage workers, including the (always zero) glow bonus.
-
-    Storage rooms are ENDURANCE, so ``glow_production_pct`` returns 0 by construction;
-    asking it here keeps the glow rule in one place instead of letting storage and
-    production drift apart.
-    """
-    total = 0.0
-    for dweller in workers:
-        # ``list_storage_workers`` eager-loads the room; an unloaded one earns no glow
-        # rather than triggering lazy IO inside the tick.
-        room = None if "room" in sa_inspect(dweller).unloaded else dweller.room
-        glow = glow_production_pct(room, dweller) if room is not None else 0.0
-        total += (
-            effective_stat(dweller, "endurance") * (1 + identity_modifiers_for(dweller).production_pct) * (1 + glow)
-        )
-    return total
+    return sum(effective_stat(d, "endurance") * (1 + identity_modifiers_for(d).production_pct) for d in workers)
 
 
 def trial_odds(total_end: float) -> tuple[int, float]:

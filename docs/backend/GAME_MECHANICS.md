@@ -736,6 +736,15 @@ them — while work, training, exploration and socialising stay closed. Without 
 cannot enter any room at all, since assignment was the only door and it asked for WORK; Living
 Quarters occupancy is also where the idle-happiness penalty is avoided.
 
+**Seeding obeys the same slot count.** `calculate_room_capacity` (two workers per three size
+units) is the one formula, and `app/services/vault/seeding.py` must agree with it: a boosted
+vault's crew formula counts a segment as three workers, so seeding used to place one worker past
+the cap of every multi-segment production room — five in a size-6 generator that holds four.
+No move path can undo that, because every move path refuses to overfill. `seed_working_dweller`
+now checks the room's slots first and creates the surplus dweller **unassigned** instead: the
+population target is preserved, the room is legal, and the assignment pass posts the newcomer
+once a slot opens.
+
 **Do not gate faction on the shared identity schema.** `DwellerVisualAttributes` validates curated
 `DwellerTemplate` seeds, AI generation and partial updates, which legitimately carry a faction; a schema-level
 gate rejects system content and breaks vault initiation, boosted seeding and rewards. Rejection belongs on the

@@ -54,13 +54,13 @@ const touchClick = (element: Element) => {
   element.dispatchEvent(event)
 }
 
-// Pretend the viewport is a landscape phone (short) or a coarse-pointer device. The
-// component reads the same queries through useMediaQuery; the returned callback restores
-// the previous matcher so one test cannot leak compact mode into the next.
-const mockCompactViewport = () => {
+// Pretend the viewport matches a media query. The component reads the same queries
+// through useMediaQuery; the returned callback restores the previous matcher so one
+// test cannot leak viewport state into the next.
+const mockMediaQuery = (matches: (query: string) => boolean) => {
   const originalMatchMedia = window.matchMedia
   window.matchMedia = ((query: string) => ({
-    matches: query.includes('max-height') || query.includes('pointer: coarse'),
+    matches: matches(query),
     media: query,
     onchange: null,
     addListener: () => {},
@@ -73,6 +73,13 @@ const mockCompactViewport = () => {
     window.matchMedia = originalMatchMedia
   }
 }
+
+// Landscape phone: short viewport and a coarse primary pointer.
+const mockCompactViewport = () =>
+  mockMediaQuery((query) => query.includes('max-height') || query.includes('pointer: coarse'))
+
+// Short desktop window: dense layout, but a mouse still has to drag.
+const mockShortFinePointerViewport = () => mockMediaQuery((query) => query.includes('max-height'))
 
 const mockDweller = makeDweller({
   id: 'dweller-1',
@@ -301,6 +308,34 @@ describe('UnassignedDwellers', () => {
 
       expect(wrapper.text()).toContain('Drag dwellers here to unassign them from rooms')
       expect(wrapper.find('.drag-indicator').exists()).toBe(true)
+    })
+
+    it('keeps drag affordances in a short fine-pointer window', () => {
+      const restore = mockShortFinePointerViewport()
+      try {
+        const wrapper = mountPanel([mockDweller])
+
+        // The tray is dense, but a mouse cannot tap-select, so the drag copy and
+        // handle have to stay.
+        expect(wrapper.text()).toContain('Drag dwellers here to unassign them from rooms')
+        expect(wrapper.find('.drag-indicator').exists()).toBe(true)
+      } finally {
+        restore()
+      }
+    })
+
+    it('keeps the tray open for keyboard selection in a short fine-pointer window', async () => {
+      const restore = mockShortFinePointerViewport()
+      try {
+        const wrapper = mountPanel([mockDweller])
+
+        await wrapper.get('.dweller-card').trigger('keydown', { key: 'Enter' })
+
+        expect(isOpen(wrapper)).toBe(true)
+        expect(wrapper.find('.selected-check').exists()).toBe(true)
+      } finally {
+        restore()
+      }
     })
   })
 

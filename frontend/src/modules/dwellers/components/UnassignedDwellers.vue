@@ -92,6 +92,9 @@ const unassignedDwellers = computed(() => {
 // Landscape phones and tablets cannot fit the tray and the room grid at card size, so the
 // tray renders dense and folds its filters away while the room grid stays reachable.
 const isCompact = useMediaQuery('(max-height: 620px), (pointer: coarse)')
+// Layout and input are separate signals: a short desktop window gets the dense tray but
+// still drags with a mouse, while a touchscreen needs tap copy regardless of its height.
+const isTouch = useMediaQuery('(pointer: coarse)')
 
 // The badge counts what the tray shows; a narrowing filter keeps the total visible so a
 // zero-match filter does not read like an empty vault.
@@ -102,7 +105,7 @@ const countLabel = computed(() =>
 )
 
 const hintText = computed(() =>
-  isCompact.value
+  isTouch.value
     ? 'Tap a dweller, then a room to assign'
     : 'Drag dwellers here to unassign them from rooms'
 )
@@ -120,10 +123,10 @@ const handleTapSelect = (
   if (!fromKeyboard && !isTapActivation(event)) return
   event.stopPropagation()
   select(dweller)
-  // On a short viewport the room grid sits below the tray; folding the tray back to
+  // On a touch viewport the room grid sits below the tray; folding the tray back to
   // its summary is what brings the rooms on screen for the second tap. The room
   // grid's banner keeps the picked dweller visible until they are placed.
-  if (isCompact.value) isCollapsed.value = true
+  if (isTouch.value) isCollapsed.value = true
 }
 
 // The panel folds itself away when the roster empties and unfolds when the
@@ -364,11 +367,11 @@ const handleDropZoneDrop = async (event: DragEvent) => {
             </div>
           </div>
 
-          <div v-if="isCompact && isSelected(dweller.id)" class="selected-check" aria-hidden="true">
+          <div v-if="isSelected(dweller.id)" class="selected-check" aria-hidden="true">
             <Icon icon="mdi:check-circle" class="h-5 w-5" />
           </div>
 
-          <div v-else-if="!isCompact" class="drag-indicator">
+          <div v-else-if="!isTouch" class="drag-indicator">
             <Icon icon="mdi:drag" class="h-5 w-5 text-muted-foreground" />
           </div>
         </div>

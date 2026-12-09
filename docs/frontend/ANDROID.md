@@ -132,14 +132,14 @@ Verified on the same device after the landscape pass:
   badges kept while gender is dropped. (`UnassignedDwellers.vue`)
 - Filters fold into the shared `DwellerFilterPanel` disclosure, so the tray ends about
   two rows down instead of a screen and a half.
-- The hint reads "Tap a dweller, then a room to assign" on touch; the desktop drag copy
-  is unchanged and the drag handle only renders for fine pointers.
+- The hint reads "Tap a dweller, then a room to assign" on a coarse primary pointer; a
+  short desktop window keeps the dense tray but keeps the drag copy and handle, because a
+  mouse cannot tap-select. Selection shows a check instead of the drag handle on touch.
 - The count badge shows the filtered count against the total (`1 / 23`) whenever a
   filter is narrowing the tray.
 - Picking a dweller folds the tray to its summary and scrolls the room grid (and its
   "Moving …" banner) under the thumb, with `scroll-margin-top` clearing the navbar.
   Picks made inside a room keep their scroll position. (`RoomGrid.vue`)
-- Selection shows a check instead of the drag handle on touch.
 - The collapsed game-control dock still floats over the bottom edge of the room grid;
   the tray no longer sits under it after a pick.
 

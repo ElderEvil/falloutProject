@@ -20,6 +20,7 @@ const NOTIFICATION_SOUNDS = {
   storage_item_upgraded: 'craftComplete',
   recipe_unlocked: 'recipeUnlocked',
   relationship_formed: 'relationshipFormed',
+  petition_opened: 'notification',
   pregnancy_detected: 'pregnancyDetected',
   baby_born: 'babyBorn',
   // The incident store already plays the per-threat and victory/defeat cues when

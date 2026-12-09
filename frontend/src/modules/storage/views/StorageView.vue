@@ -18,6 +18,7 @@ import PageHeader from '@/core/components/common/PageHeader.vue'
 import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import StorageItemCard from '../components/StorageItemCard.vue'
+import GearSuggestionsBar from '../components/GearSuggestionsBar.vue'
 import LunchboxOpenModal from '../components/LunchboxOpenModal.vue'
 import PetCarrierOpenModal from '../components/PetCarrierOpenModal.vue'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
@@ -412,6 +413,8 @@ const closePetCarrierModal = async () => {
         </div>
       </div>
     </div>
+
+    <GearSuggestionsBar v-if="vaultId" :vault-id="vaultId" class="mb-4" />
 
     <!-- Tabs -->
     <Tabs :model-value="activeTab" @update:model-value="(value) => selectTab(String(value))">

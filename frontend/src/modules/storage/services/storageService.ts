@@ -21,10 +21,18 @@ export interface StorageItemsResponse {
 }
 
 export type StorageMaintenance = components['schemas']['StorageMaintenanceRead']
+export type GearSuggestion = components['schemas']['GearSuggestionRead']
+export type GearSuggestionsResponse = components['schemas']['GearSuggestionsResponse']
 
 export const storageService = {
   async getMaintenance(vaultId: string): Promise<StorageMaintenance> {
     return apiGet<StorageMaintenance>(`/api/v1/storage/vault/${vaultId}/maintenance`)
+  },
+  /**
+   * Get unassigned gear that would improve a dweller, best recipient first
+   */
+  async fetchGearSuggestions(vaultId: string): Promise<GearSuggestionsResponse> {
+    return apiGet<GearSuggestionsResponse>(`/api/v1/storage/vault/${vaultId}/gear-suggestions`)
   },
   /**
    * Get storage space information for a vault

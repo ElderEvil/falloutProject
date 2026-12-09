@@ -147,15 +147,23 @@ is consumed by Obtainium.
    never blocks gameplay and a failure only logs.
 3. If `latest.json` advertises a newer SemVer, the CRT
    `DesktopUpdateModal.vue` shows current → new version, the release notes as
-   plain text (never HTML), **Download and install**, and **Later**. `Later` is
-   the default action and is remembered per version, so the same update does not
-   nag on the next launch.
-4. Downloading reports progress; installing verifies the minisign signature whose
-   public key is compiled into the app. A failed download, a dropped connection
-   or a rejected signature leaves the installed build untouched and offers a retry.
-5. The player restarts. Nothing relaunches on its own: `restartAfterInstall` is
-   explicitly `false` (the Windows installer would otherwise restart the game),
-   and "Restart now" calls `relaunch()` from the process plugin.
+   formatted text (never HTML), **Download**, and **Later**. `Later` is the
+   default action and is remembered per version, so the same update does not nag
+   on the next launch.
+4. **Download** fetches the package and stops at "ready"; installing is a second,
+   explicit click. The install verifies the minisign signature whose public key is
+   compiled into the app. A failed download, a dropped connection or a rejected
+   signature leaves the installed build untouched and offers a retry.
+5. On Windows, **Install and restart** closes the game and runs the NSIS
+   installer, which reopens the app on the new version. Linux and macOS stay alive
+   and offer **Restart now**; nothing relaunches on its own.
+
+### Run the Windows app as the normal user
+
+Do not start the packaged Windows build as Administrator. The updater replaces the
+app by running the NSIS installer; an elevated instance fails at that step and the
+modal only shows the generic "could not be installed" message. Run it with the
+normal user token, as a player does.
 
 `latest.json` is assembled by the `publish-manifest` job in
 [desktop-ci.yml](../../.github/workflows/desktop-ci.yml) after both platform
@@ -194,6 +202,19 @@ than the running one. To roll back, publish a release whose version is higher
 than the bad one (e.g. `3.84.1` that reverts the change); deleting or re-tagging
 a release does not downgrade anyone. Downgrading one machine is a manual
 reinstall of an older package.
+
+### Verified end to end
+
+Verified on 2026-12-09 with the released 3.84.0 → 3.84.1 pair:
+
+- **Linux AppImage:** the update replaced the AppImage in place; its SHA-256 matched
+  the published 3.84.1 asset, and the relaunched app reported 3.84.1.
+- **Windows NSIS:** Download → Install and restart → the installer reopened the app,
+  and the installed exe reported `ProductVersion 3.84.1`.
+- The manifest signature matched the published `.sig`, its key id matched the
+  embedded public key, and the Ed25519 signature over the artifact verified.
+
+The elevated-Windows failure above is the one known exception.
 
 ### Manual test matrix
 

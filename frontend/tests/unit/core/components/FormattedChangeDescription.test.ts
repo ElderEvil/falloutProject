@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
-import FormattedChangeDescription from '@/modules/profile/components/FormattedChangeDescription.vue'
+import FormattedChangeDescription from '@/core/components/common/FormattedChangeDescription.vue'
 
 const render = (description: string) =>
   mount(FormattedChangeDescription, { props: { description } })

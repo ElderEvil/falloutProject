@@ -15,7 +15,7 @@ import PageNavigation from '@/core/components/common/PageNavigation.vue'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { changelogService, type ChangelogEntry } from '@/modules/profile/services/changelogService'
 import { groupChangesByCategory } from '@/modules/profile/models/changelog'
-import FormattedChangeDescription from '@/modules/profile/components/FormattedChangeDescription.vue'
+import FormattedChangeDescription from '@/core/components/common/FormattedChangeDescription.vue'
 import { getChangelogCategoryIcon } from '@/modules/profile/components/changelogCategoryIcons'
 
 const breadcrumbs = [{ label: 'Home', to: '/' }, { label: 'Changelog' }]

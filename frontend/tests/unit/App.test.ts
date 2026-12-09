@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { defineComponent, inject, reactive, ref } from 'vue'
+import { defineComponent, inject, reactive, ref, type Ref } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import App from '@/App.vue'
@@ -24,6 +24,11 @@ vi.mock('vue-router', () => ({
 const profileStoreMock = vi.hoisted(() => ({
   ensureProfileLoaded: vi.fn(),
   clearProfile: vi.fn(),
+}))
+
+const desktopUpdateState = vi.hoisted(() => ({
+  changelog: null as Ref<boolean> | null,
+  update: null as Ref<boolean> | null,
 }))
 
 vi.mock('@/modules/profile/stores/profile', () => ({
@@ -60,14 +65,33 @@ vi.mock('@/core/composables/useTheme', () => ({
 }))
 vi.mock('@/core/composables/useTokenRefresh', () => ({ useTokenRefresh: vi.fn() }))
 vi.mock('@/modules/vault/composables/useResourceWarnings', () => ({ useResourceWarnings: vi.fn() }))
-vi.mock('@/core/composables/useVersionDetection', () => ({
-  useVersionDetection: () => ({
-    showChangelogModal: ref(false),
-    versionInfo: { current: '2.30.0', lastSeen: null },
-    markVersionAsSeen: vi.fn(),
-    hideChangelog: vi.fn(),
-  }),
-}))
+vi.mock('@/core/composables/useVersionDetection', async () => {
+  const { ref } = await import('vue')
+  desktopUpdateState.changelog = ref(false)
+  return {
+    useVersionDetection: () => ({
+      showChangelogModal: desktopUpdateState.changelog,
+      versionInfo: { current: '2.30.0', lastSeen: null },
+      markVersionAsSeen: vi.fn(),
+      hideChangelog: vi.fn(),
+    }),
+  }
+})
+
+vi.mock('@/core/composables/useDesktopUpdate', async () => {
+  const { ref } = await import('vue')
+  desktopUpdateState.update = ref(false)
+  return {
+    useDesktopUpdate: () => ({ visible: desktopUpdateState.update }),
+    isWindowsDesktop: () => false,
+    resetDesktopUpdate: () => {},
+  }
+})
+
+vi.mock('@/core/utils/desktop', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/core/utils/desktop')>()
+  return { ...actual, isDesktopShell: () => true }
+})
 vi.mock('@/core/composables/useGaryMode', () => ({
   useGaryMode: () => ({ isGaryMode: ref(false) }),
 }))
@@ -79,6 +103,7 @@ const baseStubs = {
   DefaultLayout: { template: '<main><slot /></main>' },
   UToastContainer: true,
   ChangelogModal: true,
+  DesktopUpdateModal: true,
   GaryOverlay: true,
   FakeCrashOverlay: true,
   'router-view': true,
@@ -93,6 +118,8 @@ describe('App', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     for (const key of Object.keys(routeQuery)) delete routeQuery[key]
+    desktopUpdateState.changelog!.value = false
+    if (desktopUpdateState.update) desktopUpdateState.update.value = false
   })
 
   afterEach(() => {
@@ -107,6 +134,40 @@ describe('App', () => {
 
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('Failed to resolve component'))
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('UApp'))
+    wrapper.unmount()
+  })
+
+  it('suppresses the changelog while the desktop update prompt is visible', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().token = 'token'
+    desktopUpdateState.changelog!.value = true
+
+    const wrapper = mountApp(
+      {
+        ChangelogModal: {
+          name: 'ChangelogModal',
+          template: '<div data-testid="changelog" />',
+        },
+        DesktopUpdateModal: {
+          name: 'DesktopUpdateModal',
+          template: '<div data-testid="update" />',
+        },
+      },
+      pinia
+    )
+
+    await flushPromises()
+    expect(wrapper.find('[data-testid="changelog"]').exists()).toBe(true)
+
+    desktopUpdateState.update!.value = true
+    await flushPromises()
+    expect(wrapper.find('[data-testid="changelog"]').exists()).toBe(false)
+
+    desktopUpdateState.update!.value = false
+    await flushPromises()
+    expect(wrapper.find('[data-testid="changelog"]').exists()).toBe(true)
+
     wrapper.unmount()
   })
 

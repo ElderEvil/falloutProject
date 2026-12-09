@@ -30,9 +30,15 @@ async def get_items_by_vault[ItemT: (Weapon, Outfit, Pet)](
     model: type[ItemT],
     vault_id: UUID,
     skip: int = 0,
-    limit: int = 100,
+    limit: int | None = 100,
+    *,
+    unassigned_only: bool = False,
 ) -> Sequence[ItemT]:
-    """Get items belonging to a vault: in its storage OR equipped by its dwellers."""
+    """Get items belonging to a vault: in its storage OR equipped by its dwellers.
+
+    ``unassigned_only`` keeps just the rows sitting in storage, which is what the
+    storage suggestion ranking reads; ``limit=None`` reads the whole list.
+    """
     from sqlmodel import or_, select
 
     from app.models.dweller import Dweller
@@ -41,17 +47,17 @@ async def get_items_by_vault[ItemT: (Weapon, Outfit, Pet)](
     storage_subquery = select(Storage.id).where(Storage.vault_id == vault_id).scalar_subquery()
     dweller_subquery = select(Dweller.id).where(Dweller.vault_id == vault_id).scalar_subquery()
 
-    query = (
-        select(model)
-        .where(
-            or_(
-                model.storage_id.in_(storage_subquery),
-                model.dweller_id.in_(dweller_subquery),
-            )
+    query = select(model).where(
+        or_(
+            model.storage_id.in_(storage_subquery),
+            model.dweller_id.in_(dweller_subquery),
         )
-        .offset(skip)
-        .limit(limit)
     )
+    if unassigned_only:
+        query = query.where(model.dweller_id.is_(None))
+    query = query.offset(skip)
+    if limit is not None:
+        query = query.limit(limit)
     result = await db_session.execute(query)
     return list(result.scalars().all())
 

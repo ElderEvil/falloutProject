@@ -478,6 +478,24 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         )
         return (await db_session.execute(query)).unique().scalars().all()
 
+    async def get_equipment_recipients(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
+        """Living dwellers with their room and equipped gear eagerly loaded.
+
+        The storage suggestion ranking compares each candidate item with what a dweller
+        already has equipped and reads the room ability the outfit would serve, so all
+        three relationships must arrive in this read rather than as lazy loads.
+        """
+        query = (
+            self._vault_query(vault_id, *self._living_conditions())
+            .options(
+                selectinload(Dweller.room),
+                selectinload(Dweller.weapon),
+                selectinload(Dweller.outfit),
+            )
+            .order_by(self.model.first_name, self.model.last_name, self.model.id)
+        )
+        return (await db_session.execute(query)).scalars().all()
+
     async def get_exit_requests_above_happiness(
         self, db_session: AsyncSession, vault_id: UUID, threshold: int
     ) -> Sequence[Dweller]:

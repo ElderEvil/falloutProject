@@ -1,6 +1,7 @@
 """Storage schemas for API responses."""
 
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -50,3 +51,28 @@ class StorageMaintenanceRead(BaseModel):
     mode: Literal["disabled", "rusting", "stable", "improving"]
     hourly_chance: float
     trial_interval_seconds: int
+
+
+class GearSuggestionRead(BaseModel):
+    """One unassigned item and the dweller who would benefit most from equipping it."""
+
+    item_id: UUID
+    kind: Literal["weapon", "outfit"]
+    item_name: str
+    dweller_id: UUID
+    dweller_name: str
+    gain_label: str = Field(..., description="Human-readable gain, e.g. '+18 damage' or '+2 STR'")
+    gain_value: float
+
+    model_config = {"from_attributes": True}
+
+
+class GearSuggestionsResponse(BaseModel):
+    """Vault-scoped gear suggestions.
+
+    ``count`` is every unassigned item that would improve someone; ``suggestions``
+    is the sorted, capped list the client expands.
+    """
+
+    count: int = Field(..., ge=0, description="Unassigned items that would improve someone")
+    suggestions: list[GearSuggestionRead] = Field(default_factory=list)

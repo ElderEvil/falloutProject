@@ -1,9 +1,10 @@
 """Storage endpoints."""
 
 import logging
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentActiveUser, DBSession, get_user_vault_or_403
 from app.schemas.rewards import (
@@ -12,8 +13,15 @@ from app.schemas.rewards import (
     PetCarrierOpened,
     PetCarrierOpenRequest,
 )
-from app.schemas.storage import StorageItemsResponse, StorageMaintenanceRead, StorageSpaceResponse
+from app.schemas.storage import (
+    GearSuggestionRead,
+    GearSuggestionsResponse,
+    StorageItemsResponse,
+    StorageMaintenanceRead,
+    StorageSpaceResponse,
+)
 from app.schemas.vault import MedicalDistributionResponse, MedicalTransferRequest, MedicalTransferResponse
+from app.services.equipment_suggestion_service import suggest_gear
 from app.services.storage_service import storage_service
 
 router = APIRouter(prefix="/storage", tags=["Storage"])
@@ -72,6 +80,33 @@ async def get_storage_items(
     """
     vault = await get_user_vault_or_403(vault_id, current_user, db_session)
     return await storage_service.get_items(db_session, vault)
+
+
+@router.get("/vault/{vault_id}/gear-suggestions")
+async def get_gear_suggestions(
+    vault_id: UUID,
+    db_session: DBSession,
+    current_user: CurrentActiveUser,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> GearSuggestionsResponse:
+    """Rank unassigned weapons and outfits by the dweller who would gain the most.
+
+    ``count`` covers every unassigned item that would improve someone; the expanded
+    list is sorted by gain, then item name, and capped at ``limit``. Requires vault
+    ownership or superuser privileges.
+
+    Returns:
+        The improving-item count and the best recipient for each listed item.
+
+    Raises:
+        AccessDeniedException: If the user lacks access to the vault.
+    """
+    vault = await get_user_vault_or_403(vault_id, current_user, db_session)
+    count, suggestions = await suggest_gear(db_session, vault.id, limit=limit)
+    return GearSuggestionsResponse(
+        count=count,
+        suggestions=[GearSuggestionRead.model_validate(suggestion) for suggestion in suggestions],
+    )
 
 
 @router.post("/vault/{vault_id}/medical/transfer")

@@ -68,7 +68,7 @@ class DwellerBaseWithoutStats(SQLModel):
 
     level: int = Field(default=1, ge=1, le=50)
     experience: int = Field(default=0, ge=0)
-    max_health: int = Field(default=50, ge=50, le=1_500)  # Increased to allow for leveling gains
+    max_health: int = Field(default=50, ge=1, le=1_500)  # ge=1: an elder's decline can reach the elder floor
     health: int = Field(default=50, ge=0, le=1_500)
     radiation: int = Field(default=0, ge=0, le=1_500)  # saturates at max_health
     happiness: int = Field(default=50, ge=0, le=100)

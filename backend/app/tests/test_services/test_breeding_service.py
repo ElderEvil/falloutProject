@@ -545,6 +545,41 @@ async def test_age_children_promotes_only_old_adults_to_elders(async_session, va
     assert (old.age_group, young.age_group) == (AgeGroupEnum.ELDER, AgeGroupEnum.ADULT)
 
 
+async def test_age_children_senesces_adults_by_rarity(async_session, vault):
+    expected_by_name = {
+        "OldLegend": (RarityEnum.LEGENDARY, 141, AgeGroupEnum.ELDER),
+        "YoungLegend": (RarityEnum.LEGENDARY, 80, AgeGroupEnum.ADULT),
+        "OldCommon": (RarityEnum.COMMON, 71, AgeGroupEnum.ELDER),
+        "YoungRare": (RarityEnum.RARE, 75, AgeGroupEnum.ADULT),
+    }
+    dwellers = {}
+    for name, (rarity, years, _) in expected_by_name.items():
+        dwellers[name] = await _dweller(
+            async_session,
+            vault,
+            name,
+            last_name="Timer",
+            rarity=rarity,
+            birth_date=utcnow() - timedelta(days=365 * years),
+            **dict.fromkeys(SPECIAL_STATS, 3),
+        )
+
+    await BreedingService.age_children(async_session, vault.id)
+
+    for name, (_, _, expected) in expected_by_name.items():
+        await async_session.refresh(dwellers[name])
+        assert dwellers[name].age_group == expected
+
+
+async def test_legendary_youth_matures_on_the_unchanged_schedule(async_session, vault, living_quarters):
+    teen = await _aging_teen(async_session, vault, living_quarters, "Legend", rarity=RarityEnum.LEGENDARY)
+
+    await BreedingService.age_children(async_session, vault.id)
+    await async_session.refresh(teen)
+
+    assert teen.age_group == AgeGroupEnum.ADULT
+
+
 async def test_age_children_leaves_ageless_adults_as_adults(async_session, vault):
     # Fallout rule: ghouls, super mutants and synths never senesce into elders.
     ancient_birth = elder_birth_threshold(utcnow()) - timedelta(days=365 * 10)

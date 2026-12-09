@@ -116,7 +116,7 @@ def create_random_common_dweller(
     if is_ageless(_race_from_attributes(identity)):
         age_group = AgeGroupEnum.ADULT
     else:
-        age_group = AgeGroupEnum.ELDER if birth_date <= elder_birth_threshold(now) else AgeGroupEnum.ADULT
+        age_group = AgeGroupEnum.ELDER if birth_date <= elder_birth_threshold(now, rarity) else AgeGroupEnum.ADULT
 
     race = _race_from_attributes(identity) or RaceOption.HUMAN
     # Pick archetype after race is known.

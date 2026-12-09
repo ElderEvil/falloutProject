@@ -104,9 +104,9 @@ def _calendar_years_ago(value: datetime, years: int) -> datetime:
         return value.replace(year=value.year - years, month=2, day=28)
 
 
-def elder_birth_threshold(now: datetime) -> datetime:
-    """Birth date at or before which a dweller counts as an elder."""
-    return _calendar_years_ago(now, game_config.dweller.elder_age_years)
+def elder_birth_threshold(now: datetime, rarity: RarityEnum = RarityEnum.COMMON) -> datetime:
+    """Birth date at or before which a dweller of this rarity counts as an elder; rarer dwellers senesce later."""
+    return _calendar_years_ago(now, game_config.dweller.elder_age_years_for(rarity))
 
 
 def roll_spawn_birth_date(now: datetime, rng: random.Random | ModuleType) -> datetime:

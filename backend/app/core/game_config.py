@@ -448,6 +448,10 @@ class TrainingConfig(BaseSettings):
     tier_2_multiplier: float = Field(default=0.75, ge=0.1, le=2.0)
     tier_3_multiplier: float = Field(default=0.6, ge=0.1, le=2.0)
 
+    elder_duration_multiplier: float = Field(
+        default=1.5, ge=1.0, le=5.0, description="Elder training takes this multiple of the normal duration"
+    )
+
     special_stat_min: int = Field(default=1, ge=1)
     special_stat_max: int = Field(default=10, ge=1)
 
@@ -695,6 +699,10 @@ class LevelingConfig(BaseSettings):
     xp_curve_exponent: float = Field(default=1.5, ge=1.0, le=3.0)
 
     hp_gain_per_level: int = Field(default=5, description="Health gained per level up", ge=1)
+    elder_hp_per_level: int = Field(
+        default=-2, ge=-50, le=0, description="Max health change per level-up for elders (negative = decline)"
+    )
+    elder_min_health: int = Field(default=25, ge=1, description="Floor for an elder's max health")
     max_level: int = Field(default=50, description="Maximum dweller level", ge=1, le=100)
 
     # Starting level bands for generated dwellers, canon-shaped (Fallout Shelter rare ~6-10, legendary 19-43). Commons
@@ -999,6 +1007,14 @@ class DwellerConfig(BaseSettings):
     elder_age_years: int = Field(
         default=70, ge=50, le=90, description="Adults whose birth date is at least this many years ago are elders"
     )
+    # Rarity buys longevity, not a slower childhood: youth thresholds never read this.
+    elder_age_rarity_multipliers: dict[RarityEnum, float] = Field(
+        default={RarityEnum.COMMON: 1.0, RarityEnum.RARE: 1.4, RarityEnum.LEGENDARY: 2.0}
+    )
+
+    def elder_age_years_for(self, rarity: RarityEnum) -> int:
+        """Elder age for this rarity (common 70, rare 98, legendary 140)."""
+        return round(self.elder_age_years * self.elder_age_rarity_multipliers.get(rarity, 1.0))
 
 
 class VaultStartConfig(BaseSettings):

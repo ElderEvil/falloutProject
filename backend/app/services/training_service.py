@@ -7,7 +7,7 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import DwellerStatusEnum, RoomTypeEnum, TrainingStatus
+from app.core.enums import AgeGroupEnum, DwellerStatusEnum, RoomTypeEnum, TrainingStatus
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.crud import game_state_crud
@@ -51,10 +51,13 @@ class TrainingService:
         self.logger = logging.getLogger(__name__)
 
     @staticmethod
-    def calculate_training_duration(current_stat: int, room_tier: int = 1) -> int:
+    def calculate_training_duration(
+        current_stat: int, room_tier: int = 1, age_group: AgeGroupEnum | None = None
+    ) -> int:
         """Calculate training duration in seconds.
 
-        Base 7200s (2h) + 30min per current stat level; room tier scales it: T2 = 75%, T3 = 60%.
+        Base 7200s (2h) + 30min per current stat level; room tier scales it: T2 = 75%, T3 = 60%;
+        elders take 1.5x the normal duration.
         """
         base_duration = game_config.training.base_duration_seconds
         per_level_increase = game_config.training.per_level_increase_seconds
@@ -63,6 +66,9 @@ class TrainingService:
 
         tier_multiplier = game_config.training.get_tier_multiplier(room_tier)
         duration *= tier_multiplier
+
+        if age_group is AgeGroupEnum.ELDER:
+            duration *= game_config.training.elder_duration_multiplier
 
         return int(duration)
 
@@ -173,7 +179,7 @@ class TrainingService:
             raise VaultOperationException(detail="Training requires a room stat and a dweller in a vault")
         current_stat = SPECIALModel.get_stat(dweller, room.ability)
         speed_bonus = min(pet_modifiers_for(dweller).training_speed_pct, MAX_PCT_BONUS)
-        duration = int(self.calculate_training_duration(current_stat, room.tier) * (1 - speed_bonus))
+        duration = int(self.calculate_training_duration(current_stat, room.tier, dweller.age_group) * (1 - speed_bonus))
         now = utcnow()
         return Training(
             dweller_id=dweller.id,

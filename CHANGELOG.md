@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.83.4 (2026-12-09)
+
+### Bug Fixes
+
+* **gameplay:** a graduating apprentice cannot overfill its production room ([#1758](https://github.com/ElderEvil/falloutProject/issues/1758)) 6afe382, closes #1752
+
 ## 3.83.3 (2026-12-09)
 
 ### Bug Fixes

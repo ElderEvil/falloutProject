@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, provide, watch } from 'vue'
+import { computed, defineAsyncComponent, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DefaultLayout from '@/modules/vault/components/shell/DefaultLayout.vue'
 import { Toaster } from '@/core/components/ui/toast'
@@ -14,9 +14,9 @@ import { useVaultBoyFeedback } from '@/core/composables/useVaultBoyFeedback'
 import { useVaultBoyEvents } from '@/modules/vault/composables/useVaultBoyEvents'
 import { useResourceWarnings } from '@/modules/vault/composables/useResourceWarnings'
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
-import { useDesktopUpdate } from '@/core/composables/useDesktopUpdate'
 import { useGaryMode } from '@/core/composables/useGaryMode'
 import { useFakeCrash } from '@/core/composables/useFakeCrash'
+import { isDesktop } from '@/core/utils/desktop'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useSoundProfileSync } from '@/modules/profile/composables/useSoundProfileSync'
@@ -126,10 +126,24 @@ const { showChangelogModal, versionInfo, markVersionAsSeen, hideChangelog } = us
 })
 
 // Signed desktop updates: silent when current, and never on an auth screen.
-const { visible: showDesktopUpdate } = useDesktopUpdate({
-  isAuthenticated: () => authStore.isAuthenticated,
-  isAuthRoute: () => isAuthRoute.value,
-})
+// Loaded lazily — the browser build must not pay for the updater's state machine
+// on the initial payload (scripts/check-bundle-budget.mjs gates that path).
+const showDesktopUpdate = ref(false)
+if (isDesktop()) {
+  void import('@/core/composables/useDesktopUpdate').then(({ useDesktopUpdate }) => {
+    const state = useDesktopUpdate({
+      isAuthenticated: () => authStore.isAuthenticated,
+      isAuthRoute: () => isAuthRoute.value,
+    })
+    watch(
+      state.visible,
+      (value) => {
+        showDesktopUpdate.value = value
+      },
+      { immediate: true }
+    )
+  })
+}
 
 // Easter eggs
 const { isGaryMode } = useGaryMode()

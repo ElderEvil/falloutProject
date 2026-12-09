@@ -496,11 +496,24 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
 
         return await room_crud.get_names_by_vault(db_session, vault_id)
 
-    async def count_in_room(self, db_session: AsyncSession, room_id: UUID, *, include_apprentices: bool = True) -> int:
-        """Count room occupants, optionally excluding the dedicated apprentice slot."""
+    async def count_in_room(
+        self,
+        db_session: AsyncSession,
+        room_id: UUID,
+        *,
+        include_apprentices: bool = True,
+        exclude_dweller_id: UUID | None = None,
+    ) -> int:
+        """Count room occupants, optionally excluding the dedicated apprentice slot or one dweller.
+
+        ``exclude_dweller_id`` answers "would this dweller fit?" for a row the session has already
+        flushed into the room — the count would otherwise include them.
+        """
         conditions = [self.model.room_id == room_id]
         if not include_apprentices:
             conditions.append(self.model.apprentice_started_at.is_(None))
+        if exclude_dweller_id is not None:
+            conditions.append(self.model.id != exclude_dweller_id)
         result = await db_session.execute(select(func.count(self.model.id)).where(and_(*conditions)))
         return int(result.scalar_one())
 

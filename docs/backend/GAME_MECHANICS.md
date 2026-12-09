@@ -745,6 +745,13 @@ now checks the room's slots first and creates the surplus dweller **unassigned**
 population target is preserved, the room is legal, and the assignment pass posts the newcomer
 once a slot opens.
 
+The same arithmetic governs graduation. A production room keeps its apprentice outside the
+worker cap, so a teen who grows up starts counting against it; in a room already at capacity
+that would leave an overfilled room no move path can repair. `release_graduated_apprentice`
+(`app/services/room_assignment_policy.py`) therefore leaves the new adult unassigned in that
+case — and only that case: a free slot keeps them, and rooms outside production count their
+apprentices from the start, so maturing changes nothing there.
+
 **Do not gate faction on the shared identity schema.** `DwellerVisualAttributes` validates curated
 `DwellerTemplate` seeds, AI generation and partial updates, which legitimately carry a faction; a schema-level
 gate rejects system content and breaks vault initiation, boosted seeding and rewards. Rejection belongs on the

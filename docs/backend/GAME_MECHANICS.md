@@ -84,6 +84,42 @@ multiple levels, capped at the configured maximum. Each gained level adds the
 configured health increment and fully heals up to the radiation-reduced maximum.
 Reward XP, levels and health persist together; deferred rewards remain rollback-safe.
 
+## Health by body: super mutants and behemoths
+
+Health belongs to the body, not to one flat human curve. `RACE_MODIFIERS` and
+`STATE_COMBAT_MODIFIERS` in `app/options/races.py` declare **absolute** multipliers per
+(race, state): a super mutant holds **1.5x** the human curve, a behemoth **2.5x**, every
+other race/state 1.0x. A behemoth is 2.5x a human, never 1.5 x 2.5 = 3.75x. Generation
+(`create_random_common_dweller`, `create_dweller_from_template`), leveling
+(`leveling_service`), the rung change in `progression_tick` and the `max_health` backfill
+all read `health_multiplier_for(entity_or_visual_attributes)`, so a big body starts big and
+stays big. Two invariants keep those paths honest. First, `int(round(...))` is not used:
+health rounds half-up (`round_health`), matching SQL `ROUND`. Second, leveling adds the
+difference between two rounded curve points rather than a rounded per-level increment, so
+a dweller that levels up ends on exactly the health generation would have given it — a
+behemoth at level 3 holds 275, whether it grew there or was generated there.
+
+**Promotion lifts the body with it.** An `average` mutant that promotes to `behemoth`
+(1.5x -> 2.5x) gets both `max_health` and `health` scaled by the ratio in the same write
+that changes `state_of_being`, so a level-1 behemoth holds 250, not the 150 it wore as a
+mutant, and a wound keeps its proportion instead of arriving as a top-up. `mild` ->
+`average` is the same 1.5x body on both rungs, so it leaves health untouched. The promotion
+lives in `progression_tick._with_promoted_body_health`.
+
+**Fists are a real weapon.** `attack_power` returns
+`effective Strength x COMBAT_UNARMED_DAMAGE_PER_STRENGTH x (1 + melee %)` when no weapon
+is equipped, so an unarmed dweller contributes damage to `combat_power` instead of zero.
+The melee bonus combines the race/state part (`melee_damage_pct_for`: behemoth +100%,
+super mutant +50%) with faction perks inside `IdentityModifiers.melee_damage_pct`. The
+perk cap (`MAX_DAMAGE_PCT_BONUS`) applies to the faction-plus-pet part only: a behemoth's
+fists are anatomy, so a tribe's +15% melee lands on top instead of vanishing into the cap.
+The `unarmed` SPECIAL weights drop INT and CHA: a dumb mutant must not punch softer than a
+clever one.
+
+The body is not free. TRAIN, EXPLORE and SOCIAL stay closed to feral ghouls and
+behemoths (`can_take_purposeful_action`), and their presence carries the room discomfort
+tax. The extra health and fists pay for that shut door, not for a full worker.
+
 ## Dweller rarity and templates
 
 Rare and legendary dwellers come from curated JSON templates

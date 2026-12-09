@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import random
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -200,10 +201,23 @@ def pick_recruit_rarity(best_tier: int, rng: ModuleType = random) -> RarityEnum:
     return RarityEnum.COMMON
 
 
-def level_progress(level: int) -> tuple[int, int]:
-    return _max_health_for_level(level), calculate_xp_required(level)
+def level_progress(level: int, health_multiplier: float = 1.0) -> tuple[int, int]:
+    return _max_health_for_level(level, health_multiplier), calculate_xp_required(level)
 
 
-def _max_health_for_level(level: int) -> int:
-    """Health a dweller should hold at ``level`` under flat per-level gains."""
-    return game_config.leveling.base_max_health + (level - 1) * game_config.leveling.hp_gain_per_level
+def _max_health_for_level(level: int, health_multiplier: float = 1.0) -> int:
+    """Health a dweller should hold at ``level`` under flat per-level gains, scaled by body size."""
+    return round_health(
+        (game_config.leveling.base_max_health + (level - 1) * game_config.leveling.hp_gain_per_level)
+        * health_multiplier
+    )
+
+
+def round_health(value: float) -> int:
+    """Round a scaled health value half-up, the way the SQL backfill's ``ROUND`` does.
+
+    Python's ``round`` is banker's rounding: ``5 * 2.5`` would give 12 and ``105 * 2.5``
+    would give 262, so the mutation bonus would shrink at odd steps and disagree with a
+    migrated row. Health is never negative, so flooring ``value + 0.5`` is enough.
+    """
+    return math.floor(value + 0.5)

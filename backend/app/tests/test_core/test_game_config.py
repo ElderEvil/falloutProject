@@ -27,6 +27,28 @@ def test_incident_threat_health_multipliers_accept_positive_finite_values():
     assert config.incident_threat_health_multipliers == {"raider_attack": 1.5}
 
 
+def test_unarmed_weights_drop_intelligence_and_charisma():
+    """A dumb mutant must not punch softer than a clever one."""
+    weights = CombatConfig().weapon_stat_weights["unarmed"]
+    assert "intelligence" not in weights
+    assert "charisma" not in weights
+    assert weights == {"strength": 0.2, "perception": 0.1, "endurance": 0.1, "agility": 0.1, "luck": 0.1}
+    # Every other weapon type keeps its weights untouched.
+    assert CombatConfig().weapon_stat_weights["energy"] == {
+        "intelligence": 0.3,
+        "perception": 0.3,
+        "endurance": 0.15,
+        "luck": 0.15,
+    }
+
+
+def test_unarmed_damage_knob_defaults_to_one_and_rejects_negative():
+    assert CombatConfig().unarmed_damage_per_strength == 1.0
+    assert CombatConfig(unarmed_damage_per_strength=2.5).unarmed_damage_per_strength == 2.5
+    with pytest.raises(ValidationError):
+        CombatConfig(unarmed_damage_per_strength=-1.0)
+
+
 def test_visited_place_caps_accept_zero_and_reject_negative_counts():
     assert BioConfig(visited_by_rarity={"common": 0, "rare": 2}).max_visited("common") == 0
     with pytest.raises(ValidationError) as exc:

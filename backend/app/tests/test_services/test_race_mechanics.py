@@ -14,6 +14,7 @@ from app.options.identity_modifiers import SPECIAL_STATS, effective_stat, identi
 from app.options.races import (
     BREEDING_ELIGIBLE,
     RACE_MODIFIERS,
+    STATE_COMBAT_MODIFIERS,
     DiscomfortSeverity,
     RaceModifiers,
     RaceOption,
@@ -23,10 +24,13 @@ from app.options.races import (
     can_use_radaway,
     chronological_years,
     discomfort_between,
+    health_multiplier_for,
     is_ageless,
+    melee_damage_pct_for,
     modifiers_for_race,
     race_of,
     social_presence,
+    state_combat_modifiers_for,
     state_of_being_of,
     state_stat_deltas_for,
     visual_vs_real_age,
@@ -226,6 +230,66 @@ class TestStateOfBeingDeltas:
 
     def test_chronological_years_needs_a_birth_date(self) -> None:
         assert chronological_years(None) is None
+
+
+class TestBodyCombatModifiers:
+    """Health and fists are properties of the body, declared beside the race table."""
+
+    def test_state_and_race_multipliers_are_absolute(self) -> None:
+        behemoth = _dweller("super_mutant", state="behemoth")
+        mutant = _dweller("super_mutant")
+        human = _dweller("human")
+
+        assert health_multiplier_for(behemoth) == pytest.approx(2.5)
+        assert health_multiplier_for(mutant) == pytest.approx(1.5)
+        assert health_multiplier_for(human) == pytest.approx(1.0)
+        assert melee_damage_pct_for(behemoth) == pytest.approx(1.0)
+        assert melee_damage_pct_for(mutant) == pytest.approx(0.5)
+        assert melee_damage_pct_for(human) == 0.0
+
+    def test_behemoth_state_does_not_stack_on_the_race_multiplier(self) -> None:
+        """2.5 is absolute: a behemoth is not 1.5 x 2.5 = 3.75 times a human."""
+        behemoth = _dweller("super_mutant", state="behemoth")
+        assert STATE_COMBAT_MODIFIERS["super_mutant", "behemoth"] == {
+            "health_multiplier": 2.5,
+            "melee_damage_pct": 1.0,
+        }
+        assert state_combat_modifiers_for(behemoth) == {
+            "health_multiplier": 2.5,
+            "melee_damage_pct": 1.0,
+        }
+        assert health_multiplier_for(behemoth) == pytest.approx(2.5)
+
+    def test_untabled_state_falls_back_to_the_race_modifier(self) -> None:
+        average = _dweller("super_mutant", state="average")
+        assert state_combat_modifiers_for(average) == {}
+        assert health_multiplier_for(average) == pytest.approx(1.5)
+        assert melee_damage_pct_for(average) == pytest.approx(0.5)
+
+    def test_plain_attributes_dict_reads_like_an_entity(self) -> None:
+        """Generation holds the attributes dict before a row exists."""
+        behemoth = {"race": "super_mutant", "state_of_being": "behemoth"}
+        assert health_multiplier_for(behemoth) == pytest.approx(2.5)
+        assert melee_damage_pct_for(behemoth) == pytest.approx(1.0)
+        assert health_multiplier_for({"race": "super_mutant"}) == pytest.approx(1.5)
+
+    def test_missing_or_invalid_identity_is_the_human_baseline(self) -> None:
+        assert health_multiplier_for(_dweller("reptilian", state="behemoth")) == pytest.approx(1.0)
+        assert melee_damage_pct_for(_dweller(None)) == 0.0
+        assert health_multiplier_for(SimpleNamespace(visual_attributes=None)) == pytest.approx(1.0)
+        assert melee_damage_pct_for({}) == 0.0
+
+    def test_body_melee_bonus_adds_on_top_of_the_faction_perk(self) -> None:
+        # Super Mutant Tribe: +15% melee.
+        behemoth = _dweller("super_mutant", faction="super_mutant_tribe", state="behemoth")
+        assert identity_modifiers_for(behemoth).melee_damage_pct == pytest.approx(1.15)
+        assert identity_modifiers_for(_dweller("super_mutant")).melee_damage_pct == pytest.approx(0.5)
+        assert identity_modifiers_for(_dweller("human")).melee_damage_pct == 0.0
+
+    def test_body_melee_bonus_follows_the_race_switch(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(game_config.features, "race_mechanics", False)
+        behemoth = _dweller("super_mutant", faction="super_mutant_tribe", state="behemoth")
+        assert identity_modifiers_for(behemoth).melee_damage_pct == pytest.approx(0.15)
 
 
 @pytest.mark.parametrize(

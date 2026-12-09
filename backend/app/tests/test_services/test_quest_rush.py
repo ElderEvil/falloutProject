@@ -212,6 +212,7 @@ async def test_an_already_claimable_quest_is_not_charged(async_session: AsyncSes
 
 async def test_rush_still_applies_the_encounter_snapshot_damage(async_session: AsyncSession, vault) -> None:
     vault_id = vault.id
+    # SPECIAL 5 keeps the party on the required-power line now that both sides count fists.
     quest_id, dweller_id = await _started_quest(async_session, vault, special=5, duration_minutes=60)
     link = await _link(async_session, quest_id, vault_id)
     assert link.encounter_snapshot is not None

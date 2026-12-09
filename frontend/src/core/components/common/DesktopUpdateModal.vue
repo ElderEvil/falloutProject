@@ -4,7 +4,7 @@ import { Icon } from '@iconify/vue/offline'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import HealthRadiationBar from '@/core/components/common/HealthRadiationBar.vue'
-import FormattedChangeDescription from '@/modules/profile/components/FormattedChangeDescription.vue'
+import FormattedChangeDescription from '@/core/components/common/FormattedChangeDescription.vue'
 import { formatReleaseNotes } from '@/core/utils/releaseNotes'
 import { isWindowsDesktop, useDesktopUpdate } from '@/core/composables/useDesktopUpdate'
 

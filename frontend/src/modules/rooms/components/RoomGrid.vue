@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
+import { useMediaQuery } from '@vueuse/core'
 import { useRoomStore } from '../stores/room'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
@@ -68,6 +77,21 @@ const trainingStore = useTrainingStore()
 const toast = useToast()
 const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()
 const rooms = computed(() => (Array.isArray(roomStore.rooms) ? roomStore.rooms : []))
+
+// Picking from the tray leaves the page above the rooms on a landscape phone. Bring the
+// grid (and its "tap a room" banner) under the thumb; a pick made inside a room already
+// has the grid on screen and keeps its scroll position.
+const isCompactViewport = useMediaQuery('(max-height: 620px), (pointer: coarse)')
+const gridContainer = ref<HTMLElement | null>(null)
+
+watch(selectedDweller, async (dweller) => {
+  if (!dweller || dweller.currentRoomId || !isCompactViewport.value) return
+  await nextTick()
+  gridContainer.value?.scrollIntoView({
+    behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    block: 'start',
+  })
+})
 
 const powerRoomId = computed(() => findProductionRoom(rooms.value, 'power')?.id ?? null)
 const vaultId = computed(() => (route?.params.id as string) ?? '')
@@ -407,7 +431,7 @@ const closeDetailModal = () => {
 
 <template>
   <TooltipProvider :delay-duration="200">
-    <div class="room-grid-container">
+    <div ref="gridContainer" class="room-grid-container">
       <!-- Room Detail Modal -->
       <RoomDetailModal
         v-if="showDetailModal"

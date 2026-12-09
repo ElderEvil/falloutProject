@@ -25,6 +25,7 @@ from app.utils.dwellers import (
     _calendar_years_ago,
     _identity_for_race,
     _roll_identity,
+    elder_birth_threshold,
     pick_recruit_rarity,
     roll_spawn_birth_date,
     round_health,
@@ -179,6 +180,19 @@ def test_create_random_common_dweller_states_and_elders() -> None:
         assert dweller["age_group"] == expected
         groups.add(dweller["age_group"])
     assert groups == {AgeGroupEnum.ADULT, AgeGroupEnum.ELDER}
+
+
+def test_legendary_spawns_stay_adult_past_the_common_elder_age() -> None:
+    """A legendary old enough to be an elder by common rules still spawns ADULT: rarity buys longevity."""
+    seeded_now = datetime(2000, 1, 1)
+    common_threshold = elder_birth_threshold(seeded_now, RarityEnum.COMMON)
+    checked = 0
+    for seed in range(300):
+        dweller = create_random_common_dweller(seed=seed, rarity=RarityEnum.LEGENDARY)
+        if dweller["birth_date"] <= common_threshold:
+            checked += 1
+            assert dweller["age_group"] == AgeGroupEnum.ADULT
+    assert checked > 0
 
 
 def test_spawn_birth_dates_lean_under_thirty() -> None:

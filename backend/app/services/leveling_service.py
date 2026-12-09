@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.enums import AgeGroupEnum
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
@@ -69,7 +70,8 @@ class LevelingService:
         """Level up a dweller.
 
         Max health grows by hp_gain_per_level per level, scaled by the dweller's race/state body
-        (a behemoth gains 13 rather than 5); current health tops up to the new max if below.
+        (a behemoth gains 13 rather than 5); elders instead lose elder_hp_per_level per level, floored
+        at elder_min_health. Current health tops up to the new max if below.
         commit=False lets a caller batch the write.
         """
         if dweller.level >= game_config.leveling.max_level:
@@ -82,10 +84,17 @@ class LevelingService:
 
         # Calculate health increase; a bigger body keeps its size as it levels. The gain is the
         # difference between two rounded curve points, not a rounded per-level increment, so a
-        # dweller that levels up holds exactly the health generation would have given it.
-        body = health_multiplier_for(dweller)
-        health_increase = _max_health_for_level(new_level, body) - _max_health_for_level(dweller.level, body)
-        new_max_health = dweller.max_health + health_increase
+        # dweller that levels up holds exactly the health generation would have given it. Elders
+        # follow the senescence rule instead: a flat decline, floored.
+        if dweller.age_group is AgeGroupEnum.ELDER:
+            new_max_health = max(
+                game_config.leveling.elder_min_health,
+                dweller.max_health + game_config.leveling.elder_hp_per_level * actual_levels,
+            )
+        else:
+            body = health_multiplier_for(dweller)
+            health_increase = _max_health_for_level(new_level, body) - _max_health_for_level(dweller.level, body)
+            new_max_health = dweller.max_health + health_increase
 
         # Always fully heal on level-up, up to the radiation-reduced maximum.
         new_health = max(1, new_max_health - dweller.radiation)

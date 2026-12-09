@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.87.0 (2026-12-09)
+
+### Features
+
+* **balance:** ghouls gain glow output in irradiated power posts ([#1766](https://github.com/ElderEvil/falloutProject/issues/1766)) ffbeb02
+
+## 3.86.0 (2026-12-09)
+
+### Features
+
+* **balance:** elders train slower, decline in health, and rarity buys longevity ([#1762](https://github.com/ElderEvil/falloutProject/issues/1762)) fdb2fea, closes #1761
+
+## 3.85.0 (2026-12-09)
+
+### Features
+
+* **android:** make the unassigned dwellers tray usable on landscape phones ([#1755](https://github.com/ElderEvil/falloutProject/issues/1755)) 7a44cc2
+
 ## 3.84.1 (2026-12-09)
 
 ### Bug Fixes

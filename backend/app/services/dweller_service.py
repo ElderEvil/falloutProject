@@ -582,7 +582,8 @@ class DwellerService:
             elif updated.age_group in (AgeGroupEnum.ADULT, AgeGroupEnum.ELDER):
                 updated.age_group = (
                     AgeGroupEnum.ELDER
-                    if updated.birth_date is not None and updated.birth_date <= elder_birth_threshold(utcnow())
+                    if updated.birth_date is not None
+                    and updated.birth_date <= elder_birth_threshold(utcnow(), updated.rarity)
                     else AgeGroupEnum.ADULT
                 )
             db_session.add(updated)

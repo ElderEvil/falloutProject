@@ -130,7 +130,8 @@ async def build_dweller_activity_briefing(deps: DwellerChatDeps) -> DwellerActiv
                     current_stat=current_stat,
                     capacity_remaining=capacity_remaining,
                     estimated_duration_hours=round(
-                        training_service.calculate_training_duration(current_stat, room.tier) / 3600,
+                        training_service.calculate_training_duration(current_stat, room.tier, deps.dweller.age_group)
+                        / 3600,
                         1,
                     ),
                 )
@@ -396,7 +397,7 @@ async def parse_action_suggestion(
         try:
             await exit_request_service.request_exit(db_session, dweller.id, commit=False)
         except VaultOperationException as error:
-            return NoAction(reason=error.detail)
+            return NoAction(reason=error.detail if isinstance(error.detail, str) else "Could not request to leave")
         return RequestExitAction(reason=output.action_reason or "They want to go outside")
     if output.action_type == "bio_addendum":
         text = (output.action_bio_text or "").strip()

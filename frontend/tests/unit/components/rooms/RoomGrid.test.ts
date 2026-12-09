@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
 import { createRouterMock } from '../../helpers/mocks'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { useRoute } from 'vue-router'
@@ -153,6 +153,25 @@ const cellAt = (wrapper: VueWrapper, row: number, column: number) =>
         parseInt((cell.element as HTMLElement).style.gridColumn, 10) === column
     )!
 
+// Pretend the viewport is a landscape phone (short) or a coarse-pointer device so the
+// grid's compact-only scroll behaviour is active.
+const mockCompactViewport = () => {
+  const originalMatchMedia = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('max-height') || query.includes('pointer: coarse'),
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+  return () => {
+    window.matchMedia = originalMatchMedia
+  }
+}
+
 describe('RoomGrid', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -160,6 +179,70 @@ describe('RoomGrid', () => {
     delete useRoute().query.dweller
     const { toasts } = useToast()
     toasts.value = []
+  })
+
+  describe('touch selection focus', () => {
+    const scrollIntoView = vi.fn()
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+
+    beforeEach(() => {
+      HTMLElement.prototype.scrollIntoView = scrollIntoView
+      scrollIntoView.mockClear()
+    })
+
+    afterEach(() => {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+    })
+
+    const pickFromTray = (currentRoomId?: string) =>
+      useDwellerTapMove().select(
+        { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
+        currentRoomId
+      )
+
+    it('scrolls the grid into view when a tray dweller is picked on a phone', async () => {
+      useRoomStore().rooms = [mockRoom]
+      const restore = mockCompactViewport()
+      const wrapper = render()
+      try {
+        pickFromTray()
+        await flushPromises()
+
+        expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }))
+      } finally {
+        wrapper.unmount()
+        restore()
+      }
+    })
+
+    it('keeps its scroll position when the pick came from a room', async () => {
+      useRoomStore().rooms = [mockRoom]
+      const restore = mockCompactViewport()
+      const wrapper = render()
+      try {
+        pickFromTray('room-123')
+        await flushPromises()
+
+        expect(scrollIntoView).not.toHaveBeenCalled()
+      } finally {
+        wrapper.unmount()
+        restore()
+      }
+    })
+
+    it('does not scroll on a desktop viewport', async () => {
+      useRoomStore().rooms = [mockRoom]
+      const wrapper = render()
+
+      try {
+        pickFromTray()
+        await flushPromises()
+
+        expect(scrollIntoView).not.toHaveBeenCalled()
+      } finally {
+        wrapper.unmount()
+      }
+    })
   })
 
   it('keeps the assignment hint active while dragging between room children', async () => {

@@ -28,7 +28,7 @@ vi.mock('@/modules/profile/services/changelogService', () => ({
 }))
 
 // Mock FormattedChangeDescription component
-vi.mock('@/modules/profile/components/FormattedChangeDescription.vue', () => ({
+vi.mock('@/core/components/common/FormattedChangeDescription.vue', () => ({
   default: {
     name: 'FormattedChangeDescription',
     props: ['description'],

@@ -403,6 +403,22 @@ async def test_start_training_duration_via_equip_path(
         assert actual < base_duration
 
 
+@pytest.mark.parametrize("age_group", [AgeGroupEnum.ADULT, AgeGroupEnum.TEEN])
+def test_training_duration_unchanged_for_adults_and_youth(training_service, age_group):
+    assert training_service.calculate_training_duration(5, 1, age_group) == 16200
+
+
+async def test_elder_training_takes_one_and_a_half_times(
+    async_session: AsyncSession, vault: Vault, dweller, training_service
+):
+    room = await _room(async_session, vault.id)
+    dweller.age_group = AgeGroupEnum.ELDER
+    await _idle_dweller(async_session, dweller)
+    training = await training_service.start_training(async_session, dweller.id, room.id)
+    actual = (training.estimated_completion_at - training.started_at).total_seconds()
+    assert actual == 24300
+
+
 @pytest.mark.parametrize(
     ("action", "state_check"), [("complete_training", "is_completed"), ("cancel_training", "is_cancelled")]
 )

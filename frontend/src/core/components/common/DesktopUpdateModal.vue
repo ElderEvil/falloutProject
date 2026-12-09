@@ -4,6 +4,8 @@ import { Icon } from '@iconify/vue/offline'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import HealthRadiationBar from '@/core/components/common/HealthRadiationBar.vue'
+import FormattedChangeDescription from '@/core/components/common/FormattedChangeDescription.vue'
+import { formatReleaseNotes } from '@/core/utils/releaseNotes'
 import { isWindowsDesktop, useDesktopUpdate } from '@/core/composables/useDesktopUpdate'
 
 /**
@@ -57,6 +59,8 @@ const confirmIcon = computed(() => {
   if (phase.value === 'ready') return 'mdi:package-up'
   return 'mdi:package-down'
 })
+
+const formattedNotes = computed(() => formatReleaseNotes(updateInfo.value?.notes ?? ''))
 
 /**
  * Deferral is refused while an operation is running, so the secondary control
@@ -114,15 +118,16 @@ function cancel(): void {
         <span class="font-mono font-bold text-theme-primary">{{ updateInfo.version }}</span>
       </p>
 
-      <section v-if="updateInfo.notes" class="flex flex-col gap-2">
+      <section v-if="formattedNotes" class="flex flex-col gap-2">
         <h3 class="text-sm font-bold tracking-wide text-muted-foreground uppercase">
           Release notes
         </h3>
-        <!-- Mustache interpolation only: release notes are text from the manifest,
-             never HTML, so a release body can never inject markup into the shell. -->
-        <p class="text-sm leading-relaxed whitespace-pre-line text-foreground">
-          {{ updateInfo.notes }}
-        </p>
+        <!-- FormattedChangeDescription renders text and links only (never v-html),
+             so a release body cannot inject markup into the shell. -->
+        <FormattedChangeDescription
+          :description="formattedNotes"
+          class="text-sm leading-relaxed whitespace-pre-line text-foreground"
+        />
       </section>
 
       <!-- Progress only exists while downloading: installing has no byte count. -->

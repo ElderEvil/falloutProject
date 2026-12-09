@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.85.0 (2026-12-09)
+
+### Features
+
+* **android:** make the unassigned dwellers tray usable on landscape phones ([#1755](https://github.com/ElderEvil/falloutProject/issues/1755)) 7a44cc2
+
 ## 3.84.1 (2026-12-09)
 
 ### Bug Fixes

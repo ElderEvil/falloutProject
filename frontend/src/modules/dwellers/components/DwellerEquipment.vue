@@ -6,7 +6,8 @@ import { usePetsStore } from '@/modules/pets/stores/pets'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import EquippableItemCard from '@/core/components/common/EquippableItemCard.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
-import { isMature } from '../models/dweller'
+import { getAbilityConfig, isMature } from '../models/dweller'
+import { rankOutfitsForAbility } from '../models/equipmentRanking'
 import { getItemIcon } from '@/core/models/items'
 import { useDwellerDetailContext } from './DwellerDetailContext'
 import DwellerCollectibles from './DwellerCollectibles.vue'
@@ -46,10 +47,27 @@ const equippedPet = computed(() => dweller.value?.pet ?? null)
 
 // Get available (unequipped) items
 const availableWeapons = computed(() => equipmentStore.getAvailableWeapons())
+
+// The room is a relation on the full dweller read; a missing room means no ability to sort by.
+const roomAbility = computed(() => dweller.value?.room?.ability ?? null)
+const abilityConfig = computed(() => getAbilityConfig(roomAbility.value))
+const outfitOrderCaption = computed(() => {
+  const config = abilityConfig.value
+  if (!config) return ''
+  const label = config.label.toUpperCase()
+  const roomName = dweller.value?.room?.name
+  return roomName
+    ? `Sorted for ${label} — this dweller works the ${roomName}`
+    : `Sorted for ${label} — outfits that boost this room's stat first`
+})
+
 const availableOutfits = computed(() =>
-  equipmentStore
-    .getAvailableOutfits()
-    .filter((outfit) => !outfit.gender || outfit.gender === dweller.value?.gender)
+  rankOutfitsForAbility(
+    equipmentStore
+      .getAvailableOutfits()
+      .filter((outfit) => !outfit.gender || outfit.gender === dweller.value?.gender),
+    roomAbility.value
+  )
 )
 const availablePets = computed(() => petsStore.getAvailablePets())
 
@@ -313,6 +331,9 @@ const modalIcon = computed(() => {
           </template>
 
           <template v-else-if="inventoryMode === 'outfit'">
+            <p v-if="outfitOrderCaption" class="text-sm text-theme-accent">
+              {{ outfitOrderCaption }}
+            </p>
             <EquippableItemCard
               v-for="outfit in availableOutfits"
               :key="outfit.id"

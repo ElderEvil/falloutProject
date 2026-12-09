@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.84.1 (2026-12-09)
+
+### Bug Fixes
+
+* **release:** resolve update manifest URLs against the published asset names ([#1760](https://github.com/ElderEvil/falloutProject/issues/1760)) ef3c864
+
 ## 3.84.0 (2026-12-09)
 
 ### Features

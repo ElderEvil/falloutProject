@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import random
+from datetime import timedelta
 from types import ModuleType
 from uuid import UUID
 
@@ -24,7 +25,14 @@ from app.models.relationship import Relationship
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_effect_for_name
 from app.services.combat.arena_service import arena_service
-from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, storage_tick
+from app.services.game_tick import (
+    ambient_radiation_tick,
+    crafting_tick,
+    dwellers_tick,
+    family_tick,
+    radio_tick,
+    storage_tick,
+)
 from app.services.game_tick.guard import recover_session
 from app.services.game_tick.tick_results import (
     AgeStats,
@@ -173,6 +181,10 @@ class GameLoopService:
 
         boundary_advanced = True
         dry_seconds: dict[str, int] | None = None
+        # The pre-tick boundary, kept for the ambient-radiation phase; it is only
+        # readable before ``update_tick`` advances it.
+        window_start = game_state.last_tick_time
+        window_end = window_start
         try:
             with tick_phase("resources"):
                 resource_update, resource_events = await self.resource_manager.process_vault_resources(
@@ -185,6 +197,8 @@ class GameLoopService:
                     # failure before it replays the interval without having banked the production from it.
                     await vault_crud.update(db_session, vault_id, resource_update, commit=False)
 
+                    window_start = game_state.last_tick_time
+                    window_end = window_start + timedelta(seconds=seconds_passed)
                     game_state.update_tick(seconds_passed)
                     if tick_id is not None:
                         game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][
@@ -230,6 +244,22 @@ class GameLoopService:
                 boundary_advanced=boundary_advanced,
                 dry_seconds=dry_seconds,
             )
+
+        try:
+            with tick_phase("ambient_radiation"):
+                results["updates"]["ambient_radiation"] = await ambient_radiation_tick.process_ambient_radiation(
+                    db_session,
+                    vault_id,
+                    window_start=window_start,
+                    # A rolled-back resource phase replays this interval next tick, so dosing it
+                    # now would expose the same workers twice.
+                    window_end=window_end if boundary_advanced else window_start,
+                )
+        except SQLAlchemyError, ResourceNotFoundException:
+            await recover_session(db_session)
+            self.logger.exception("Ambient radiation failed for vault %s", vault_id)
+            results["updates"]["ambient_radiation"] = {"dosed": 0}
+            game_state = await self._get_or_create_game_state(db_session, vault_id)
 
         with tick_phase("apprenticeships"):
             results["updates"]["apprenticeships"] = await self._process_apprenticeships(db_session, vault_id)

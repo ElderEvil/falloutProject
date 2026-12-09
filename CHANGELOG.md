@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.87.0 (2026-12-09)
+
+### Features
+
+* **balance:** ghouls gain glow output in irradiated power posts ([#1766](https://github.com/ElderEvil/falloutProject/issues/1766)) ffbeb02
+
 ## 3.86.0 (2026-12-09)
 
 ### Features

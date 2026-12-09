@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.91.0 (2026-12-09)
+
+### Features
+
+* **storage:** suggest which dweller benefits most from each unassigned item ([#1772](https://github.com/ElderEvil/falloutProject/issues/1772)) ec7493b
+
 ## 3.90.0 (2026-12-09)
 
 ### Features

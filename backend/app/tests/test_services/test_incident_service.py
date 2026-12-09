@@ -347,6 +347,169 @@ async def test_radscorpion_deals_health_and_radiation_damage(async_session, room
     assert dweller.radiation < 10
 
 
+def _set_race(dweller, race: str, state: str | None = None) -> None:
+    """Stamp a race (and optional state) onto a dweller's visual attributes."""
+    attrs = {**(dweller.visual_attributes or {}), "race": race}
+    if state is not None:
+        attrs["state_of_being"] = state
+    dweller.visual_attributes = attrs
+
+
+async def _radscorpion_round(async_session, room, dwellers, damage: float):
+    incident = await _spawn(async_session, room.vault_id, IncidentType.RADSCORPION_ATTACK)
+    with _damage(damage):
+        result = await incident_service.process_incident(async_session, incident, 2)
+    for dweller in dwellers:
+        await async_session.refresh(dweller)
+    await async_session.refresh(incident)
+    return incident, result
+
+
+@pytest.mark.asyncio
+async def test_radscorpion_heals_a_ghoul_and_doses_a_human(async_session, room_with_dwellers):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul, human = dwellers
+    _set_race(ghoul, "ghoul")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    incident, result = await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # 20 damage splits 10/10; RAD = min(10 - 1, 10 // 2) = 5, so the ghoul heals max(1, round(5 * 0.5)) = 2.
+    assert result.dwellers_damaged == 2
+    assert ghoul.health == 92
+    assert human.health == 90
+    assert ghoul.health > human.health
+    assert ghoul.radiation == 0
+    assert human.radiation == 5
+    # Stats stay honest: the responder took the full 10 each, healing is not netted into the tally.
+    assert incident.damage_dealt == 20
+
+
+@pytest.mark.asyncio
+async def test_radscorpion_ghoul_ladder_still_advances_from_the_same_dose(
+    async_session, room_with_dwellers, monkeypatch
+):
+    monkeypatch.setattr(game_config.features, "state_progression", True)
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul = dwellers[0]
+    _set_race(ghoul, "ghoul", state="sane")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    await _radscorpion_round(async_session, room, dwellers, 8.0)
+
+    # 8 damage splits 4/4 -> RAD 2, below the 5-point roll floor: exposure accrues, no promotion roll.
+    assert ghoul.health == 97
+    assert ghoul.radiation == 0
+    assert ghoul.visual_attributes["progression"] == 1
+    assert ghoul.visual_attributes["state_of_being"] == "sane"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("race", ["super_mutant", "synth"])
+async def test_radscorpion_immunity_is_not_affinity(async_session, room_with_dwellers, race):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    immune, human = dwellers
+    _set_race(immune, race)
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # Immune races neither accrue RAD nor heal; the human beside them degrades as usual.
+    assert immune.health == 90
+    assert immune.radiation == 0
+    assert human.health == 90
+    assert human.radiation == 5
+
+
+@pytest.mark.asyncio
+async def test_fire_incident_never_heals_a_ghoul(async_session, room_with_dwellers):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    _set_race(dwellers[0], "ghoul")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    incident = await _spawn(async_session, room.vault_id, IncidentType.FIRE)
+    with (
+        patch("app.services.combat.incident_math.containment_damage", return_value=20.0),
+        patch(PROGRESS, return_value=0.0),
+    ):
+        await incident_service.process_incident(async_session, incident, 2)
+    for dweller in dwellers:
+        await async_session.refresh(dweller)
+
+    # Pure damage: no radiation channel means no dose and no glow.
+    assert dwellers[0].health == 90
+    assert dwellers[0].radiation == 0
+
+
+@pytest.mark.asyncio
+async def test_ghoul_glow_heal_clamps_at_effective_max_health(async_session, room_with_dwellers):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul = dwellers[0]
+    _set_race(ghoul, "ghoul")
+    for dweller in dwellers:
+        dweller.radiation = 0
+    ghoul.max_health, ghoul.health = 91, 100
+    dwellers[1].health = dwellers[1].max_health = 100
+    await _commit(async_session, *dwellers)
+
+    await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # 10 damage clamps 100 -> 91, then the 2 HP heal cannot exceed the ceiling (92 would overshoot it).
+    assert ghoul.health == 91
+    assert ghoul.effective_max_health == 91
+
+
+@pytest.mark.asyncio
+async def test_ghoul_glow_can_pull_a_ghoul_back_from_zero(async_session, room_with_dwellers):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul = dwellers[0]
+    _set_race(ghoul, "ghoul")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    ghoul.health = 3
+    await _commit(async_session, *dwellers)
+
+    incident, result = await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # 10 damage takes the ghoul to 0; the 2 HP glow lands before the death check, so it survives at 2.
+    assert ghoul.health == 2
+    assert ghoul.is_dead is False
+    assert result.dwellers_killed == 0
+
+
+@pytest.mark.asyncio
+async def test_zero_glow_fraction_reproduces_pre_ghoul_behaviour(async_session, room_with_dwellers, monkeypatch):
+    monkeypatch.setattr(game_config.incident, "ghoul_glow_heal_fraction", 0.0)
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul, human = dwellers
+    _set_race(ghoul, "ghoul")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # Fraction 0: the ghoul is still immune to RAD but heals nothing, exactly as before this mechanic.
+    assert ghoul.health == 90
+    assert ghoul.radiation == 0
+    assert human.health == 90
+    assert human.radiation == 5
+
+
 @pytest.mark.asyncio
 async def test_process_incident_does_not_damage_child(async_session, room_with_dwellers, dweller_data):
     # Children in an incident room do not join combat or receive combat damage.

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.86.0 (2026-12-09)
+
+### Features
+
+* **balance:** elders train slower, decline in health, and rarity buys longevity ([#1762](https://github.com/ElderEvil/falloutProject/issues/1762)) fdb2fea, closes #1761
+
 ## 3.85.0 (2026-12-09)
 
 ### Features

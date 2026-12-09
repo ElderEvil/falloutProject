@@ -180,15 +180,17 @@ async def release_graduated_apprentice(db_session: AsyncSession, dweller: Dwelle
     """
     if dweller.room_id is None:
         return False
-    room = await db_session.get(Room, dweller.room_id)
+
+    from app.crud.dweller import dweller as dweller_crud
+    from app.crud.room import room as room_crud
+
+    room = await room_crud.get_or_none(db_session, dweller.room_id)
     if room is None or room.category != RoomTypeEnum.PRODUCTION:
         return False
     room_size = room.size if room.size is not None else room.size_min
     capacity = calculate_room_capacity(room_size)
     if capacity <= 0:
         return False
-
-    from app.crud.dweller import dweller as dweller_crud
 
     # The session flushes the cleared apprentice fields before this query, so the row would count
     # itself as a worker; ask the question without them.

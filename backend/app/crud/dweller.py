@@ -497,7 +497,12 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         return await room_crud.get_names_by_vault(db_session, vault_id)
 
     async def count_in_room(
-        self, db_session: AsyncSession, room_id: UUID, *, include_apprentices: bool = True, exclude_dweller_id: UUID | None = None
+        self,
+        db_session: AsyncSession,
+        room_id: UUID,
+        *,
+        include_apprentices: bool = True,
+        exclude_dweller_id: UUID | None = None,
     ) -> int:
         """Count room occupants, optionally excluding the dedicated apprentice slot or one dweller.
 

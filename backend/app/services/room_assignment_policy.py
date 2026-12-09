@@ -67,6 +67,22 @@ def calculate_room_capacity(room_size: int | None) -> int:
     return (room_size // 3) * 2 if room_size else 0
 
 
+#: The action a room asks of the dweller posted there. Unlisted categories ask for WORK: the
+#: production-side rooms (production, crafting, training, theme, quest, response) all model the
+#: day's posting. The exceptions are the two roles the rules already grant a non-reasoning body —
+#: a fight in the Arena and a bed in the Living Quarters (CAPACITY) — which is why they must not
+#: go through the WORK gate that closes both for feral ghouls and behemoths.
+ROOM_ASSIGNMENT_ACTIONS: dict[RoomTypeEnum, DwellerAction] = {
+    RoomTypeEnum.ARENA: DwellerAction.FIGHT,
+    RoomTypeEnum.CAPACITY: DwellerAction.RESIDE,
+}
+
+
+def room_assignment_action(room: Room) -> DwellerAction:
+    """The action a room requires of an occupant; every unlisted category requires WORK."""
+    return ROOM_ASSIGNMENT_ACTIONS.get(room.category, DwellerAction.WORK)
+
+
 def adult_assignment_conditions() -> tuple:
     """Return database conditions that select mature dwellers for automatic work assignment."""
     return (col(Dweller.age_group).in_(ADULT_AGE_GROUPS),)
@@ -101,13 +117,19 @@ async def validate_room_worker_capacity(db_session: AsyncSession, room: Room) ->
 
 
 async def validate_room_assignment(db_session: AsyncSession, dweller: Dweller, room: Room) -> None:
-    """Allow one youth junior worker in each production room, training its ability.
+    """Gate a manual move on the room's own action, then on its worker slots.
 
-    A junior worker both assists production (at the reduced junior rate in the
-    resource manager) and advances the room's SPECIAL while they are posted there.
+    Most rooms model the day's posting and ask for WORK, but the Arena resolves combat and the
+    Living Quarters houses a dweller: asking for FIGHT and RESIDE instead lets a feral ghoul or a
+    behemoth reach the two things the state rules do grant them, without reopening work, training,
+    exploration or socialising.
+
+    A youth is handled separately: one junior worker per production room both assists production
+    (at the reduced junior rate in the resource manager) and advances the room's SPECIAL while
+    they are posted there.
     """
     if dweller.is_mature:
-        if error := purposeful_action_error(dweller, DwellerAction.WORK):
+        if error := purposeful_action_error(dweller, room_assignment_action(room)):
             raise ValidationException(detail=error)
         await validate_room_worker_capacity(db_session, room)
         return
@@ -130,7 +152,11 @@ async def validate_room_assignment(db_session: AsyncSession, dweller: Dweller, r
 
 
 def validate_automatic_assignment(dweller: Dweller) -> None:
-    """Keep single-dweller auto-assign adult-only; youth are placed by the apprentice pass in room auto-assign flows."""
+    """Keep single-dweller auto-assign adult-only; youth are placed by the apprentice pass in room auto-assign flows.
+
+    Auto-assign only ever targets production rooms, so the WORK gate is the right one here; the
+    per-room action in :func:`room_assignment_action` belongs to the manual move path.
+    """
     if not dweller.is_mature:
         raise ValidationException(detail="Child and teen dwellers must be assigned manually as apprentices")
     if error := purposeful_action_error(dweller, DwellerAction.WORK):

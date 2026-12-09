@@ -728,6 +728,14 @@ Barbershop is separate: it admits humans and human-presenting synths (`passes_as
 ghoul and super mutant is rejected there. All synth generations remain explicitly non-breeding,
 including Gen-3: passing as human is a social/visual rule, not a reproduction rule.
 
+**A bed is not a job.** A room asks for the action it models rather than a blanket WORK:
+`room_assignment_action` in `app/services/room_assignment_policy.py` maps Arena to FIGHT and
+Living Quarters (CAPACITY) to RESIDE, and every other category to WORK. So a feral ghoul or
+behemoth can be housed and can be posted to the Arena — the two things the policy above grants
+them — while work, training, exploration and socialising stay closed. Without this a behemoth
+cannot enter any room at all, since assignment was the only door and it asked for WORK; Living
+Quarters occupancy is also where the idle-happiness penalty is avoided.
+
 **Do not gate faction on the shared identity schema.** `DwellerVisualAttributes` validates curated
 `DwellerTemplate` seeds, AI generation and partial updates, which legitimately carry a faction; a schema-level
 gate rejects system content and breaks vault initiation, boosted seeding and rewards. Rejection belongs on the

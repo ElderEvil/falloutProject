@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.84.0 (2026-12-09)
+
+### Features
+
+* **desktop:** sign and auto-update packaged builds from releases ([#1759](https://github.com/ElderEvil/falloutProject/issues/1759)) d05d197
+
 ## 3.83.4 (2026-12-09)
 
 ### Bug Fixes

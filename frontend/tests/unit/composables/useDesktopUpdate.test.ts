@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   relaunch: vi.fn(),
 }))
 
-vi.mock('@/core/utils/desktop', () => ({ isDesktop: () => mocks.desktop.value }))
+vi.mock('@/core/utils/desktop', () => ({
+  isDesktop: () => mocks.desktop.value,
+  isDesktopShell: () => mocks.desktop.value,
+}))
 vi.mock('@tauri-apps/plugin-updater', () => ({ check: mocks.check }))
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: mocks.relaunch }))
 
@@ -351,7 +354,13 @@ describe('useDesktopUpdate', () => {
 
     expect(state.phase.value).toBe('error')
     expect(state.visible.value).toBe(true)
-    expect(state.errorMessage.value).toContain('signature verification failed')
+    // The player sees plain language; the verifier's detail goes to the console only.
+    expect(state.errorMessage.value).toBe('The update could not be installed.')
+    expect(state.errorMessage.value).not.toContain('signature')
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Unable to install the desktop update'),
+      expect.objectContaining({ message: 'signature verification failed' })
+    )
     expect(mocks.relaunch).not.toHaveBeenCalled()
   })
 })

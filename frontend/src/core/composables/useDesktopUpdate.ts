@@ -1,6 +1,6 @@
 import { computed, getCurrentScope, onScopeDispose, readonly, ref, watch } from 'vue'
 import type { Update } from '@tauri-apps/plugin-updater'
-import { isDesktop } from '@/core/utils/desktop'
+import { isDesktopShell } from '@/core/utils/desktop'
 import { handleStoreError } from '@/core/utils/errorHandler'
 
 /**
@@ -122,7 +122,7 @@ const guards: Required<DesktopUpdateOptions> = {
 }
 
 function eligibleNow(): boolean {
-  return isDesktop() && guards.isAuthenticated() && !guards.isAuthRoute()
+  return isDesktopShell() && guards.isAuthenticated() && !guards.isAuthRoute()
 }
 
 /**
@@ -187,8 +187,10 @@ async function downloadUpdate(): Promise<void> {
     phase.value = 'ready'
   } catch (error) {
     // A failed download or a rejected signature: the installed build is untouched.
+    // The player gets plain language; the detail (status codes, URLs) stays in the console.
     phase.value = 'error'
-    errorMessage.value = logQuietly(error, 'Unable to download the desktop update')
+    logQuietly(error, 'Unable to download the desktop update')
+    errorMessage.value = 'The download did not finish.'
   }
 }
 
@@ -209,7 +211,8 @@ async function installUpdate(): Promise<void> {
   } catch (error) {
     // Failed install or a rejected signature: the installed build is untouched.
     phase.value = 'error'
-    errorMessage.value = logQuietly(error, 'Unable to install the desktop update')
+    logQuietly(error, 'Unable to install the desktop update')
+    errorMessage.value = 'The update could not be installed.'
   }
 }
 
@@ -270,7 +273,7 @@ export function useDesktopUpdate(options: DesktopUpdateOptions = {}) {
   // Eligibility is re-evaluated on every change: logging out clears the pending
   // timer (and invalidates a check already in flight), logging back in re-arms it.
   watch(
-    [() => guards.isAuthenticated(), () => guards.isAuthRoute(), () => isDesktop()],
+    [() => guards.isAuthenticated(), () => guards.isAuthRoute(), () => isDesktopShell()],
     ([authenticated, authRoute, desktop]) => {
       clearTimer()
       checkToken += 1

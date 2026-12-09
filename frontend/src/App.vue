@@ -16,7 +16,7 @@ import { useResourceWarnings } from '@/modules/vault/composables/useResourceWarn
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useGaryMode } from '@/core/composables/useGaryMode'
 import { useFakeCrash } from '@/core/composables/useFakeCrash'
-import { isDesktop } from '@/core/utils/desktop'
+import { isDesktopShell } from '@/core/utils/desktop'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useSoundProfileSync } from '@/modules/profile/composables/useSoundProfileSync'
@@ -129,7 +129,7 @@ const { showChangelogModal, versionInfo, markVersionAsSeen, hideChangelog } = us
 // Loaded lazily — the browser build must not pay for the updater's state machine
 // on the initial payload (scripts/check-bundle-budget.mjs gates that path).
 const showDesktopUpdate = ref(false)
-if (isDesktop()) {
+if (isDesktopShell()) {
   void import('@/core/composables/useDesktopUpdate').then(({ useDesktopUpdate }) => {
     const state = useDesktopUpdate({
       isAuthenticated: () => authStore.isAuthenticated,

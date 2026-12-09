@@ -1867,6 +1867,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorations/{exploration_id}/overflow/sell-bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sell Overflow Bulk
+         * @description Sell all junk and common-rarity gear in the overflow list for caps.
+         *
+         *     Rare and legendary gear stays held, so a full vault can clear clutter in one click.
+         */
+        post: operations["sell_overflow_bulk_api_v1_explorations__exploration_id__overflow_sell_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explorations/{exploration_id}/generate_event": {
         parameters: {
             query?: never;
@@ -2227,7 +2249,9 @@ export interface paths {
          * @description Manually trigger a game tick for a vault.
          *
          *     Superuser only: this runs the full production tick, so a vault owner must not
-         *     be able to accelerate their own vault by calling it.
+         *     be able to accelerate their own vault by calling it. It takes the same per-vault
+         *     lease as the scheduled tick, because two overlapping ticks would both read the
+         *     notification guard as clear and both open the same petition ping.
          */
         post: operations["manual_tick_api_v1_game_vaults__vault_id__tick_post"];
         delete?: never;
@@ -2987,6 +3011,70 @@ export interface paths {
          */
         post: operations["unequip_pet_api_v1_pets__pet_id__unequip__post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/petition/vault/{vault_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Petition Board
+         * @description Return the board: capacity, the seated Overseer, and up to that many open cases.
+         */
+        get: operations["get_petition_board_api_v1_petition_vault__vault_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/petition/vault/{vault_id}/rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rule Petition
+         * @description Rule on one open case; a pair outside the board is refused with 409.
+         */
+        post: operations["rule_petition_api_v1_petition_vault__vault_id__rule_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/overseer/vault/{vault_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appoint Overseer
+         * @description Seat a living adult of this vault; re-appointing the holder is a no-op.
+         */
+        post: operations["appoint_overseer_api_v1_overseer_vault__vault_id__post"];
+        /**
+         * Recall Overseer
+         * @description Clear the chair; recalling an empty chair is a no-op.
+         */
+        delete: operations["recall_overseer_api_v1_overseer_vault__vault_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4328,6 +4416,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/storage/vault/{vault_id}/gear-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Gear Suggestions
+         * @description Rank unassigned weapons and outfits by the dweller who would gain the most.
+         *
+         *     ``count`` covers every unassigned item that would improve someone; the expanded
+         *     list is sorted by gain, then item name, and capped at ``limit``. Requires vault
+         *     ownership or superuser privileges.
+         *
+         *     Returns:
+         *         The improving-item count and the best recipient for each listed item.
+         *
+         *     Raises:
+         *         AccessDeniedException: If the user lacks access to the vault.
+         */
+        get: operations["get_gear_suggestions_api_v1_storage_vault__vault_id__gear_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/storage/vault/{vault_id}/medical/transfer": {
         parameters: {
             query?: never;
@@ -4928,6 +5046,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/profile/avatar/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import My Avatar
+         * @description Copy an external image into RustFS and set it as the current user's avatar.
+         *
+         *     The download waits on a third-party host, so this route uses the uncapped session the SSE streams
+         *     use: a request-scoped permit would otherwise be held for the whole fetch.
+         */
+        post: operations["import_my_avatar_api_v1_users_me_profile_avatar_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/profile/statistics": {
         parameters: {
             query?: never;
@@ -5049,7 +5190,7 @@ export interface paths {
         get: operations["read_vault_api_v1_vaults__vault_id__get"];
         /**
          * Update Vault
-         * @description Update a vault.
+         * @description Update the player-owned vault settings; economy columns are server-derived.
          */
         put: operations["update_vault_api_v1_vaults__vault_id__put"];
         post?: never;
@@ -6182,6 +6323,11 @@ export interface components {
             /** Threat */
             threat?: ("low" | "moderate" | "high") | null;
         };
+        /** AvatarImportRequest */
+        AvatarImportRequest: {
+            /** Url */
+            url: string;
+        };
         /**
          * BarbershopChangeRequest
          * @description A requested skin-tone / hair-color change.
@@ -7196,6 +7342,17 @@ export interface components {
              * @default false
              */
             owned: boolean;
+            /** Damage Min */
+            damage_min?: number | null;
+            /** Damage Max */
+            damage_max?: number | null;
+            /**
+             * Special
+             * @default {}
+             */
+            special: {
+                [key: string]: number;
+            };
         };
         /**
          * CraftingRecipesRead
@@ -9371,6 +9528,54 @@ export interface components {
             offline_time: number;
         };
         /**
+         * GearSuggestionRead
+         * @description One unassigned item and the dweller who would benefit most from equipping it.
+         */
+        GearSuggestionRead: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "weapon" | "outfit";
+            /** Item Name */
+            item_name: string;
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Dweller Name */
+            dweller_name: string;
+            /**
+             * Gain Label
+             * @description Human-readable gain, e.g. '+18 damage' or '+2 STR'
+             */
+            gain_label: string;
+            /** Gain Value */
+            gain_value: number;
+        };
+        /**
+         * GearSuggestionsResponse
+         * @description Vault-scoped gear suggestions.
+         *
+         *     ``count`` is every unassigned item that would improve someone; ``suggestions``
+         *     is the sorted, capped list the client expands.
+         */
+        GearSuggestionsResponse: {
+            /**
+             * Count
+             * @description Unassigned items that would improve someone
+             */
+            count: number;
+            /** Suggestions */
+            suggestions?: components["schemas"]["GearSuggestionRead"][];
+        };
+        /**
          * GenderEnum
          * @enum {string}
          */
@@ -9448,6 +9653,10 @@ export interface components {
             positive: components["schemas"]["HappinessModifierItem"][];
             /** Negative */
             negative: components["schemas"]["HappinessModifierItem"][];
+            /** Target */
+            target?: number | null;
+            /** Drift Per Tick */
+            drift_per_tick?: number | null;
         };
         /**
          * HappinessReasonCode
@@ -10371,7 +10580,7 @@ export interface components {
          * @description Types of notifications
          * @enum {string}
          */
-        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed";
+        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "petition_opened" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed";
         /** OAuthHandoffRequest */
         OAuthHandoffRequest: {
             /** Code */
@@ -10774,6 +10983,32 @@ export interface components {
             }[];
         };
         /**
+         * OverseerAppointRequest
+         * @description The dweller to seat; the service refuses a foreign, dead or under-age pick.
+         */
+        OverseerAppointRequest: {
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+        };
+        /**
+         * OverseerRead
+         * @description Who holds the chair and how many cases that opens.
+         */
+        OverseerRead: {
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Name */
+            name: string;
+            /** Authority */
+            authority: number;
+        };
+        /**
          * PauseResumeResponse
          * @description Response for pause/resume vault operations.
          */
@@ -10973,6 +11208,99 @@ export interface components {
              * @description The pet's catalog description, or None when it has no catalog entry.
              */
             readonly description: string | null;
+        };
+        /**
+         * PetitionBoardRead
+         * @description The board envelope: how many cases fit, who holds the chair, and the cases themselves.
+         */
+        PetitionBoardRead: {
+            /** Capacity */
+            capacity: number;
+            /** Grace Ticks */
+            grace_ticks: number;
+            /** Souring Decays Affinity */
+            souring_decays_affinity: boolean;
+            overseer: components["schemas"]["OverseerRead"] | null;
+            /** Cases */
+            cases: components["schemas"]["PetitionCaseRead"][];
+        };
+        /**
+         * PetitionCaseRead
+         * @description One open case on the board.
+         */
+        PetitionCaseRead: {
+            /**
+             * Relationship Id
+             * Format: uuid
+             */
+            relationship_id: string;
+            /**
+             * Requester Id
+             * Format: uuid
+             */
+            requester_id: string;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "friction" | "rivalry" | "feud";
+            /** Quote */
+            quote: string;
+            /** Options */
+            options: components["schemas"]["PetitionOptionRead"][];
+            /** Neglected Ticks */
+            neglected_ticks: number;
+        };
+        /**
+         * PetitionOptionRead
+         * @description One ruling and its price, so the client never re-derives the cost.
+         */
+        PetitionOptionRead: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "separate" | "reconcile";
+            /** Label */
+            label: string;
+            /** Detail */
+            detail: string;
+            /** Cost Caps */
+            cost_caps: number;
+        };
+        /**
+         * PetitionRuleRequest
+         * @description A ruling; an unknown ``option_key`` is rejected by the service with 400.
+         */
+        PetitionRuleRequest: {
+            /**
+             * Relationship Id
+             * Format: uuid
+             */
+            relationship_id: string;
+            /** Option Key */
+            option_key: string;
+        };
+        /**
+         * PetitionRulingRead
+         * @description What the ruling changed, so the client can refresh and toast it.
+         */
+        PetitionRulingRead: {
+            /**
+             * Option Key
+             * @enum {string}
+             */
+            option_key: "separate" | "reconcile";
+            /** Caps Spent */
+            caps_spent: number;
+            /** Affinity */
+            affinity: number;
+            relationship_type: components["schemas"]["RelationshipTypeEnum"];
         };
         /**
          * PlaceGroupRead
@@ -12961,6 +13289,8 @@ export interface components {
              * Format: uuid
              */
             user_id?: string;
+            /** Overseer Id */
+            overseer_id?: string | null;
             /** Last Exit Request At */
             last_exit_request_at?: string | null;
             /** Arena Morale Awarded At */
@@ -13546,6 +13876,15 @@ export interface components {
             discomfort_severity?: ("mild" | "moderate" | "strong") | null;
             /** Discomfort Source */
             discomfort_source?: ("feral" | "mutant" | "behemoth" | "synth_gen_1" | "synth_gen_2") | null;
+            /** Tension Tier */
+            tension_tier?: ("friction" | "rivalry" | "feud") | null;
+            /** Tension Next At */
+            tension_next_at?: number | null;
+            /**
+             * Shares Room
+             * @default false
+             */
+            shares_room: boolean;
         };
         /** VaultScenarioRead */
         VaultScenarioRead: {
@@ -13590,44 +13929,17 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /** VaultUpdate */
-        VaultUpdate: {
-            /** Number */
-            number?: number | null;
-            /** Bottle Caps */
-            bottle_caps?: number | null;
-            /** Happiness */
-            happiness?: number | null;
-            /** Power */
-            power?: number | null;
-            /** Power Max */
-            power_max?: number | null;
-            /** Food */
-            food?: number | null;
-            /** Food Max */
-            food_max?: number | null;
-            /** Water */
-            water?: number | null;
-            /** Water Max */
-            water_max?: number | null;
-            /** Population Max */
-            population_max?: number | null;
-            /** Radio Mode */
-            radio_mode?: string | null;
-            /**
-             * Vault Mode
-             * @description Difficulty mode chosen at creation; immutable thereafter
-             */
-            vault_mode?: string | null;
-            /**
-             * Incidents Disabled
-             * @description Suppresses incident spawns and processing
-             */
-            incidents_disabled?: boolean | null;
-            /**
-             * Continuous Training
-             * @description Repeat training rounds until each dweller reaches their training goal (default 10)
-             */
+        /**
+         * VaultUpdateRequest
+         * @description The only vault fields a player may write.
+         *
+         *     Economy columns (caps, power/food/water and their maxima, storage, population cap) and
+         *     happiness are server-derived: rejected via extra="forbid" rather than silently dropped.
+         *     Economy writes are admin-only through `PUT /vaults/{id}/resources`; system callers use
+         *     VaultUpdate internally.
+         */
+        VaultUpdateRequest: {
+            /** Continuous Training */
             continuous_training?: boolean | null;
         };
         /**
@@ -16618,6 +16930,37 @@ export interface operations {
             };
         };
     };
+    sell_overflow_bulk_api_v1_explorations__exploration_id__overflow_sell_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exploration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverflowActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     generate_event_api_v1_explorations__exploration_id__generate_event_post: {
         parameters: {
             query?: never;
@@ -18478,6 +18821,136 @@ export interface operations {
                 content: {
                     "application/json": null;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_petition_board_api_v1_petition_vault__vault_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PetitionBoardRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rule_petition_api_v1_petition_vault__vault_id__rule_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PetitionRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PetitionRulingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    appoint_overseer_api_v1_overseer_vault__vault_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverseerAppointRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverseerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recall_overseer_api_v1_overseer_vault__vault_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -20571,6 +21044,39 @@ export interface operations {
             };
         };
     };
+    get_gear_suggestions_api_v1_storage_vault__vault_id__gear_suggestions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GearSuggestionsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transfer_medical_supplies_api_v1_storage_vault__vault_id__medical_transfer_post: {
         parameters: {
             query?: never;
@@ -21471,6 +21977,39 @@ export interface operations {
             };
         };
     };
+    import_my_avatar_api_v1_users_me_profile_avatar_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_death_statistics_api_v1_users_me_profile_statistics_get: {
         parameters: {
             query?: never;
@@ -21658,7 +22197,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VaultUpdate"];
+                "application/json": components["schemas"]["VaultUpdateRequest"];
             };
         };
         responses: {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, provide, watch } from 'vue'
+import { computed, defineAsyncComponent, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DefaultLayout from '@/modules/vault/components/shell/DefaultLayout.vue'
 import { Toaster } from '@/core/components/ui/toast'
@@ -16,6 +16,7 @@ import { useResourceWarnings } from '@/modules/vault/composables/useResourceWarn
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useGaryMode } from '@/core/composables/useGaryMode'
 import { useFakeCrash } from '@/core/composables/useFakeCrash'
+import { isDesktopShell } from '@/core/utils/desktop'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useSoundProfileSync } from '@/modules/profile/composables/useSoundProfileSync'
@@ -24,6 +25,12 @@ import { useSoundProfileSync } from '@/modules/profile/composables/useSoundProfi
 // version is detected, so its chunk must not be preloaded on every boot.
 const ChangelogModal = defineAsyncComponent(
   () => import('@/modules/profile/components/ChangelogModal.vue')
+)
+
+// Desktop-only signed updates; the chunk never loads in the browser build
+// because the composable stays idle without Tauri.
+const DesktopUpdateModal = defineAsyncComponent(
+  () => import('@/core/components/common/DesktopUpdateModal.vue')
 )
 
 // Dweller chat opens as a modal over the current view (dweller detail, map,
@@ -118,6 +125,26 @@ const { showChangelogModal, versionInfo, markVersionAsSeen, hideChangelog } = us
   isAuthRoute: () => isAuthRoute.value,
 })
 
+// Signed desktop updates: silent when current, and never on an auth screen.
+// Loaded lazily — the browser build must not pay for the updater's state machine
+// on the initial payload (scripts/check-bundle-budget.mjs gates that path).
+const showDesktopUpdate = ref(false)
+if (isDesktopShell()) {
+  void import('@/core/composables/useDesktopUpdate').then(({ useDesktopUpdate }) => {
+    const state = useDesktopUpdate({
+      isAuthenticated: () => authStore.isAuthenticated,
+      isAuthRoute: () => isAuthRoute.value,
+    })
+    watch(
+      state.visible,
+      (value) => {
+        showDesktopUpdate.value = value
+      },
+      { immediate: true }
+    )
+  })
+}
+
 // Easter eggs
 const { isGaryMode } = useGaryMode()
 const { isCrashing, resetCrash } = useFakeCrash()
@@ -159,6 +186,10 @@ provide('availableThemes', availableThemes)
       @close="hideChangelog"
       @mark-as-seen="markVersionAsSeen"
     />
+
+    <!-- Desktop update prompt: rendered only when a signed update is available
+         and the player is still on a signed-in, non-auth screen. -->
+    <DesktopUpdateModal v-if="showDesktopUpdate && authStore.isAuthenticated && !isAuthRoute" />
 
     <DwellerDetailModal
       v-if="authStore.isAuthenticated && detailDwellerId"

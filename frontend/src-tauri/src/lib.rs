@@ -104,6 +104,10 @@ pub fn run() {
                 .with_state_flags(window_state_flags())
                 .build(),
         )
+        // Signed updates and the relaunch that follows them are desktop-only:
+        // Android ships through Obtainium instead of the in-app updater.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(setup_desktop)
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

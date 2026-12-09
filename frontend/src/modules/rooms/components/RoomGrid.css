@@ -1,5 +1,8 @@
 .room-grid-container {
   position: relative;
+  /* Leave the fixed navbar and vault status row clear when a picked dweller scrolls
+     the grid into view on a short viewport. */
+  scroll-margin-top: var(--chrome-height, 4.5rem);
 }
 
 @keyframes slideIn {

@@ -123,6 +123,26 @@ Verified on the same device after the first playthrough:
   subtracts `--chrome-height` so it fits under the fixed navbar.
 - The collapsed dock has a unit regression guard that toggles it open and closed.
 
+## Unassigned dwellers tray (2026-12-08)
+
+Verified on the same device after the landscape pass:
+
+- Below `max-height: 620px` or with a coarse primary pointer the tray renders compact:
+  196px cards with a 36px portrait, two rows in an 11rem scroller, and age and rarity
+  badges kept while gender is dropped. (`UnassignedDwellers.vue`)
+- Filters fold into the shared `DwellerFilterPanel` disclosure, so the tray ends about
+  two rows down instead of a screen and a half.
+- The hint reads "Tap a dweller, then a room to assign" on a coarse primary pointer; a
+  short desktop window keeps the dense tray but keeps the drag copy and handle, because a
+  mouse cannot tap-select. Selection shows a check instead of the drag handle on touch.
+- The count badge shows the filtered count against the total (`1 / 23`) whenever a
+  filter is narrowing the tray.
+- Picking a dweller folds the tray to its summary and scrolls the room grid (and its
+  "Moving …" banner) under the thumb, with `scroll-margin-top` clearing the navbar.
+  Picks made inside a room keep their scroll position. (`RoomGrid.vue`)
+- The collapsed game-control dock still floats over the bottom edge of the room grid;
+  the tray no longer sits under it after a pick.
+
 ## Known gaps
 
 - **Dev loop**: `tauri.conf.json` uses `devUrl: http://127.0.0.1:5173` and

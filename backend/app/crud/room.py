@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import delete, update
+from sqlalchemy.orm import selectinload
 from sqlmodel import and_, func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -254,8 +255,15 @@ class CRUDRoom(CRUDBase[Room, RoomCreate, RoomUpdate]):
         return response.scalars().first()
 
     @staticmethod
-    async def get_occupied_rooms(db_session: AsyncSession, vault_id: UUID) -> list[Room]:
-        """Rooms of a vault currently occupied by at least one dweller, elevators and arenas excluded."""
+    async def get_occupied_rooms(
+        db_session: AsyncSession, vault_id: UUID, *, with_dwellers: bool = False
+    ) -> list[Room]:
+        """Rooms of a vault currently occupied by at least one dweller, elevators and arenas excluded.
+
+        ``with_dwellers`` eager-loads ``Room.dwellers`` so an async caller can iterate the
+        workers without a lazy load; it adds a second query and is off by default so
+        existing incident callers keep their current read shape.
+        """
         from app.models.dweller import Dweller
 
         query = (
@@ -270,6 +278,11 @@ class CRUDRoom(CRUDBase[Room, RoomCreate, RoomUpdate]):
             )
             .distinct()
         )
+        if with_dwellers:
+            query = query.options(
+                selectinload(Room.dwellers).selectinload(Dweller.outfit),
+                selectinload(Room.dwellers).selectinload(Dweller.pet),
+            )
         return list((await db_session.execute(query)).scalars().all())
 
     @staticmethod

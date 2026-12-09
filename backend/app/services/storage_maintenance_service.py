@@ -10,6 +10,7 @@ from app import crud
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
 from app.models.weapon import Weapon
+from app.options.glow import glow_production_pct
 from app.options.identity_modifiers import effective_stat, identity_modifiers_for
 from app.schemas.storage import StorageMaintenanceRead
 from app.schemas.weapon import LadderEntry
@@ -62,7 +63,22 @@ def adjacent(name: str, direction: int) -> LadderEntry | None:
 
 
 def worker_endurance(workers: list[Dweller]) -> float:
-    return sum(effective_stat(d, "endurance") * (1 + identity_modifiers_for(d).production_pct) for d in workers)
+    """Total effective END of storage workers, including the (always zero) glow bonus.
+
+    Storage rooms are ENDURANCE, so ``glow_production_pct`` returns 0 by construction;
+    asking it here keeps the glow rule in one place instead of letting storage and
+    production drift apart.
+    """
+    total = 0.0
+    for dweller in workers:
+        # The room is eager-loaded by ``list_storage_workers``; reading it through
+        # ``__dict__`` never triggers lazy IO, and an unloaded/absent room earns no glow.
+        room = dweller.__dict__.get("room")
+        glow = glow_production_pct(room, dweller) if room is not None else 0.0
+        total += (
+            effective_stat(dweller, "endurance") * (1 + identity_modifiers_for(dweller).production_pct) * (1 + glow)
+        )
+    return total
 
 
 def trial_odds(total_end: float) -> tuple[int, float]:

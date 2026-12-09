@@ -823,6 +823,27 @@ RadAway is the only cure for humans.
   (see `OUTFIT_RADIATION_RESIST_BY_TYPE` / `OUTFIT_RADIATION_RESIST_BY_NAME` in
   `utils/hazard_resist.py`): hazmat suits block it fully, power armor blocks most.
 
+### Irradiated posts and ghoul glow (issue #1765)
+
+Some posts irradiate the people standing in them, but only STRENGTH posts do, and only by tier: power
+generators deliver 0 / 3 / 6 rads per minute at tier 1 / 2 / 3 (`game_config.glow.ambient_rads_by_tier`);
+every other post delivers 0. The ambient-radiation tick applies one dose per closed wall-clock minute
+(capped at `glow.max_minutes_per_tick`, 5), because an integer dose on a ~4 s tick would truncate to zero
+and a long offline catch-up must not irradiate the vault at once. Humans accrue the dose through
+`apply_radiation_gain` as **external** radiation, so outfits resist it and RadAway is the cost.
+
+A ghoul posted there absorbs nothing but earns **glow**: `+3%` room output per ambient rad/min, capped
+at `+30%` (`glow.pct_per_rad` / `glow.pct_cap`). At a tier-3 power post that is `+18%`. The same
+pre-immunity dose is passed to `expose_to_dose`, so the post that pays the ghoul also advances them
+along the ghoul ladder toward `wild` and `feral` — the dose is both output and ladder exposure.
+Super mutants and synths are immune like ghouls but earn nothing: immunity is not affinity, so the
+benefit keys on race, never on `radiation_immune`. Storage applies the same helper even though its
+ENDURANCE rooms never qualify, so the two production paths cannot drift.
+
+Glow ships behind `FEATURE_STATE_PROGRESSION` (`features.state_progression`): with the flag off the
+ladder is dark, ambient rads read 0, and the tick returns `{"dosed": 0}` without touching rows. The
+payoff never exists without its cost.
+
 Drought and famine are graded and non-lethal. Each tick accumulates active time at zero food and at zero
 water into `GameState.food_deprived_ms` / `water_deprived_ms` (paused and offline time excluded). Past a
 60-minute food grace or a 30-minute water grace, crews work at `hungry_output_multiplier` (0.7); food then

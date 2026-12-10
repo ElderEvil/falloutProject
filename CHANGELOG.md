@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.95.0 (2026-12-10)
+
+### Features
+
+* **android:** sign release APKs and publish them for in-place updates ([#1779](https://github.com/ElderEvil/falloutProject/issues/1779)) fa60c9b
+
 ## 3.94.3 (2026-12-10)
 
 ### Bug Fixes

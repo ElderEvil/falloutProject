@@ -1,5 +1,11 @@
 {
-  "_comment": "Caravan shipments (issue 1493): one material per tradeable place, a unit band per trip, and the clearable site whose cleared haul benchmarks the half-yield test. Never shown to a player.",
+  "_comment": "Caravan shipments (issue 1493): one material per tradeable place — what Crazy Wolfgang hauls from there — a unit band per trip, and the clearable site whose cleared haul benchmarks the half-yield test. caravan_merchants is the Canterbury Commons circuit in rotation order. Never shown to a player.",
+  "caravan_merchants": [
+    {"id": "doc_hoff", "name": "Doc Hoff", "title": "chems and meds", "specialty": "chems"},
+    {"id": "crazy_wolfgang", "name": "Crazy Wolfgang", "title": "junk", "specialty": "junk"},
+    {"id": "crow", "name": "Crow", "title": "armor", "specialty": "outfit"},
+    {"id": "lucky_harith", "name": "Lucky Harith", "title": "weapons and ammo", "specialty": "weapon"}
+  ],
   "places": [
     {"place": "Arefu", "material": "steel", "band": [1, 2], "comparable": "Poseidon Energy"},
     {"place": "Big Town", "material": "cloth", "band": [1, 2], "comparable": "Super Duper Mart"},

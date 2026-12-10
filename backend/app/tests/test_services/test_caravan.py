@@ -4,7 +4,7 @@ The economy rule under test: a caravan is the safe faucet — no XP, common junk
 material volume of a comparable clear, and one trip per settlement cooldown.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlmodel import select
@@ -18,6 +18,7 @@ from app.models.exploration import Exploration
 from app.models.vault import Vault
 from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.dweller import DwellerCreate
+from app.services.exploration.caravan_merchants import CARAVAN_ORDER, merchant_for
 from app.services.exploration.dispatch_resolution import resolve_dispatch_arrival
 from app.services.exploration.rewards_calculator import rewards_calculator
 from app.services.exploration.rewards_service import rewards_service
@@ -74,6 +75,27 @@ async def _trade(async_session: AsyncSession, vault: Vault, dweller: Dweller, lo
     return await exploration_service.dispatch(
         async_session, vault.id, [dweller.id], location.id, purpose=ExplorationPurpose.TRADE
     )
+
+
+def _window_for(place: str, merchant_id: str) -> datetime:
+    """The most recent visit window whose merchant is ``merchant_id``; rotation is deterministic."""
+    rotation = timedelta(hours=CARAVAN.rotation_hours)
+    for step in range(len(CARAVAN_ORDER)):
+        window = utcnow() - rotation * step
+        if merchant_for(place, window).id == merchant_id:
+            return window
+    raise AssertionError(f"{merchant_id} never visits {place}")
+
+
+async def _park_window(
+    async_session: AsyncSession, state: VaultLocationState, place: str, merchant_id: str
+) -> datetime:
+    """Put the place in a past window hosted by ``merchant_id``, so the offer is tradeable now."""
+    window = _window_for(place, merchant_id)
+    state.caravan_available_at = window
+    async_session.add(state)
+    await async_session.commit()
+    return window
 
 
 def test_shipment_stays_under_half_of_the_comparable_clear() -> None:
@@ -199,6 +221,8 @@ async def test_resolution_pays_a_common_shipment_and_starts_the_cooldown(
     async_session: AsyncSession, vault: Vault, dweller: Dweller
 ) -> None:
     location, state = await _register_place(async_session, vault, dweller)
+    # Junk is Crazy Wolfgang's trade: park the window on his rotation to exercise the material shipment.
+    await _park_window(async_session, state, "Megaton", "crazy_wolfgang")
     exploration = await _trade(async_session, vault, dweller, location)
 
     await resolve_dispatch_arrival(async_session, exploration.id, arrived=True)
@@ -206,19 +230,45 @@ async def test_resolution_pays_a_common_shipment_and_starts_the_cooldown(
     await async_session.refresh(exploration)
     await async_session.refresh(state)
     shipped = exploration.loot_collected
-    assert 1 <= len(shipped) <= 2
     entry = load_settlement_trade()["megaton"]
     common_steel = [
         item
         for item in game_data_store.junk_items
         if str(item.junk_type).lower() == entry["material"] and str(item.rarity).lower() == "common"
     ]
-    assert shipped[0]["item_name"] == common_steel[0].name
-    assert all(item["rarity"].lower() == "common" for item in shipped)
+    assert 1 <= len(shipped) <= 2
+    assert shipped[0]["item_name"] in {item.name for item in common_steel}
+    assert all(item["item_type"] == "junk" for item in shipped)
     released = state.caravan_available_at - utcnow()
     assert timedelta(hours=23) < released <= timedelta(hours=CARAVAN.revisit_hours_settlement)
     # A caravan never touches the clear clock.
     assert state.reclear_available_at is None
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_resolution_delivers_the_merchant_the_map_advertised(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """Read/write parity for the visitor itself: one window, one merchant, one cart, one log line."""
+    location, state = await _register_place(async_session, vault, dweller)
+    window = await _park_window(async_session, state, "Megaton", "crow")
+    merchant = merchant_for("Megaton", window)
+
+    detail = await reads.get_location_detail(async_session, vault, location.id)
+    assert detail.caravan is not None
+    assert (detail.caravan.merchant_id, detail.caravan.merchant_name) == (merchant.id, merchant.name)
+    assert detail.caravan.specialty == merchant.specialty
+    stock = detail.caravan.stock
+    assert stock
+    assert stock[0].quantity >= 1
+
+    exploration = await _trade(async_session, vault, dweller, location)
+    await resolve_dispatch_arrival(async_session, exploration.id, arrived=True)
+    await async_session.refresh(exploration)
+
+    arrivals = [event for event in exploration.events if event["type"] == "dispatch"]
+    assert arrivals[-1]["description"].startswith(f"Traded with {merchant.name} at Megaton:")
+    assert [item["item_name"] for item in exploration.loot_collected] == [stock[0].item_name] * stock[0].quantity
 
 
 @pytest.mark.usefixtures("default_world_snapshot")

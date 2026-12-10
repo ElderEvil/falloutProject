@@ -46,13 +46,27 @@ class LocationClearStateRead(SQLModel):
     loot_preview: list[LocationLootEntryRead] = []
 
 
+class CaravanStockLineRead(SQLModel):
+    """One cart line the visiting merchant would unload: a single SKU and how many of it."""
+
+    item_name: str
+    rarity: str
+    quantity: int
+    unit_value: int
+
+
 class LocationCaravanStateRead(SQLModel):
-    """What a caravan here would cost and pay, and why it is refused right now (None = available)."""
+    """Who is trading here, what they cost and haul, and why the offer is refused right now (None = available)."""
 
     material: str
     band: list[int]
     caps_cost: int
     party_cap: int
+    merchant_id: str
+    merchant_name: str
+    merchant_title: str
+    specialty: str
+    stock: list[CaravanStockLineRead] = []
     cooldown_remaining_seconds: int = 0
     cooldown_total_seconds: int = 0
     refusal_reason: str | None = None

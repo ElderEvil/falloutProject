@@ -19,6 +19,7 @@ from app.crud.world_location import world_location as wl_crud
 from app.models.exploration import IN_PROGRESS_STATUSES
 from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.wasteland_location import (
+    CaravanStockLineRead,
     CombatZoneMarkerRead,
     DwellerRef,
     ExpeditionSiteMarkerRead,
@@ -33,6 +34,7 @@ from app.schemas.wasteland_location import (
 )
 from app.services.catalog_service import load_expedition_sites
 from app.services.collectible_service import collectible_service
+from app.services.exploration.caravan_merchants import merchant_for, stock_for
 from app.services.exploration.site_offers import (
     SiteBlockState,
     journey_offer_context,
@@ -123,12 +125,14 @@ def _caravan_for(
     """The caravan offer for a tradeable place, with the single reason it is refused (None = ready).
 
     Shopfront for the service's own rule: a refusal here is the message ``dispatch`` would raise, so the
-    map never dangles a button the write path rejects.
+    map never dangles a button the write path rejects. The merchant and its stock come from the same
+    ``(place, caravan_available_at)`` window ``settle_caravan`` reads, so the offer is the delivery.
     """
     entry = trade_entry(location.name)
     fee, cooldown_hours = trade_terms(effective_place_group(location.group_key, location.kind))
     if entry is None or fee == 0:
         return None
+    merchant = merchant_for(location.name, state.caravan_available_at)
     remaining = 0
     if state.caravan_available_at is not None:
         remaining = max(0, int((state.caravan_available_at - now).total_seconds()))
@@ -148,6 +152,19 @@ def _caravan_for(
         band=entry["band"],
         caps_cost=fee,
         party_cap=game_config.exploration.dispatch.max_party_size,
+        merchant_id=merchant.id,
+        merchant_name=merchant.name,
+        merchant_title=merchant.title,
+        specialty=merchant.specialty,
+        stock=[
+            CaravanStockLineRead(
+                item_name=line.item_name,
+                rarity=line.rarity,
+                quantity=line.quantity,
+                unit_value=line.unit_value,
+            )
+            for line in stock_for(location.name, state.caravan_available_at, entry)
+        ],
         cooldown_remaining_seconds=remaining,
         cooldown_total_seconds=cooldown_hours * 3600,
         refusal_reason=refusal,

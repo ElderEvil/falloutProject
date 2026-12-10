@@ -16,7 +16,7 @@ const appVersion = __APP_VERSION__
 </script>
 
 <template>
-  <main
+  <div
     class="flex min-h-screen items-center justify-center bg-terminal-background px-4 py-8 font-mono text-theme-primary"
   >
     <Card
@@ -73,5 +73,5 @@ const appVersion = __APP_VERSION__
         </p>
       </CardFooter>
     </Card>
-  </main>
+  </div>
 </template>

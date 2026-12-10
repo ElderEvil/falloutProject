@@ -24,6 +24,7 @@ from app.core.enums import (
 from app.models.base import BaseUUIDModel, SoftDeleteMixin, SPECIALModel, TimeStampMixin
 from app.options.pet_modifiers import pet_modifiers_for
 from app.utils.dweller_assets import is_default_dweller_image, resolve_dweller_image_urls
+from app.utils.happiness import split_happiness
 from app.utils.types import UTCDateTime
 
 BIO_MAX_CHARS = 2_048
@@ -81,6 +82,10 @@ class DwellerBaseWithoutStats(SQLModel):
     def effective_happiness(self) -> float:
         """The persisted int plus the sub-point carry the next tick must see."""
         return self.happiness + self.happiness_remainder
+
+    def set_happiness(self, value: float) -> None:
+        """Persist an effective value; the split clamps to the tick's floor/ceiling and drops a bound's carry."""
+        self.happiness, self.happiness_remainder = split_happiness(value)
 
     @property
     def effective_max_health(self) -> int:

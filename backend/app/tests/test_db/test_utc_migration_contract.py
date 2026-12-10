@@ -94,8 +94,9 @@ async def test_timestamp_inventory_matches_migrated_schema(utc_connection: Async
     # columns and one more producing table. The petition migration adds relationship.last_ruled_at.
     # The spread-clock migration adds incident.last_spread_time: one UTC column, no new table. The
     # caravan-visit migration adds the caravanvisit table: three UTC columns (window bounds and
-    # created_at) and one more producing table.
-    assert len(expected) == 178
+    # created_at) and one more producing table. The raid-shield migration adds
+    # vault.shielded_until: one UTC column, no new table.
+    assert len(expected) == 179
     assert len({table for table, _ in expected}) == 52
     rows = await utc_connection.execute(
         text(

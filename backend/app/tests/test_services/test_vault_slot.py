@@ -33,7 +33,8 @@ async def test_claim_next_assigns_distinct_slots_and_lists_markers(async_session
     assert a.slot_index >= 0
     assert b.slot_index == a.slot_index + 1
     markers = await vault_slot.list_markers(async_session)
-    assert any(marker[1] == vault.id and marker[2] == vault.number for marker in markers)
+    assert any(marker["vault_id"] == vault.id and marker["number"] == vault.number for marker in markers)
+    assert all("vault_mode" in marker and "dweller_count" in marker for marker in markers)
 
 
 async def test_home_marker_sits_at_the_vault_slot(async_session: AsyncSession, vault: Vault):

@@ -1495,6 +1495,17 @@ class DiplomacyConfig(BaseSettings):
     raid_loot_min: int = Field(default=25, ge=0, description="Loot quote floor when the defender holds caps")
     raid_loot_max: int = Field(default=500, ge=0, description="Loot quote ceiling")
     raid_item_name: str = Field(default="Scrap Metal", min_length=3, max_length=80, description="Junk granted on a win")
+    raid_shield_hours: int = Field(
+        default=6, ge=0, description="Hours a raided vault is immune to further incoming raids"
+    )
+    raid_cooldown_hours: int = Field(default=2, ge=0, description="Hours one vault must wait between launches")
+    raid_power_gap_pct: int = Field(
+        default=25, ge=0, le=100, description="Reject a target whose guard is this much weaker than the raiders"
+    )
+    raid_new_vault_hours: int = Field(
+        default=24, ge=0, description="Hours a vault is immune to raids after creation; 0 disables"
+    )
+    raid_min_dwellers: int = Field(default=10, ge=0, description="Living dwellers a raid target must have")
 
 
 class StorageConfig(BaseSettings):

@@ -1,0 +1,86 @@
+# Vault Raids — map entry and rules
+
+> Status: **decided, building.** This supersedes the earlier draft of this file (which proposed a
+> second raid system) and the raids slice of [issue #1577](https://github.com/ElderEvil/falloutProject/issues/1577).
+>
+> The raid **engine already exists** (`app/services/raid_service.py`, `app/models/raid.py`): frozen
+> parties, 30-minute travel, one settlement, caps loot, journal, casualties, defence picked
+> automatically from the vault. It is reachable only from the Envoy terminal and only at war — and
+> production has **zero raids and one unmet relation**, so nobody has ever found it.
+>
+> This work adds the missing door, the mode split and the fairness rails. It does not build a
+> second engine.
+
+## The loop
+
+1. Atlas → another player's vault → **Raid this vault** (disabled, with the server's reason, when
+   the vault is shielded, mismatched, too weak, too new, or a scenario vault).
+2. Pick 1–3 adult dwellers in the raid sheet. It shows the defender's guard band and the loot range.
+3. Launch. **The raid is the declaration of war** — one transaction, no separate filing.
+4. 30 minutes of travel. The defender gets a `COMBAT_STARTED` notice the moment it launches and can
+   prepare: swap the door guards, heal, recall a raid of their own.
+5. Settlement in the game tick: loot, wounds, journal, `COMBAT_VICTORY` / `COMBAT_DEFEAT` to both.
+6. Replay from the raid list.
+
+## Vault modes
+
+| | STANDARD | SURVIVAL |
+|---|---|---|
+| **Can raid** | STANDARD only | SURVIVAL only |
+| **Wounds** | Floored at 25 % of max HP | Real; **death is permanent** |
+| **Loot** | Caps only | Caps **plus** the scrap item |
+| **Loot rule** | 10 % of the defender's caps, floor 25, cap 500, never below 100 total | same |
+
+Mode is chosen at vault creation and cannot change, so this rule is stable: a survival vault never
+meets a standard vault in a raid.
+
+## Fairness rails
+
+| Rule | Value | Why |
+|---|---|---|
+| **Shield** | 6 h after a vault is raided; blocks incoming raids | No farming a vault while it sleeps |
+| **Attacker cooldown** | 1 raid per 2 h per vault | Raiding is an act, not a grind |
+| **Power gap** | Cannot raid a party more than 25 % weaker than yours | No seal-clubbing — raiding up is allowed |
+| **New-vault protection** | No raids on vaults younger than 24 h or under 10 dwellers | A first day is not a loot piñata |
+| **Target eligibility** | Real player vaults on the atlas; scenario and incident-disabled vaults excluded | Test surfaces never become targets |
+
+Defence stays automatic (door guards, else the first occupied room). A Home Guard preset is **out of
+scope** for this cut.
+
+## Build shape
+
+**Data** (one migration, one column): `vault.shielded_until` (`timestamptz`, null).
+
+**API**
+- `POST /vaults/{id}/raids` — ensures the relation (creating it if the vaults have never met),
+  sets it to WAR, then launches the raid. Returns the existing `RaidRead`.
+- `GET /vaults/{id}/raids` — reuse the existing list; it already settles due raids on read.
+- Map markers gain `raidable: bool` and `raid_blocked_reason: str | null` from **one predicate** the
+  launch path also applies.
+
+**Rules in `raid_service`**
+- mode pairing check at launch;
+- shield, attacker cooldown, power gap and new-vault checks at launch, inside the vault lock;
+- settlement sets `shielded_until` on the defender;
+- standard-mode settlement floors wounds at 25 % and never calls `death_service`;
+- `COMBAT_STARTED` at launch with the arrival time, so the defender's bell is honest.
+
+No new notification enum, no new table, no second service.
+
+## UX surfaces
+
+- **Map vault panel**: "Raid this vault", disabled with the reason.
+- **Raid sheet**: party picker (existing `RaidDialog`), guard band, loot range, 30-minute warning.
+- **Raid list**: reuse the Envoy list on the vault page; both sides see it.
+
+## Test matrix
+
+Eligibility predicate (map and launch agree), mode mismatch rejected both ways, shield, attacker
+cooldown, power gap, new-vault protection, standard wounds floored and never fatal, survival deaths
+preserved, loot floor/cap, raid-is-declaration creates the relation from UNMET, double launch
+blocked, non-participant list is empty, scenario vault rejection.
+
+## Out of scope
+
+Home Guard preset, item loot in standard, spectating, public leaderboards, alliances, changing the
+friendly duel surface, M2 presence or live combat.

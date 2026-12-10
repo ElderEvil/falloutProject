@@ -14,6 +14,7 @@ from app.core.enums import LocationTypeEnum
 from app.core.game_config import game_config
 from app.crud.combat_zone import combat_zone_crud
 from app.crud.exploration import exploration as exploration_crud
+from app.crud.raid import raid as raid_crud
 from app.crud.vault_slot import vault_slot as vault_slot_crud
 from app.crud.world_location import world_location as wl_crud
 from app.models.exploration import IN_PROGRESS_STATUSES
@@ -48,6 +49,7 @@ from app.utils.encounter import profile_for
 from app.utils.place_groups import effective_place_group, load_place_groups, location_xp_for, trade_entry, trade_terms
 from app.utils.place_loot import loot_table
 from app.utils.places import WORLD_SCALE
+from app.utils.pvp_targets import raid_block_reason
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
 
@@ -384,18 +386,46 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
     discovery_routes = await discovery.get_discovery_routes(db_session, vault.id)
 
     # --- real player vaults on the shared atlas (discoverable by all users) ---
+    # The raid flag comes from the same predicate the launch path applies, so the atlas never
+    # offers a raid the service would refuse.
+    now = utcnow()
     slot_rows = await vault_slot_crud.list_markers(db_session)
-    player_vaults = [
-        PlayerVaultMarkerRead(
-            vault_id=slot_vault_id,
-            number=number,
-            coord_x=round(slot_coords(slot_index)[0] * WORLD_SCALE, 1),
-            coord_y=round(slot_coords(slot_index)[1] * WORLD_SCALE, 1),
-            owner_username=owner_username or "Unknown",
-            is_mine=slot_user_id == vault.user_id,
+    # Viewer-side rails are per-vault, not per-marker: read them once.
+    viewer_has_active_raid = await raid_crud.has_active_for_attacker(db_session, vault.id)
+    viewer_last_raid_at = await raid_crud.last_launched_at(db_session, vault.id)
+    player_vaults = []
+    for row in slot_rows:
+        reason = raid_block_reason(
+            now=now,
+            viewer_vault_id=vault.id,
+            viewer_mode=vault.vault_mode,
+            target_vault_id=row["vault_id"],
+            target_mode=row["vault_mode"],
+            target_owner_id=row["user_id"],
+            target_scenario_key=row["scenario_key"],
+            target_incidents_disabled=row["incidents_disabled"],
+            target_created_at=row["created_at"],
+            target_dweller_count=row["dweller_count"] or 0,
+            target_shielded_until=row["shielded_until"],
+            new_vault_hours=game_config.diplomacy.raid_new_vault_hours,
+            min_dwellers=game_config.diplomacy.raid_min_dwellers,
+            viewer_has_active_raid=viewer_has_active_raid,
+            viewer_last_raid_at=viewer_last_raid_at,
+            raid_cooldown_hours=game_config.diplomacy.raid_cooldown_hours,
         )
-        for slot_index, slot_vault_id, number, slot_user_id, owner_username in slot_rows
-    ]
+        player_vaults.append(
+            PlayerVaultMarkerRead(
+                vault_id=row["vault_id"],
+                number=row["number"],
+                coord_x=round(slot_coords(row["slot_index"])[0] * WORLD_SCALE, 1),
+                coord_y=round(slot_coords(row["slot_index"])[1] * WORLD_SCALE, 1),
+                owner_username=row["username"] or "Unknown",
+                is_mine=row["user_id"] == vault.user_id,
+                raidable=reason is None,
+                raid_blocked_reason=reason,
+                vault_mode=row["vault_mode"],
+            )
+        )
 
     expedition_sites = await _expedition_site_markers(db_session, vault)
     combat_zone_poi = await combat_zone_crud.get_poi(db_session)

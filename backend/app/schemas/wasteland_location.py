@@ -147,6 +147,12 @@ class PlayerVaultMarkerRead(SQLModel):
     coord_y: float
     owner_username: str
     is_mine: bool = False
+    #: True when the same predicate the launch path enforces would accept a raid.
+    raidable: bool = False
+    #: The sentence shown beside a disabled raid action; None when the raid is legal.
+    raid_blocked_reason: str | None = None
+    #: "standard" or "survival": the raid sheet words its warning from this.
+    vault_mode: str = "standard"
 
 
 class DiscoveryRoutePoint(SQLModel):

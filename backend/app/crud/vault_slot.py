@@ -1,12 +1,13 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import insert
+from sqlalchemy import func, insert
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.game_config import game_config
+from app.models.dweller import Dweller
 from app.models.user import User
 from app.models.vault import Vault
 from app.models.vault_slot import VaultSlot
@@ -54,18 +55,42 @@ class CRUDVaultSlot:
     async def get_by_vault(self, db_session: AsyncSession, vault_id: UUID) -> VaultSlot | None:
         return (await db_session.execute(select(VaultSlot).where(VaultSlot.vault_id == vault_id))).scalar_one_or_none()
 
-    async def list_markers(self, db_session: AsyncSession) -> Sequence[tuple[int, UUID, int, UUID | None, str | None]]:
-        """(slot_index, vault_id, vault number, owner user_id, owner username) for every live vault."""
+    async def list_markers(self, db_session: AsyncSession) -> Sequence[dict]:
+        """One mapping per live, slotted vault: identity, mode, age, population and shield.
+
+        The atlas needs these to apply ``raid_block_reason`` without a query per marker.
+        """
+        living = (
+            select(func.count())
+            .select_from(Dweller)
+            .where(
+                Dweller.vault_id == Vault.id,
+                Dweller.is_deleted == False,  # ruff: ignore[true-false-comparison]
+                Dweller.is_dead == False,  # ruff: ignore[true-false-comparison]
+            )
+            .correlate(Vault)
+            .scalar_subquery()
+        )
         result = await db_session.execute(
-            select(VaultSlot.slot_index, VaultSlot.vault_id, Vault.number, Vault.user_id, User.username)
+            select(
+                VaultSlot.slot_index,
+                VaultSlot.vault_id,
+                Vault.number,
+                Vault.user_id,
+                User.username,
+                Vault.scenario_key,
+                Vault.incidents_disabled,
+                Vault.vault_mode,
+                Vault.created_at,
+                Vault.shielded_until,
+                living.label("dweller_count"),
+            )
             .select_from(VaultSlot)
             .join(Vault, Vault.id == VaultSlot.vault_id)
             .outerjoin(User, User.id == Vault.user_id)
             .where(Vault.is_deleted == False)  # ruff: ignore[true-false-comparison]
         )
-        return [
-            (slot, vault_id, number, user_id, username) for slot, vault_id, number, user_id, username in result.all()
-        ]
+        return [dict(row) for row in result.mappings().all()]
 
 
 vault_slot = CRUDVaultSlot()

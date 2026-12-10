@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.93.0 (2026-12-10)
+
+### Features
+
+* **storage:** allocate spare gear as a plan instead of ranking items ([#1776](https://github.com/ElderEvil/falloutProject/issues/1776)) c1251cb
+
 ## 3.92.0 (2026-12-09)
 
 ### Features

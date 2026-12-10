@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.94.3 (2026-12-10)
+
+### Bug Fixes
+
+* **game-tick:** settle war raids only while diplomacy is live ([#1780](https://github.com/ElderEvil/falloutProject/issues/1780)) cbc1823
+
 ## 3.94.2 (2026-12-10)
 
 ### Bug Fixes

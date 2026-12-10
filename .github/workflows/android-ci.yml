@@ -1,0 +1,207 @@
+name: Android CI
+
+on:
+  # Packaging is opt-in on PRs, the same way desktop-ci is: the job recompiles the Rust
+  # shell for arm64 and cannot boot the result on the runner, so it only proves that the
+  # APK signs and packages. Run it for a release (workflow_call), on demand
+  # (workflow_dispatch), or on a same-repository PR that says it touches the shell: add
+  # the `android` label. Fork PRs never receive the signing secrets, so they are excluded.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/android-ci.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: 'GitHub release tag to attach the APK to (from release.yml).'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ inputs.release_tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    name: arm64 release APK
+    # Only an explicit opt-in on same-repository PRs; release and manual runs always build.
+    # A fork PR cannot read the signing secrets, so it must not enter this job at all.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.labels.*.name, 'android'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # Never bake a developer's local API override into a downloadable APK.
+      VITE_API_BASE_URL: https://fallout-api.evillab.tech
+      NDK_VERSION: 28.2.13676358
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # Package the tagged commit: the version bump lands after the master push
+          # that triggers semantic-release, so github.sha still carries the previous
+          # version (and a versionCode that would collide with the last release).
+          ref: ${{ inputs.release_tag || github.sha }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Install the SDK packages the project targets
+        run: |
+          # The runner image already ships an SDK, so no setup action is needed; install
+          # the exact platform/build-tools/NDK the project pins (a no-op when present).
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK/cmdline-tools" -maxdepth 3 -name sdkmanager -print | sort -V | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install \
+            "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$SDK/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.9.0
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: '1.99.1'
+          targets: aarch64-linux-android
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: frontend/src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Write the release keystore
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Android upgrades an installed app in place only while every build carries
+          # the same key; a changed key forces an uninstall and a lost session, so an
+          # absent key has to fail here instead of publishing an APK nobody can install
+          # over the previous one.
+          test -n "$ANDROID_KEY_BASE64" || { echo "::error::ANDROID_KEY_BASE64 is not set"; exit 1; }
+          printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+
+          def escape(value: str) -> str:
+              """Serialize one Java properties value for Properties.load(InputStream)."""
+              parts = []
+              for char in value:
+                  if char == "\\":
+                      parts.append("\\\\")
+                  elif char == "\n":
+                      parts.append("\\n")
+                  elif char == "\r":
+                      parts.append("\\r")
+                  elif char == "\t":
+                      parts.append("\\t")
+                  elif 0x20 <= ord(char) <= 0x7E:
+                      parts.append(char)
+                  else:
+                      # The stream loader reads ISO-8859-1; keep non-ASCII as UTF-16 escapes.
+                      encoded = char.encode("utf-16-be")
+                      parts.extend(
+                          f"\\u{int.from_bytes(encoded[i : i + 2], 'big'):04x}"
+                          for i in range(0, len(encoded), 2)
+                      )
+              escaped = "".join(parts)
+              # A leading space would otherwise be skipped as separator padding.
+              return "\\" + escaped if escaped.startswith(" ") else escaped
+
+
+          properties = {
+              "storeFile": f"{os.environ['RUNNER_TEMP']}/release.jks",
+              "keyAlias": os.environ["ANDROID_KEY_ALIAS"],
+              "password": os.environ["ANDROID_KEY_PASSWORD"],
+          }
+          Path("src-tauri/gen/android/keystore.properties").write_text(
+              "\n".join(f"{key}={escape(value)}" for key, value in properties.items()) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Build the release APK
+        run: pnpm tauri android build --apk --ci --target aarch64
+
+      - name: Verify the APK and record its checksum
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -path '*release*' | head -1)
+          test -n "$APK" || { echo "::error::the build produced no release APK"; exit 1; }
+          "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/37.0.0/apksigner" verify --print-certs "$APK"
+          mkdir -p android-out
+          # One asset, one stable name: a sideload updater matches the file it polls
+          # without a regex, and every release keeps the same asset name.
+          cp "$APK" android-out/fallout-shelter-android-arm64.apk
+          cd android-out
+          sha256sum ./*.apk > SHA256SUMS.android
+          cat SHA256SUMS.android
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fallout-android-arm64-${{ github.sha }}
+          path: |
+            frontend/android-out/fallout-shelter-android-arm64.apk
+            frontend/android-out/SHA256SUMS.android
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    name: Attach the APK to the release
+    needs: apk
+    if: inputs.release_tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      # Packaging is read-only; only this publish step may write the release.
+      contents: write
+    steps:
+      - name: Download the packaged APK
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: fallout-android-arm64-${{ github.sha }}
+          path: android-out
+
+      - name: Attach the APK to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        working-directory: android-out
+        run: |
+          gh release upload --clobber "$RELEASE_TAG" \
+            fallout-shelter-android-arm64.apk SHA256SUMS.android
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'

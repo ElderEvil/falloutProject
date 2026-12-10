@@ -143,7 +143,77 @@ Verified on the same device after the landscape pass:
 - The collapsed game-control dock still floats over the bottom edge of the room grid;
   the tray no longer sits under it after a pick.
 
-## Known gaps
+## Release builds and updates (2026-12-10)
+
+There is no in-app updater on Android: `tauri-plugin-updater` is desktop-only (it is
+registered behind `#[cfg(desktop)]`), so the phone cannot download and verify its own
+build the way the desktop app does. The supported path is a signed APK published on the
+GitHub release, installed and updated by [Obtainium](https://github.com/ImranR98/Obtainium),
+which hands the download to Android's installer.
+
+Android only replaces an installed app in place when the new APK has the **same
+applicationId** and is signed by the **same key**. Both are therefore permanent
+decisions:
+
+- `applicationId` is `tech.evillab.fallout`; debug builds add `.debug`, so the first
+  release APK installs beside the debug app rather than over it. It starts with a fresh
+  login (vault data is server-side); the release install does not require removing the
+  debug app first, and you can keep or remove it afterwards.
+- The release key is one keystore, kept forever. Rotating it means every user must
+  uninstall before updating.
+- `versionCode` is derived by Tauri as `major*1_000_000 + minor*1_000 + patch` from
+  `frontend/package.json`, and semantic-release bumps that on every release, so it
+  increases without anyone remembering to.
+
+### One-time keystore setup
+
+```bash
+keytool -genkeypair -v -keystore upload-keystore.jks -alias upload \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 upload-keystore.jks   # -> the ANDROID_KEY_BASE64 repository secret
+```
+
+Store `upload-keystore.jks` and the password off-repo. Add three repository secrets:
+`ANDROID_KEY_BASE64`, `ANDROID_KEY_ALIAS` (`upload`), `ANDROID_KEY_PASSWORD`.
+
+`gen/android/app/build.gradle.kts` reads `gen/android/keystore.properties` (gitignored)
+and signs the `release` build when it exists. The build then stays unsigned — Android
+refuses it, which is the correct failure for a keyless build. `android-ci.yml` writes
+that file from the secrets, builds `arm64`, verifies the signature with `apksigner`, and
+attaches `fallout-shelter-android-arm64.apk` plus `SHA256SUMS.android` to the release
+that `release.yml` just published.
+
+The APK is arm64-v8a only: every current phone is arm64, and each extra ABI is another
+full Rust compile. Run the same job locally when needed (a local `keystore.properties`
+in `gen/android/` signs it; without one Gradle leaves the APK unsigned):
+
+```bash
+cd frontend
+pnpm tauri android build --apk --ci --target aarch64
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+```
+
+Verified on the Nothing A065 against this flow: the release build signs with the
+configured key, reports `tech.evillab.fallout` / `versionCode 3092000` for 3.92.0,
+re-installs over itself without an uninstall, and renders the login screen (release
+minification included).
+
+Release builds enable R8 (`optimization { enable = true }` in the template). If a
+release APK behaves differently from a debug one — a blank webview or a dead IPC
+bridge — suspect stripped classes before anything else. Because that risk only shows up
+in a release build, a same-repository frontend PR labelled `android` runs the same job
+and publishes nothing, the way `desktop` opts into packaging.
+
+### Updating through Obtainium
+
+1. Install Obtainium once, add `https://github.com/ElderEvil/falloutProject`, pick the
+   architecture filter if asked, and allow "install unknown apps" for Obtainium.
+2. Enable its background update check (and optionally automatic installs): it polls the
+   latest release, downloads the APK asset, and installs it over the previous build.
+3. The first release install sits beside the debug APK (`.debug` package) and needs a
+   fresh login. Removing the debug app afterwards is optional; updates from then on are
+   in place.
+
 
 - **Dev loop**: `tauri.conf.json` uses `devUrl: http://127.0.0.1:5173` and
   `desktop:serve` binds 127.0.0.1. A phone needs a LAN-reachable dev server and a
@@ -156,4 +226,5 @@ Verified on the same device after the landscape pass:
 - **UI**: portrait is still locked out, and depth screens (quests, objectives) leave
   large empty columns at this width. Touch-sized targets are already in place.
 - **OAuth**: still hidden on desktop and would need an App Links/deep-link return flow.
-- **Release**: no signing keystore, AAB, or Android CI job yet.
+- **Release**: signed arm64 APK on each GitHub release (`android-ci.yml`), updated on
+  device through Obtainium. No AAB or Play listing; nothing here is store-shaped.

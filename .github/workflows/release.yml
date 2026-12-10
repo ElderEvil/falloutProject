@@ -164,3 +164,14 @@ jobs:
     secrets: inherit
     permissions:
       contents: write
+
+  build-android:
+    name: Build and attach the Android APK
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    uses: ./.github/workflows/android-ci.yml
+    with:
+      release_tag: ${{ needs.release.outputs.release_tag }}
+    secrets: inherit
+    permissions:
+      contents: write

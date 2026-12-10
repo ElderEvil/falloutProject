@@ -82,11 +82,12 @@ def merchant_for(place_key: str, window_start: datetime | None) -> CaravanMercha
 
 
 def stock_for(place_key: str, window_start: datetime | None, entry: dict) -> list[StockLine]:
-    """What the visiting merchant unloads here: one cart line, or none when its catalog has nothing.
+    """What the visiting merchant unloads here: one cart line, always a full one.
 
     Junk and medicals take the place's band as the quantity; gear is one picked SKU at ``max(1, band_low)``
-    units — one cart, one SKU, still bounded by the band. Empty means the caller falls back to the junk
-    shipment, which is what a gear merchant with nothing under ``stock_max_rarity`` should do.
+    units — one cart, one SKU, still bounded by the band. A gear merchant whose catalog holds nothing
+    under ``stock_max_rarity`` falls back to the place's junk shipment rather than an empty cart: the map
+    offers the trade and the fee is charged at departure, so an empty cart would sell nothing for caps.
     """
     merchant = merchant_for(place_key, window_start)
     digest = _seed(place_key, _window_index(window_start), merchant.id)
@@ -96,19 +97,24 @@ def stock_for(place_key: str, window_start: datetime | None, entry: dict) -> lis
         name, rarity, value = _STIMPAK
         return [StockLine(name, rarity, "stimpak", _quantity(digest, low, high), value)]
     if merchant.specialty == "junk":
-        common = shipment_items(str(entry["material"]))
-        if not common:
-            return []
-        item = common[_roll(digest, len(common))]
-        return [StockLine(item.name, "common", "junk", _quantity(digest, low, high), int(item.value))]
+        return _junk_line(str(entry["material"]), digest, low, high)
 
     candidates = _gear_catalog(merchant.specialty)
     if not candidates:
-        return []
+        return _junk_line(str(entry["material"]), digest, low, high)
     item = candidates[_roll(digest, len(candidates))]
     return [
         StockLine(str(item["name"]), str(item["rarity"]).lower(), merchant.specialty, max(1, low), int(item["value"]))
     ]
+
+
+def _junk_line(material: str, digest: bytes, low: int, high: int) -> list[StockLine]:
+    """The place's junk shipment: the junk merchant's cart, and the fallback for gear with none."""
+    common = shipment_items(material)
+    if not common:
+        return []
+    item = common[_roll(digest, len(common))]
+    return [StockLine(item.name, "common", "junk", _quantity(digest, low, high), int(item.value))]
 
 
 def _window_index(window_start: datetime | None) -> int:

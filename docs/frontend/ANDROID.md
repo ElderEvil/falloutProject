@@ -199,7 +199,9 @@ minification included).
 
 Release builds enable R8 (`optimization { enable = true }` in the template). If a
 release APK behaves differently from a debug one — a blank webview or a dead IPC
-bridge — suspect stripped classes before anything else.
+bridge — suspect stripped classes before anything else. Because that risk only shows up
+in a release build, a frontend PR labelled `android` runs the same job and publishes
+nothing, the way `desktop` opts into packaging.
 
 ### Updating through Obtainium
 

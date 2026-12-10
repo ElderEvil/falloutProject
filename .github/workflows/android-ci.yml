@@ -118,13 +118,27 @@ jobs:
 
 
           def escape(value: str) -> str:
-              """Serialize one Java properties value: backslash first, then control chars."""
-              escaped = (
-                  value.replace("\\", "\\\\")
-                  .replace("\n", "\\n")
-                  .replace("\r", "\\r")
-                  .replace("\t", "\\t")
-              )
+              """Serialize one Java properties value for Properties.load(InputStream)."""
+              parts = []
+              for char in value:
+                  if char == "\\":
+                      parts.append("\\\\")
+                  elif char == "\n":
+                      parts.append("\\n")
+                  elif char == "\r":
+                      parts.append("\\r")
+                  elif char == "\t":
+                      parts.append("\\t")
+                  elif 0x20 <= ord(char) <= 0x7E:
+                      parts.append(char)
+                  else:
+                      # The stream loader reads ISO-8859-1; keep non-ASCII as UTF-16 escapes.
+                      encoded = char.encode("utf-16-be")
+                      parts.extend(
+                          f"\\u{int.from_bytes(encoded[i : i + 2], 'big'):04x}"
+                          for i in range(0, len(encoded), 2)
+                      )
+              escaped = "".join(parts)
               # A leading space would otherwise be skipped as separator padding.
               return "\\" + escaped if escaped.startswith(" ") else escaped
 

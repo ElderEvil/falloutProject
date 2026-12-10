@@ -62,7 +62,4 @@ def test_the_cooldown_lifts_once_the_window_passes() -> None:
 
 def test_viewer_rails_win_over_a_target_that_is_also_blocked() -> None:
     # A single reason is shown: the player's own state comes first, so the fix is obvious.
-    assert (
-        reason(viewer_has_active_raid=True, target_dweller_count=1)
-        == "Your vault already has a raid in the field."
-    )
+    assert reason(viewer_has_active_raid=True, target_dweller_count=1) == "Your vault already has a raid in the field."

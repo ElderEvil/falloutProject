@@ -84,7 +84,7 @@ class DwellerRecyclingService:
             dweller.experience = 0
             dweller.health = dweller.max_health
             dweller.radiation = 0
-            dweller.happiness = 50
+            dweller.set_happiness(50)
             dweller.status = DwellerStatusEnum.IDLE
             dweller.stimpack = 0
             dweller.radaway = 0

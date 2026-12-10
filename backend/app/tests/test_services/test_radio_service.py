@@ -482,6 +482,17 @@ async def test_recruit_dweller_skips_recycling_when_override_provided(async_sess
     assert dweller.id != deleted_dweller.id
 
 
+async def test_a_named_recruit_cannot_claim_a_pool_rarity(async_session, vault) -> None:
+    override = DwellerCreateCommonOverride(first_name="Named", last_name="Legend")
+    with (
+        patch.object(game_config.radio, "legendary_chance_by_tier", new={"1": 1.0}),
+        patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 0.0}),
+    ):
+        dweller, recycled = await _recruit(async_session, vault, roll=0.0, override=override)
+    assert recycled is False
+    assert (dweller.first_name, dweller.rarity) == ("Named", RarityEnum.COMMON)
+
+
 async def test_recruit_dweller_falls_back_on_resource_conflict(async_session, vault, deleted_dweller) -> None:
     with patch.object(
         dweller_recycling_service,

@@ -92,6 +92,7 @@ A column that carries semantic data (not just a flag) but ships with a benign DB
 1. **Backfill in the SAME migration** that adds such a column, or state in the PR why the default is correct for existing rows.
 2. **Prefer `NULL` for "not populated"** over a legal default when the field is derived from a source of truth (a catalog/JSON) — `0` cannot be distinguished from a real value, `NULL` can.
 3. **Backfills are name-keyed and idempotent**: match on the canonical name (`LOWER(TRIM(name))`), update only rows still at the default, and make `downgrade()` a documented no-op. Copy `2026_09_19_0002`.
+4. **Keep a new `NOT NULL` column's server default for one release.** Migrations run in a Job before the images roll, so the previous pods keep inserting without naming the column for the whole rollout; dropping the default in the same migration turns those inserts into `NOT NULL` violations. Remove it in a follow-up once no old pod can write — `2026_12_03_0003` shipped exactly this bug.
 
 Catalog-backed `Weapon`/`Outfit`/`Junk` rows must be built through `backend/app/utils/item_factory.py` — a direct constructor call drops every catalog-owned column while still persisting and rendering normally. The factory normalizes `rarity` to `RarityEnum` (raw catalog strings are safe there); `backend/app/tests/test_architecture/test_item_factory_guard.py` fails the suite on any bypass, with a baseline that must shrink.
 

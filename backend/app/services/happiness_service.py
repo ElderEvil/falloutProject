@@ -24,7 +24,6 @@ from app.services.radio_service import RadioService
 from app.utils.exceptions import ResourceNotFoundException
 from app.utils.happiness import (
     DwellerSituation,
-    clamp_happiness,
     contentment_target,
     drift_share,
     resource_state_from_ratios,
@@ -177,7 +176,8 @@ class HappinessService:
 
             # Apply change
             old_happiness = dweller.happiness
-            dweller.sqlmodel_update({"happiness": clamp_happiness(dweller.happiness + change)})
+            # The drift is a fraction of the gap, so the int alone would truncate it every tick.
+            dweller.set_happiness(dweller.effective_happiness + change)
             actual_change = dweller.happiness - old_happiness
 
             # Update stats
@@ -331,7 +331,7 @@ class HappinessService:
                 rivals_by_dweller=rivals_by_dweller,
             )
         )
-        return (target - dweller.happiness) * drift_share(tick_multiplier)
+        return (target - dweller.effective_happiness) * drift_share(tick_multiplier)
 
     @staticmethod
     async def _calculate_happiness_change(
@@ -369,7 +369,7 @@ class HappinessService:
                 dwellers_by_room=dwellers_by_room,
                 rivals_by_dweller=rivals_by_dweller,
             )
-        return (target - dweller.happiness) * drift_share(tick_multiplier)
+        return (target - dweller.effective_happiness) * drift_share(tick_multiplier)
 
     @staticmethod
     async def get_happiness_modifiers(

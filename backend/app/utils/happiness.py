@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import floor
 
 from app.core.game_config import game_config
 
@@ -14,6 +15,21 @@ HAPPINESS_CEILING = 100.0
 def clamp_happiness(value: float) -> float:
     """Persisted happiness bounds, shared by every write path so none lands below the tick's floor."""
     return max(HAPPINESS_FLOOR, min(HAPPINESS_CEILING, value))
+
+
+def split_happiness(value: float) -> tuple[int, float]:
+    """Split a clamped value into the stored int and the sub-point remainder.
+
+    Happiness is an int while a tick's drift is a fraction of the gap to its target (0.05 by
+    default), so a dweller five points short gains 0.25 and truncates it every tick: it sits
+    below a positive target forever. The caller stores both parts and adds the remainder back
+    on the next tick. A value already on a bound carries nothing, since it has no headroom.
+    """
+    clamped = clamp_happiness(value)
+    if clamped <= HAPPINESS_FLOOR or clamped >= HAPPINESS_CEILING:
+        return int(clamped), 0.0
+    whole = floor(clamped)
+    return whole, clamped - whole
 
 
 RESOURCE_OK = "ok"

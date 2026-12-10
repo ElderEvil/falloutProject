@@ -30,10 +30,10 @@ async def apply_chat_happiness(
         raise VaultOperationException(detail="Dweller is not assigned to a vault")
     vault = await vault_crud.get(db_session, vault_id)
 
-    # Apply delta with clamping (10..100 for dwellers)
+    # Apply delta with clamping (10..100 for dwellers); the split preserves an additive fraction.
     old_happiness = dweller.happiness
-    new_happiness = max(DWELLER_HAPPINESS_MIN, min(DWELLER_HAPPINESS_MAX, old_happiness + delta))
-    dweller.happiness = new_happiness
+    dweller.set_happiness(dweller.effective_happiness + delta)
+    new_happiness = dweller.happiness
 
     # Flush to ensure updated happiness is visible in next query
     await db_session.flush()

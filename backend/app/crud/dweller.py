@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Float, Row, case, cast, exists, func, update
+from sqlalchemy import Float, Row, String, case, cast, exists, func, literal, union_all, update
 from sqlalchemy.orm import joinedload, selectinload
 from sqlmodel import and_, col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -409,6 +409,36 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         """Count dwellers still alive in a vault (soft-deleted and dead excluded)."""
         return await self.count_alive_in_vault(db_session, vault_id)
 
+    async def count_living_dimensions(self, db_session: AsyncSession, vault_id: UUID) -> dict[tuple[str, str], int]:
+        """Every population slice in one statement, so a total and its buckets share one snapshot.
+
+        The summary pairs a total with five breakdowns; read as six statements under READ COMMITTED
+        they can disagree the moment a dweller is born, dies or leaves between them. One UNION ALL
+        statement takes one snapshot and one round trip.
+        """
+        parts = [
+            select(
+                literal(dimension).label("dimension"),
+                cast(column, String).label("value"),
+                func.count(self.model.id).label("count"),
+            )
+            .where(*self._living_conditions(vault_id))
+            .group_by(cast(column, String))
+            for dimension, column in (
+                ("age_group", self.model.age_group),
+                ("gender", self.model.gender),
+                ("race", self.model.visual_attributes["race"].as_string()),
+                ("rarity", self.model.rarity),
+                ("status", self.model.status),
+            )
+        ]
+        rows = (await db_session.execute(union_all(*parts))).all()
+        counts: dict[tuple[str, str], int] = {}
+        for dimension, value, count in rows:
+            key = (str(dimension), str(value.value if hasattr(value, "value") else value))
+            counts[key] = counts.get(key, 0) + int(count)
+        return counts
+
     async def count_living_by_gender(self, db_session: AsyncSession, vault_id: UUID) -> dict[str, int]:
         """Count living dwellers per gender in one vault."""
         query = (
@@ -798,7 +828,11 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         """
         gender = obj_in.gender if obj_in else None
         has_custom_name = bool(obj_in and (obj_in.first_name is not None or obj_in.last_name is not None))
-        if rarity in (RarityEnum.RARE, RarityEnum.LEGENDARY) and not has_custom_name:
+        if has_custom_name and rarity in (RarityEnum.RARE, RarityEnum.LEGENDARY):
+            # A player-chosen name reserves no template, so the finite pool cannot bound a tier it
+            # never supplied: curated rarity comes only from the pool (GAME_MECHANICS "Radio").
+            rarity = RarityEnum.COMMON
+        if rarity in (RarityEnum.RARE, RarityEnum.LEGENDARY):
             rng = random.Random(seed) if seed is not None else None
             active_names = await self.lock_vault_for_template(db_session, vault_id)
             template = game_data_store.pick_template(

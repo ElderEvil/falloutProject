@@ -24,6 +24,7 @@ from app.core.enums import (
 from app.models.base import BaseUUIDModel, SoftDeleteMixin, SPECIALModel, TimeStampMixin
 from app.options.pet_modifiers import pet_modifiers_for
 from app.utils.dweller_assets import is_default_dweller_image, resolve_dweller_image_urls
+from app.utils.happiness import split_happiness
 from app.utils.types import UTCDateTime
 
 BIO_MAX_CHARS = 2_048
@@ -72,6 +73,19 @@ class DwellerBaseWithoutStats(SQLModel):
     health: int = Field(default=50, ge=0, le=1_500)
     radiation: int = Field(default=0, ge=0, le=1_500)  # saturates at max_health
     happiness: int = Field(default=50, ge=0, le=100)
+    # The sub-point part of a drift the int above cannot hold; added back on the next tick.
+    happiness_remainder: float = Field(
+        default=0.0, ge=0.0, lt=1.0, sa_column=sa.Column(sa.Float, nullable=False, server_default=sa.text("0"))
+    )
+
+    @property
+    def effective_happiness(self) -> float:
+        """The persisted int plus the sub-point carry the next tick must see."""
+        return self.happiness + self.happiness_remainder
+
+    def set_happiness(self, value: float) -> None:
+        """Persist an effective value; the split clamps to the tick's floor/ceiling and drops a bound's carry."""
+        self.happiness, self.happiness_remainder = split_happiness(value)
 
     @property
     def effective_max_health(self) -> int:

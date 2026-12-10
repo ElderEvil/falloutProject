@@ -108,6 +108,20 @@ class TestSummarize:
         assert races["unknown"] == 2
         assert sum(races.values()) == summary.total == 2
 
+    async def test_every_slice_agrees_with_the_total(self, async_session: AsyncSession, vault, dweller_data: dict):
+        await _add(async_session, vault, dweller_data, first_name="Ann", gender=GenderEnum.FEMALE)
+        await _add(async_session, vault, dweller_data, first_name="Bob", gender=GenderEnum.MALE)
+        dead = await _add(async_session, vault, dweller_data, first_name="Gone")
+        dead.is_dead = True
+        async_session.add(dead)
+        await async_session.commit()
+
+        summary = await population.summarize(async_session, vault)
+
+        assert summary.total == 2
+        for buckets in (summary.by_age_group, summary.by_gender, summary.by_race, summary.by_rarity):
+            assert sum(bucket.count for bucket in buckets) == summary.total
+
     async def test_capacity_comes_from_the_vault_ceiling(self, async_session: AsyncSession, vault, dweller_data: dict):
         vault.population_max = 42
         async_session.add(vault)

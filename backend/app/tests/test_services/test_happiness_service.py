@@ -193,6 +193,27 @@ class TestHappinessService:
         dweller_get.assert_not_awaited()
         assert stats["dwellers_processed"] >= 2
 
+    async def test_sub_point_drift_persists_between_ticks(
+        self, async_session: AsyncSession, vault: Vault, working_dweller: Dweller
+    ) -> None:
+        start = working_dweller.happiness
+        with patch.object(HappinessService, "_calculate_happiness_change", new=AsyncMock(return_value=0.25)):
+            await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
+            await async_session.refresh(working_dweller)
+            assert working_dweller.happiness_remainder == pytest.approx(0.25)
+            for _ in range(3):
+                await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
+        await async_session.refresh(working_dweller)
+        assert (working_dweller.happiness, working_dweller.happiness_remainder) == (start + 1, 0.0)
+
+    async def test_drift_gap_includes_the_remainder(
+        self, async_session: AsyncSession, working_dweller: Dweller
+    ) -> None:
+        working_dweller.happiness = 65
+        working_dweller.happiness_remainder = 0.5
+        change = await HappinessService._calculate_happiness_change(async_session, working_dweller, {}, 60, target=65)
+        assert change == pytest.approx(-0.025)
+
     async def test_low_resources_reduces_happiness(self, async_session: AsyncSession, vault: Vault, working_dweller):
         await _set_resources(async_session, vault, level=15)
         initial_happiness = working_dweller.happiness
@@ -395,7 +416,10 @@ class TestHappinessService:
         await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
         await async_session.refresh(dweller)
         await async_session.refresh(no_pet_dweller)
-        assert dweller.happiness > no_pet_dweller.happiness
+        # Drift is fractional, so compare the effective value the tick carries, not the truncated int.
+        with_pet = dweller.happiness + dweller.happiness_remainder
+        without_pet = no_pet_dweller.happiness + no_pet_dweller.happiness_remainder
+        assert with_pet > without_pet
 
 
 @pytest.mark.asyncio

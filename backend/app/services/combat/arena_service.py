@@ -841,11 +841,11 @@ class ArenaService:
         # Happiness swing instead of caps: the winning team feels great, the losing one is sour.
         for participant in winner_team:
             if participant.dweller is not None:
-                participant.dweller.happiness = min(100, participant.dweller.happiness + HAPPINESS_WIN)
+                participant.dweller.set_happiness(participant.dweller.effective_happiness + HAPPINESS_WIN)
                 db_session.add(participant.dweller)
         for participant in loser_team:
             if participant.dweller is not None:
-                participant.dweller.happiness = max(10, participant.dweller.happiness - HAPPINESS_LOSE)
+                participant.dweller.set_happiness(participant.dweller.effective_happiness - HAPPINESS_LOSE)
                 db_session.add(participant.dweller)
         winning_dwellers = [participant.dweller for participant in winner_team if participant.dweller is not None]
         reward_messages = []
@@ -935,7 +935,7 @@ class ArenaService:
         if vault.arena_morale_awarded_at is not None and now - as_utc(vault.arena_morale_awarded_at) < cooldown:
             return False
         for member in await crud_dweller.get_living_in_vault(db_session, vault.id):
-            member.happiness = min(100, member.happiness + bonus)
+            member.set_happiness(member.effective_happiness + bonus)
             db_session.add(member)
         vault.arena_morale_awarded_at = now
         db_session.add(vault)

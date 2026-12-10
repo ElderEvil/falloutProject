@@ -170,14 +170,42 @@ async def test_buy_refuses_chems_when_no_dweller_can_carry_them(
     await _fresh_visit(async_session, caravan_vault)
     before = caravan_vault.bottle_caps
 
-    async def no_carriers(*args: object, **kwargs: object) -> list[object]:
-        return []
-
-    monkeypatch.setattr(visit_service.dweller_crud, "get_multi_by_vault", no_carriers)
     with pytest.raises(ValidationException, match="carry chems"):
         await visit_service.buy(async_session, caravan_vault, "Stimpak", 1)
     await async_session.refresh(caravan_vault)
     assert caravan_vault.bottle_caps == before
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_buy_late_failure_rolls_back_caps_and_sold(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A grant failure after the debit must leave the caps, the shelf and the event untouched."""
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
+    visit = await _fresh_visit(async_session, caravan_vault)
+    line = visit.stock[0]
+    before = caravan_vault.bottle_caps
+    before_sold = dict(visit.sold)
+
+    async def explode(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise RuntimeError("grant failed after the debit")
+
+    emit = AsyncMock()
+    monkeypatch.setattr(visit_service, "grant_item", explode)
+    monkeypatch.setattr(visit_service.event_bus, "emit", emit)
+
+    with pytest.raises(RuntimeError, match="grant failed after the debit"):
+        await visit_service.buy(async_session, caravan_vault, line["item_name"], 1)
+    await async_session.rollback()
+
+    await async_session.refresh(caravan_vault)
+    await async_session.refresh(visit)
+    assert caravan_vault.bottle_caps == before
+    assert visit.sold == before_sold
+    emit.assert_not_awaited()
 
 
 @pytest.mark.usefixtures("default_world_snapshot")

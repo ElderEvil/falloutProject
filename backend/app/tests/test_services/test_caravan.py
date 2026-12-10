@@ -246,6 +246,47 @@ async def test_resolution_pays_a_common_shipment_and_starts_the_cooldown(
 
 
 @pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_return_write_failure_after_arrival_rolls_back_loot_and_cooldown(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stock, cooldown and return status are one transaction: a late arrival failure leaves no trace."""
+    from unittest.mock import AsyncMock
+
+    from app.crud import exploration as crud_exploration
+    from app.services.exploration.coordinator import exploration_coordinator
+    from app.services.exploration.event_service import event_service
+    from app.services.exploration.locking import lock_exploration_with_vault_claim
+
+    location, state = await _register_place(async_session, vault, dweller)
+    await _park_window(async_session, state, "Megaton", "crazy_wolfgang")
+    exploration = await _trade(async_session, vault, dweller, location)
+    loot_before = list(exploration.loot_collected)
+    cooldown_before = state.shopping_available_at
+
+    async def fail_after_return_write(
+        db_session: AsyncSession, exploration_id, *, recalled: bool = False, arrived: bool = False
+    ):
+        await lock_exploration_with_vault_claim(db_session, exploration_id)
+        await crud_exploration.start_return(db_session, exploration_id=exploration_id, recalled=recalled)
+        raise RuntimeError("arrival failed after the return write")
+
+    publish = AsyncMock()
+    monkeypatch.setattr(exploration_coordinator, "start_return", fail_after_return_write)
+    monkeypatch.setattr(event_service, "publish_sse", publish)
+
+    with pytest.raises(RuntimeError, match="after the return write"):
+        await resolve_dispatch_arrival(async_session, exploration.id, arrived=True)
+    await async_session.rollback()
+
+    await async_session.refresh(exploration)
+    await async_session.refresh(state)
+    assert exploration.loot_collected == loot_before
+    assert exploration.status != ExplorationStatus.RETURNING
+    assert state.shopping_available_at == cooldown_before
+    publish.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
 async def test_resolution_delivers_the_merchant_the_map_advertised(
     async_session: AsyncSession, vault: Vault, dweller: Dweller
 ) -> None:

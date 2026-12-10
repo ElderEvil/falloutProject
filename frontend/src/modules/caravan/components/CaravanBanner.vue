@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { useCountdown } from '@/core/composables/useCountdown'
+import { usePolling } from '@/core/composables/usePolling'
 import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import { useCaravanStore } from '../stores/caravan'
 
@@ -25,20 +26,11 @@ const departureLabel = computed(() =>
     : formatDuration(secondsLeft.value, { omitZeroHours: true, suffix: 'left' })
 )
 
-let timer: ReturnType<typeof setInterval> | null = null
-
 async function refresh(): Promise<void> {
   if (props.vaultId) await store.load(props.vaultId)
 }
 
-onMounted(async () => {
-  await refresh()
-  timer = setInterval(() => void refresh(), 60_000)
-})
-
-onUnmounted(() => {
-  if (timer) clearInterval(timer)
-})
+usePolling(refresh, { interval: 60_000 })
 
 watch(
   () => props.vaultId,

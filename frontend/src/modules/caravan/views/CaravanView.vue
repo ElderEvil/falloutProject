@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
+import { usePolling } from '@/core/composables/usePolling'
 import { useToast } from '@/core/composables/useToast'
 import CaravanShop from '../components/CaravanShop.vue'
 import { useCaravanStore } from '../stores/caravan'
@@ -25,17 +26,7 @@ async function buy(itemName: string, quantity: number): Promise<void> {
     toast.success(`${receipt.quantity} × ${receipt.item_name} for ${receipt.caps_spent} caps`)
 }
 
-let timer: ReturnType<typeof setInterval> | null = null
-
-onMounted(async () => {
-  await refresh()
-  // The schedule is derived server-side, so a slow tick is enough to notice the trader leave.
-  timer = setInterval(() => void refresh(), 60_000)
-})
-
-onUnmounted(() => {
-  if (timer) clearInterval(timer)
-})
+usePolling(refresh, { interval: 60_000 })
 
 watch(vaultId, () => void refresh())
 </script>

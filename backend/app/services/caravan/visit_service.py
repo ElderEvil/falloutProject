@@ -18,10 +18,12 @@ from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 
+from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.crud.caravan_visit import caravan_visit_crud
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.storage import storage as storage_crud
+from app.crud.vault import vault as vault_crud
 from app.models.caravan_visit import CaravanVisit
 from app.schemas.caravan import (
     CaravanMerchantRead,
@@ -33,7 +35,7 @@ from app.services.catalog_service import load_junk_items, load_outfits, load_wea
 from app.services.exploration.caravan_merchants import CARAVAN_ORDER, CaravanMerchant, merchants
 from app.services.rewards.items import grant_item
 from app.services.vault.economy import withdraw_caps
-from app.utils.exceptions import ValidationException, ensure_found
+from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
 from app.utils.reward_delivery import defer_reward_delivery
 from app.utils.time import utcnow
 
@@ -78,18 +80,19 @@ def schedule_for(vault_id: UUID, now: datetime) -> CaravanSchedule:
 
 async def current_visit(db_session: AsyncSession, vault: Vault) -> CaravanVisit | None:
     """The window's row, frozen on the first read inside it; None while the caravan is away."""
-    schedule = schedule_for(vault.id, utcnow())
+    vault_id = vault.id
+    schedule = schedule_for(vault_id, utcnow())
     if not schedule.in_town:
         return None
-    visit = await caravan_visit_crud.get_by_window(db_session, vault.id, schedule.arrival)
+    visit = await caravan_visit_crud.get_by_window(db_session, vault_id, schedule.arrival)
     if visit is not None:
         return visit
     visit = CaravanVisit(
-        vault_id=vault.id,
+        vault_id=vault_id,
         merchant_id=schedule.merchant.id,
         window_start=schedule.arrival,
         window_end=schedule.departure,
-        stock=_stock_for(vault.id, schedule),
+        stock=_stock_for(vault_id, schedule),
         sold={},
     )
     db_session.add(visit)
@@ -98,8 +101,10 @@ async def current_visit(db_session: AsyncSession, vault: Vault) -> CaravanVisit 
     except IntegrityError:
         # A concurrent first read won the window; its row is the shelf, not ours.
         await db_session.rollback()
-        frozen = await caravan_visit_crud.get_by_window(db_session, vault.id, schedule.arrival)
-        return ensure_found(frozen, CaravanVisit, identifier=vault.id, identifier_type="vault_id")
+        # The rollback expires `vault`; reload it before later state/buy reads its caps.
+        await db_session.refresh(vault)
+        frozen = await caravan_visit_crud.get_by_window(db_session, vault_id, schedule.arrival)
+        return ensure_found(frozen, CaravanVisit, identifier=vault_id, identifier_type="vault_id")
     return visit
 
 
@@ -139,6 +144,16 @@ async def buy(db_session: AsyncSession, vault: Vault, item_name: str, quantity: 
     visit = await current_visit(db_session, vault)
     if visit is None:
         raise ValidationException("The caravan is not in town")
+    # current_visit may have committed a freshly frozen shelf, so a concurrent buy can already
+    # have moved sold. Lock the visit and wallet before validating stock and caps.
+    visit_id = visit.id
+    locked_visit = await caravan_visit_crud.get_for_update(db_session, visit_id)
+    visit = ensure_found(locked_visit, CaravanVisit, identifier=visit_id)
+    locked_vault = await vault_crud.get_for_update(db_session, vault.id)
+    if locked_vault is None:
+        raise ValidationException("The vault no longer exists")
+    vault = locked_vault
+
     line = next((entry for entry in visit.stock if entry["item_name"] == item_name), None)
     if line is None:
         raise ValidationException("The caravan does not carry that")
@@ -155,7 +170,7 @@ async def buy(db_session: AsyncSession, vault: Vault, item_name: str, quantity: 
     # Deferred: the caps debit is uncommitted, and a collection event would hand a second session the
     # vault lock this transaction holds. One commit at the end also makes the sale all-or-nothing.
     async with defer_reward_delivery(db_session):
-        await grant_item(
+        granted = await grant_item(
             db_session,
             vault.id,
             {
@@ -167,10 +182,14 @@ async def buy(db_session: AsyncSession, vault: Vault, item_name: str, quantity: 
                 "quantity": quantity,
             },
         )
+    if granted.get("amount", 0) < quantity:
+        raise ResourceConflictException("The vault could not receive the purchase")
     # Reassign rather than mutate: a JSON column only reports a change on assignment.
     visit.sold = {**visit.sold, item_name: sold + quantity}
     db_session.add(visit)
     await db_session.commit()
+    # The deferred grant suppressed ITEM_COLLECTED; deliver it once the caps and item are durable.
+    await event_bus.emit(GameEvent.ITEM_COLLECTED, vault.id, {"item_type": line["item_type"], "amount": quantity})
     await db_session.refresh(vault)
     return CaravanVisitBuyRead(
         item_name=item_name,
@@ -193,7 +212,10 @@ async def _ensure_can_receive(db_session: AsyncSession, vault: Vault, line: dict
             raise ValidationException("Nobody in the vault can carry chems yet")
         return
     storage = await storage_crud.get_by_vault(db_session, vault.id)
-    if storage is not None and storage.max_space - storage.used_space < quantity:
+    if storage is None:
+        raise ValidationException("No shelf space in storage for that")
+    available = await storage_crud.get_available_space(db_session, storage.id)
+    if available < quantity:
         raise ValidationException("No shelf space in storage for that")
 
 

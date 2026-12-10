@@ -156,11 +156,7 @@ const rarityTone: Record<string, string> = {
               class="w-12 px-1 py-1 text-right text-sm tabular-nums"
               @update:model-value="setQuantity(line, Number($event))"
             />
-            <Button
-              size="sm"
-              :disabled="!canAfford(line) || busyItem === line.item_name"
-              @click="buy(line)"
-            >
+            <Button size="sm" :disabled="!canAfford(line) || !!busyItem" @click="buy(line)">
               {{ line.remaining === 0 ? 'SOLD' : 'BUY' }}
             </Button>
           </div>

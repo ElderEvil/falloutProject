@@ -1101,7 +1101,7 @@ reroll the shelf.
 
 ### The visiting caravan
 
-The same traders also come to the vault, as a page under `/vaults/{vault_id}/caravan`. The schedule is
+The same traders also come to the vault, as a page under `/vault/:id/caravan`. The schedule is
 derived, never stored: a period index (`CARAVAN_ARRIVAL_PERIOD_HOURS`, default 8 h) with a per-vault
 crc32 offset inside the period's slack places the arrival, the trader is
 `CARAVAN_ORDER[(period_index + crc32(vault_id) % 4) % 4]`, and the stay lasts `CARAVAN_STAY_HOURS`
@@ -1110,9 +1110,10 @@ answerable and the circuit advances on its own.
 
 The shelf cannot be derived, because a retried request must see what it saw and sales must be
 remembered. The first read inside a window freezes a `caravanvisit` row — unique on
-`(vault_id, window_start)`, `stock` and `sold` as JSON — and later reads use it. Stock is
+`(vault_id, window_start)`, `stock` and `sold` as JSON — and later reads use it. Stock is up to
 `CARAVAN_STOCK_SIZE` (4) distinct SKUs from the merchant's catalog under `CARAVAN_STOCK_MAX_RARITY`,
 picked and quantitied by a SHA-256 of `(vault_id, window_start, merchant_id)`, never `random`. Buying
 charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_caps`, grants through
-`grant_item`, and records the sale in `sold`; the whole purchase is one transaction, and the grant is
-deferred so no collection event fires while the caps debit is uncommitted.
+`grant_item`, and records the sale in `sold`; the whole purchase is one transaction. The grant is
+deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
+once the purchase commits.

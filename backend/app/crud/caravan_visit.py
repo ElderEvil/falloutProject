@@ -27,5 +27,15 @@ class CRUDCaravanVisit:
         )
         return result.scalar_one_or_none()
 
+    async def get_for_update(self, db_session: AsyncSession, visit_id: UUID) -> CaravanVisit | None:
+        """One visit row locked FOR UPDATE so a purchase validates and writes the same stock."""
+        result = await db_session.execute(
+            select(CaravanVisit)
+            .where(CaravanVisit.id == visit_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
 
 caravan_visit_crud = CRUDCaravanVisit()

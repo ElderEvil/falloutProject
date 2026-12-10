@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.95.1 (2026-12-10)
+
+### Bug Fixes
+
+* **android:** give the publish job an explicit repo ([#1783](https://github.com/ElderEvil/falloutProject/issues/1783)) 7a16ce8
+
 ## 3.95.0 (2026-12-10)
 
 ### Features

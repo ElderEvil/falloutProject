@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.94.0 (2026-12-10)
+
+### Features
+
+* **storage:** show spare gear as two plans instead of a ranking ([#1777](https://github.com/ElderEvil/falloutProject/issues/1777)) 492599e
+
 ## 3.93.0 (2026-12-10)
 
 ### Features

@@ -156,8 +156,9 @@ applicationId** and is signed by the **same key**. Both are therefore permanent
 decisions:
 
 - `applicationId` is `tech.evillab.fallout`; debug builds add `.debug`, so the first
-  switch from a debug APK to a release APK needs one uninstall (vault data is
-  server-side, only the local session is lost).
+  release APK installs beside the debug app rather than over it. It starts with a fresh
+  login (vault data is server-side); the release install does not require removing the
+  debug app first, and you can keep or remove it afterwards.
 - The release key is one keystore, kept forever. Rotating it means every user must
   uninstall before updating.
 - `versionCode` is derived by Tauri as `major*1_000_000 + minor*1_000 + patch` from
@@ -200,8 +201,8 @@ minification included).
 Release builds enable R8 (`optimization { enable = true }` in the template). If a
 release APK behaves differently from a debug one — a blank webview or a dead IPC
 bridge — suspect stripped classes before anything else. Because that risk only shows up
-in a release build, a frontend PR labelled `android` runs the same job and publishes
-nothing, the way `desktop` opts into packaging.
+in a release build, a same-repository frontend PR labelled `android` runs the same job
+and publishes nothing, the way `desktop` opts into packaging.
 
 ### Updating through Obtainium
 
@@ -209,8 +210,9 @@ nothing, the way `desktop` opts into packaging.
    architecture filter if asked, and allow "install unknown apps" for Obtainium.
 2. Enable its background update check (and optionally automatic installs): it polls the
    latest release, downloads the APK asset, and installs it over the previous build.
-3. The first install of a release build replaces the debug APK (`.debug` package) only
-   after an uninstall; updates from then on are in place.
+3. The first release install sits beside the debug APK (`.debug` package) and needs a
+   fresh login. Removing the debug app afterwards is optional; updates from then on are
+   in place.
 
 
 - **Dev loop**: `tauri.conf.json` uses `devUrl: http://127.0.0.1:5173` and

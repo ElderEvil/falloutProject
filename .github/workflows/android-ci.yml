@@ -4,7 +4,8 @@ on:
   # Packaging is opt-in on PRs, the same way desktop-ci is: the job recompiles the Rust
   # shell for arm64 and cannot boot the result on the runner, so it only proves that the
   # APK signs and packages. Run it for a release (workflow_call), on demand
-  # (workflow_dispatch), or on a PR that says it touches the shell: add the `android` label.
+  # (workflow_dispatch), or on a same-repository PR that says it touches the shell: add
+  # the `android` label. Fork PRs never receive the signing secrets, so they are excluded.
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
@@ -19,7 +20,7 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-${{ github.workflow }}-${{ inputs.release_tag || github.ref }}
@@ -28,8 +29,12 @@ concurrency:
 jobs:
   apk:
     name: arm64 release APK
-    # Only an explicit opt-in on PRs; release and manual runs always build.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'android')
+    # Only an explicit opt-in on same-repository PRs; release and manual runs always build.
+    # A fork PR cannot read the signing secrets, so it must not enter this job at all.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.labels.*.name, 'android'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
@@ -107,11 +112,33 @@ jobs:
           # over the previous one.
           test -n "$ANDROID_KEY_BASE64" || { echo "::error::ANDROID_KEY_BASE64 is not set"; exit 1; }
           printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          cat > src-tauri/gen/android/keystore.properties <<EOF
-          storeFile=$RUNNER_TEMP/release.jks
-          keyAlias=$ANDROID_KEY_ALIAS
-          password=$ANDROID_KEY_PASSWORD
-          EOF
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+
+          def escape(value: str) -> str:
+              """Serialize one Java properties value: backslash first, then control chars."""
+              escaped = (
+                  value.replace("\\", "\\\\")
+                  .replace("\n", "\\n")
+                  .replace("\r", "\\r")
+                  .replace("\t", "\\t")
+              )
+              # A leading space would otherwise be skipped as separator padding.
+              return "\\" + escaped if escaped.startswith(" ") else escaped
+
+
+          properties = {
+              "storeFile": f"{os.environ['RUNNER_TEMP']}/release.jks",
+              "keyAlias": os.environ["ANDROID_KEY_ALIAS"],
+              "password": os.environ["ANDROID_KEY_PASSWORD"],
+          }
+          Path("src-tauri/gen/android/keystore.properties").write_text(
+              "\n".join(f"{key}={escape(value)}" for key, value in properties.items()) + "\n",
+              encoding="utf-8",
+          )
+          PY
 
       - name: Build the release APK
         run: pnpm tauri android build --apk --ci --target aarch64
@@ -140,12 +167,27 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  publish:
+    name: Attach the APK to the release
+    needs: apk
+    if: inputs.release_tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      # Packaging is read-only; only this publish step may write the release.
+      contents: write
+    steps:
+      - name: Download the packaged APK
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: fallout-android-arm64-${{ github.sha }}
+          path: android-out
+
       - name: Attach the APK to the release
-        if: inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        working-directory: frontend/android-out
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        working-directory: android-out
         run: |
-          gh release upload --clobber "${{ inputs.release_tag }}" \
+          gh release upload --clobber "$RELEASE_TAG" \
             fallout-shelter-android-arm64.apk SHA256SUMS.android
-          gh release view "${{ inputs.release_tag }}" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'

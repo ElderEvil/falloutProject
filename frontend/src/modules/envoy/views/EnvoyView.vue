@@ -15,7 +15,6 @@ import { useToast } from '@/core/composables/useToast'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
-import TradingPostPanel from '@/modules/trading/components/TradingPostPanel.vue'
 import EnvoyDispatchDialog, { type DispatchOffer } from '../components/EnvoyDispatchDialog.vue'
 import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
@@ -331,9 +330,6 @@ watch(vaultId, async () => {
                   {{ envoyStore.pendingIncomingCount }}
                 </Badge>
               </TabsTrigger>
-              <TabsTrigger value="labour" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
-                LABOUR
-              </TabsTrigger>
               <TabsTrigger value="log" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
                 LOG
               </TabsTrigger>
@@ -370,10 +366,6 @@ watch(vaultId, async () => {
               :busy="envoyStore.acting"
               @respond="openResponse"
             />
-          </TabsContent>
-
-          <TabsContent value="labour" class="pt-4">
-            <TradingPostPanel :vault-id="vaultId" />
           </TabsContent>
 
           <TabsContent value="log" class="pt-4">

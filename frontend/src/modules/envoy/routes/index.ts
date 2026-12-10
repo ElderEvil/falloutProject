@@ -14,9 +14,4 @@ export const envoyRoutes: RouteRecordRaw[] = [
       return true
     },
   },
-  {
-    // Old links and bookmarks keep working; the Trading Post is the LABOUR tab now.
-    path: '/vault/:id/trading',
-    redirect: (to) => ({ name: 'envoyTerminal', params: { id: to.params.id } }),
-  },
 ]

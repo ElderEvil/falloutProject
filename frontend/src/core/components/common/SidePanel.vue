@@ -107,8 +107,7 @@ const navItems = computed((): NavItem[] => {
       path: `/vault/${vaultId.value}/world-event`,
     })
   }
-  // Envoy Terminal replaces the Trading Post entry (the post is its LABOUR tab) and
-  // follows the same gated pattern: no entry while vault diplomacy ships dark.
+  // Envoy Terminal follows the same gated pattern: no entry while vault diplomacy ships dark.
   if (featureFlags.vaultDiplomacy) {
     navItems.push({
       id: 'envoy',

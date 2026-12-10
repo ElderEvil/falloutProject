@@ -182,12 +182,15 @@ const xpPerSurvivor = computed(() => clearState.value?.xp_per_survivor ?? 0)
 
 const lootSummary = computed(() => lootPreview.value.map(lootEntryLabel).join(', '))
 
-// Caravan offer (issue 1493): one material, a flat fee, and the single reason it is refused.
+// Caravan offer (issue 1493): the visiting Canterbury merchant, what the cart hauls, a flat fee, and
+// the single reason it is refused.
 const caravan = computed(() => props.location?.caravan ?? null)
 const isTrade = computed(() => props.location?.action === 'trade')
 const caravanReady = computed(() => caravan.value !== null && caravan.value.refusal_reason === null)
-const caravanMaterial = computed(() =>
-  (caravan.value?.material ?? '').replace(/\b\w/g, (char) => char.toUpperCase())
+const caravanMerchant = computed(() => caravan.value?.merchant_name ?? '')
+const caravanTrade = computed(() => caravan.value?.merchant_title ?? '')
+const caravanStock = computed(() =>
+  (caravan.value?.stock ?? []).map((line) => `${line.quantity} × ${line.item_name}`).join(', '),
 )
 const caravanBand = computed(() =>
   caravan.value ? `${caravan.value.band[0]}–${caravan.value.band[1]} per trip` : ''
@@ -582,8 +585,16 @@ function dwellerDisplayName(first: string, last: string | null) {
           </div>
           <dl class="mt-3 grid grid-cols-2 gap-3 text-xs">
             <div>
-              <dt class="text-theme-primary/50">Shipment</dt>
-              <dd class="font-semibold text-theme-primary">{{ caravanMaterial }}</dd>
+              <dt class="text-theme-primary/50">Trader</dt>
+              <dd class="font-semibold text-theme-primary">{{ caravanMerchant }}</dd>
+            </div>
+            <div>
+              <dt class="text-theme-primary/50">Trades in</dt>
+              <dd class="font-semibold text-theme-primary">{{ caravanTrade }}</dd>
+            </div>
+            <div class="col-span-2">
+              <dt class="text-theme-primary/50">Hauling</dt>
+              <dd class="font-semibold text-theme-primary">{{ caravanStock }}</dd>
             </div>
             <div>
               <dt class="text-theme-primary/50">Fee</dt>

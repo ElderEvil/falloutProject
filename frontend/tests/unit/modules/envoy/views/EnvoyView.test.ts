@@ -168,7 +168,6 @@ async function mountView(vault = 'vault-1') {
           template:
             '<header><h1>{{ title }}</h1><p>{{ subtitle }}</p><slot name="actions" /></header>',
         },
-        TradingPostPanel: true,
       },
     },
   })
@@ -199,7 +198,7 @@ describe('EnvoyView', () => {
     expect(wrapper.text()).toContain('ENVOY TERMINAL')
     expect(wrapper.text()).toContain('Inter-vault relations · emergency band 47.2')
     const tabs = wrapper.findAll('button').map((button) => button.text())
-    for (const label of ['SIGNALS', 'RAIDS', 'INBOX', 'LABOUR', 'LOG']) {
+    for (const label of ['SIGNALS', 'RAIDS', 'INBOX', 'LOG']) {
       expect(tabs.some((text) => text.startsWith(label))).toBe(true)
     }
     expect(wrapper.text()).toContain('VAULT 7')

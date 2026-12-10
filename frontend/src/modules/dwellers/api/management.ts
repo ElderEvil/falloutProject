@@ -17,7 +17,7 @@ export function softDelete(dwellerId: string): Promise<Dweller> {
   return apiPost<Dweller>(`/api/v1/dwellers/${dwellerId}/soft-delete`)
 }
 
-/** Soft-deleted dwellers still trading at the post; restoring one returns them to the vault. */
+/** Soft-deleted dwellers awaiting reclaim; restoring one returns them to the vault. */
 export function getDeletedDwellers(vaultId: string): Promise<DeletedDwellers> {
   return apiGet<DeletedDwellers>(`/api/v1/dwellers/vault/${vaultId}/deleted`)
 }

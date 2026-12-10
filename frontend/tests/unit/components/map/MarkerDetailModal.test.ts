@@ -752,6 +752,11 @@ describe('MarkerDetailModal', () => {
             band: [2, 3],
             caps_cost: 150,
             party_cap: 2,
+            merchant_id: 'crazy_wolfgang',
+            merchant_name: 'Crazy Wolfgang',
+            merchant_title: 'junk',
+            specialty: 'junk',
+            stock: [{ item_name: 'Scrap metal', rarity: 'common', quantity: 3, unit_value: 4 }],
             cooldown_remaining_seconds: 0,
             cooldown_total_seconds: 86400,
             refusal_reason: null,
@@ -770,6 +775,11 @@ describe('MarkerDetailModal', () => {
       band: [2, 3],
       caps_cost: 150,
       party_cap: 2,
+      merchant_id: 'crazy_wolfgang',
+      merchant_name: 'Crazy Wolfgang',
+      merchant_title: 'junk',
+      specialty: 'junk',
+      stock: [{ item_name: 'Scrap metal', rarity: 'common', quantity: 3, unit_value: 4 }],
       cooldown_remaining_seconds: 0,
       cooldown_total_seconds: 86400,
       refusal_reason: null as string | null,
@@ -800,10 +810,12 @@ describe('MarkerDetailModal', () => {
       })
     }
 
-    it('shows the shipment, the flat fee and the caravan action', () => {
+    it('shows the visiting trader, the haul, the flat fee and the caravan action', () => {
       const text = mountTrade().text()
       expect(text).toContain('CARAVAN')
-      expect(text).toContain('Scrap')
+      expect(text).toContain('Crazy Wolfgang')
+      expect(text).toContain('junk')
+      expect(text).toContain('3 × Scrap metal')
       expect(text).toContain('150 caps')
       expect(text).toContain('SEND A CARAVAN')
       expect(text).not.toContain('SEND TEAM')

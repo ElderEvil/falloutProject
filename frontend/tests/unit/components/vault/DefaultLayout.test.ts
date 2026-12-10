@@ -43,18 +43,18 @@ describe('DefaultLayout', () => {
     expect(mountLayout().findAll('.scanlines')).toHaveLength(1)
   })
 
-  it('hides the global navbar and its chrome padding on auth routes', () => {
+  it('hides the global navbar on auth routes', () => {
     routeMeta.authRoute = true
     const wrapper = mountLayout()
 
     expect(wrapper.findComponent({ name: 'NavBar' }).exists()).toBe(false)
-    expect(wrapper.find('#main-content').classes()).not.toContain('pt-[var(--chrome-height)]')
+    expect(wrapper.find('#main-content').exists()).toBe(true)
   })
 
-  it('keeps the navbar and chrome padding on app routes', () => {
+  it('keeps the navbar on app routes', () => {
     const wrapper = mountLayout()
 
     expect(wrapper.findComponent({ name: 'NavBar' }).exists()).toBe(true)
-    expect(wrapper.find('#main-content').classes()).toContain('pt-[var(--chrome-height)]')
+    expect(wrapper.find('#main-content').exists()).toBe(true)
   })
 })

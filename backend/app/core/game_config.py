@@ -1145,6 +1145,13 @@ class CaravanConfig(BaseSettings):
     price_multiplier: float = Field(default=1.25, ge=0, description="Shop price = catalog value x this")
     rotation_hours: int = Field(default=6, ge=1, description="How long one merchant stays at a place")
 
+    @model_validator(mode="after")
+    def _validate_stay(self) -> CaravanConfig:
+        """The trader must leave before the next period starts: the arrival offset needs slack."""
+        if self.stay_hours >= self.arrival_period_hours:
+            raise ValueError("stay_hours must be shorter than arrival_period_hours")
+        return self
+
 
 class ExplorationConfig(BaseSettings):
     """Wasteland exploration configuration."""

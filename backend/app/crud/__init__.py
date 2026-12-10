@@ -4,6 +4,7 @@ from . import storage
 from .account_merge import account_merge
 from .ai_settings import ai_settings
 from .arena_state import arena_state_crud
+from .caravan_visit import caravan_visit_crud
 from .chat_message import chat_message
 from .conversation import conversation
 from .crafting_order import crafting_order

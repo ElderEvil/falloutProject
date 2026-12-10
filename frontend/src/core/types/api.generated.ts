@@ -379,6 +379,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/caravan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Caravan
+         * @description Who is in town (or next), the shelf with remaining counts, and when the caravan returns.
+         */
+        get: operations["get_caravan_api_v1_vaults__vault_id__caravan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/caravan/buy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buy From Caravan
+         * @description Buy a quantity of one SKU from the trader in town; caps leave, the item is granted.
+         */
+        post: operations["buy_from_caravan_api_v1_vaults__vault_id__caravan_buy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/oauth/providers": {
         parameters: {
             query?: never;
@@ -6473,6 +6513,20 @@ export interface components {
             amount: number;
         };
         /**
+         * CaravanMerchantRead
+         * @description The trader in town, named the way the settlement roster names them.
+         */
+        CaravanMerchantRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Specialty */
+            specialty: string;
+        };
+        /**
          * CaravanStockLineRead
          * @description One cart line the visiting merchant would unload: a single SKU and how many of it.
          */
@@ -6485,6 +6539,79 @@ export interface components {
             quantity: number;
             /** Unit Value */
             unit_value: number;
+        };
+        /**
+         * CaravanVisitBuyRead
+         * @description The receipt: what left the cart, what it cost and what is left of that SKU.
+         */
+        CaravanVisitBuyRead: {
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Caps Spent */
+            caps_spent: number;
+            /** Bottle Caps */
+            bottle_caps: number;
+            /** Remaining */
+            remaining: number;
+        };
+        /**
+         * CaravanVisitBuyRequest
+         * @description What to take off the cart.
+         */
+        CaravanVisitBuyRequest: {
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+        };
+        /**
+         * CaravanVisitStateRead
+         * @description The caravan page: who is in town (or next), the shelf, and the vault's caps.
+         *
+         *     ``status`` is ``in_town`` only between the window's arrival and departure; ``next_arrival_at``
+         *     is always answerable because the schedule is derived, never stored.
+         */
+        CaravanVisitStateRead: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_town" | "away";
+            merchant?: components["schemas"]["CaravanMerchantRead"] | null;
+            /** Departure At */
+            departure_at?: string | null;
+            /**
+             * Next Arrival At
+             * Format: date-time
+             */
+            next_arrival_at: string;
+            /**
+             * Stock
+             * @default []
+             */
+            stock: components["schemas"]["CaravanVisitStockLineRead"][];
+            /** Bottle Caps */
+            bottle_caps: number;
+        };
+        /**
+         * CaravanVisitStockLineRead
+         * @description One SKU on the cart, how many came, how many are left and what one costs here.
+         */
+        CaravanVisitStockLineRead: {
+            /** Item Name */
+            item_name: string;
+            /** Rarity */
+            rarity: string;
+            /** Item Type */
+            item_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Remaining */
+            remaining: number;
+            /** Unit Price */
+            unit_price: number;
         };
         /**
          * ChangeEntry
@@ -14724,6 +14851,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    get_caravan_api_v1_vaults__vault_id__caravan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaravanVisitStateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    buy_from_caravan_api_v1_vaults__vault_id__caravan_buy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaravanVisitBuyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaravanVisitBuyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

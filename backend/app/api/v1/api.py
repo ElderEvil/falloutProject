@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     ai_settings,
     arena,
     auth,
+    caravan,
     chat,
     combat_zone,
     crafting,
@@ -46,6 +47,7 @@ api_router = APIRouter()
 
 api_router.include_router(system.router)
 api_router.include_router(auth.router)
+api_router.include_router(caravan.router)
 api_router.include_router(oauth.router)
 api_router.include_router(ai_settings.router)
 api_router.include_router(chat.router)

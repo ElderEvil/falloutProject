@@ -11,6 +11,7 @@ from app.utils.place_groups import (
     TRADE_GROUPS,
     get_place_group,
     group_for_place_name,
+    load_caravan_merchants,
     load_settlement_trade,
     seeded_place_groups,
     trade_entry,
@@ -115,3 +116,41 @@ def test_invalid_catalog_is_rejected(tmp_path, mutate, match: str, monkeypatch: 
     finally:
         monkeypatch.undo()
         load_settlement_trade.cache_clear()
+
+
+def test_merchant_roster_is_the_rotation_order() -> None:
+    """The roster is content and ``CARAVAN_ORDER`` is the route: they must name the same four traders."""
+    from app.services.exploration.caravan_merchants import CARAVAN_ORDER
+
+    roster = load_caravan_merchants()
+
+    assert sorted(merchant["id"] for merchant in roster) == sorted(CARAVAN_ORDER)
+    assert len({merchant["specialty"] for merchant in roster}) == len(roster)
+
+
+def _write_roster(tmp_path, roster: list[dict], monkeypatch: pytest.MonkeyPatch) -> None:
+    scratch = tmp_path / "settlement_trade.json"
+    scratch.write_text(json.dumps({"caravan_merchants": roster}), encoding="utf-8")
+    load_caravan_merchants.cache_clear()
+    monkeypatch.setattr("app.utils.place_groups.TRADE_FILE", scratch)
+
+
+@pytest.mark.parametrize(
+    ("mutate", "match"),
+    [
+        (lambda roster: roster.pop(), "must list exactly"),
+        (lambda roster: roster[1].update(id="doc_hoff"), "must list exactly"),
+        (lambda roster: roster[1].update(specialty="chems"), "specialties must be unique"),
+        (lambda roster: roster[0].update(name=""), "needs a name and title"),
+    ],
+)
+def test_invalid_merchant_roster_is_rejected(tmp_path, mutate, match: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    roster = [dict(merchant) for merchant in load_caravan_merchants()]
+    mutate(roster)
+    _write_roster(tmp_path, roster, monkeypatch)
+    try:
+        with pytest.raises(ValueError, match=match):
+            load_caravan_merchants()
+    finally:
+        monkeypatch.undo()
+        load_caravan_merchants.cache_clear()

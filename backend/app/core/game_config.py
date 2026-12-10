@@ -1126,6 +1126,10 @@ class CaravanConfig(BaseSettings):
     # tier decides how often you may trade, never how much a trip pays (that would break the guardrail).
     revisit_hours_settlement: int = Field(default=24, ge=1, description="Cooldown after a settlement caravan")
     revisit_hours_city: int = Field(default=12, ge=1, description="Cooldown after a city caravan")
+    # The visiting merchant rotates every rotation_hours; who it is follows from the visit window alone,
+    # so the map and the settlement agree without storing it. stock_max_rarity caps gear stock.
+    rotation_hours: int = Field(default=6, ge=1, description="How long one merchant stays at a place")
+    stock_max_rarity: str = Field(default="rare", description="Highest rarity a gear merchant stocks")
 
 
 class ExplorationConfig(BaseSettings):

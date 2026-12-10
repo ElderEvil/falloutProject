@@ -501,7 +501,10 @@ async def test_wasteland_chains_seed_unlock_and_grant_rewards(
 
     dweller.age_group = AgeGroupEnum.ADULT
     dweller.level = 50
-    dweller.intelligence = max(dweller.intelligence, 6)  # authored chains gate stat checks up to 6
+    # The authored chains gate on Charisma 5 and Intelligence 5/6; the factory
+    # randomizes SPECIAL, so pin the stats the ladder actually checks.
+    dweller.charisma = max(dweller.charisma, 5)
+    dweller.intelligence = max(dweller.intelligence, 6)
     async_session.add(dweller)
     catalog_weapon = next(weapon for weapon in game_data_store.weapons if weapon.name == "Plasma rifle")
     weapon = build_weapon(catalog_weapon.model_dump(), catalog_weapon.rarity)

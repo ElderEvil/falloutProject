@@ -14,6 +14,7 @@ import { isMature, type DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useGroupColors } from '@/core/composables/useGroupColors'
 import { useToast } from '@/core/composables/useToast'
 import { notifyErrorOnce, getErrorMessage } from '@/core/utils/errorHandler'
+import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import SidePanel from '@/core/components/common/SidePanel.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'
@@ -234,46 +235,75 @@ const raidOpen = ref(false)
 const raidBusy = ref(false)
 const raidPartyLoading = ref(false)
 const raidError = ref<string | null>(null)
-const raidRoster = computed(() => dwellerStore.dwellers.filter(canDepartToWasteland))
+// The filtered roster page is not the raid roster: a search, a status filter or a
+// page in the dweller list hides adults a player is entitled to send. The complete
+// set is what the sheet offers, matching how the Envoy terminal builds its party.
+const raidRoster = computed(() => dwellerStore.allDwellers.filter(canDepartToWasteland))
+// The server owns the party cap and the travel time; ask it once instead of
+// letting the sheet invent numbers that the launch would then contradict.
+const raidLimits = ref<{ maxParty: number; durationMinutes: number } | null>(null)
+
+async function loadRaidLimits(id: string): Promise<void> {
+  if (raidLimits.value) return
+  try {
+    const config = await envoyService.config(id)
+    raidLimits.value = {
+      maxParty: config.raid_party_max,
+      durationMinutes: config.raid_duration_minutes,
+    }
+  } catch {
+    // The sheet keeps its documented defaults; the launch is still judged by the server.
+  }
+}
 
 async function openRaidFromPanel(): Promise<void> {
   const marker = vaultInfoMarker.value
-  if (!marker?.raidable) return
+  const id = vaultId.value
+  if (!marker?.raidable || !id) return
   raidTarget.value = marker
   raidError.value = null
   raidOpen.value = true
+  void loadRaidLimits(id)
   // The atlas route does not hydrate the vault roster, and a party sheet without
   // one is a dead end. Load it on demand instead of showing an empty list.
-  const id = vaultId.value
-  if (!id || raidPartyLoading.value) return
-  if (dwellerStore.dwellers.length) return
+  if (raidPartyLoading.value || dwellerStore.allDwellersLoadedVaultId === id) return
   raidPartyLoading.value = true
   try {
-    await dwellerStore.fetchDwellersByVault(id)
-  } catch {
-    raidError.value = 'Could not load your roster. Close this and try again.'
+    await dwellerStore.fetchAllDwellers(id)
   } finally {
     raidPartyLoading.value = false
   }
+  // fetchAllDwellers reports failures through the cache, not by throwing, so a
+  // dead request would otherwise leave the sheet empty with nothing said.
+  if (dwellerStore.allDwellersLoadedVaultId !== id)
+    raidError.value = 'Could not load your roster. Close this and try again.'
 }
 
 async function confirmRaid(dwellerIds: string[]): Promise<void> {
   const target = raidTarget.value
-  if (!target || !vaultId.value || raidBusy.value) return
+  const sourceVaultId = vaultId.value
+  if (!target || !sourceVaultId || raidBusy.value) return
   raidBusy.value = true
   raidError.value = null
   try {
-    await envoyService.launchRaid(vaultId.value, target.vault_id, dwellerIds)
+    const raid = await envoyService.launchRaid(sourceVaultId, target.vault_id, dwellerIds)
     raidOpen.value = false
     raidTarget.value = null
+    // A vault switch during the launch would make every one of these a lie on the
+    // vault now on screen, so the outcome only applies to the vault that sent it.
+    if (vaultId.value !== sourceVaultId) return
     // The panel behind the sheet still offers the raid it just sent: close it and
     // re-read the atlas so every marker carries the new field state.
     showVaultInfo.value = false
     selectedMarkerId.value = null
-    void mapStore.refreshMap(vaultId.value).catch(() => {})
-    toast.success(`Raid sent to VAULT ${target.number} — it lands in 30 minutes`)
+    void mapStore.refreshMap(sourceVaultId).catch(() => {})
+    const eta = formatDuration(computeRemainingSeconds(raid.resolves_at, Date.now()), {
+      omitZeroHours: true,
+      rounding: 'round',
+    })
+    toast.success(`Raid sent to VAULT ${target.number} — the party is back in ${eta}`)
   } catch (error) {
-    raidError.value = getErrorMessage(error)
+    if (vaultId.value === sourceVaultId) raidError.value = getErrorMessage(error)
   } finally {
     raidBusy.value = false
   }
@@ -866,7 +896,9 @@ const hasNoData = computed(
             :party-loading="raidPartyLoading"
             :busy="raidBusy"
             :error="raidError"
-            :lethal="raidTarget?.vault_mode === 'survival'"
+            :max-party="raidLimits?.maxParty ?? 3"
+            :duration-minutes="raidLimits?.durationMinutes ?? 30"
+            :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
             @confirm="confirmRaid"
           />
         </PageContentRail>

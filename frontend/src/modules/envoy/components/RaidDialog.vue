@@ -94,9 +94,12 @@ function close(): void {
           Your raiders leave their posts for {{ durationMinutes }} minutes. The defenders at the
           door take the hit first.
           <template v-if="lethal">
-            This is a survival vault: raiders and defenders can die.
+            Raiders from this vault can die, and defenders die if theirs is set to survival.
           </template>
-          <template v-else> Raiders and defenders come home wounded, never killed. </template>
+          <template v-else>
+            Raiders from this vault come home wounded, never killed; defenders die only if their
+            vault is set to survival.
+          </template>
         </p>
       </div>
 

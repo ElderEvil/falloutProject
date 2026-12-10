@@ -57,16 +57,14 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Set up the Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-
       - name: Install the SDK packages the project targets
         run: |
-          # The hosted image lags the compileSdk/targetSdk the generated project uses,
-          # so install the exact platform rather than trusting the preinstalled one.
+          # The runner image already ships an SDK, so no setup action is needed; install
+          # the exact platform/build-tools/NDK the project pins (a no-op when present).
           SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install \
+          SDKMANAGER="$(command -v sdkmanager || ls "$SDK"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install \
             "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;$NDK_VERSION"
           echo "NDK_HOME=$SDK/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 

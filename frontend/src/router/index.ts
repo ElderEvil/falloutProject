@@ -17,6 +17,7 @@ import { envoyRoutes } from '@/modules/envoy/routes'
 import { contaminationTeamRoutes } from '@/modules/contamination-team/routes'
 import { worldEventRoutes } from '@/modules/world-event/routes'
 import { pvpRoutes } from '@/modules/pvp/routes'
+import { caravanRoutes } from '@/modules/caravan/routes'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -39,6 +40,7 @@ const router = createRouter({
     ...contaminationTeamRoutes,
     ...worldEventRoutes,
     ...pvpRoutes,
+    ...caravanRoutes,
     // Progression module routes (training, quests, objectives)
     ...progressionRoutes,
     // Radio module routes
@@ -111,6 +113,16 @@ const router = createRouter({
               devDescription: 'Inspect the site detail card and its dispatch roster.',
             },
             component: () => import('@/modules/map/views/MapMarkerCardPreview.vue'),
+          },
+          {
+            path: '/dev/caravan-shop',
+            name: 'caravan-shop-preview',
+            meta: {
+              public: true,
+              devTitle: 'Caravan shop',
+              devDescription: 'Inspect the visiting trader’s cart in town and away.',
+            },
+            component: () => import('@/modules/caravan/views/CaravanShopPreview.vue'),
           },
         ]
       : []),

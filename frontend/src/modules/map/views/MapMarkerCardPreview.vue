@@ -7,13 +7,13 @@ import { useMapStore } from '../stores/map'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import type { ExpeditionSiteMarkerRead, WastelandLocationWithDwellers } from '../models/map'
 
-type ScenarioId = 'clear' | 'cleared' | 'site' | 'caravan' | 'locked'
+type ScenarioId = 'clear' | 'cleared' | 'site' | 'shopping' | 'locked'
 
 const SCENARIOS: { id: ScenarioId; label: string }[] = [
   { id: 'clear', label: 'Clearable' },
   { id: 'cleared', label: 'Cleared / cooldown' },
   { id: 'site', label: 'Expedition site' },
-  { id: 'caravan', label: 'Caravan' },
+  { id: 'shopping', label: 'Shopping trip' },
   { id: 'locked', label: 'Unknown' },
 ]
 
@@ -113,7 +113,7 @@ const CLEAR_LOCATION: WastelandLocationWithDwellers = {
   exploration_id: null,
   created_at: '2026-11-20T12:00:00Z',
   clear_state: CLEAR_STATE,
-  caravan: null,
+  shopping: null,
   purpose: 'clear',
   action: 'clear',
   dwellers: [
@@ -149,19 +149,24 @@ const CLEARED_LOCATION: WastelandLocationWithDwellers = {
   },
 }
 
-const CARAVAN_LOCATION: WastelandLocationWithDwellers = {
+const SHOPPING_LOCATION: WastelandLocationWithDwellers = {
   ...CLEAR_LOCATION,
-  id: 'loc-caravan',
+  id: 'loc-shopping',
   name: 'Canterbury Commons',
   normalized_name: 'canterbury commons',
   description:
-    'A trading post strung between two billboards. The caravan master will load scrap for a flat fee, no questions about where it came from.',
+    "Crazy Wolfgang's brahmin are parked between two billboards. He will load scrap for a flat fee, no questions about where it came from.",
   clear_state: null,
-  caravan: {
+  shopping: {
     material: 'scrap',
     band: [2, 3],
     caps_cost: 150,
     party_cap: 2,
+    merchant_id: 'crazy_wolfgang',
+    merchant_name: 'Crazy Wolfgang',
+    merchant_title: 'junk',
+    specialty: 'junk',
+    stock: [{ item_name: 'Scrap metal', rarity: 'common', quantity: 3, unit_value: 4 }],
     cooldown_remaining_seconds: 0,
     cooldown_total_seconds: 86400,
     refusal_reason: null,
@@ -200,8 +205,8 @@ const location = computed<WastelandLocationWithDwellers | null>(() => {
   switch (scenario.value) {
     case 'cleared':
       return CLEARED_LOCATION
-    case 'caravan':
-      return CARAVAN_LOCATION
+    case 'shopping':
+      return SHOPPING_LOCATION
     case 'locked':
       return LOCKED_LOCATION
     case 'site':
@@ -212,7 +217,7 @@ const location = computed<WastelandLocationWithDwellers | null>(() => {
 })
 
 const site = computed(() => (scenario.value === 'site' ? SITE : null))
-const partyCap = computed(() => (scenario.value === 'caravan' ? 2 : 3))
+const partyCap = computed(() => (scenario.value === 'shopping' ? 2 : 3))
 
 function previewDispatch({ dwellerIds }: { dwellerIds: string[] }) {
   const count = dwellerIds.length

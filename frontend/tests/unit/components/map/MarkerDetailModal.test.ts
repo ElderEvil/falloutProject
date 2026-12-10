@@ -747,11 +747,16 @@ describe('MarkerDetailModal', () => {
       const trade = mountModal({
         location: loc({
           action: 'trade',
-          caravan: {
+          shopping: {
             material: 'scrap',
             band: [2, 3],
             caps_cost: 150,
             party_cap: 2,
+            merchant_id: 'crazy_wolfgang',
+            merchant_name: 'Crazy Wolfgang',
+            merchant_title: 'junk',
+            specialty: 'junk',
+            stock: [{ item_name: 'Scrap metal', rarity: 'common', quantity: 3, unit_value: 4 }],
             cooldown_remaining_seconds: 0,
             cooldown_total_seconds: 86400,
             refusal_reason: null,
@@ -764,12 +769,17 @@ describe('MarkerDetailModal', () => {
     })
   })
 
-  describe('Caravan section (issue 1493)', () => {
-    const caravanState = {
+  describe('Shopping-trip section (issue 1493)', () => {
+    const shoppingState = {
       material: 'scrap',
       band: [2, 3],
       caps_cost: 150,
       party_cap: 2,
+      merchant_id: 'crazy_wolfgang',
+      merchant_name: 'Crazy Wolfgang',
+      merchant_title: 'junk',
+      specialty: 'junk',
+      stock: [{ item_name: 'Scrap metal', rarity: 'common', quantity: 3, unit_value: 4 }],
       cooldown_remaining_seconds: 0,
       cooldown_total_seconds: 86400,
       refusal_reason: null as string | null,
@@ -777,7 +787,7 @@ describe('MarkerDetailModal', () => {
 
     function mountTrade(overrides: Partial<WastelandLocationWithDwellers> = {}) {
       return mountModal({
-        location: loc({ action: 'trade', caravan: caravanState, ...overrides }),
+        location: loc({ action: 'trade', shopping: shoppingState, ...overrides }),
         dwellers: [
           {
             dweller_id: 'dweller-1',
@@ -800,16 +810,18 @@ describe('MarkerDetailModal', () => {
       })
     }
 
-    it('shows the shipment, the flat fee and the caravan action', () => {
+    it('shows the visiting trader, the haul, the flat fee and the shopping action', () => {
       const text = mountTrade().text()
-      expect(text).toContain('CARAVAN')
-      expect(text).toContain('Scrap')
+      expect(text).toContain('SHOPPING TRIP')
+      expect(text).toContain('Crazy Wolfgang')
+      expect(text).toContain('junk')
+      expect(text).toContain('3 × Scrap metal')
       expect(text).toContain('150 caps')
-      expect(text).toContain('SEND A CARAVAN')
+      expect(text).toContain('SEND A PARTY TO SHOP')
       expect(text).not.toContain('SEND TEAM')
     })
 
-    it('drops the supplies sliders a caravan cannot carry and caps the party at the payload', () => {
+    it('drops the supplies sliders a shopping party cannot carry and caps it at the payload', () => {
       const wrapper = mountTrade()
       expect(wrapper.findAllComponents(SupplySliders)).toHaveLength(0)
       expect(wrapper.text()).toContain('2')
@@ -818,22 +830,22 @@ describe('MarkerDetailModal', () => {
     it('emits trade as the purpose', async () => {
       const wrapper = mountTrade()
       await wrapper.find('.dweller-item').trigger('click')
-      await findButton(wrapper, 'Send caravan')!.trigger('click')
+      await findButton(wrapper, 'Send party')!.trigger('click')
       expect(wrapper.emitted('dispatch')![0][0]).toMatchObject({ purpose: 'trade' })
     })
 
     it('offers no party section while the settlement is cooling down, and says why', () => {
       const text = mountTrade({
         action: 'none',
-        caravan: {
-          ...caravanState,
+        shopping: {
+          ...shoppingState,
           cooldown_remaining_seconds: 3600,
-          refusal_reason: 'No caravan ready yet',
+          refusal_reason: 'No shopping trip ready yet',
         },
       }).text()
-      expect(text).toContain('Next caravan')
+      expect(text).toContain('Next trip')
       expect(text).toContain('1h')
-      expect(text).not.toContain('SEND A CARAVAN')
+      expect(text).not.toContain('SEND A PARTY TO SHOP')
     })
 
     it('prints a readable badge instead of the raw marker type', () => {

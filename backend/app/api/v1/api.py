@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     ai_settings,
     arena,
     auth,
+    caravan,
     chat,
     combat_zone,
     crafting,
@@ -33,7 +34,6 @@ from app.api.v1.endpoints import (
     storage,
     stream,
     system,
-    trading_post,
     training,
     user,
     vault,
@@ -47,6 +47,7 @@ api_router = APIRouter()
 
 api_router.include_router(system.router)
 api_router.include_router(auth.router)
+api_router.include_router(caravan.router)
 api_router.include_router(oauth.router)
 api_router.include_router(ai_settings.router)
 api_router.include_router(chat.router)
@@ -74,7 +75,6 @@ api_router.include_router(relationship.router)
 api_router.include_router(room.router)
 api_router.include_router(storage.router)
 api_router.include_router(stream.router)
-api_router.include_router(trading_post.router)
 api_router.include_router(training.router)
 api_router.include_router(user.router)
 api_router.include_router(vault.router)

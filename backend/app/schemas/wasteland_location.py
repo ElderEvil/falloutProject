@@ -46,13 +46,27 @@ class LocationClearStateRead(SQLModel):
     loot_preview: list[LocationLootEntryRead] = []
 
 
-class LocationCaravanStateRead(SQLModel):
-    """What a caravan here would cost and pay, and why it is refused right now (None = available)."""
+class CaravanStockLineRead(SQLModel):
+    """One cart line the visiting merchant would unload: a single SKU and how many of it."""
+
+    item_name: str
+    rarity: str
+    quantity: int
+    unit_value: int
+
+
+class LocationShoppingStateRead(SQLModel):
+    """Who is trading here, what the trip costs and hauls, and why it is refused right now (None = available)."""
 
     material: str
     band: list[int]
     caps_cost: int
     party_cap: int
+    merchant_id: str
+    merchant_name: str
+    merchant_title: str
+    specialty: str
+    stock: list[CaravanStockLineRead] = []
     cooldown_remaining_seconds: int = 0
     cooldown_total_seconds: int = 0
     refusal_reason: str | None = None
@@ -73,7 +87,7 @@ class WastelandLocationRead(SQLModel):
     exploration_id: UUID | None
     created_at: OptionalUTCDateTimeJSON
     clear_state: LocationClearStateRead | None = None
-    caravan: LocationCaravanStateRead | None = None
+    shopping: LocationShoppingStateRead | None = None
     # Static marker purpose the silhouette draws, from the place archetype and row type only —
     # never from action, unlock or dispatch state, so scouting/clearing never redraws it.
     purpose: Literal["clear", "trade", "look", "home"] = "look"

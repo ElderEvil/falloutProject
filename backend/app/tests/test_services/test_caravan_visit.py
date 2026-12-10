@@ -1,0 +1,280 @@
+"""The visiting caravan: derived schedule, one frozen shelf per window, and the purchase path."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+import pytest_asyncio
+from sqlmodel import delete, select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.core.game_config import game_config
+from app.models.caravan_visit import CaravanVisit
+from app.models.item import Item
+from app.models.junk import Junk
+from app.models.outfit import Outfit
+from app.models.storage import Storage
+from app.models.vault import Vault
+from app.models.weapon import Weapon
+from app.services.caravan import visit_service
+from app.services.catalog_service import load_junk_items, load_outfits, load_weapons
+from app.services.exploration.caravan_merchants import CARAVAN_ORDER, merchants
+from app.utils.exceptions import InsufficientResourcesException, ValidationException
+from app.utils.time import utcnow
+
+CONFIG = game_config.caravan
+PERIOD = timedelta(hours=CONFIG.arrival_period_hours)
+
+
+@pytest_asyncio.fixture(name="caravan_vault")
+async def caravan_vault_fixture(async_session: AsyncSession, vault: Vault) -> Vault:
+    """The shared vault plus the storage row a grant needs; caps are fixed so a price is arithmetic."""
+    async_session.add(Storage(vault_id=vault.id, max_space=100))
+    vault.bottle_caps = 5_000
+    async_session.add(vault)
+    await async_session.commit()
+    return vault
+
+
+def _in_town_now() -> datetime:
+    """A moment inside the current window for *any* vault: offsets are 0..slack-1 hours."""
+    now = utcnow()
+    hours = CONFIG.arrival_period_hours
+    period_start = datetime.fromtimestamp(int(now.timestamp()) // (hours * 3600) * hours * 3600, tz=UTC)
+    return period_start + timedelta(hours=hours - CONFIG.stay_hours - 1, minutes=30)
+
+
+def _pin_gear_merchant(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hold the circuit on a merchant with a shelf: which trader the period lands on is the clock's."""
+    merchant = next(entry for entry in merchants() if entry.specialty != "chems")
+    original = visit_service._window
+
+    def pinned(vault_id: UUID, period_index: int) -> tuple[object, datetime, datetime]:
+        _, arrival, departure = original(vault_id, period_index)
+        return merchant, arrival, departure
+
+    monkeypatch.setattr(visit_service, "_window", pinned)
+
+
+async def _fresh_visit(async_session: AsyncSession, vault: Vault) -> CaravanVisit:
+    """Drop earlier windows: the suite shares one database, and a frozen shelf outlives a test."""
+    await async_session.execute(delete(CaravanVisit).where(CaravanVisit.vault_id == vault.id))
+    await async_session.commit()
+    visit = await visit_service.current_visit(async_session, vault)
+    assert visit is not None
+    return visit
+
+
+def test_arrival_window_is_deterministic_and_differs_per_vault() -> None:
+    now = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    vault_id = uuid4()
+
+    first = visit_service.schedule_for(vault_id, now)
+    assert visit_service.schedule_for(vault_id, now) == first
+    assert first.departure - first.arrival == timedelta(hours=CONFIG.stay_hours)
+    assert first.merchant.id in CARAVAN_ORDER
+
+    # The offset staggers the circuit: across vaults the arrivals cannot all coincide.
+    assert len({visit_service.schedule_for(uuid4(), now).arrival for _ in range(8)}) > 1
+
+
+def test_the_trader_rotates_each_period() -> None:
+    """Consecutive periods hand the circuit on by one, so four periods show the whole roster."""
+    vault_id = uuid4()
+    roster = [visit_service._window(vault_id, index)[0].id for index in range(10, 10 + len(CARAVAN_ORDER))]
+
+    assert len(set(roster)) == len(CARAVAN_ORDER)
+    assert roster[1] == CARAVAN_ORDER[(CARAVAN_ORDER.index(roster[0]) + 1) % len(CARAVAN_ORDER)]
+    now = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    assert visit_service.schedule_for(vault_id, now).merchant.id in roster
+
+
+def test_stock_never_exceeds_stock_size_and_prices_follow_the_multiplier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(CONFIG, "price_multiplier", 2.0)
+    values = {str(item["name"]): int(item["value"]) for item in load_weapons() + load_outfits() + load_junk_items()}
+    values |= {"Stimpak": 50, "RadAway": 50}
+    now = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+
+    for merchant in merchants():
+        schedule = visit_service.CaravanSchedule(
+            merchant=merchant,
+            arrival=now,
+            departure=now + timedelta(hours=CONFIG.stay_hours),
+            in_town=True,
+        )
+        stock = visit_service._stock_for(uuid4(), schedule)
+        assert 1 <= len(stock) <= CONFIG.stock_size
+        assert len({line["item_name"] for line in stock}) == len(stock)
+        assert all(line["quantity"] >= 1 for line in stock)
+        assert all(line["unit_price"] == round(values[line["item_name"]] * 2.0) for line in stock)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_get_or_create_returns_the_same_row_twice(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pinned = _in_town_now()
+    monkeypatch.setattr(visit_service, "utcnow", lambda: pinned)
+
+    first = await visit_service.current_visit(async_session, caravan_vault)
+    second = await visit_service.current_visit(async_session, caravan_vault)
+
+    assert first is not None
+    assert second is not None
+    assert first.id == second.id
+    rows = (await async_session.execute(select(CaravanVisit).where(CaravanVisit.vault_id == caravan_vault.id))).all()
+    assert len(rows) == 1
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_buy_deducts_caps_grants_the_item_and_decrements_remaining(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
+    before = caravan_vault.bottle_caps
+    visit = await _fresh_visit(async_session, caravan_vault)
+    line = visit.stock[0]
+    quantity = line["quantity"]
+
+    receipt = await visit_service.buy(async_session, caravan_vault, line["item_name"], quantity)
+
+    assert receipt.caps_spent == line["unit_price"] * quantity
+    assert receipt.remaining == 0
+    await async_session.refresh(caravan_vault)
+    assert (caravan_vault.bottle_caps, receipt.bottle_caps) == (before - line["unit_price"] * quantity,) * 2
+    storage = (await async_session.execute(select(Storage).where(Storage.vault_id == caravan_vault.id))).scalar_one()
+    await async_session.refresh(storage)
+    model = {"junk": Junk, "weapon": Weapon, "outfit": Outfit}.get(line["item_type"], Item)
+    granted = (
+        await async_session.execute(
+            select(model).where(model.name == line["item_name"], model.storage_id == storage.id)
+        )
+    ).all()
+    assert len(granted) == quantity
+    state = await visit_service.state(async_session, caravan_vault)
+    sold_line = next(entry for entry in state.stock if entry.item_name == line["item_name"])
+    assert sold_line.remaining == 0
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_buy_refuses_chems_when_no_dweller_can_carry_them(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Caps must not leave for a stimpak the vault cannot hold: the grant would drop it."""
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    stimpak = {"item_name": "Stimpak", "rarity": "common", "item_type": "stimpak", "quantity": 2, "unit_price": 50}
+    monkeypatch.setattr(visit_service, "_stock_for", lambda vault_id, schedule: [dict(stimpak)])
+    await _fresh_visit(async_session, caravan_vault)
+    before = caravan_vault.bottle_caps
+
+    with pytest.raises(ValidationException, match="carry chems"):
+        await visit_service.buy(async_session, caravan_vault, "Stimpak", 1)
+    await async_session.refresh(caravan_vault)
+    assert caravan_vault.bottle_caps == before
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_buy_late_failure_rolls_back_caps_and_sold(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A grant failure after the debit must leave the caps, the shelf and the event untouched."""
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
+    visit = await _fresh_visit(async_session, caravan_vault)
+    line = visit.stock[0]
+    before = caravan_vault.bottle_caps
+    before_sold = dict(visit.sold)
+
+    async def explode(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise RuntimeError("grant failed after the debit")
+
+    emit = AsyncMock()
+    monkeypatch.setattr(visit_service, "grant_item", explode)
+    monkeypatch.setattr(visit_service.event_bus, "emit", emit)
+
+    with pytest.raises(RuntimeError, match="grant failed after the debit"):
+        await visit_service.buy(async_session, caravan_vault, line["item_name"], 1)
+    await async_session.rollback()
+
+    await async_session.refresh(caravan_vault)
+    await async_session.refresh(visit)
+    assert caravan_vault.bottle_caps == before
+    assert visit.sold == before_sold
+    emit.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_buy_refuses_when_storage_has_no_room(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A full shelf refuses the sale instead of charging for goods that cannot land."""
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
+    visit = await _fresh_visit(async_session, caravan_vault)
+    line = visit.stock[0]
+    storage = (await async_session.execute(select(Storage).where(Storage.vault_id == caravan_vault.id))).scalar_one()
+    storage.max_space = 0
+    async_session.add(storage)
+    await async_session.commit()
+    before = caravan_vault.bottle_caps
+
+    with pytest.raises(ValidationException, match="No shelf space"):
+        await visit_service.buy(async_session, caravan_vault, line["item_name"], 1)
+    await async_session.refresh(caravan_vault)
+    assert caravan_vault.bottle_caps == before
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_buy_refuses_when_away_unknown_over_remaining_or_unaffordable(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
+    visit = await _fresh_visit(async_session, caravan_vault)
+    line = visit.stock[0]
+
+    with pytest.raises(ValidationException, match="does not carry that"):
+        await visit_service.buy(async_session, caravan_vault, "a rubber chicken", 1)
+    with pytest.raises(ValidationException, match="Buy at least one"):
+        await visit_service.buy(async_session, caravan_vault, line["item_name"], 0)
+    with pytest.raises(ValidationException, match="left"):
+        await visit_service.buy(async_session, caravan_vault, line["item_name"], line["quantity"] + 1)
+
+    caravan_vault.bottle_caps = 0
+    async_session.add(caravan_vault)
+    await async_session.commit()
+    with pytest.raises(InsufficientResourcesException):
+        await visit_service.buy(async_session, caravan_vault, line["item_name"], 1)
+    await async_session.refresh(caravan_vault)
+    assert caravan_vault.bottle_caps == 0
+
+    # Just past departure and before the next arrival: the page has no trader.
+    monkeypatch.setattr(visit_service, "utcnow", lambda: visit.window_end + timedelta(minutes=1))
+    with pytest.raises(ValidationException, match="not in town"):
+        await visit_service.buy(async_session, caravan_vault, line["item_name"], 1)
+    assert await visit_service.current_visit(async_session, caravan_vault) is None
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_state_reports_the_trader_and_names_the_next_arrival(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+
+    in_town = await visit_service.state(async_session, caravan_vault)
+    assert in_town.status == "in_town"
+    assert in_town.merchant is not None
+    assert in_town.merchant.id in CARAVAN_ORDER
+    assert in_town.stock
+    assert all(entry.remaining >= 1 for entry in in_town.stock)
+    assert in_town.next_arrival_at > in_town.departure_at
+
+    monkeypatch.setattr(visit_service, "utcnow", lambda: in_town.next_arrival_at - timedelta(minutes=1))
+    away = await visit_service.state(async_session, caravan_vault)
+    assert (away.status, away.departure_at, away.stock) == ("away", None, [])
+    assert away.next_arrival_at == in_town.next_arrival_at

@@ -2,6 +2,7 @@ from .account_merge import AccountMerge
 from .ai_settings import AISettings
 from .arena_match_event import ArenaMatchEvent
 from .arena_state import ArenaState
+from .caravan_visit import CaravanVisit
 from .chat_message import ChatMessage, ChatMessageCreate, ChatMessageRead
 from .collectible import VaultCollectible
 from .combat_zone import CombatZoneEvent, CombatZoneMatch, CombatZoneParty

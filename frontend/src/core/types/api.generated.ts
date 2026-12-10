@@ -379,6 +379,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/caravan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Caravan
+         * @description Who is in town (or next), the shelf with remaining counts, and when the caravan returns.
+         */
+        get: operations["get_caravan_api_v1_vaults__vault_id__caravan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/caravan/buy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buy From Caravan
+         * @description Buy a quantity of one SKU from the trader in town; caps leave, the item is granted.
+         */
+        post: operations["buy_from_caravan_api_v1_vaults__vault_id__caravan_buy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/oauth/providers": {
         parameters: {
             query?: never;
@@ -4665,66 +4705,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/vaults/{vault_id}/trading-post/market": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Trading Market
-         * @description List soft-deleted dwellers on the market plus this vault's own listings.
-         */
-        get: operations["get_trading_market_api_v1_vaults__vault_id__trading_post_market_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/trading-post/sell": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sell Dweller
-         * @description Sell one of this vault's soft-deleted dwellers for caps.
-         */
-        post: operations["sell_dweller_api_v1_vaults__vault_id__trading_post_sell_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/trading-post/buy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Buy Dweller
-         * @description Buy a soft-deleted dweller listed by another vault; caps go to the seller.
-         */
-        post: operations["buy_dweller_api_v1_vaults__vault_id__trading_post_buy_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/training/start": {
         parameters: {
             query?: never;
@@ -6533,6 +6513,107 @@ export interface components {
             amount: number;
         };
         /**
+         * CaravanMerchantRead
+         * @description The trader in town, named the way the settlement roster names them.
+         */
+        CaravanMerchantRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Specialty */
+            specialty: string;
+        };
+        /**
+         * CaravanStockLineRead
+         * @description One cart line the visiting merchant would unload: a single SKU and how many of it.
+         */
+        CaravanStockLineRead: {
+            /** Item Name */
+            item_name: string;
+            /** Rarity */
+            rarity: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Value */
+            unit_value: number;
+        };
+        /**
+         * CaravanVisitBuyRead
+         * @description The receipt: what left the cart, what it cost and what is left of that SKU.
+         */
+        CaravanVisitBuyRead: {
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Caps Spent */
+            caps_spent: number;
+            /** Bottle Caps */
+            bottle_caps: number;
+            /** Remaining */
+            remaining: number;
+        };
+        /**
+         * CaravanVisitBuyRequest
+         * @description What to take off the cart.
+         */
+        CaravanVisitBuyRequest: {
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+        };
+        /**
+         * CaravanVisitStateRead
+         * @description The caravan page: who is in town (or next), the shelf, and the vault's caps.
+         *
+         *     ``status`` is ``in_town`` only between the window's arrival and departure; ``next_arrival_at``
+         *     is always answerable because the schedule is derived, never stored.
+         */
+        CaravanVisitStateRead: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_town" | "away";
+            merchant?: components["schemas"]["CaravanMerchantRead"] | null;
+            /** Departure At */
+            departure_at?: string | null;
+            /**
+             * Next Arrival At
+             * Format: date-time
+             */
+            next_arrival_at: string;
+            /**
+             * Stock
+             * @default []
+             */
+            stock: components["schemas"]["CaravanVisitStockLineRead"][];
+            /** Bottle Caps */
+            bottle_caps: number;
+        };
+        /**
+         * CaravanVisitStockLineRead
+         * @description One SKU on the cart, how many came, how many are left and what one costs here.
+         */
+        CaravanVisitStockLineRead: {
+            /** Item Name */
+            item_name: string;
+            /** Rarity */
+            rarity: string;
+            /** Item Type */
+            item_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Remaining */
+            remaining: number;
+            /** Unit Price */
+            unit_price: number;
+        };
+        /**
          * ChangeEntry
          * @description Individual change entry within a changelog version.
          */
@@ -7709,6 +7790,11 @@ export interface components {
              */
             happiness: number;
             /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
+            /**
              * Stimpack
              * @default 0
              */
@@ -7858,6 +7944,11 @@ export interface components {
              * @default 50
              */
             happiness: number;
+            /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
             /**
              * Stimpack
              * @default 0
@@ -8053,6 +8144,11 @@ export interface components {
              */
             happiness: number;
             /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
+            /**
              * Stimpack
              * @default 0
              */
@@ -8205,6 +8301,11 @@ export interface components {
              * @default 50
              */
             happiness: number;
+            /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
             /**
              * Stimpack
              * @default 0
@@ -8434,6 +8535,11 @@ export interface components {
              * @default 50
              */
             happiness: number;
+            /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
             /**
              * Stimpack
              * @default 0
@@ -10225,32 +10331,6 @@ export interface components {
             partners: components["schemas"]["LineageMember"][];
         };
         /**
-         * LocationCaravanStateRead
-         * @description What a caravan here would cost and pay, and why it is refused right now (None = available).
-         */
-        LocationCaravanStateRead: {
-            /** Material */
-            material: string;
-            /** Band */
-            band: number[];
-            /** Caps Cost */
-            caps_cost: number;
-            /** Party Cap */
-            party_cap: number;
-            /**
-             * Cooldown Remaining Seconds
-             * @default 0
-             */
-            cooldown_remaining_seconds: number;
-            /**
-             * Cooldown Total Seconds
-             * @default 0
-             */
-            cooldown_total_seconds: number;
-            /** Refusal Reason */
-            refusal_reason?: string | null;
-        };
-        /**
          * LocationClearStateRead
          * @description Read-only projection of VaultLocationState clear fields; availability is
          *     derived from now at read time, never persisted.
@@ -10315,6 +10395,45 @@ export interface components {
              * @default false
              */
             signature: boolean;
+        };
+        /**
+         * LocationShoppingStateRead
+         * @description Who is trading here, what the trip costs and hauls, and why it is refused right now (None = available).
+         */
+        LocationShoppingStateRead: {
+            /** Material */
+            material: string;
+            /** Band */
+            band: number[];
+            /** Caps Cost */
+            caps_cost: number;
+            /** Party Cap */
+            party_cap: number;
+            /** Merchant Id */
+            merchant_id: string;
+            /** Merchant Name */
+            merchant_name: string;
+            /** Merchant Title */
+            merchant_title: string;
+            /** Specialty */
+            specialty: string;
+            /**
+             * Stock
+             * @default []
+             */
+            stock: components["schemas"]["CaravanStockLineRead"][];
+            /**
+             * Cooldown Remaining Seconds
+             * @default 0
+             */
+            cooldown_remaining_seconds: number;
+            /**
+             * Cooldown Total Seconds
+             * @default 0
+             */
+            cooldown_total_seconds: number;
+            /** Refusal Reason */
+            refusal_reason?: string | null;
         };
         /**
          * LocationTypeEnum
@@ -12904,57 +13023,6 @@ export interface components {
             token_type: string;
         };
         /**
-         * TradeMarketResponse
-         * @description Trading Post overview: market offers, own listings, and vault caps.
-         */
-        TradeMarketResponse: {
-            /** Market Offers */
-            market_offers: components["schemas"]["TradeOffer"][];
-            /** My Listings */
-            my_listings: components["schemas"]["TradeOffer"][];
-            /** Bottle Caps */
-            bottle_caps: number;
-        };
-        /**
-         * TradeOffer
-         * @description A soft-deleted dweller listed for trade, with its computed price and highlights.
-         */
-        TradeOffer: {
-            dweller: components["schemas"]["DwellerReadLess"];
-            /** Price */
-            price: number;
-            /**
-             * Has Bio
-             * @default false
-             */
-            has_bio: boolean;
-            /**
-             * Places Visited
-             * @default 0
-             */
-            places_visited: number;
-            /**
-             * Trade Locked
-             * @default false
-             */
-            trade_locked: boolean;
-        };
-        /**
-         * TradeResultResponse
-         * @description Result of a sell/buy trade.
-         */
-        TradeResultResponse: {
-            /**
-             * Dweller Id
-             * Format: uuid
-             */
-            dweller_id: string;
-            /** Price */
-            price: number;
-            /** Bottle Caps */
-            bottle_caps: number;
-        };
-        /**
          * TrainingGoalUpdate
          * @description Change the final goal without restarting the current round.
          */
@@ -14044,7 +14112,7 @@ export interface components {
             /** Created At */
             created_at: string | null;
             clear_state?: components["schemas"]["LocationClearStateRead"] | null;
-            caravan?: components["schemas"]["LocationCaravanStateRead"] | null;
+            shopping?: components["schemas"]["LocationShoppingStateRead"] | null;
             /**
              * Purpose
              * @default look
@@ -14783,6 +14851,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    get_caravan_api_v1_vaults__vault_id__caravan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaravanVisitStateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    buy_from_caravan_api_v1_vaults__vault_id__caravan_buy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaravanVisitBuyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaravanVisitBuyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -21404,103 +21538,6 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_trading_market_api_v1_vaults__vault_id__trading_post_market_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TradeMarketResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sell_dweller_api_v1_vaults__vault_id__trading_post_sell_post: {
-        parameters: {
-            query: {
-                dweller_id: string;
-            };
-            header?: never;
-            path: {
-                vault_id: string | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TradeResultResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    buy_dweller_api_v1_vaults__vault_id__trading_post_buy_post: {
-        parameters: {
-            query: {
-                dweller_id: string;
-            };
-            header?: never;
-            path: {
-                vault_id: string | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TradeResultResponse"];
                 };
             };
             /** @description Validation Error */

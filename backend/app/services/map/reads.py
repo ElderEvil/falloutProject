@@ -19,12 +19,13 @@ from app.crud.world_location import world_location as wl_crud
 from app.models.exploration import IN_PROGRESS_STATUSES
 from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.wasteland_location import (
+    CaravanStockLineRead,
     CombatZoneMarkerRead,
     DwellerRef,
     ExpeditionSiteMarkerRead,
-    LocationCaravanStateRead,
     LocationClearStateRead,
     LocationLootEntryRead,
+    LocationShoppingStateRead,
     PlaceGroupRead,
     PlayerVaultMarkerRead,
     VaultMapResponse,
@@ -33,6 +34,7 @@ from app.schemas.wasteland_location import (
 )
 from app.services.catalog_service import load_expedition_sites
 from app.services.collectible_service import collectible_service
+from app.services.exploration.caravan_merchants import merchant_for, stock_for
 from app.services.exploration.site_offers import (
     SiteBlockState,
     journey_offer_context,
@@ -111,7 +113,7 @@ def _loot_preview(loot_key: str | None) -> list[LocationLootEntryRead]:
     ]
 
 
-def _caravan_for(
+def _shopping_for(
     state: VaultLocationState,
     location: WorldLocation,
     *,
@@ -119,35 +121,50 @@ def _caravan_for(
     busy: bool,
     has_slot: bool,
     now: datetime,
-) -> LocationCaravanStateRead | None:
-    """The caravan offer for a tradeable place, with the single reason it is refused (None = ready).
+) -> LocationShoppingStateRead | None:
+    """The shopping-trip offer for a tradeable place, with the single reason it is refused (None = ready).
 
     Shopfront for the service's own rule: a refusal here is the message ``dispatch`` would raise, so the
-    map never dangles a button the write path rejects.
+    map never dangles a button the write path rejects. The merchant and its stock come from the same
+    ``(place, shopping_available_at)`` window ``settle_shopping`` reads, so the offer is the delivery.
     """
     entry = trade_entry(location.name)
     fee, cooldown_hours = trade_terms(effective_place_group(location.group_key, location.kind))
     if entry is None or fee == 0:
         return None
+    merchant = merchant_for(location.name, state.shopping_available_at)
     remaining = 0
-    if state.caravan_available_at is not None:
-        remaining = max(0, int((state.caravan_available_at - now).total_seconds()))
+    if state.shopping_available_at is not None:
+        remaining = max(0, int((state.shopping_available_at - now).total_seconds()))
     refusal = (
         "Not known to the vault"
         if not unlocked
         else "A party is already on its way"
         if busy
-        else "No caravan ready yet"
+        else "No shopping trip ready yet"
         if remaining
         else "Vault has no map placement"
         if not has_slot
         else None
     )
-    return LocationCaravanStateRead(
+    return LocationShoppingStateRead(
         material=entry["material"],
         band=entry["band"],
         caps_cost=fee,
         party_cap=game_config.exploration.dispatch.max_party_size,
+        merchant_id=merchant.id,
+        merchant_name=merchant.name,
+        merchant_title=merchant.title,
+        specialty=merchant.specialty,
+        stock=[
+            CaravanStockLineRead(
+                item_name=line.item_name,
+                rarity=line.rarity,
+                quantity=line.quantity,
+                unit_value=line.unit_value,
+            )
+            for line in stock_for(location.name, state.shopping_available_at, entry)
+        ],
         cooldown_remaining_seconds=remaining,
         cooldown_total_seconds=cooldown_hours * 3600,
         refusal_reason=refusal,
@@ -160,7 +177,7 @@ def _action_for(
     *,
     unlocked: bool,
     busy: bool = False,
-    caravan: LocationCaravanStateRead | None = None,
+    shopping: LocationShoppingStateRead | None = None,
 ) -> Literal["clear", "salvage", "trade", "none"]:
     """What the map offers at this point: clear, a salvage, trade, or nothing.
 
@@ -171,7 +188,7 @@ def _action_for(
     included — offers nothing ever again. The collectible feature flag keeps inert places inert
     while the content is switched off.
     """
-    if caravan is not None and caravan.refusal_reason is None:
+    if shopping is not None and shopping.refusal_reason is None:
         return "trade"
     if not unlocked:
         return "none"
@@ -186,8 +203,8 @@ def _action_for(
     return "none"
 
 
-# Trade is a property of the archetype, not of caravan availability: these two groups are the
-# market destinations, so their markers keep the trade shape whether or not a caravan is present.
+# Trade is a property of the archetype, not of a trip's availability: these two groups are the
+# market destinations, so their markers keep the trade shape whether or not a party can be sent.
 _TRADE_PURPOSE_GROUPS = frozenset({"settlement", "city"})
 
 
@@ -248,7 +265,7 @@ async def get_location_detail(
     ]
     location_unlocked = any(r.is_unlocked for r in dweller_refs)
     busy = await exploration_crud.has_active_dispatch_to(db_session, vault_id=vault.id, location_id=state.location_id)
-    caravan = _caravan_for(
+    shopping = _shopping_for(
         state,
         location,
         unlocked=location_unlocked,
@@ -275,9 +292,9 @@ async def get_location_detail(
         is_unlocked=location_unlocked,
         dispatch_in_progress=busy,
         clear_state=_clear_state_for(state, location),
-        caravan=caravan,
+        shopping=shopping,
         purpose=_purpose_for(state.type, location),
-        action=_action_for(state, location, unlocked=location_unlocked, busy=busy, caravan=caravan),
+        action=_action_for(state, location, unlocked=location_unlocked, busy=busy, shopping=shopping),
     )
 
 
@@ -320,7 +337,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         if unlocked_only and state.type != LocationTypeEnum.HOME_VAULT and not location_unlocked:
             continue
 
-        caravan = _caravan_for(
+        shopping = _shopping_for(
             state,
             location,
             unlocked=location_unlocked,
@@ -345,9 +362,9 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
                 is_unlocked=location_unlocked,
                 dispatch_in_progress=busy,
                 clear_state=_clear_state_for(state, location),
-                caravan=caravan,
+                shopping=shopping,
                 purpose=_purpose_for(state.type, location),
-                action=_action_for(state, location, unlocked=location_unlocked, busy=busy, caravan=caravan),
+                action=_action_for(state, location, unlocked=location_unlocked, busy=busy, shopping=shopping),
             )
         )
 

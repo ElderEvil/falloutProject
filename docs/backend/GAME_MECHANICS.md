@@ -1082,3 +1082,38 @@ The result modal surfaces rewards. A stale combat round is rejected, and reconne
 
 Stat checks, choice/trap definitions and the old room engine remain available for later design and
 saved legacy runs; new scene encounters do not expose those mechanics.
+
+## Shopping trips (settlements and cities)
+
+A shopping trip is a dispatch like any other — travel out, trade on arrival, travel home — but it never
+fights and never pays XP. A trip is a trip, so the trip uses shopping vocabulary throughout: `purpose`
+stays `trade`, the clock is `vaultlocationstate.shopping_available_at`, and the map card reads
+"SHOPPING TRIP". The traders themselves are still caravans: `caravan_merchants.py` owns who visits, and
+the card names the merchant, what they haul and where they trade in.
+
+The fee is flat per tier — 150 caps at a settlement, 300 at a city (`EXPLORATION_SHOPPING_CAPS_COST_*`)
+— charged at departure and forfeited if the run is recalled. The cooldown is per place, 24 h settlement
+and 12 h city (`EXPLORATION_SHOPPING_REVISIT_HOURS_*`), stamped when the trade settles; a blocked or
+recalled trip stamps nothing. One cart per trip, not per dweller, holds the shipment to roughly half of
+a comparable clear. The merchant and the cart both derive from `(place, shopping_available_at)` and
+`CARAVAN_ROTATION_HOURS`, so the map's offer is exactly the delivery and a retried settlement cannot
+reroll the shelf.
+
+### The visiting caravan
+
+The same traders also come to the vault, as a page under `/vault/:id/caravan`. The schedule is
+derived, never stored: a period index (`CARAVAN_ARRIVAL_PERIOD_HOURS`, default 8 h) with a per-vault
+crc32 offset inside the period's slack places the arrival, the trader is
+`CARAVAN_ORDER[(period_index + crc32(vault_id) % 4) % 4]`, and the stay lasts `CARAVAN_STAY_HOURS`
+(4 h). There is no cron and no arrival column, so "away — next caravan in 2 h 14 m" is always
+answerable and the circuit advances on its own.
+
+The shelf cannot be derived, because a retried request must see what it saw and sales must be
+remembered. The first read inside a window freezes a `caravanvisit` row — unique on
+`(vault_id, window_start)`, `stock` and `sold` as JSON — and later reads use it. Stock is up to
+`CARAVAN_STOCK_SIZE` (4) distinct SKUs from the merchant's catalog under `CARAVAN_STOCK_MAX_RARITY`,
+picked and quantitied by a SHA-256 of `(vault_id, window_start, merchant_id)`, never `random`. Buying
+charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_caps`, grants through
+`grant_item`, and records the sale in `sold`; the whole purchase is one transaction. The grant is
+deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
+once the purchase commits.

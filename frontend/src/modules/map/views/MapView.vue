@@ -377,7 +377,7 @@ async function handleDispatch(payload: {
     )
     showModal.value = false
     await mapStore.refreshMap(vaultId.value)
-    const verb = payload.purpose === 'trade' ? 'caravan sent' : 'dispatch sent'
+    const verb = payload.purpose === 'trade' ? 'shopping trip sent' : 'dispatch sent'
     toast.success(`${location.name} — ${verb}`)
   } catch (err) {
     notifyErrorOnce(err, getErrorMessage(err))

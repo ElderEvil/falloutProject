@@ -465,7 +465,7 @@ class ExplorationService:
         # storage row while moving loot, so a departure that locked storage first could wait on that return
         # in the opposite order and be aborted by Postgres as a deadlock.
         if fee:
-            await self._charge_caravan_fee(db_session, vault_id, fee, location=location, state=state, group=group)
+            await self._charge_shopping_fee(db_session, vault_id, fee, location=location, state=state, group=group)
         # The snapshot commit can stale the pre-read: re-read under FOR UPDATE so a supply spend committed in the
         # window is not overwritten. The row lock holds until the departure commit, keeping re-check and deduction
         # atomic.
@@ -560,7 +560,7 @@ class ExplorationService:
         state: VaultLocationState,
         group: dict | None,
     ) -> int:
-        """Refuse a caravan the map would not offer, else return its fee.
+        """Refuse a shopping trip the map would not offer, else return its fee.
 
         The unfinished-dispatch check is what keeps a settlement busy through the return leg: the partial
         unique index only sees ACTIVE runs. Knowledge of the place is checked later, by the shared tail.
@@ -571,11 +571,11 @@ class ExplorationService:
         if await crud_exploration.has_unfinished_dispatch_to(db_session, vault_id=vault_id, location_id=location.id):
             raise ValidationException("A party is already on its way to this location")
         now = utcnow()
-        if state.caravan_available_at is not None and now < state.caravan_available_at:
-            raise ValidationException("This settlement has no caravan ready yet")
+        if state.shopping_available_at is not None and now < state.shopping_available_at:
+            raise ValidationException("This settlement has no shopping trip ready yet")
         return fee
 
-    async def _charge_caravan_fee(
+    async def _charge_shopping_fee(
         self,
         db_session: AsyncSession,
         vault_id: UUID,
@@ -587,14 +587,14 @@ class ExplorationService:
     ) -> None:
         """Re-check eligibility and debit the fee under the vault row lock.
 
-        Snapshot generation commits between the pre-check and here, and a recalled caravan stamps no
+        Snapshot generation commits between the pre-check and here, and a recalled trip stamps no
         cooldown, so two parties could otherwise work one settlement. Any later failure rolls the debit back.
         """
         vault = await vault_crud.lock_for_update(db_session, vault_id)
         await db_session.refresh(state)
         await self._require_trade(db_session, vault_id, location, state, group)
         if vault.bottle_caps < fee:
-            raise ValidationException(f"A caravan costs {fee} caps; the vault holds {vault.bottle_caps}")
+            raise ValidationException(f"A shopping trip costs {fee} caps; the vault holds {vault.bottle_caps}")
         vault.bottle_caps -= fee
         db_session.add(vault)
 

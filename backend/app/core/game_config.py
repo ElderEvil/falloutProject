@@ -1109,23 +1109,48 @@ class DispatchConfig(BaseSettings):
         return value
 
 
-class CaravanConfig(BaseSettings):
-    """Trade caravan tuning: the safe, XP-free material faucet at settlements (issue 1493).
+class ShoppingConfig(BaseSettings):
+    """Shopping-trip tuning: the safe, XP-free material faucet at settlements (issue 1493).
 
-    No hold phase and no combat: a caravan departs, arrives, comes home with a shipment. Pacing is
+    No hold phase and no combat: a party departs, arrives, comes home with a shipment. Pacing is
     the per-settlement cooldown, not a hold, because arrival is positional and a longer run would
-    resolve at the target anyway. A caravan party is capped by ``exploration.dispatch.max_party_size``
+    resolve at the target anyway. A shopping party is capped by ``exploration.dispatch.max_party_size``
     like any other dispatch — one roster rule, not two.
     """
 
-    model_config = SettingsConfigDict(env_prefix="EXPLORATION_CARAVAN_")
+    model_config = SettingsConfigDict(env_prefix="EXPLORATION_SHOPPING_")
 
     caps_cost_settlement: int = Field(default=150, ge=0, description="Fee to trade with a settlement")
     caps_cost_city: int = Field(default=300, ge=0, description="Fee to trade with a city")
     # A city hauls the same shipment for twice the fee, so it earns that with a shorter cooldown: the
     # tier decides how often you may trade, never how much a trip pays (that would break the guardrail).
-    revisit_hours_settlement: int = Field(default=24, ge=1, description="Cooldown after a settlement caravan")
-    revisit_hours_city: int = Field(default=12, ge=1, description="Cooldown after a city caravan")
+    revisit_hours_settlement: int = Field(default=24, ge=1, description="Cooldown after a settlement trip")
+    revisit_hours_city: int = Field(default=12, ge=1, description="Cooldown after a city trip")
+
+
+class CaravanConfig(BaseSettings):
+    """The visiting caravan: the Canterbury traders' circuit through the vault's own road.
+
+    The schedule is derived, never stored: arrival follows from the period index and a per-vault
+    offset, so the page can always name the next caravan without a scheduler. ``rotation_hours`` and
+    ``stock_max_rarity`` stay here because the same merchants rotate past settlements on the way.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="CARAVAN_")
+
+    arrival_period_hours: int = Field(default=8, ge=1, description="The circuit's period per vault")
+    stay_hours: int = Field(default=4, ge=1, description="How long the trader is in town each period")
+    stock_size: int = Field(default=4, ge=1, description="Distinct SKUs offered per visit")
+    stock_max_rarity: str = Field(default="rare", description="Highest rarity a gear merchant stocks")
+    price_multiplier: float = Field(default=1.25, ge=0, description="Shop price = catalog value x this")
+    rotation_hours: int = Field(default=6, ge=1, description="How long one merchant stays at a place")
+
+    @model_validator(mode="after")
+    def _validate_stay(self) -> CaravanConfig:
+        """The trader must leave before the next period starts: the arrival offset needs slack."""
+        if self.stay_hours >= self.arrival_period_hours:
+            raise ValueError("stay_hours must be shorter than arrival_period_hours")
+        return self
 
 
 class ExplorationConfig(BaseSettings):
@@ -1190,8 +1215,8 @@ class ExplorationConfig(BaseSettings):
     # Dispatch (clearable map points)
     dispatch: DispatchConfig = Field(default_factory=DispatchConfig)
 
-    # Trade caravans (settlements and cities)
-    caravan: CaravanConfig = Field(default_factory=CaravanConfig)
+    # Shopping trips (settlements and cities)
+    shopping: ShoppingConfig = Field(default_factory=ShoppingConfig)
 
     same_rarity_junk_probability: float = Field(
         default=0.4, description="Probability of getting same rarity junk when scrapping", ge=0.0, le=1.0
@@ -1599,6 +1624,7 @@ class GameConfig(BaseSettings):
     dweller: DwellerConfig = Field(default_factory=DwellerConfig)
     bio: BioConfig = Field(default_factory=BioConfig)
     exploration: ExplorationConfig = Field(default_factory=ExplorationConfig)
+    caravan: CaravanConfig = Field(default_factory=CaravanConfig)
     vault_start: VaultStartConfig = Field(default_factory=VaultStartConfig)
     crafting: CraftingConfig = Field(default_factory=CraftingConfig)
     exit_request: ExitConfig = Field(default_factory=ExitConfig)

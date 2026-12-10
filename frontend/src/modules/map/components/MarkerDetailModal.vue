@@ -182,25 +182,30 @@ const xpPerSurvivor = computed(() => clearState.value?.xp_per_survivor ?? 0)
 
 const lootSummary = computed(() => lootPreview.value.map(lootEntryLabel).join(', '))
 
-// Caravan offer (issue 1493): one material, a flat fee, and the single reason it is refused.
-const caravan = computed(() => props.location?.caravan ?? null)
+// Shopping-trip offer (issue 1493): the visiting Canterbury merchant, what the cart hauls, a flat
+// fee, and the single reason it is refused.
+const shopping = computed(() => props.location?.shopping ?? null)
 const isTrade = computed(() => props.location?.action === 'trade')
-const caravanReady = computed(() => caravan.value !== null && caravan.value.refusal_reason === null)
-const caravanMaterial = computed(() =>
-  (caravan.value?.material ?? '').replace(/\b\w/g, (char) => char.toUpperCase())
+const shoppingReady = computed(
+  () => shopping.value !== null && shopping.value.refusal_reason === null
 )
-const caravanBand = computed(() =>
-  caravan.value ? `${caravan.value.band[0]}–${caravan.value.band[1]} per trip` : ''
+const shoppingMerchant = computed(() => shopping.value?.merchant_name ?? '')
+const shoppingTrade = computed(() => shopping.value?.merchant_title ?? '')
+const shoppingStock = computed(() =>
+  (shopping.value?.stock ?? []).map((line) => `${line.quantity} × ${line.item_name}`).join(', ')
 )
-const caravanSecondsSource = computed(() => caravan.value?.cooldown_remaining_seconds ?? 0)
-const { secondsLeft: caravanSeconds } = useCountdown(caravanSecondsSource)
-const caravanCountdown = computed(() =>
-  caravanSeconds.value > 0 ? formatRemaining(caravanSeconds.value) : ''
+const shoppingBand = computed(() =>
+  shopping.value ? `${shopping.value.band[0]}–${shopping.value.band[1]} per trip` : ''
 )
-const caravanProgress = computed(() => {
-  const total = caravan.value?.cooldown_total_seconds ?? 0
+const shoppingSecondsSource = computed(() => shopping.value?.cooldown_remaining_seconds ?? 0)
+const { secondsLeft: shoppingSeconds } = useCountdown(shoppingSecondsSource)
+const shoppingCountdown = computed(() =>
+  shoppingSeconds.value > 0 ? formatRemaining(shoppingSeconds.value) : ''
+)
+const shoppingProgress = computed(() => {
+  const total = shopping.value?.cooldown_total_seconds ?? 0
   if (total <= 0) return 0
-  return Math.min(100, Math.max(0, Math.round(100 - (caravanSeconds.value / total) * 100)))
+  return Math.min(100, Math.max(0, Math.round(100 - (shoppingSeconds.value / total) * 100)))
 })
 
 function lootEntryLabel(entry: {
@@ -252,7 +257,7 @@ const partyCap = computed(() =>
   isSalvage.value
     ? 1
     : isTrade.value
-      ? (caravan.value?.party_cap ?? props.maxPartySize)
+      ? (shopping.value?.party_cap ?? props.maxPartySize)
       : props.maxPartySize
 )
 const actionable = computed(
@@ -261,7 +266,7 @@ const actionable = computed(
     !dispatchInProgress.value &&
     ((isClearable.value && (!isCleared.value || reclearReady.value)) ||
       isSalvage.value ||
-      caravanReady.value)
+      shoppingReady.value)
 )
 
 // Pre-dispatch clearance outlook (design §7). The hard count gate is derived
@@ -556,9 +561,9 @@ function dwellerDisplayName(first: string, last: string | null) {
           </div>
         </section>
 
-        <!-- Caravan offer (issue 1493): the settlement's own material for a flat fee. -->
+        <!-- Shopping-trip offer (issue 1493): the settlement's own material for a flat fee. -->
         <section
-          v-if="caravan"
+          v-if="shopping"
           class="relative overflow-hidden rounded-lg border border-warning/40 bg-gradient-to-br from-warning/10 via-warning/5 to-transparent p-4"
         >
           <Icon
@@ -572,52 +577,62 @@ function dwellerDisplayName(first: string, last: string | null) {
                 class="h-4 w-4"
                 :class="dispatchInProgress && isTrade ? 'animate-pulse' : ''"
               />
-              CARAVAN
+              SHOPPING TRIP
             </p>
             <span
               class="rounded-full border border-warning/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-warning/90"
             >
-              {{ caravanBand }}
+              {{ shoppingBand }}
             </span>
           </div>
           <dl class="mt-3 grid grid-cols-2 gap-3 text-xs">
             <div>
-              <dt class="text-theme-primary/50">Shipment</dt>
-              <dd class="font-semibold text-theme-primary">{{ caravanMaterial }}</dd>
+              <dt class="text-theme-primary/50">Trader</dt>
+              <dd class="font-semibold text-theme-primary">{{ shoppingMerchant }}</dd>
+            </div>
+            <div>
+              <dt class="text-theme-primary/50">Trades in</dt>
+              <dd class="font-semibold text-theme-primary">{{ shoppingTrade }}</dd>
+            </div>
+            <div class="col-span-2">
+              <dt class="text-theme-primary/50">Hauling</dt>
+              <dd class="font-semibold text-theme-primary">{{ shoppingStock }}</dd>
             </div>
             <div>
               <dt class="text-theme-primary/50">Fee</dt>
-              <dd class="font-semibold text-theme-primary">{{ caravan.caps_cost }} caps</dd>
+              <dd class="font-semibold text-theme-primary">{{ shopping.caps_cost }} caps</dd>
             </div>
           </dl>
-          <div v-if="caravanCountdown">
+          <div v-if="shoppingCountdown">
             <p class="mt-3 flex items-center justify-between text-[11px] text-theme-primary/70">
               <span class="flex items-center gap-1.5">
                 <Icon icon="mdi:timer-sand" class="h-3.5 w-3.5" />
-                Next caravan
+                Next trip
               </span>
-              <span class="font-mono text-warning">{{ caravanCountdown }}</span>
+              <span class="font-mono text-warning">{{ shoppingCountdown }}</span>
             </p>
             <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-theme-primary/10">
               <div
                 class="h-full rounded-full bg-warning/70 transition-[width] duration-700 ease-out"
-                :style="{ width: `${caravanProgress}%` }"
+                :style="{ width: `${shoppingProgress}%` }"
               />
             </div>
           </div>
           <p
-            v-else-if="caravanReady"
+            v-else-if="shoppingReady"
             class="mt-3 flex items-center gap-1.5 text-[11px] text-theme-primary/60"
           >
             <Icon icon="mdi:cart-check" class="h-3.5 w-3.5" />
             Ready to load — no XP, no combat
           </p>
           <p
-            v-if="caravan.refusal_reason && caravan.refusal_reason !== 'No caravan ready yet'"
+            v-if="
+              shopping.refusal_reason && shopping.refusal_reason !== 'No shopping trip ready yet'
+            "
             class="mt-3 flex items-center gap-1.5 text-[11px] text-warning"
           >
             <Icon icon="mdi:alert-circle-outline" class="h-3.5 w-3.5" />
-            {{ caravan.refusal_reason }}
+            {{ shopping.refusal_reason }}
           </p>
         </section>
 
@@ -633,7 +648,7 @@ function dwellerDisplayName(first: string, last: string | null) {
         <section v-if="actionable" class="space-y-3 border-t border-theme-primary/20 pt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
-              {{ isSalvage ? 'SEND A SCAVENGER' : isTrade ? 'SEND A CARAVAN' : 'SEND TEAM' }}
+              {{ isSalvage ? 'SEND A SCAVENGER' : isTrade ? 'SEND A PARTY TO SHOP' : 'SEND TEAM' }}
             </p>
             <span
               v-if="clearanceAction && minParty !== null"
@@ -792,7 +807,7 @@ function dwellerDisplayName(first: string, last: string | null) {
             :icon="isSalvage ? 'mdi:magnify' : isTrade ? 'mdi:cart-outline' : 'mdi:send'"
             class="h-4 w-4"
           />
-          {{ isSalvage ? 'Search' : isTrade ? 'Send caravan' : 'Dispatch' }}
+          {{ isSalvage ? 'Search' : isTrade ? 'Send party' : 'Dispatch' }}
         </Button>
       </div>
     </template>

@@ -20,7 +20,7 @@ from app.utils.places import normalize_place_name
 GROUPS_FILE = Path(__file__).parent.parent / "data" / "places" / "place_groups.json"
 TRADE_FILE = Path(__file__).parent.parent / "data" / "places" / "settlement_trade.json"
 
-# Tradeable groups and their caravan tier: a settlement is tier 1, a city tier 2.
+# Tradeable groups and their shopping tier: a settlement is tier 1, a city tier 2.
 TRADE_GROUPS = {"settlement": 1, "city": 2}
 
 DEFAULT_EMERGENT_GROUP = "wasteland_site"
@@ -178,21 +178,46 @@ def load_settlement_trade() -> dict[str, dict[str, Any]]:
         trade[key] = entry
 
     if missing := sorted(name for name, group in groups.items() if group in TRADE_GROUPS and name not in trade):
-        raise ValueError(f"Tradeable places without a caravan shipment: {missing}")
+        raise ValueError(f"Tradeable places without a shopping-trip shipment: {missing}")
     return trade
 
 
+@lru_cache(maxsize=1)
+def load_caravan_merchants() -> list[dict[str, Any]]:
+    """The Canterbury Commons roster from the trade catalog, validated against the rotation order.
+
+    The id list *is* the route (``CARAVAN_ORDER``): a roster that names a different set of traders
+    would rotate onto a merchant with no data, so the set must match exactly and specialties must be
+    distinguishable — the stock rules are chosen by specialty, not by id.
+    """
+    from app.services.exploration.caravan_merchants import CARAVAN_ORDER  # that module reads this catalog
+
+    with TRADE_FILE.open(encoding="utf-8") as f:
+        roster: list[dict[str, Any]] = json.load(f).get("caravan_merchants") or []
+
+    ids = [str(merchant.get("id")) for merchant in roster]
+    if sorted(ids) != sorted(CARAVAN_ORDER):
+        raise ValueError(f"caravan_merchants must list exactly {list(CARAVAN_ORDER)} once each, got {ids}")
+    specialties = [str(merchant.get("specialty")) for merchant in roster]
+    if len(set(specialties)) != len(specialties):
+        raise ValueError(f"caravan_merchants specialties must be unique, got {specialties}")
+    for merchant in roster:
+        if not merchant.get("name") or not merchant.get("title"):
+            raise ValueError(f"Caravan merchant {merchant['id']!r} needs a name and title")
+    return roster
+
+
 def trade_entry(name: str) -> dict[str, Any] | None:
-    """Caravan shipment for a place name, else None when the place does not trade."""
+    """Shopping-trip shipment for a place name, else None when the place does not trade."""
     return load_settlement_trade().get(normalize_place_name(name))
 
 
 def trade_terms(group: dict[str, Any] | None) -> tuple[int, int]:
-    """(fee, cooldown hours) for a caravan to this group; (0, 0) when it cannot trade.
+    """(fee, cooldown hours) for a shopping trip to this group; (0, 0) when it cannot trade.
 
     A city charges double and hauls the same shipment, so its edge is trading more often, never more.
     """
-    cfg = game_config.exploration.caravan
+    cfg = game_config.exploration.shopping
     match TRADE_GROUPS.get((group or {}).get("key") or "", 0):
         case 1:
             return cfg.caps_cost_settlement, cfg.revisit_hours_settlement

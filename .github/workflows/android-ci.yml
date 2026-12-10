@@ -199,6 +199,8 @@ jobs:
       - name: Attach the APK to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # No checkout in this job, so give gh the repo explicitly instead of a git remote.
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         working-directory: android-out
         run: |

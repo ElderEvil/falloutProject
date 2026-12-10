@@ -1,0 +1,268 @@
+{
+  "chain_id": "major_players",
+  "chain_name": "Major Players",
+  "chain_description": "The Institute is buying the Commonwealth one faction at a time. Preston Garvey needs allies, and a Vault that has already survived a Synth raid is the best argument he has.",
+  "quests": [
+    {
+      "quest_name": "Wait a Minuteman",
+      "short_description": "Answer a Minuteman distress call and put down the Ghouls at their outpost.",
+      "long_description": "A distress call crackles out of a dead Minuteman relay: Ghouls, led by a Glowing One, have overrun one of their outposts. Preston Garvey's people cannot hold it alone, and a Commonwealth that loses its Minutemen will not hold anything at all. Get out there and give them a reason to trust an Overseer.",
+      "requirements": "Level 6 dwellers",
+      "rewards": "400 caps, Minuteman uniform, 2x Nuka-Cola Quantum",
+      "quest_objective": "Defeat the Glowing One and rescue the Minutemen outpost.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 1,
+      "duration_minutes": 60,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 6,
+            "count": 1
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 400
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Minuteman uniform",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Minuteman uniform",
+            "item_type": "outfit",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 2
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "Convenient Covenant",
+      "short_description": "Talk the Covenant into joining the fight against the Institute.",
+      "long_description": "Covenant has walls, guns, and a very strong opinion about who counts as human. They could be the best ally in the Commonwealth, or the loudest voice in the room when the Synths come knocking. Bring a talker with Charisma and get them on side before the Institute gets there first.",
+      "requirements": "Level 6 dwellers; 5 Charisma; Complete 'Wait a Minuteman' quest",
+      "rewards": "500 caps, Advanced lab coat, 2x Nuka-Cola Quantum",
+      "quest_objective": "Persuade the Covenant to join the coalition.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 2,
+      "duration_minutes": 90,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 6,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "STAT",
+          "requirement_data": {
+            "stat": "charisma",
+            "value": 5,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Wait a Minuteman"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 500
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Advanced lab coat",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Advanced lab coat",
+            "item_type": "outfit",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 2
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "Core of Power",
+      "short_description": "Recover the RobCo blueprints the Brotherhood wants, in exchange for Fusion Cores.",
+      "long_description": "The Brotherhood of Steel will not lift a finger for free, but they will pay in Fusion Cores for a set of \"secret blueprints\" from a derelict RobCo facility. Intelligence, not firepower, gets this door open. What the blueprints actually do is a question for later, ideally after the war.",
+      "requirements": "Level 6 dwellers; 5 Intelligence; Complete 'Convenient Covenant' quest",
+      "rewards": "600 caps, T-60d power armor, 2x Nuka-Cola Quantum",
+      "quest_objective": "Obtain the secret blueprints from the RobCo facility.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 3,
+      "duration_minutes": 90,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 6,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "STAT",
+          "requirement_data": {
+            "stat": "intelligence",
+            "value": 5,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Convenient Covenant"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 600
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "T-60d power armor",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "T-60d power armor",
+            "item_type": "outfit",
+            "rarity": "legendary"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 2
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "The Power of Friendship",
+      "short_description": "Assault the Institute base in the old Vault and end the Synth raids.",
+      "long_description": "Every Synth that has walked into the Commonwealth came out of one place: an Institute operation built inside a forgotten Vault. The coalition you assembled will follow you as far as the entrance, but the door is yours to breach. Kill the director and the raids stop. Preston Garvey will be there when the shooting does.",
+      "requirements": "Level 6 dwellers; Complete 'Core of Power' quest",
+      "rewards": "900 caps, Incendiary Institute pistol, Preston Garvey",
+      "quest_objective": "Breach the Institute base and defeat the Institute director.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 4,
+      "duration_minutes": 120,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 6,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Core of Power"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 900
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Incendiary Institute pistol",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Incendiary Institute pistol",
+            "item_type": "weapon",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "DWELLER",
+          "reward_data": {
+            "template_id": "preston-garvey"
+          },
+          "reward_chance": 1.0
+        }
+      ]
+    }
+  ]
+}

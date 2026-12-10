@@ -353,7 +353,7 @@ async def _resolve_trade(
         anchor = await dweller_crud.get_with_equipment(db_session, exploration.dweller_id)
         members = [anchor] if anchor is not None and not anchor.is_dead else []
     stock = stock_for(location.name, state.caravan_available_at, entry)
-    if not members or not stock:
+    if not members:
         await exploration_coordinator.start_return(db_session, exploration.id, arrived=arrived)
         return
 

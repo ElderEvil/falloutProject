@@ -107,9 +107,16 @@ def test_the_rarity_ceiling_bounds_gear_stock(monkeypatch: pytest.MonkeyPatch) -
     assert [line.rarity for line in shipped] == ["common"]
 
 
-def test_an_unusable_ceiling_sells_no_gear_so_the_caller_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Empty stock is the fallback cue: a gear merchant with nothing to sell still owes a shipment."""
+def test_an_unusable_ceiling_falls_back_to_the_places_junk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A gear merchant with nothing under the ceiling ships the place's junk, never an empty cart.
+
+    The map offers the trade and the fee is charged at departure, so an empty cart would sell nothing.
+    """
     monkeypatch.setattr(game_config.exploration.caravan, "stock_max_rarity", "not-a-rarity")
     entry = _entry("Megaton")
+    shipped = stock_for("Megaton", _window_for("Megaton", "crow"), entry)
 
-    assert stock_for("Megaton", _window_for("Megaton", "crow"), entry) == []
+    assert [line.item_type for line in shipped] == ["junk"]
+    assert shipped[0].item_name in {item.name for item in shipment_items(entry["material"])}
+    low, high = entry["band"]
+    assert low <= shipped[0].quantity <= high

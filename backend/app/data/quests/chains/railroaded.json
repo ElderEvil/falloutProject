@@ -1,0 +1,259 @@
+{
+  "chain_id": "railroaded",
+  "chain_name": "Railroaded",
+  "chain_description": "The Railroad has been running Synths out of the Commonwealth for years. Desdemona needs a safehouse kept safe, a bureau raided, and a train that will not stop for anyone.",
+  "quests": [
+    {
+      "quest_name": "Bunker Down",
+      "short_description": "Hold a Railroad safehouse against the Synths that found it.",
+      "long_description": "A Railroad safehouse has gone quiet, and the Synths that found it are still inside. Desdemona will not spend agents she cannot spare, but she will spend an Overseer with a team. Clear the bunker, and the Railroad will remember which Vault showed up.",
+      "requirements": "Level 20 dwellers",
+      "rewards": "900 caps, Institute pistol, 2x Nuka-Cola Quantum",
+      "quest_objective": "Clear the Synth patrol out of the Railroad safehouse.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 1,
+      "duration_minutes": 60,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 20,
+            "count": 1
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 900
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Institute pistol",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Institute pistol",
+            "item_type": "weapon",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 2
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "Synth Liberation Bureau",
+      "short_description": "Raid the Synth Retention Bureau and free the units held there.",
+      "long_description": "The Synth Retention Bureau keeps its catches in a basement that officially does not exist. Desdemona has the floor plan, a stolen keycard, and no one left to send. Free the units inside before the Bureau reboots its memory wipes, and do not stop to read the paperwork.",
+      "requirements": "Level 20 dwellers; Complete 'Bunker Down' quest",
+      "rewards": "1000 caps, Advanced Institute jumper, 2x Nuka-Cola Quantum",
+      "quest_objective": "Free the captive Synths from the Retention Bureau.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 2,
+      "duration_minutes": 90,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 20,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Bunker Down"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 1000
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Advanced Institute jumper",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Advanced Institute jumper",
+            "item_type": "outfit",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 2
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "Code Scrambling",
+      "short_description": "Crack the Bureau's cipher before the Courser squads triangulate the safehouse.",
+      "long_description": "The Bureau's recovery codes are encrypted, the safehouse's location is in the clear, and somewhere in that mess is the only thing keeping a Courser squad from the door. Intelligence gets this done. Loud gets everyone killed.",
+      "requirements": "Level 20 dwellers; 6 Intelligence; Complete 'Synth Liberation Bureau' quest",
+      "rewards": "1100 caps, Scoped Institute pistol, 2x Nuka-Cola Quantum",
+      "quest_objective": "Decrypt the Bureau's recovery codes.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 3,
+      "duration_minutes": 90,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 20,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "STAT",
+          "requirement_data": {
+            "stat": "intelligence",
+            "value": 6,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Synth Liberation Bureau"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 1100
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Scoped Institute pistol",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Scoped Institute pistol",
+            "item_type": "weapon",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 2
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "Runaway Train",
+      "short_description": "Get the last run of liberated Synths over the border.",
+      "long_description": "One train, one track, and a Courser squad coming up behind it. The Railroad's last evacuation is already rolling, and the only way it reaches the border is if somebody holds the platform. Desdemona will ride with you. She has been waiting a long time to shoot at something that deserves it.",
+      "requirements": "Level 20 dwellers; Complete 'Code Scrambling' quest",
+      "rewards": "1400 caps, Heavy synth armor, Desdemona",
+      "quest_objective": "Escort the evacuation train and hold the platform.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 4,
+      "duration_minutes": 120,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 20,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Code Scrambling"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 1400
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Heavy synth armor",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Heavy synth armor",
+            "item_type": "outfit",
+            "rarity": "legendary"
+          }
+        },
+        {
+          "reward_type": "DWELLER",
+          "reward_data": {
+            "template_id": "desdemona"
+          },
+          "reward_chance": 1.0
+        }
+      ]
+    }
+  ]
+}

@@ -10,7 +10,7 @@ from app.core.game_config import game_config
 from app.crud.vault import vault as vault_crud
 from app.schemas.vault import VaultCreateWithUserID
 from app.services.caravan import visit_service
-from app.services.exploration.caravan_merchants import CARAVAN_ORDER
+from app.services.exploration.caravan_merchants import CARAVAN_ORDER, merchants
 from app.tests.factory.vaults import create_fake_vault
 from app.utils.time import utcnow
 
@@ -44,9 +44,22 @@ async def _vault_with_storage(async_session):
     return vault
 
 
+def _pin_gear_merchant(monkeypatch) -> None:
+    """Hold the circuit on a merchant with a shelf: chems go to a dweller and a fresh vault has none."""
+    merchant = next(entry for entry in merchants() if entry.specialty != "chems")
+    original = visit_service._window
+
+    def pinned(vault_id, period_index):
+        _, arrival, departure = original(vault_id, period_index)
+        return merchant, arrival, departure
+
+    monkeypatch.setattr(visit_service, "_window", pinned)
+
+
 async def test_caravan_page_and_a_purchase(async_client, async_session, superuser_token_headers, monkeypatch) -> None:
     vault = await _vault_with_storage(async_session)
     monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
 
     page = await async_client.get(f"/vaults/{vault.id}/caravan", headers=superuser_token_headers)
 

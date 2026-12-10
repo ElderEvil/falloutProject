@@ -20,6 +20,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.game_config import game_config
 from app.crud.caravan_visit import caravan_visit_crud
+from app.crud.dweller import dweller as dweller_crud
+from app.crud.storage import storage as storage_crud
 from app.models.caravan_visit import CaravanVisit
 from app.schemas.caravan import (
     CaravanMerchantRead,
@@ -48,6 +50,9 @@ _CHEMS = (
     {"name": "Stimpak", "rarity": "common", "item_type": "stimpak", "value": 50},
     {"name": "RadAway", "rarity": "common", "item_type": "radaway", "value": 50},
 )
+
+# Chems are handed to a dweller rather than a shelf, so a vault with nobody in it cannot take them.
+_MEDICATION_TYPES = frozenset({"stimpak", "radaway"})
 
 
 @dataclass(frozen=True)
@@ -145,6 +150,7 @@ async def buy(db_session: AsyncSession, vault: Vault, item_name: str, quantity: 
         raise ValidationException(f"The caravan has {remaining} left")
 
     cost = line["unit_price"] * quantity
+    await _ensure_can_receive(db_session, vault, line, quantity)
     await withdraw_caps(db_session=db_session, vault_obj=vault, amount=cost, commit=False)
     # Deferred: the caps debit is uncommitted, and a collection event would hand a second session the
     # vault lock this transaction holds. One commit at the end also makes the sale all-or-nothing.
@@ -173,6 +179,22 @@ async def buy(db_session: AsyncSession, vault: Vault, item_name: str, quantity: 
         bottle_caps=vault.bottle_caps,
         remaining=remaining - quantity,
     )
+
+
+async def _ensure_can_receive(db_session: AsyncSession, vault: Vault, line: dict[str, Any], quantity: int) -> None:
+    """Refuse a sale the vault cannot take, because caps must never leave for goods that vanish.
+
+    Chems are handed to a dweller and storage items need a free slot; an empty vault can take
+    neither, and charging first would take the caps and drop the purchase on the floor.
+    """
+    if line["item_type"] in _MEDICATION_TYPES:
+        carriers = await dweller_crud.get_multi_by_vault(db_session, vault_id=vault.id, skip=0, limit=1)
+        if not carriers:
+            raise ValidationException("Nobody in the vault can carry chems yet")
+        return
+    storage = await storage_crud.get_by_vault(db_session, vault.id)
+    if storage is not None and storage.max_space - storage.used_space < quantity:
+        raise ValidationException("No shelf space in storage for that")
 
 
 def _window(vault_id: UUID, period_index: int) -> tuple[CaravanMerchant, datetime, datetime]:

@@ -49,15 +49,27 @@ def _executable_bind(db_session: AsyncSession) -> Connection | Engine | None:
 
 
 @contextmanager
-def count_sql_statements(db_session: AsyncSession) -> Generator[StatementCounter]:
-    """Count statements executed on ``db_session``'s connection for the block."""
+def count_sql_statements(db_session: AsyncSession, only: str | None = None) -> Generator[StatementCounter]:
+    """Count statements executed on ``db_session``'s connection for the block.
+
+    ``only`` narrows the count to statements whose first keyword matches (e.g.
+    ``"SELECT"``). Use it when the assertion is about *query* round-trips: the
+    listener sees everything SQLAlchemy emits, including transaction control
+    (``SAVEPOINT``/``RELEASE``/``ROLLBACK TO``), whose emission is deferred to
+    the next statement and so can surface inside an unrelated counted window
+    depending on what the preceding code did.
+    """
     connection = _executable_bind(db_session)
     counter = StatementCounter()
     if connection is None:
         yield counter
         return
 
-    def _on_execute(*_args: object) -> None:
+    def _on_execute(*args: object) -> None:
+        if only is not None:
+            statement = str(args[2]).lstrip()
+            if not statement[: len(only)].upper().startswith(only.upper()):
+                return
         counter.value += 1
 
     event.listen(connection, "before_cursor_execute", _on_execute)

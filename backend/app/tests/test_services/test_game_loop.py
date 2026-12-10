@@ -156,6 +156,36 @@ class TestProcessGameTick:
             stats = await game_loop_service.process_game_tick(session_factory)
             assert stats["errors"] >= 1
 
+    async def test_skips_raid_settlement_while_diplomacy_is_dark(self, monkeypatch):
+        vaults = [SimpleNamespace(id=uuid4())]
+
+        async def fake_tick(_session, _vault_id):
+            return None
+
+        monkeypatch.setattr(game_config.features, "vault_diplomacy", False)
+        with (
+            _active_vaults(vaults, fake_tick),
+            patch("app.services.game_loop_service.raid_service.resolve_due", new_callable=AsyncMock) as resolve_due,
+        ):
+            await game_loop_service.process_game_tick(_fake_session_maker)
+
+        resolve_due.assert_not_called()
+
+    async def test_settles_raids_when_diplomacy_is_live(self, monkeypatch):
+        vaults = [SimpleNamespace(id=uuid4())]
+
+        async def fake_tick(_session, _vault_id):
+            return None
+
+        monkeypatch.setattr(game_config.features, "vault_diplomacy", True)
+        with (
+            _active_vaults(vaults, fake_tick),
+            patch("app.services.game_loop_service.raid_service.resolve_due", new_callable=AsyncMock) as resolve_due,
+        ):
+            await game_loop_service.process_game_tick(_fake_session_maker)
+
+        resolve_due.assert_awaited_once()
+
     async def test_runs_vaults_with_bounded_parallelism(self):
         vaults = [SimpleNamespace(id=uuid4()) for _ in range(6)]
         active = max_active = 0
@@ -240,6 +270,24 @@ class TestProcessVaultTick:
         error = VaultOperationException("Resource processing failed")
         result = await self._patched_tick(async_session, vault, resource_error=error)
         assert "error" in result["updates"]["resources"]
+
+    async def test_skips_raid_settlement_while_diplomacy_is_dark(self, async_session, vault, monkeypatch):
+        monkeypatch.setattr(game_config.features, "vault_diplomacy", False)
+        with patch(
+            "app.services.game_loop_service.raid_service.resolve_due_for_vault", new_callable=AsyncMock
+        ) as resolve_due:
+            await self._patched_tick(async_session, vault)
+
+        resolve_due.assert_not_called()
+
+    async def test_settles_raids_when_diplomacy_is_live(self, async_session, vault, monkeypatch):
+        monkeypatch.setattr(game_config.features, "vault_diplomacy", True)
+        with patch(
+            "app.services.game_loop_service.raid_service.resolve_due_for_vault", new_callable=AsyncMock
+        ) as resolve_due:
+            await self._patched_tick(async_session, vault)
+
+        resolve_due.assert_awaited_once()
 
     async def test_records_a_vitals_sample_without_touching_the_payload(self, async_session, vault):
         result = await self._patched_tick(async_session, vault)

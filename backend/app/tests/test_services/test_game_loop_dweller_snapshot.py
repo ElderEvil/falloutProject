@@ -57,8 +57,10 @@ async def test_tick_snapshot_has_one_exact_entry_per_live_dweller(async_session,
     assert snapshot[0]["room_id"] is None
     assert snapshot[0]["happiness"] == 97  # written by a late tick phase, so read after mutation
 
-    # The snapshot query itself stays a single SELECT.
-    with count_sql_statements(async_session) as statements:
+    # The snapshot query itself stays a single SELECT. Count only SELECTs: the tick leaves a
+    # nested transaction pending, and SQLAlchemy defers its SAVEPOINT to the next statement,
+    # so a whole-statement count here measures leftover session state, not this query.
+    with count_sql_statements(async_session, only="SELECT") as statements:
         rows = await crud.dweller.get_tick_snapshot(async_session, vault.id)
     assert statements.value == 1
     assert [row.id for row in rows] == [dweller.id]

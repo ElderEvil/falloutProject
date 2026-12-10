@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'
+import { Button } from '@/core/components/ui/button'
 import CaravanShop from '../components/CaravanShop.vue'
 import type { CaravanState } from '../services/caravanService'
 
@@ -93,20 +94,16 @@ function recordBuy(itemName: string, quantity: number): void {
       />
 
       <div class="flex flex-wrap gap-2">
-        <button
+        <Button
           v-for="scenario in scenarios"
           :key="scenario.id"
+          size="sm"
           type="button"
-          class="rounded border px-3 py-1 text-xs font-bold tracking-[0.12em]"
-          :class="
-            activeId === scenario.id
-              ? 'border-terminal-green bg-terminal-green text-black'
-              : 'border-terminal-green/40 text-terminal-green/70'
-          "
+          :variant="activeId === scenario.id ? 'default' : 'outline'"
           @click="activeId = scenario.id"
         >
           {{ scenario.label.toUpperCase() }}
-        </button>
+        </Button>
       </div>
 
       <CaravanShop :state="active.state" @buy="recordBuy" />

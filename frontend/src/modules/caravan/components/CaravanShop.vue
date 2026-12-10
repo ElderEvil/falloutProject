@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
+import { Input } from '@/core/components/ui/input'
+import { Label } from '@/core/components/ui/label'
 import { useCountdown } from '@/core/composables/useCountdown'
 import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import type { CaravanState, CaravanStockLine } from '../services/caravanService'
@@ -118,7 +120,7 @@ const rarityTone: Record<string, string> = {
 
       <ul>
         <li
-          v-for="line in state.stock"
+          v-for="(line, index) in state.stock"
           :key="line.item_name"
           class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-3 border-b border-terminal-green/10 px-4 py-3 last:border-b-0"
           :class="{ 'opacity-40': line.remaining === 0 }"
@@ -143,15 +145,16 @@ const rarityTone: Record<string, string> = {
           </span>
 
           <div class="flex w-[104px] items-center justify-end gap-2">
-            <input
-              :value="quantityFor(line)"
+            <Label :for="`caravan-qty-${index}`" class="sr-only">
+              Quantity of {{ line.item_name }}
+            </Label>
+            <Input
+              :id="`caravan-qty-${index}`"
               type="number"
-              min="1"
-              :max="Math.max(line.remaining, 1)"
               :disabled="line.remaining === 0"
-              :aria-label="`Quantity of ${line.item_name}`"
-              class="w-12 rounded border border-terminal-green/30 bg-transparent px-1 py-1 text-right text-sm tabular-nums disabled:opacity-40"
-              @input="setQuantity(line, Number(($event.target as HTMLInputElement).value))"
+              :model-value="String(quantityFor(line))"
+              class="w-12 px-1 py-1 text-right text-sm tabular-nums"
+              @update:model-value="setQuantity(line, Number($event))"
             />
             <Button
               size="sm"

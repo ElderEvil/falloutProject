@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.94.2 (2026-12-10)
+
+### Bug Fixes
+
+* **gameplay:** carry fractional happiness, take one population snapshot, keep the legendary pool ([#1774](https://github.com/ElderEvil/falloutProject/issues/1774)) de0096b
+* **storage:** stack only items that are indistinguishable ([#1775](https://github.com/ElderEvil/falloutProject/issues/1775)) 1a19667
+
 ## 3.94.1 (2026-12-10)
 
 ### Bug Fixes

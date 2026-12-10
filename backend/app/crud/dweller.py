@@ -479,11 +479,13 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         return (await db_session.execute(query)).unique().scalars().all()
 
     async def get_equipment_recipients(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
-        """Living dwellers with their room and equipped gear eagerly loaded.
+        """Living dwellers with their room and equipped gear eagerly loaded, best first.
 
-        The storage suggestion ranking compares each candidate item with what a dweller
-        already has equipped and reads the room ability the outfit would serve, so all
-        three relationships must arrive in this read rather than as lazy loads.
+        The gear plan compares each candidate item with what a dweller already has
+        equipped and reads the room ability an outfit would serve, so all three
+        relationships must arrive in this read rather than as lazy loads. Rows come back
+        level-descending (ties by name, then id): the plan hands gear out in this order,
+        so ordering here is the allocation rule, not a display preference.
         """
         query = (
             self._vault_query(vault_id, *self._living_conditions())
@@ -492,7 +494,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
                 selectinload(Dweller.weapon),
                 selectinload(Dweller.outfit),
             )
-            .order_by(self.model.first_name, self.model.last_name, self.model.id)
+            .order_by(col(self.model.level).desc(), self.model.first_name, self.model.last_name, self.model.id)
         )
         return (await db_session.execute(query)).scalars().all()
 

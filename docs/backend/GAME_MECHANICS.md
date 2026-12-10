@@ -415,7 +415,9 @@ even unstaffed, at its base rate; in happiness mode it is silent without someone
 
   Both draws are independent and a legendary wins ties, so raising the tier raises both. A RARE or
   LEGENDARY recruit is a curated template dweller, unique per vault (`data/dwellers/`), and an exhausted
-  legendary pool degrades to a generic RARE rather than a COMMON. Recycled dwellers keep their original
+  legendary pool degrades to a generic RARE rather than a COMMON. A caller-supplied name cannot claim a
+  pool slot — the name is what reserves a template — so a named recruit arrives COMMON regardless of the
+  roll; curated rarity comes only from the pool. Recycled dwellers keep their original
   rarity but LEGENDARY is never offered to the recycler: a collected name must not be laundered back at a
   tier that could not have attracted it. `get_recruitment_stats` reports both odds so the upgrade is legible.
 
@@ -429,6 +431,9 @@ Happiness is modelled as a per-dweller **contentment target**: the sum of the pa
 compounded — so a long offline window converges on the target instead of overshooting it, and a dweller
 settles within roughly ninety minutes. The equilibrium is readable from the modifiers panel (`target`,
 `drift_per_tick`, and the signed parts). The old per-tick gain/decay model and its config fields are gone.
+Happiness is persisted as an int, and the tick keeps the sub-point part of each step in
+`dweller.happiness_remainder`, adding it back next tick; without the carry a 5% step toward a nearby target
+truncates to zero every tick and the dweller never arrives.
 
 | Part | Target |
 |---|---|

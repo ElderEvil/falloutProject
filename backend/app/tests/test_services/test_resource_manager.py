@@ -779,4 +779,4 @@ async def test_the_tick_and_the_window_read_one_target(async_session, vault: Vau
 
     await happiness_service.update_vault_happiness(async_session, content.id, 60)
     await async_session.refresh(worker)
-    assert worker.happiness == pytest.approx(drift_toward_target(100, TARGET, 1))
+    assert worker.happiness + worker.happiness_remainder == pytest.approx(drift_toward_target(100, TARGET, 1))

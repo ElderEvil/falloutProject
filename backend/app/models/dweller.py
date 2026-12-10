@@ -72,6 +72,10 @@ class DwellerBaseWithoutStats(SQLModel):
     health: int = Field(default=50, ge=0, le=1_500)
     radiation: int = Field(default=0, ge=0, le=1_500)  # saturates at max_health
     happiness: int = Field(default=50, ge=0, le=100)
+    # The sub-point part of a drift the int above cannot hold; added back on the next tick.
+    happiness_remainder: float = Field(
+        default=0.0, ge=0.0, lt=1.0, sa_column=sa.Column(sa.Float, nullable=False, server_default=sa.text("0"))
+    )
 
     @property
     def effective_max_health(self) -> int:

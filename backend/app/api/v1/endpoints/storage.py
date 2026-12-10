@@ -14,14 +14,13 @@ from app.schemas.rewards import (
     PetCarrierOpenRequest,
 )
 from app.schemas.storage import (
-    GearSuggestionRead,
-    GearSuggestionsResponse,
+    GearPlanResponse,
     StorageItemsResponse,
     StorageMaintenanceRead,
     StorageSpaceResponse,
 )
 from app.schemas.vault import MedicalDistributionResponse, MedicalTransferRequest, MedicalTransferResponse
-from app.services.equipment_suggestion_service import suggest_gear
+from app.services.equipment_plan_service import build_gear_plan
 from app.services.storage_service import storage_service
 
 router = APIRouter(prefix="/storage", tags=["Storage"])
@@ -82,31 +81,28 @@ async def get_storage_items(
     return await storage_service.get_items(db_session, vault)
 
 
-@router.get("/vault/{vault_id}/gear-suggestions")
-async def get_gear_suggestions(
+@router.get("/vault/{vault_id}/gear-plan")
+async def get_gear_plan(
     vault_id: UUID,
     db_session: DBSession,
     current_user: CurrentActiveUser,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-) -> GearSuggestionsResponse:
-    """Rank unassigned weapons and outfits by the dweller who would gain the most.
+) -> GearPlanResponse:
+    """Allocate spare weapons and outfits to the dwellers who lack them.
 
-    ``count`` covers every unassigned item that would improve someone; the expanded
-    list is sorted by gain, then item name, and capped at ``limit``. Requires vault
-    ownership or superuser privileges.
+    Recipients are walked in level order, so the best people are armed first, and each
+    item is given once, so the rows are distinct dwellers. ``capacity`` counts the whole
+    vault rather than the capped lists. Requires vault ownership or superuser privileges.
 
     Returns:
-        The improving-item count and the best recipient for each listed item.
+        Vault-wide capacity counts and the allocation rows per kind.
 
     Raises:
         AccessDeniedException: If the user lacks access to the vault.
     """
     vault = await get_user_vault_or_403(vault_id, current_user, db_session)
-    count, suggestions = await suggest_gear(db_session, vault.id, limit=limit)
-    return GearSuggestionsResponse(
-        count=count,
-        suggestions=[GearSuggestionRead.model_validate(suggestion) for suggestion in suggestions],
-    )
+    plan = await build_gear_plan(db_session, vault.id, limit=limit)
+    return GearPlanResponse.model_validate(plan)
 
 
 @router.post("/vault/{vault_id}/medical/transfer")

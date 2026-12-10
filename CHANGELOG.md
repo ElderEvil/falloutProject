@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.94.1 (2026-12-10)
+
+### Bug Fixes
+
+* **rooms:** format the room stat total so float noise never renders ([#1778](https://github.com/ElderEvil/falloutProject/issues/1778)) d9a47c5
+
+## 3.94.0 (2026-12-10)
+
+### Features
+
+* **storage:** show spare gear as two plans instead of a ranking ([#1777](https://github.com/ElderEvil/falloutProject/issues/1777)) 492599e
+
+## 3.93.0 (2026-12-10)
+
+### Features
+
+* **storage:** allocate spare gear as a plan instead of ranking items ([#1776](https://github.com/ElderEvil/falloutProject/issues/1776)) c1251cb
+
 ## 3.92.0 (2026-12-09)
 
 ### Features

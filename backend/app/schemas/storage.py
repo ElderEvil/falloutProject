@@ -53,26 +53,56 @@ class StorageMaintenanceRead(BaseModel):
     trial_interval_seconds: int
 
 
-class GearSuggestionRead(BaseModel):
-    """One unassigned item and the dweller who would benefit most from equipping it."""
+class GearCapacityRead(BaseModel):
+    """Vault-wide supply and demand behind the plan; counts cover the whole vault."""
+
+    weapons_spare: int = Field(..., ge=0, description="Unassigned weapons in the vault")
+    weapons_unarmed: int = Field(..., ge=0, description="Eligible dwellers with no weapon")
+    outfits_spare: int = Field(..., ge=0, description="Unassigned outfits in the vault")
+    outfits_without: int = Field(..., ge=0, description="Eligible dwellers with no outfit")
+
+    model_config = {"from_attributes": True}
+
+
+class WeaponPlanRead(BaseModel):
+    """One spare weapon and the dweller the plan gives it to."""
 
     item_id: UUID
-    kind: Literal["weapon", "outfit"]
     item_name: str
     dweller_id: UUID
     dweller_name: str
-    gain_label: str = Field(..., description="Human-readable gain, e.g. '+18 damage' or '+2 STR'")
+    dweller_level: int
+    gain_label: str = Field(..., description="Human-readable gain, e.g. '+16.5 damage'")
     gain_value: float
 
     model_config = {"from_attributes": True}
 
 
-class GearSuggestionsResponse(BaseModel):
-    """Vault-scoped gear suggestions.
+class OutfitPlanRead(BaseModel):
+    """One spare outfit and the dweller the plan gives it to, plus the room its bonus serves."""
 
-    ``count`` is every unassigned item that would improve someone; ``suggestions``
-    is the sorted, capped list the client expands.
+    item_id: UUID
+    item_name: str
+    dweller_id: UUID
+    dweller_name: str
+    dweller_level: int
+    room_name: str | None = Field(default=None, description="Room the bonus was measured in; null without a room")
+    room_tier: int | None = Field(default=None, description="Tier of that room; null without a room")
+    gain_label: str = Field(..., description="Human-readable gain, e.g. '+2 STR' or '+3 SPECIAL'")
+    gain_value: float
+
+    model_config = {"from_attributes": True}
+
+
+class GearPlanResponse(BaseModel):
+    """Vault-scoped gear plan: whole-vault capacity counts plus one row per armed or dressed dweller.
+
+    Weapons and outfits are allocated independently, so each list is capped on its own and
+    the two are never sorted against each other — their gains are in different units.
     """
 
-    count: int = Field(..., ge=0, description="Unassigned items that would improve someone")
-    suggestions: list[GearSuggestionRead] = Field(default_factory=list)
+    capacity: GearCapacityRead
+    weapons: list[WeaponPlanRead] = Field(default_factory=list)
+    outfits: list[OutfitPlanRead] = Field(default_factory=list)
+
+    model_config = {"from_attributes": True}

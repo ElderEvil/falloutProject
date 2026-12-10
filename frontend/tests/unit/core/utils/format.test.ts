@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import {
-  capitalize,
-  formatClock,
-  formatDate,
-  formatDateTime,
-  formatLongDateTime,
-  formatMonthDay,
-  formatShortDate,
-  humanize,
-  humanizePreserveCase,
-  threatName,
-} from '@/core/utils/format'
+import { capitalize, formatClock, formatDate, formatDateTime, formatLongDateTime, formatMonthDay, formatShortDate, humanize, humanizePreserveCase, threatName, formatStatPoints } from '@/core/utils/format'
 
 describe('humanize', () => {
   it('title-cases underscore-separated words and lowercases the rest', () => {
@@ -95,5 +84,27 @@ describe('formatClock', () => {
   it('omits the seconds segment for an hh:mm clock', () => {
     expect(formatClock(3600, { showSeconds: false })).toBe('01:00')
     expect(formatClock(3661, { showSeconds: false })).toBe('01:01')
+  })
+})
+
+describe('formatStatPoints', () => {
+  it('kills binary-float noise from a summed stat total', () => {
+    expect(formatStatPoints(18.799999999999997)).toBe('18.8')
+    expect(formatStatPoints(12.299999999999999)).toBe('12.3')
+  })
+
+  it('renders whole totals without a decimal', () => {
+    expect(formatStatPoints(18)).toBe('18')
+    expect(formatStatPoints(0)).toBe('0')
+  })
+
+  it('shows at most one decimal', () => {
+    expect(formatStatPoints(18.75)).toBe('18.8')
+    expect(formatStatPoints(18.44)).toBe('18.4')
+  })
+
+  it('never renders NaN or Infinity', () => {
+    expect(formatStatPoints(Number.NaN)).toBe('0')
+    expect(formatStatPoints(Number.POSITIVE_INFINITY)).toBe('0')
   })
 })

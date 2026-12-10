@@ -4416,7 +4416,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/storage/vault/{vault_id}/gear-suggestions": {
+    "/api/v1/storage/vault/{vault_id}/gear-plan": {
         parameters: {
             query?: never;
             header?: never;
@@ -4424,20 +4424,20 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Gear Suggestions
-         * @description Rank unassigned weapons and outfits by the dweller who would gain the most.
+         * Get Gear Plan
+         * @description Allocate spare weapons and outfits to the dwellers who lack them.
          *
-         *     ``count`` covers every unassigned item that would improve someone; the expanded
-         *     list is sorted by gain, then item name, and capped at ``limit``. Requires vault
-         *     ownership or superuser privileges.
+         *     Recipients are walked in level order, so the best people are armed first, and each
+         *     item is given once, so the rows are distinct dwellers. ``capacity`` counts the whole
+         *     vault rather than the capped lists. Requires vault ownership or superuser privileges.
          *
          *     Returns:
-         *         The improving-item count and the best recipient for each listed item.
+         *         Vault-wide capacity counts and the allocation rows per kind.
          *
          *     Raises:
          *         AccessDeniedException: If the user lacks access to the vault.
          */
-        get: operations["get_gear_suggestions_api_v1_storage_vault__vault_id__gear_suggestions_get"];
+        get: operations["get_gear_plan_api_v1_storage_vault__vault_id__gear_plan_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9528,52 +9528,44 @@ export interface components {
             offline_time: number;
         };
         /**
-         * GearSuggestionRead
-         * @description One unassigned item and the dweller who would benefit most from equipping it.
+         * GearCapacityRead
+         * @description Vault-wide supply and demand behind the plan; counts cover the whole vault.
          */
-        GearSuggestionRead: {
+        GearCapacityRead: {
             /**
-             * Item Id
-             * Format: uuid
+             * Weapons Spare
+             * @description Unassigned weapons in the vault
              */
-            item_id: string;
+            weapons_spare: number;
             /**
-             * Kind
-             * @enum {string}
+             * Weapons Unarmed
+             * @description Eligible dwellers with no weapon
              */
-            kind: "weapon" | "outfit";
-            /** Item Name */
-            item_name: string;
+            weapons_unarmed: number;
             /**
-             * Dweller Id
-             * Format: uuid
+             * Outfits Spare
+             * @description Unassigned outfits in the vault
              */
-            dweller_id: string;
-            /** Dweller Name */
-            dweller_name: string;
+            outfits_spare: number;
             /**
-             * Gain Label
-             * @description Human-readable gain, e.g. '+18 damage' or '+2 STR'
+             * Outfits Without
+             * @description Eligible dwellers with no outfit
              */
-            gain_label: string;
-            /** Gain Value */
-            gain_value: number;
+            outfits_without: number;
         };
         /**
-         * GearSuggestionsResponse
-         * @description Vault-scoped gear suggestions.
+         * GearPlanResponse
+         * @description Vault-scoped gear plan: whole-vault capacity counts plus one row per armed or dressed dweller.
          *
-         *     ``count`` is every unassigned item that would improve someone; ``suggestions``
-         *     is the sorted, capped list the client expands.
+         *     Weapons and outfits are allocated independently, so each list is capped on its own and
+         *     the two are never sorted against each other — their gains are in different units.
          */
-        GearSuggestionsResponse: {
-            /**
-             * Count
-             * @description Unassigned items that would improve someone
-             */
-            count: number;
-            /** Suggestions */
-            suggestions?: components["schemas"]["GearSuggestionRead"][];
+        GearPlanResponse: {
+            capacity: components["schemas"]["GearCapacityRead"];
+            /** Weapons */
+            weapons?: components["schemas"]["WeaponPlanRead"][];
+            /** Outfits */
+            outfits?: components["schemas"]["OutfitPlanRead"][];
         };
         /**
          * GenderEnum
@@ -10827,6 +10819,45 @@ export interface components {
             luck: number;
             /** Storage Id */
             storage_id?: string | null;
+        };
+        /**
+         * OutfitPlanRead
+         * @description One spare outfit and the dweller the plan gives it to, plus the room its bonus serves.
+         */
+        OutfitPlanRead: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Item Name */
+            item_name: string;
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Dweller Name */
+            dweller_name: string;
+            /** Dweller Level */
+            dweller_level: number;
+            /**
+             * Room Name
+             * @description Room the bonus was measured in; null without a room
+             */
+            room_name?: string | null;
+            /**
+             * Room Tier
+             * @description Tier of that room; null without a room
+             */
+            room_tier?: number | null;
+            /**
+             * Gain Label
+             * @description Human-readable gain, e.g. '+2 STR' or '+3 SPECIAL'
+             */
+            gain_label: string;
+            /** Gain Value */
+            gain_value: number;
         };
         /** OutfitRead */
         OutfitRead: {
@@ -14058,6 +14089,35 @@ export interface components {
             damage_max: number;
             /** Storage Id */
             storage_id?: string | null;
+        };
+        /**
+         * WeaponPlanRead
+         * @description One spare weapon and the dweller the plan gives it to.
+         */
+        WeaponPlanRead: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Item Name */
+            item_name: string;
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Dweller Name */
+            dweller_name: string;
+            /** Dweller Level */
+            dweller_level: number;
+            /**
+             * Gain Label
+             * @description Human-readable gain, e.g. '+16.5 damage'
+             */
+            gain_label: string;
+            /** Gain Value */
+            gain_value: number;
         };
         /** WeaponRead */
         WeaponRead: {
@@ -21044,7 +21104,7 @@ export interface operations {
             };
         };
     };
-    get_gear_suggestions_api_v1_storage_vault__vault_id__gear_suggestions_get: {
+    get_gear_plan_api_v1_storage_vault__vault_id__gear_plan_get: {
         parameters: {
             query?: {
                 limit?: number;
@@ -21063,7 +21123,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GearSuggestionsResponse"];
+                    "application/json": components["schemas"]["GearPlanResponse"];
                 };
             };
             /** @description Validation Error */

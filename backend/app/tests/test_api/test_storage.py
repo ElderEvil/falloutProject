@@ -275,19 +275,31 @@ async def test_storage_space_missing_storage_returns_exact_404(async_client, asy
     assert response.json()["detail"] == "Storage not found for vault"
 
 
-async def test_gear_suggestions_rank_unassigned_items(async_client, async_session, superuser_token_headers):
+async def test_gear_plan_allocates_one_item_per_dweller(async_client, async_session, superuser_token_headers):
     vault, storage = await _vault_with_storage(async_session)
-    dweller = await crud.dweller.create(
+    veteran = await crud.dweller.create(
         async_session,
         obj_in=DwellerCreate(
             first_name="Alice",
             last_name="Tester",
             gender="female",
             rarity="common",
+            level=50,
             vault_id=vault.id,
         ),
     )
-    weapon = Weapon(
+    rookie = await crud.dweller.create(
+        async_session,
+        obj_in=DwellerCreate(
+            first_name="Bob",
+            last_name="Tester",
+            gender="male",
+            rarity="common",
+            level=10,
+            vault_id=vault.id,
+        ),
+    )
+    rifle = Weapon(
         name="Hunting rifle",
         rarity=RarityEnum.COMMON,
         value=10,
@@ -298,6 +310,17 @@ async def test_gear_suggestions_rank_unassigned_items(async_client, async_sessio
         damage_max=36,
         storage_id=storage.id,
     )
+    pistol = Weapon(
+        name="Pipe pistol",
+        rarity=RarityEnum.COMMON,
+        value=10,
+        weapon_type=WeaponTypeEnum.GUN,
+        weapon_subtype=WeaponSubtypeEnum.PISTOL,
+        stat="perception",
+        damage_min=4,
+        damage_max=6,
+        storage_id=storage.id,
+    )
     outfit = Outfit(
         name="Strong suit",
         rarity=RarityEnum.COMMON,
@@ -306,37 +329,61 @@ async def test_gear_suggestions_rank_unassigned_items(async_client, async_sessio
         strength=2,
         storage_id=storage.id,
     )
-    async_session.add_all([weapon, outfit])
+    async_session.add_all([rifle, pistol, outfit])
     await async_session.flush()
 
-    response = await async_client.get(f"/storage/vault/{vault.id}/gear-suggestions", headers=superuser_token_headers)
+    response = await async_client.get(f"/storage/vault/{vault.id}/gear-plan", headers=superuser_token_headers)
 
     assert response.status_code == 200
     data = response.json()
-    assert data["count"] == 2
-    assert data["suggestions"] == [
+    assert data["capacity"] == {
+        "weapons_spare": 2,
+        "weapons_unarmed": 2,
+        "outfits_spare": 1,
+        "outfits_without": 2,
+    }
+    assert data["weapons"] == [
         {
-            "item_id": str(weapon.id),
-            "kind": "weapon",
+            "item_id": str(rifle.id),
             "item_name": "Hunting rifle",
-            "dweller_id": str(dweller.id),
+            "dweller_id": str(veteran.id),
             "dweller_name": "Alice Tester",
+            "dweller_level": 50,
             "gain_label": "+28 damage",
             "gain_value": 28.0,
         },
         {
+            "item_id": str(pistol.id),
+            "item_name": "Pipe pistol",
+            "dweller_id": str(rookie.id),
+            "dweller_name": "Bob Tester",
+            "dweller_level": 10,
+            "gain_label": "+5 damage",
+            "gain_value": 5.0,
+        },
+    ]
+    assert data["outfits"] == [
+        {
             "item_id": str(outfit.id),
-            "kind": "outfit",
             "item_name": "Strong suit",
-            "dweller_id": str(dweller.id),
+            "dweller_id": str(veteran.id),
             "dweller_name": "Alice Tester",
+            "dweller_level": 50,
+            "room_name": None,
+            "room_tier": None,
             "gain_label": "+2 SPECIAL",
             "gain_value": 2.0,
-        },
+        }
     ]
 
 
-async def test_gear_suggestions_refuses_another_players_vault(async_client, normal_user_token_headers, vault):
-    response = await async_client.get(f"/storage/vault/{vault.id}/gear-suggestions", headers=normal_user_token_headers)
+async def test_gear_plan_requires_authentication(async_client, vault):
+    response = await async_client.get(f"/storage/vault/{vault.id}/gear-plan")
+
+    assert response.status_code == 401
+
+
+async def test_gear_plan_refuses_another_players_vault(async_client, normal_user_token_headers, vault):
+    response = await async_client.get(f"/storage/vault/{vault.id}/gear-plan", headers=normal_user_token_headers)
 
     assert response.status_code == 403

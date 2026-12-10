@@ -20,7 +20,7 @@ from app.utils.places import normalize_place_name
 GROUPS_FILE = Path(__file__).parent.parent / "data" / "places" / "place_groups.json"
 TRADE_FILE = Path(__file__).parent.parent / "data" / "places" / "settlement_trade.json"
 
-# Tradeable groups and their caravan tier: a settlement is tier 1, a city tier 2.
+# Tradeable groups and their shopping tier: a settlement is tier 1, a city tier 2.
 TRADE_GROUPS = {"settlement": 1, "city": 2}
 
 DEFAULT_EMERGENT_GROUP = "wasteland_site"
@@ -178,7 +178,7 @@ def load_settlement_trade() -> dict[str, dict[str, Any]]:
         trade[key] = entry
 
     if missing := sorted(name for name, group in groups.items() if group in TRADE_GROUPS and name not in trade):
-        raise ValueError(f"Tradeable places without a caravan shipment: {missing}")
+        raise ValueError(f"Tradeable places without a shopping-trip shipment: {missing}")
     return trade
 
 
@@ -208,16 +208,16 @@ def load_caravan_merchants() -> list[dict[str, Any]]:
 
 
 def trade_entry(name: str) -> dict[str, Any] | None:
-    """Caravan shipment for a place name, else None when the place does not trade."""
+    """Shopping-trip shipment for a place name, else None when the place does not trade."""
     return load_settlement_trade().get(normalize_place_name(name))
 
 
 def trade_terms(group: dict[str, Any] | None) -> tuple[int, int]:
-    """(fee, cooldown hours) for a caravan to this group; (0, 0) when it cannot trade.
+    """(fee, cooldown hours) for a shopping trip to this group; (0, 0) when it cannot trade.
 
     A city charges double and hauls the same shipment, so its edge is trading more often, never more.
     """
-    cfg = game_config.exploration.caravan
+    cfg = game_config.exploration.shopping
     match TRADE_GROUPS.get((group or {}).get("key") or "", 0):
         case 1:
             return cfg.caps_cost_settlement, cfg.revisit_hours_settlement

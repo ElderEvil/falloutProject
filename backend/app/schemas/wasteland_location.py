@@ -55,8 +55,8 @@ class CaravanStockLineRead(SQLModel):
     unit_value: int
 
 
-class LocationCaravanStateRead(SQLModel):
-    """Who is trading here, what they cost and haul, and why the offer is refused right now (None = available)."""
+class LocationShoppingStateRead(SQLModel):
+    """Who is trading here, what the trip costs and hauls, and why it is refused right now (None = available)."""
 
     material: str
     band: list[int]
@@ -87,7 +87,7 @@ class WastelandLocationRead(SQLModel):
     exploration_id: UUID | None
     created_at: OptionalUTCDateTimeJSON
     clear_state: LocationClearStateRead | None = None
-    caravan: LocationCaravanStateRead | None = None
+    shopping: LocationShoppingStateRead | None = None
     # Static marker purpose the silhouette draws, from the place archetype and row type only —
     # never from action, unlock or dispatch state, so scouting/clearing never redraws it.
     purpose: Literal["clear", "trade", "look", "home"] = "look"

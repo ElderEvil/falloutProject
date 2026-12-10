@@ -77,12 +77,12 @@ def validate_collectibles(
             raise ValueError(f"{label} {key!r} references unknown seeded place {entry.get('location')!r}")
         if bool(group.get("clearable")) != (action == "clear"):
             raise ValueError(f"{label} {key!r} action {action!r} does not match its place archetype")
-        # The map owns one action slot per place and a ready caravan outranks a search, so a
+        # The map owns one action slot per place and a ready trip outranks a search, so a
         # salvage site that also trades can hide its own collectible behind the trade button.
         if action == "salvage" and trade_entry(entry["location"]) is not None:
             raise ValueError(
                 f"{label} {key!r} sits on tradeable place {entry.get('location')!r}; "
-                "a caravan destination hides its salvage behind the trade action"
+                "a shopping-trip destination hides its salvage behind the trade action"
             )
         image = entry.get("image")
         if not image or not (static_root / image).is_file():

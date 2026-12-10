@@ -18,7 +18,7 @@ from app.services.exploration.caravan_merchants import (
 )
 from app.utils.place_groups import shipment_items, trade_entry
 
-ROTATION = timedelta(hours=game_config.exploration.caravan.rotation_hours)
+ROTATION = timedelta(hours=game_config.caravan.rotation_hours)
 
 
 def _entry(place: str) -> dict:
@@ -100,7 +100,7 @@ def test_gear_merchant_ships_one_bounded_sku(merchant_id: str, specialty: str) -
 
 
 def test_the_rarity_ceiling_bounds_gear_stock(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(game_config.exploration.caravan, "stock_max_rarity", "common")
+    monkeypatch.setattr(game_config.caravan, "stock_max_rarity", "common")
     entry = _entry("Megaton")
     shipped = stock_for("Megaton", _window_for("Megaton", "crow"), entry)
 
@@ -112,7 +112,7 @@ def test_an_unusable_ceiling_falls_back_to_the_places_junk(monkeypatch: pytest.M
 
     The map offers the trade and the fee is charged at departure, so an empty cart would sell nothing.
     """
-    monkeypatch.setattr(game_config.exploration.caravan, "stock_max_rarity", "not-a-rarity")
+    monkeypatch.setattr(game_config.caravan, "stock_max_rarity", "not-a-rarity")
     entry = _entry("Megaton")
     shipped = stock_for("Megaton", _window_for("Megaton", "crow"), entry)
 

@@ -333,18 +333,18 @@ async def _resolve_trade(
     group: dict,
     arrived: bool,
 ) -> None:
-    """Settle a caravan: a guaranteed shipment from whoever is visiting, no combat, no XP.
+    """Settle a shopping trip: a guaranteed shipment from whoever is visiting, no combat, no XP.
 
     One cart per run, not per dweller — scaling with the party would let two dwellers out-haul a
     two-dweller clear, which is the rule this feature exists to respect. The merchant and the cart both
-    come from the visit window (``caravan_available_at``) the map already showed, so the offer is the
+    come from the visit window (``shopping_available_at``) the map already showed, so the offer is the
     delivery; that stamp is read before it is advanced below. The cooldown starts on arrival because the
-    run holds the destination until it is home. Recalled or blocked caravans never reach this branch: no
+    run holds the destination until it is home. Recalled or blocked trips never reach this branch: no
     shipment, no cooldown, fee forfeited.
     """
     entry = trade_entry(location.name)
     now = utcnow()
-    if entry is None or (state.caravan_available_at is not None and now < state.caravan_available_at):
+    if entry is None or (state.shopping_available_at is not None and now < state.shopping_available_at):
         await exploration_coordinator.start_return(db_session, exploration.id, arrived=arrived)
         return
     if exploration.team_id is not None:
@@ -352,12 +352,12 @@ async def _resolve_trade(
     else:
         anchor = await dweller_crud.get_with_equipment(db_session, exploration.dweller_id)
         members = [anchor] if anchor is not None and not anchor.is_dead else []
-    stock = stock_for(location.name, state.caravan_available_at, entry)
+    stock = stock_for(location.name, state.shopping_available_at, entry)
     if not members:
         await exploration_coordinator.start_return(db_session, exploration.id, arrived=arrived)
         return
 
-    merchant = merchant_for(location.name, state.caravan_available_at)
+    merchant = merchant_for(location.name, state.shopping_available_at)
     for line in stock:
         for _ in range(line.quantity):
             apply_loot_find(exploration, item_name=line.item_name, rarity=line.rarity, item_type=line.item_type, caps=0)
@@ -368,7 +368,7 @@ async def _resolve_trade(
         description=f"Traded with {merchant.name} at {location.name}: {_cart_summary(stock)}.",
         items=[line.item_name for line in stock for _ in range(line.quantity)],
     )
-    state.caravan_available_at = now + timedelta(hours=trade_terms(group)[1])
+    state.shopping_available_at = now + timedelta(hours=trade_terms(group)[1])
     db_session.add(state)
     db_session.add(exploration)
     # Flush before the return leg re-locks the run, exactly as the clearing branch does.

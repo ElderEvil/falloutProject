@@ -1082,3 +1082,19 @@ The result modal surfaces rewards. A stale combat round is rejected, and reconne
 
 Stat checks, choice/trap definitions and the old room engine remain available for later design and
 saved legacy runs; new scene encounters do not expose those mechanics.
+
+## Shopping trips (settlements and cities)
+
+A shopping trip is a dispatch like any other — travel out, trade on arrival, travel home — but it never
+fights and never pays XP. A trip is a trip, so the trip uses shopping vocabulary throughout: `purpose`
+stays `trade`, the clock is `vaultlocationstate.shopping_available_at`, and the map card reads
+"SHOPPING TRIP". The traders themselves are still caravans: `caravan_merchants.py` owns who visits, and
+the card names the merchant, what they haul and where they trade in.
+
+The fee is flat per tier — 150 caps at a settlement, 300 at a city (`EXPLORATION_SHOPPING_CAPS_COST_*`)
+— charged at departure and forfeited if the run is recalled. The cooldown is per place, 24 h settlement
+and 12 h city (`EXPLORATION_SHOPPING_REVISIT_HOURS_*`), stamped when the trade settles; a blocked or
+recalled trip stamps nothing. One cart per trip, not per dweller, holds the shipment to roughly half of
+a comparable clear. The merchant and the cart both derive from `(place, shopping_available_at)` and
+`CARAVAN_ROTATION_HOURS`, so the map's offer is exactly the delivery and a retried settlement cannot
+reroll the shelf.

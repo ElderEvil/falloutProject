@@ -10204,45 +10204,6 @@ export interface components {
             partners: components["schemas"]["LineageMember"][];
         };
         /**
-         * LocationCaravanStateRead
-         * @description Who is trading here, what they cost and haul, and why the offer is refused right now (None = available).
-         */
-        LocationCaravanStateRead: {
-            /** Material */
-            material: string;
-            /** Band */
-            band: number[];
-            /** Caps Cost */
-            caps_cost: number;
-            /** Party Cap */
-            party_cap: number;
-            /** Merchant Id */
-            merchant_id: string;
-            /** Merchant Name */
-            merchant_name: string;
-            /** Merchant Title */
-            merchant_title: string;
-            /** Specialty */
-            specialty: string;
-            /**
-             * Stock
-             * @default []
-             */
-            stock: components["schemas"]["CaravanStockLineRead"][];
-            /**
-             * Cooldown Remaining Seconds
-             * @default 0
-             */
-            cooldown_remaining_seconds: number;
-            /**
-             * Cooldown Total Seconds
-             * @default 0
-             */
-            cooldown_total_seconds: number;
-            /** Refusal Reason */
-            refusal_reason?: string | null;
-        };
-        /**
          * LocationClearStateRead
          * @description Read-only projection of VaultLocationState clear fields; availability is
          *     derived from now at read time, never persisted.
@@ -10307,6 +10268,45 @@ export interface components {
              * @default false
              */
             signature: boolean;
+        };
+        /**
+         * LocationShoppingStateRead
+         * @description Who is trading here, what the trip costs and hauls, and why it is refused right now (None = available).
+         */
+        LocationShoppingStateRead: {
+            /** Material */
+            material: string;
+            /** Band */
+            band: number[];
+            /** Caps Cost */
+            caps_cost: number;
+            /** Party Cap */
+            party_cap: number;
+            /** Merchant Id */
+            merchant_id: string;
+            /** Merchant Name */
+            merchant_name: string;
+            /** Merchant Title */
+            merchant_title: string;
+            /** Specialty */
+            specialty: string;
+            /**
+             * Stock
+             * @default []
+             */
+            stock: components["schemas"]["CaravanStockLineRead"][];
+            /**
+             * Cooldown Remaining Seconds
+             * @default 0
+             */
+            cooldown_remaining_seconds: number;
+            /**
+             * Cooldown Total Seconds
+             * @default 0
+             */
+            cooldown_total_seconds: number;
+            /** Refusal Reason */
+            refusal_reason?: string | null;
         };
         /**
          * LocationTypeEnum
@@ -13985,7 +13985,7 @@ export interface components {
             /** Created At */
             created_at: string | null;
             clear_state?: components["schemas"]["LocationClearStateRead"] | null;
-            caravan?: components["schemas"]["LocationCaravanStateRead"] | null;
+            shopping?: components["schemas"]["LocationShoppingStateRead"] | null;
             /**
              * Purpose
              * @default look

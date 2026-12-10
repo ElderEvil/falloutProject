@@ -66,13 +66,13 @@ def test_trade_lookup_is_by_place_name_and_silent_when_untradeable() -> None:
 
 
 def test_trade_terms_are_flat_per_tier() -> None:
-    caravan = game_config.exploration.caravan
+    shopping = game_config.exploration.shopping
 
     assert trade_terms(get_place_group("settlement")) == (
-        caravan.caps_cost_settlement,
-        caravan.revisit_hours_settlement,
+        shopping.caps_cost_settlement,
+        shopping.revisit_hours_settlement,
     )
-    assert trade_terms(get_place_group("city")) == (caravan.caps_cost_city, caravan.revisit_hours_city)
+    assert trade_terms(get_place_group("city")) == (shopping.caps_cost_city, shopping.revisit_hours_city)
     assert trade_terms(get_place_group("factory")) == (0, 0)
     assert trade_terms(None) == (0, 0)
 
@@ -103,7 +103,7 @@ def test_a_material_without_a_common_item_is_rejected(monkeypatch: pytest.Monkey
         (lambda entries: entries[0].update(comparable="Diamond City"), "clearable comparable site"),
         (lambda entries: entries[0].update(place="Concord"), "settlement or city seed place"),
         (lambda entries: entries.append(dict(entries[0])), "Duplicate caravan shipment"),
-        (lambda entries: entries.pop(), "without a caravan shipment"),
+        (lambda entries: entries.pop(), "without a shopping-trip shipment"),
     ],
 )
 def test_invalid_catalog_is_rejected(tmp_path, mutate, match: str, monkeypatch: pytest.MonkeyPatch) -> None:

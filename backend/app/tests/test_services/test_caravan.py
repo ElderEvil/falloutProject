@@ -1,6 +1,6 @@
-"""Caravan dispatch and resolution (issue #1493, wave 1).
+"""Shopping-trip dispatch and resolution (issue #1493, wave 1).
 
-The economy rule under test: a caravan is the safe faucet — no XP, common junk only, roughly half the
+The economy rule under test: a shopping trip is the safe faucet — no XP, common junk only, roughly half the
 material volume of a comparable clear, and one trip per settlement cooldown.
 """
 
@@ -30,11 +30,11 @@ from app.utils.place_loot import loot_table
 from app.utils.static_data import game_data_store
 from app.utils.time import utcnow
 
-CARAVAN = game_config.exploration.caravan
+SHOPPING = game_config.exploration.shopping
 
 
 def test_dispatch_request_defaults_to_clearing() -> None:
-    """A client that does not know about caravans keeps sending clears, never an accidental trade."""
+    """A client that does not know about shopping trips keeps sending clears, never an accidental trade."""
     from uuid import uuid4
 
     from app.schemas.exploration import ExpeditionDispatchRequest
@@ -79,7 +79,7 @@ async def _trade(async_session: AsyncSession, vault: Vault, dweller: Dweller, lo
 
 def _window_for(place: str, merchant_id: str) -> datetime:
     """The most recent visit window whose merchant is ``merchant_id``; rotation is deterministic."""
-    rotation = timedelta(hours=CARAVAN.rotation_hours)
+    rotation = timedelta(hours=game_config.caravan.rotation_hours)
     for step in range(len(CARAVAN_ORDER)):
         window = utcnow() - rotation * step
         if merchant_for(place, window).id == merchant_id:
@@ -92,7 +92,7 @@ async def _park_window(
 ) -> datetime:
     """Put the place in a past window hosted by ``merchant_id``, so the offer is tradeable now."""
     window = _window_for(place, merchant_id)
-    state.caravan_available_at = window
+    state.shopping_available_at = window
     async_session.add(state)
     await async_session.commit()
     return window
@@ -121,7 +121,7 @@ async def test_dispatch_trade_charges_one_flat_fee_and_marks_the_run(
     assert exploration.purpose == ExplorationPurpose.TRADE
     assert exploration.clear_tier is None
     assert exploration.target_location_id == location.id
-    assert vault.bottle_caps == before - CARAVAN.caps_cost_settlement
+    assert vault.bottle_caps == before - SHOPPING.caps_cost_settlement
 
 
 @pytest.mark.usefixtures("default_world_snapshot")
@@ -161,10 +161,10 @@ async def test_trade_refuses_a_settlement_that_is_busy_or_cooling(
     first.status = ExplorationStatus.COMPLETED
     async_session.add(first)
     await async_session.commit()
-    state.caravan_available_at = utcnow() + timedelta(hours=1)
+    state.shopping_available_at = utcnow() + timedelta(hours=1)
     async_session.add(state)
     await async_session.commit()
-    with pytest.raises(ValidationException, match="no caravan ready yet"):
+    with pytest.raises(ValidationException, match="no shopping trip ready yet"):
         await _trade(async_session, vault, other, location)
 
 
@@ -173,7 +173,7 @@ async def test_trade_refuses_an_unaffordable_fee_without_touching_the_vault(
     async_session: AsyncSession, vault: Vault, dweller: Dweller
 ) -> None:
     location, _state = await _register_place(async_session, vault, dweller)
-    vault.bottle_caps = CARAVAN.caps_cost_settlement - 1
+    vault.bottle_caps = SHOPPING.caps_cost_settlement - 1
     async_session.add(vault)
     await async_session.commit()
 
@@ -181,7 +181,7 @@ async def test_trade_refuses_an_unaffordable_fee_without_touching_the_vault(
         await _trade(async_session, vault, dweller, location)
 
     await async_session.refresh(vault)
-    assert vault.bottle_caps == CARAVAN.caps_cost_settlement - 1
+    assert vault.bottle_caps == SHOPPING.caps_cost_settlement - 1
     rows = await async_session.execute(select(Exploration).where(Exploration.vault_id == vault.id))
     assert rows.first() is None
 
@@ -195,25 +195,25 @@ async def test_map_offers_trade_exactly_when_dispatch_accepts(
 
     detail = await reads.get_location_detail(async_session, vault, location.id)
     assert detail.action == "trade"
-    assert detail.caravan is not None
-    assert detail.caravan.refusal_reason is None
-    assert detail.caravan.caps_cost == CARAVAN.caps_cost_settlement
-    assert detail.caravan.cooldown_total_seconds == CARAVAN.revisit_hours_settlement * 3600
+    assert detail.shopping is not None
+    assert detail.shopping.refusal_reason is None
+    assert detail.shopping.caps_cost == SHOPPING.caps_cost_settlement
+    assert detail.shopping.cooldown_total_seconds == SHOPPING.revisit_hours_settlement * 3600
     await _trade(async_session, vault, dweller, location)
 
     detail = await reads.get_location_detail(async_session, vault, location.id)
     assert detail.action == "none"
-    assert detail.caravan is not None
-    assert detail.caravan.refusal_reason is not None
+    assert detail.shopping is not None
+    assert detail.shopping.refusal_reason is not None
     with pytest.raises(ValidationException):
         await _trade(async_session, vault, dweller, location)
 
-    state.caravan_available_at = utcnow() + timedelta(hours=6)
+    state.shopping_available_at = utcnow() + timedelta(hours=6)
     async_session.add(state)
     await async_session.commit()
     detail = await reads.get_location_detail(async_session, vault, location.id)
     assert detail.action == "none"
-    assert detail.caravan.cooldown_remaining_seconds > 0
+    assert detail.shopping.cooldown_remaining_seconds > 0
 
 
 @pytest.mark.usefixtures("default_world_snapshot")
@@ -239,9 +239,9 @@ async def test_resolution_pays_a_common_shipment_and_starts_the_cooldown(
     assert 1 <= len(shipped) <= 2
     assert shipped[0]["item_name"] in {item.name for item in common_steel}
     assert all(item["item_type"] == "junk" for item in shipped)
-    released = state.caravan_available_at - utcnow()
-    assert timedelta(hours=23) < released <= timedelta(hours=CARAVAN.revisit_hours_settlement)
-    # A caravan never touches the clear clock.
+    released = state.shopping_available_at - utcnow()
+    assert timedelta(hours=23) < released <= timedelta(hours=SHOPPING.revisit_hours_settlement)
+    # A shopping trip never touches the clear clock.
     assert state.reclear_available_at is None
 
 
@@ -255,10 +255,10 @@ async def test_resolution_delivers_the_merchant_the_map_advertised(
     merchant = merchant_for("Megaton", window)
 
     detail = await reads.get_location_detail(async_session, vault, location.id)
-    assert detail.caravan is not None
-    assert (detail.caravan.merchant_id, detail.caravan.merchant_name) == (merchant.id, merchant.name)
-    assert detail.caravan.specialty == merchant.specialty
-    stock = detail.caravan.stock
+    assert detail.shopping is not None
+    assert (detail.shopping.merchant_id, detail.shopping.merchant_name) == (merchant.id, merchant.name)
+    assert detail.shopping.specialty == merchant.specialty
+    stock = detail.shopping.stock
     assert stock
     assert stock[0].quantity >= 1
 
@@ -284,13 +284,13 @@ async def test_a_cooldown_stamped_between_the_pre_check_and_the_fee_still_blocks
 
     async def _stamp_cooldown(*args, **kwargs):
         snapshot = await generate(*args, **kwargs)
-        state.caravan_available_at = utcnow() + timedelta(hours=1)
+        state.shopping_available_at = utcnow() + timedelta(hours=1)
         async_session.add(state)
         await async_session.commit()
         return snapshot
 
     monkeypatch.setattr(world_snapshot_service, "get_or_generate", _stamp_cooldown)
-    with pytest.raises(ValidationException, match="no caravan ready yet"):
+    with pytest.raises(ValidationException, match="no shopping trip ready yet"):
         await _trade(async_session, vault, dweller, location)
 
     await async_session.refresh(vault)

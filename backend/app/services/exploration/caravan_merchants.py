@@ -1,6 +1,6 @@
 """Canterbury Commons caravan merchants: who visits, in what order, and what the cart hauls.
 
-Who visits is a pure function of ``(place, visit window)``. ``VaultLocationState.caravan_available_at``
+Who visits is a pure function of ``(place, visit window)``. ``VaultLocationState.shopping_available_at``
 already marks the window, so rotation needs no table, no scheduler and no migration — and the map read
 and the settlement compute the same merchant, so an offer cannot promise one trader and deliver another.
 
@@ -73,7 +73,7 @@ def merchants() -> tuple[CaravanMerchant, ...]:
 def merchant_for(place_key: str, window_start: datetime | None) -> CaravanMerchant:
     """The merchant visiting ``place_key`` in the window that starts at ``window_start``.
 
-    ``window_start`` is the place's ``caravan_available_at`` — None before the first trade, which reads
+    ``window_start`` is the place's ``shopping_available_at`` — None before the first trade, which reads
     as the epoch. The place offset staggers the circuit so neighbouring settlements rarely host the same
     trader, and a settled trip advances the column, which advances the window and the merchant.
     """
@@ -119,7 +119,7 @@ def _junk_line(material: str, digest: bytes, low: int, high: int) -> list[StockL
 
 def _window_index(window_start: datetime | None) -> int:
     """Absolute rotation window for a visit stamp; the epoch stands in for "never traded"."""
-    hours = game_config.exploration.caravan.rotation_hours
+    hours = game_config.caravan.rotation_hours
     start = _EPOCH if window_start is None else as_utc(window_start)
     return int(start.timestamp()) // (hours * 3600)
 
@@ -147,7 +147,7 @@ def _gear_catalog(specialty: str) -> list[dict]:
     loader = _GEAR_LOADERS.get(specialty)
     if loader is None:
         return []
-    ceiling = _RARITY_RANK.get(game_config.exploration.caravan.stock_max_rarity.lower(), 0)
+    ceiling = _RARITY_RANK.get(game_config.caravan.stock_max_rarity.lower(), 0)
     eligible = [
         item for item in loader() if _RARITY_RANK.get(str(item["rarity"]).lower(), len(_RARITY_RANK) + 1) <= ceiling
     ]

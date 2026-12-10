@@ -1,9 +1,15 @@
 name: Android CI
 
 on:
-  # The APK ships with a release only. An Android build recompiles the Rust shell for
-  # arm64 and cannot boot the result on the runner, so a PR would pay 20 minutes to
-  # prove nothing that Frontend CI does not already cover. Run it on demand instead.
+  # Packaging is opt-in on PRs, the same way desktop-ci is: the job recompiles the Rust
+  # shell for arm64 and cannot boot the result on the runner, so it only proves that the
+  # APK signs and packages. Run it for a release (workflow_call), on demand
+  # (workflow_dispatch), or on a PR that says it touches the shell: add the `android` label.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/android-ci.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -22,6 +28,8 @@ concurrency:
 jobs:
   apk:
     name: arm64 release APK
+    # Only an explicit opt-in on PRs; release and manual runs always build.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'android')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:

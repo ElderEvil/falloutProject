@@ -1,0 +1,250 @@
+{
+  "chain_id": "armistice_artifice",
+  "chain_name": "Armistice Artifice",
+  "chain_description": "Liam Binet has brokered a ceasefire nobody believes in. Every faction at the table has a Synth in the room, and one of them is not a Synth at all.",
+  "quests": [
+    {
+      "quest_name": "Truce",
+      "short_description": "Keep the peace at a summit that is one insult away from a firefight.",
+      "long_description": "Four factions, one table, and a ceasefire written on the back of a supply manifest. Liam Binet needs an Overseer in the room who can keep Minutemen, Railroad, Brotherhood and Institute representatives from shooting each other before dessert. Nobody has to like the accord. Everybody has to sign it.",
+      "requirements": "Level 44 dwellers",
+      "rewards": "2200 caps, Excited Institute rifle, 3x Nuka-Cola Quantum",
+      "quest_objective": "Hold the ceasefire summit together.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 1,
+      "duration_minutes": 90,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 44,
+            "count": 1
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 2200
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Excited Institute rifle",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Excited Institute rifle",
+            "item_type": "weapon",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 3
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "Fake Out",
+      "short_description": "Expose the delegation that is not what it claims to be.",
+      "long_description": "The accord holds for exactly one night before a delegate repeats a conversation nobody had in front of them. Liam's theory is simple and ugly: one of the signatories is a replacement, and the real one is in a basement somewhere. Prove it before the table notices the wrongness.",
+      "requirements": "Level 44 dwellers; Complete 'Truce' quest",
+      "rewards": "2300 caps, BoS paladin jacket, 3x Nuka-Cola Quantum",
+      "quest_objective": "Identify the infiltrator at the summit.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 2,
+      "duration_minutes": 90,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 44,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Truce"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 2300
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "BoS paladin jacket",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "BoS paladin jacket",
+            "item_type": "outfit",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 3
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "FraBots of Technology",
+      "short_description": "Shut down the Institute's decoy unit factory before it ships another delegate.",
+      "long_description": "The infiltrator talked. The Institute has been printing decoys of Commonwealth leaders in a facility disguised as a robotics workshop, and the next shipment is already boxed. Liam Binet wants the line stopped and the manifests intact. Mostly the manifests, if you have to choose.",
+      "requirements": "Level 44 dwellers; Complete 'Fake Out' quest",
+      "rewards": "2400 caps, Heavy synth armor, 3x Nuka-Cola Quantum",
+      "quest_objective": "Shut down the decoy production line.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 3,
+      "duration_minutes": 120,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 44,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Fake Out"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 2400
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Heavy synth armor",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Heavy synth armor",
+            "item_type": "outfit",
+            "rarity": "legendary"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 3
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "For the Settlement of Mankind",
+      "short_description": "Sign the accord in the only place the Institute cannot forge.",
+      "long_description": "The ceasefire needs one signature that no Synth can copy, and there is exactly one place left in the Commonwealth where a human can prove they are human: a settlement that has never been recorded. Liam Binet will bring the accord. You bring the witnesses, and the ammunition, in roughly that order.",
+      "requirements": "Level 44 dwellers; Complete 'FraBots of Technology' quest",
+      "rewards": "3000 caps, Courser uniform, Conrad Kellogg",
+      "quest_objective": "Escort the accord to the unrecorded settlement and sign it.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 4,
+      "duration_minutes": 120,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 44,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "FraBots of Technology"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 3000
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Courser uniform",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Courser uniform",
+            "item_type": "outfit",
+            "rarity": "legendary"
+          }
+        },
+        {
+          "reward_type": "DWELLER",
+          "reward_data": {
+            "template_id": "conrad-kellogg"
+          },
+          "reward_chance": 1.0
+        }
+      ]
+    }
+  ]
+}

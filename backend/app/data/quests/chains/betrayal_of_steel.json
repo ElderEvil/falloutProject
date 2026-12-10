@@ -1,0 +1,250 @@
+{
+  "chain_id": "betrayal_of_steel",
+  "chain_name": "Betrayal of Steel",
+  "chain_description": "Paladin Danse has sworn to burn the Institute out of the Commonwealth. The Brotherhood's own records suggest he has a reason to swear a little harder than most.",
+  "quests": [
+    {
+      "quest_name": "A Steel Fish in a Velvet Glove",
+      "short_description": "Recover the Brotherhood's stolen payload from a raider auction.",
+      "long_description": "A Brotherhood weapons shipment went missing and turned up on an auction block held by raiders with unusually good manners. Paladin Danse wants it back and wants the sellers alive long enough to name their buyer. Both requests are unusual. Both are worth honouring.",
+      "requirements": "Level 32 dwellers",
+      "rewards": "1500 caps, Institute rifle, 3x Nuka-Cola Quantum",
+      "quest_objective": "Recover the Brotherhood shipment from the raider auction.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 1,
+      "duration_minutes": 90,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 32,
+            "count": 1
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 1500
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Institute rifle",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Institute rifle",
+            "item_type": "weapon",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 3
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "The Power Room",
+      "short_description": "Restore power to the Brotherhood's forward position before the Synths arrive.",
+      "long_description": "The forward position runs on a reactor that has chosen this exact week to fail. Danse needs the power room online before the next Synth wave, and the room is full of the last wave. Fix the reactor with the Synths still in it, or explain to the Brotherhood why the lights went out.",
+      "requirements": "Level 32 dwellers; Complete 'A Steel Fish in a Velvet Glove' quest",
+      "rewards": "1600 caps, Expert Institute jumper, 3x Nuka-Cola Quantum",
+      "quest_objective": "Repair the reactor and clear the power room.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 2,
+      "duration_minutes": 90,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 32,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "A Steel Fish in a Velvet Glove"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 1600
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Expert Institute jumper",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Expert Institute jumper",
+            "item_type": "outfit",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 3
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "Abomination",
+      "short_description": "Confront the thing the Institute built under the old steel mill.",
+      "long_description": "The Institute has been assembling something beneath the steel mill, and the Brotherhood's scouts came back with descriptions that do not agree with each other. Danse has stopped asking questions and started loading magazines. Whatever is down there, it is not going to be reasonable.",
+      "requirements": "Level 32 dwellers; Complete 'The Power Room' quest",
+      "rewards": "1700 caps, Laser musket, 3x Nuka-Cola Quantum",
+      "quest_objective": "Destroy the Institute's creation beneath the steel mill.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 3,
+      "duration_minutes": 120,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 32,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "The Power Room"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 1700
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Laser musket",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Laser musket",
+            "item_type": "weapon",
+            "rarity": "rare"
+          }
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Nuka-Cola Quantum",
+            "quantity": 3
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Nuka-Cola Quantum",
+            "item_type": "consumable",
+            "rarity": "common"
+          }
+        }
+      ]
+    },
+    {
+      "quest_name": "Steelhead Fishing",
+      "short_description": "Hold the line while Danse decides what loyalty is worth.",
+      "long_description": "The Brotherhood has the proof now: the Synth they have been hunting and the Paladin they have been following share a face. Danse will not run and will not be taken, which leaves one position to hold and one decision to make. Stand with him. He has earned that much.",
+      "requirements": "Level 32 dwellers; Complete 'Abomination' quest",
+      "rewards": "2100 caps, Courser uniform, Paladin Danse",
+      "quest_objective": "Hold the Brotherhood line and see Danse through.",
+      "quest_type": "side",
+      "quest_category": "combat",
+      "chain_order": 4,
+      "duration_minutes": 120,
+      "quest_requirements": [
+        {
+          "requirement_type": "LEVEL",
+          "requirement_data": {
+            "level": 32,
+            "count": 1
+          },
+          "is_mandatory": true
+        },
+        {
+          "requirement_type": "QUEST_COMPLETED",
+          "requirement_data": {
+            "quest_name": "Abomination"
+          },
+          "is_mandatory": true
+        }
+      ],
+      "quest_rewards": [
+        {
+          "reward_type": "CAPS",
+          "reward_data": {
+            "amount": 2100
+          },
+          "reward_chance": 1.0
+        },
+        {
+          "reward_type": "ITEM",
+          "reward_data": {
+            "item_name": "Courser uniform",
+            "quantity": 1
+          },
+          "reward_chance": 1.0,
+          "item_data": {
+            "name": "Courser uniform",
+            "item_type": "outfit",
+            "rarity": "legendary"
+          }
+        },
+        {
+          "reward_type": "DWELLER",
+          "reward_data": {
+            "template_id": "paladin-danse"
+          },
+          "reward_chance": 1.0
+        }
+      ]
+    }
+  ]
+}

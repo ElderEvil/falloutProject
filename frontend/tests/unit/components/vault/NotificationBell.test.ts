@@ -250,6 +250,7 @@ describe('NotificationBell SSE watcher null-safety', () => {
           title: payload.title,
           body: payload.message,
           icon: '/resources/notification-icon.png',
+          extra: { route: '/vault/vault-1/dwellers' },
         })
       wrapper.unmount()
     }

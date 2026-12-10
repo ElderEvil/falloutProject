@@ -30,7 +30,7 @@ import { Button } from '@/core/components/ui/button'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
 import type { InboxNotification } from '@/modules/vault/services/notificationService'
 import { useStorageStore } from '@/modules/storage/stores/storage'
-import { isDesktop, notifyDesktop } from '@/core/utils/desktop'
+import { isDesktop, notifyNative } from '@/core/utils/desktop'
 
 const inboxStore = useNotificationInboxStore()
 const authStore = useAuthStore()
@@ -117,8 +117,9 @@ function processNotification(notificationData: InboxNotification) {
   const token = authStore.token
   const currentVaultId = vaultStore.currentVaultId
   if (!notificationData.vault_id || notificationData.vault_id === currentVaultId) {
-    void notifyDesktop(
+    void notifyNative(
       notificationData,
+      getNotificationRoute(notificationData),
       () =>
         !!sessionKey &&
         inboxStore.sessionKey === sessionKey &&

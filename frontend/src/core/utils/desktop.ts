@@ -11,6 +11,12 @@ export const isDesktop = () => isTauri()
 export const isDesktopShell = () =>
   isTauri() && !/\b(?:Android|iPhone|iPad|iPod)\b/i.test(navigator.userAgent)
 
+/** Android is a Tauri target with the notification plugin, but not the desktop shell. */
+export const isAndroid = () => isTauri() && /\bAndroid\b/i.test(navigator.userAgent)
+
+/** One channel keeps the player's Android notification controls meaningful. */
+export const ANDROID_NOTIFICATION_CHANNEL = 'fallout_notifications'
+
 export async function openExternalUrl(url: string): Promise<void> {
   try {
     if (!['http:', 'https:'].includes(new URL(url).protocol)) return
@@ -25,8 +31,9 @@ export async function openExternalUrl(url: string): Promise<void> {
   }
 }
 
-export async function notifyDesktop(
+export async function notifyNative(
   notification: { title: string; message: string },
+  route: string | null,
   ownsSession: () => boolean
 ): Promise<void> {
   if (!isDesktop() || document.visibilityState !== 'hidden' || !ownsSession()) return
@@ -34,13 +41,58 @@ export async function notifyDesktop(
     const { isPermissionGranted, sendNotification } =
       await import('@tauri-apps/plugin-notification')
     if (!(await isPermissionGranted())) return
+    const extra = route ? { extra: { route } } : {}
+    if (isAndroid()) {
+      // Android resolves the icon from res/drawable; the desktop resource path is not usable there.
+      sendNotification({
+        title: notification.title,
+        body: notification.message,
+        channelId: ANDROID_NOTIFICATION_CHANNEL,
+        icon: 'ic_launcher_foreground',
+        autoCancel: true,
+        ...extra,
+      })
+      return
+    }
     const { resolveResource } = await import('@tauri-apps/api/path')
     const icon = await resolveResource('notification-icon.png')
     if (document.visibilityState !== 'hidden' || !ownsSession()) return
-    sendNotification({ title: notification.title, body: notification.message, icon })
+    sendNotification({ title: notification.title, body: notification.message, icon, ...extra })
   } catch (error) {
     // OS delivery is optional; the existing bell/toast delivery must keep working.
-    handleStoreError(error, 'Unable to send desktop notification', false)
+    handleStoreError(error, 'Unable to send a native notification', false)
+  }
+}
+
+/** Android setup: permission, one channel, and tap-to-route. Desktop has its own initializer. */
+export async function initializeNativeNotifications(
+  onRoute: (route: string) => void
+): Promise<void> {
+  if (!isAndroid()) return
+  try {
+    const {
+      isPermissionGranted,
+      requestPermission,
+      createChannel,
+      onAction,
+      Importance,
+      Visibility,
+    } = await import('@tauri-apps/plugin-notification')
+    if (!(await isPermissionGranted())) await requestPermission()
+    await createChannel({
+      id: ANDROID_NOTIFICATION_CHANNEL,
+      name: 'Vault updates',
+      description: 'Expeditions, quests and events from your vault',
+      importance: Importance.Default,
+      visibility: Visibility.Private,
+    })
+    await onAction((event) => {
+      if (event.actionId !== 'tap') return
+      const route = event.notification?.extra?.route
+      if (typeof route === 'string' && route.startsWith('/')) onRoute(route)
+    })
+  } catch (error) {
+    handleStoreError(error, 'Unable to initialize Android notifications', false)
   }
 }
 

@@ -3,6 +3,7 @@ import './assets/main.css' // Custom styles should be imported after
 
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { isTauri } from '@tauri-apps/api/core'
 import App from './App.vue'
 import router from './router'
 import { loadOfflineIcons } from './core/icons/offline'
@@ -21,4 +22,11 @@ if (import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'desktop-dev'
   void import('@/core/utils/desktop')
     .then(({ initializeDesktop }) => initializeDesktop())
     .catch((error) => console.error('Unable to initialize desktop integration', error))
+}
+if (isTauri()) {
+  void import('@/core/utils/desktop')
+    .then(({ initializeNativeNotifications }) =>
+      initializeNativeNotifications((route) => void router.push(route))
+    )
+    .catch((error) => console.error('Unable to initialize native notifications', error))
 }

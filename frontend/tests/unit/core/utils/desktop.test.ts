@@ -6,10 +6,19 @@ import {
   isPermissionGranted,
   requestPermission,
   sendNotification,
+  createChannel,
+  onAction,
+  Importance,
+  Visibility,
 } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { handleStoreError } from '@/core/utils/errorHandler'
-import { initializeDesktop, notifyDesktop, openExternalUrl } from '@/core/utils/desktop'
+import {
+  initializeDesktop,
+  initializeNativeNotifications,
+  notifyNative,
+  openExternalUrl,
+} from '@/core/utils/desktop'
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn() }))
 vi.mock('@tauri-apps/api/path', () => ({ resolveResource: vi.fn() }))
@@ -17,6 +26,10 @@ vi.mock('@tauri-apps/plugin-notification', () => ({
   isPermissionGranted: vi.fn(),
   requestPermission: vi.fn(),
   sendNotification: vi.fn(),
+  createChannel: vi.fn(),
+  onAction: vi.fn(),
+  Importance: { Default: 3 },
+  Visibility: { Private: 0 },
 }))
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }))
 vi.mock('@/core/utils/errorHandler', () => ({ handleStoreError: vi.fn() }))
@@ -49,7 +62,7 @@ describe('desktop operating-system boundary', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it('delivers a hidden desktop alert when permission is granted', async () => {
-    await notifyDesktop(notification, () => true)
+    await notifyNative(notification, null, () => true)
     expect(sendNotification).toHaveBeenCalledExactlyOnceWith({
       title: notification.title,
       body: notification.message,
@@ -59,17 +72,17 @@ describe('desktop operating-system boundary', () => {
 
   it('does not send operating-system alerts in the browser or a visible window', async () => {
     vi.mocked(isTauri).mockReturnValue(false)
-    await notifyDesktop(notification, () => true)
+    await notifyNative(notification, null, () => true)
     vi.mocked(isTauri).mockReturnValue(true)
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
-    await notifyDesktop(notification, () => true)
+    await notifyNative(notification, null, () => true)
     expect(isPermissionGranted).not.toHaveBeenCalled()
     expect(sendNotification).not.toHaveBeenCalled()
   })
 
   it('respects denied permission without prompting from a background event', async () => {
     vi.mocked(isPermissionGranted).mockResolvedValue(false)
-    await notifyDesktop(notification, () => true)
+    await notifyNative(notification, null, () => true)
     expect(sendNotification).not.toHaveBeenCalled()
     expect(requestPermission).not.toHaveBeenCalled()
   })
@@ -83,7 +96,7 @@ describe('desktop operating-system boundary', () => {
       })
       vi.mocked(isPermissionGranted).mockReturnValue(pending)
       let current = true
-      const delivery = notifyDesktop(notification, () => current)
+      const delivery = notifyNative(notification, null, () => current)
       // Let the lazy OS-plugin import reach the pending permission check.
       await vi.waitFor(() => expect(isPermissionGranted).toHaveBeenCalled())
       if (reason === 'session changed') current = false
@@ -96,7 +109,7 @@ describe('desktop operating-system boundary', () => {
 
   it('logs a failed native delivery without rejecting the bell delivery path', async () => {
     vi.mocked(isPermissionGranted).mockRejectedValue(new Error('OS unavailable'))
-    await expect(notifyDesktop(notification, () => true)).resolves.toBeUndefined()
+    await expect(notifyNative(notification, null, () => true)).resolves.toBeUndefined()
     expect(handleStoreError).toHaveBeenCalled()
   })
 
@@ -155,5 +168,69 @@ describe('desktop operating-system boundary', () => {
           document.removeEventListener(type, listener, options)
       }
     }
+  })
+})
+
+describe('Android native notifications', () => {
+  const notification = { title: 'Expedition complete', message: 'Mara returned' }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(isPermissionGranted).mockResolvedValue(true)
+    vi.mocked(createChannel).mockResolvedValue()
+    vi.mocked(onAction).mockResolvedValue({ unregister: vi.fn() })
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 16; Pong) AppleWebKit/537.36'
+    )
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  })
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('uses the Android channel, icon and route payload', async () => {
+    await notifyNative(notification, '/vault/1', () => true)
+
+    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({
+      title: notification.title,
+      body: notification.message,
+      channelId: 'fallout_notifications',
+      icon: 'ic_launcher_foreground',
+      autoCancel: true,
+      extra: { route: '/vault/1' },
+    })
+    expect(resolveResource).not.toHaveBeenCalled()
+  })
+
+  it('creates the channel and routes a notification tap', async () => {
+    const route = vi.fn()
+    await initializeNativeNotifications(route)
+
+    expect(createChannel).toHaveBeenCalledWith({
+      id: 'fallout_notifications',
+      name: 'Vault updates',
+      description: 'Expeditions, quests and events from your vault',
+      importance: Importance.Default,
+      visibility: Visibility.Private,
+    })
+    expect(onAction).toHaveBeenCalledOnce()
+
+    const handler = vi.mocked(onAction).mock.calls[0]?.[0]
+    handler?.({
+      actionId: 'tap',
+      inputValue: null,
+      notification: { extra: { route: '/vault/1?dweller=d-1' } },
+    } as never)
+    expect(route).toHaveBeenCalledWith('/vault/1?dweller=d-1')
+
+    route.mockClear()
+    handler?.({ actionId: 'dismiss', inputValue: null, notification: null } as never)
+    expect(route).not.toHaveBeenCalled()
+  })
+
+  it('prompts for permission before creating the channel', async () => {
+    vi.mocked(isPermissionGranted).mockResolvedValue(false)
+    await initializeNativeNotifications(vi.fn())
+    expect(requestPermission).toHaveBeenCalledOnce()
   })
 })

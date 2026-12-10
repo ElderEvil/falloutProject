@@ -110,15 +110,18 @@ class GameLoopService:
             else:
                 stats["errors"] += 1
 
-        # Raid settlement is vault-independent and must not wait for an Envoy visit or the
-        # diplomacy flag. It runs on its own session so a failed raid cannot poison a vault tick.
-        try:
-            async with session_maker() as raid_session:
-                resolved_raids = await raid_service.resolve_due(raid_session)
-                if resolved_raids:
-                    self.logger.info("Settled %s war raid(s)", resolved_raids)
-        except Exception:
-            self.logger.exception("Raid settlement failed; will retry next tick")
+        # War raids are diplomacy content: while the feature ships dark, do not spend a
+        # query per tick (or settle raids) for a surface no player can reach.
+        if game_config.features.vault_diplomacy:
+            # Raid settlement is vault-independent and must not wait for an Envoy visit.
+            # It runs on its own session so a failed raid cannot poison a vault tick.
+            try:
+                async with session_maker() as raid_session:
+                    resolved_raids = await raid_service.resolve_due(raid_session)
+                    if resolved_raids:
+                        self.logger.info("Settled %s war raid(s)", resolved_raids)
+            except Exception:
+                self.logger.exception("Raid settlement failed; will retry next tick")
 
         if unexpected:
             for vault_id, exc in unexpected[1:]:
@@ -344,14 +347,16 @@ class GameLoopService:
         with tick_phase("tick_commit"):
             await db_session.commit()
 
-        # Production workers call process_vault_tick, not process_game_tick: settle this
-        # vault's due raids here so a raid cannot wait for an Envoy visit or the flag.
-        try:
-            with tick_phase("raids"):
-                await raid_service.resolve_due_for_vault(db_session, vault_id)
-        except Exception:
-            await recover_session(db_session)
-            self.logger.exception("Raid settlement failed for vault %s", vault_id)
+        # Production workers call process_vault_tick, not process_game_tick, so settle this
+        # vault's due raids here while diplomacy is live. While it ships dark there is no
+        # reachable raid and the per-tick lookup is pure cost.
+        if game_config.features.vault_diplomacy:
+            try:
+                with tick_phase("raids"):
+                    await raid_service.resolve_due_for_vault(db_session, vault_id)
+            except Exception:
+                await recover_session(db_session)
+                self.logger.exception("Raid settlement failed for vault %s", vault_id)
 
         return results
 

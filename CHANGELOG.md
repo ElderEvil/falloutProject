@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.94.1 (2026-12-10)
+
+### Bug Fixes
+
+* **rooms:** format the room stat total so float noise never renders ([#1778](https://github.com/ElderEvil/falloutProject/issues/1778)) d9a47c5
+
 ## 3.94.0 (2026-12-10)
 
 ### Features

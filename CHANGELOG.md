@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.96.0 (2026-12-10)
+
+### Features
+
+* **quests:** Synthetic Identity season questlines ([#1782](https://github.com/ElderEvil/falloutProject/issues/1782)) e503209
+
 ## 3.95.1 (2026-12-10)
 
 ### Bug Fixes

@@ -49,23 +49,29 @@ function toggle(id: string): void {
 
 <template>
   <div class="flex flex-col gap-2">
-    <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      <Button
-        v-for="dweller in roster"
-        :key="dweller.id"
-        :variant="isSelected(dweller.id) ? 'default' : 'outline'"
-        class="h-auto justify-start px-3 py-2 text-left"
-        :aria-pressed="isSelected(dweller.id)"
-        :disabled="disabled || (!isSelected(dweller.id) && selectedCount >= max)"
-        @click="toggle(dweller.id)"
-      >
-        <span class="flex min-w-0 flex-col">
-          <span class="truncate">{{ dwellerName(dweller) }}</span>
-          <span class="text-xs font-normal opacity-70">
-            Level {{ dweller.level }} · Power {{ dweller.combat_power ?? 0 }}
+    <!-- A full vault roster can be fifty heads: scroll the list, never the sheet,
+         so the terms and the confirm footer stay on screen. -->
+    <div class="-mr-1 max-h-64 overflow-y-auto overflow-x-hidden pr-1">
+      <!-- Container-driven columns: the sheet is a narrow modal, so viewport
+           breakpoints would overflow the right edge. -->
+      <div class="grid gap-2 grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
+        <Button
+          v-for="dweller in roster"
+          :key="dweller.id"
+          :variant="isSelected(dweller.id) ? 'default' : 'outline'"
+          class="h-auto justify-start px-3 py-2 text-left"
+          :aria-pressed="isSelected(dweller.id)"
+          :disabled="disabled || (!isSelected(dweller.id) && selectedCount >= max)"
+          @click="toggle(dweller.id)"
+        >
+          <span class="flex min-w-0 flex-col">
+            <span class="truncate">{{ dwellerName(dweller) }}</span>
+            <span class="text-xs font-normal opacity-70">
+              Level {{ dweller.level }} · Power {{ dweller.combat_power ?? 0 }}
+            </span>
           </span>
-        </span>
-      </Button>
+        </Button>
+      </div>
     </div>
     <p v-if="!loading && !roster.length" class="text-sm text-muted-foreground">
       No living dwellers are available.

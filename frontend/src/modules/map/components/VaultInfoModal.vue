@@ -16,9 +16,17 @@ interface Props {
   /** Discovery marker for a real player vault, so the panel can name its owner. */
   marker?: PlayerVaultMarkerRead | null
   loading?: boolean
+  /** The raid action only exists while diplomacy ships on. */
+  raidsEnabled?: boolean
 }
 
-const props = withDefaults(defineProps<Props>(), { marker: null, loading: false })
+const props = withDefaults(defineProps<Props>(), {
+  marker: null,
+  loading: false,
+  raidsEnabled: false,
+})
+
+const emit = defineEmits<{ raid: [] }>()
 
 // Single open-state contract: the parent owns visibility via v-model:open.
 const open = defineModel<boolean>('open', { required: true })
@@ -147,6 +155,21 @@ const resourcePercentage = (current: number, maximum: number) =>
     </div>
 
     <template #footer>
+      <div v-if="raidsEnabled && marker && !marker.is_mine" class="mr-auto flex items-center gap-3">
+        <Button
+          variant="destructive"
+          size="sm"
+          :disabled="!marker.raidable"
+          :title="marker.raid_blocked_reason ?? 'Send a raiding party'"
+          @click="emit('raid')"
+        >
+          <Icon icon="mdi:sword-cross" :ariaHidden="true" />
+          Raid this vault
+        </Button>
+        <span v-if="!marker.raidable" class="text-xs text-theme-primary/60">
+          {{ marker.raid_blocked_reason }}
+        </span>
+      </div>
       <Button variant="secondary" size="sm" @click="open = false">Close</Button>
     </template>
   </TerminalModal>

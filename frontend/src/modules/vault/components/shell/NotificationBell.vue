@@ -119,7 +119,6 @@ function processNotification(notificationData: InboxNotification) {
   if (!notificationData.vault_id || notificationData.vault_id === currentVaultId) {
     void notifyNative(
       notificationData,
-      getNotificationRoute(notificationData),
       () =>
         !!sessionKey &&
         inboxStore.sessionKey === sessionKey &&

@@ -25,8 +25,6 @@ if (import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'desktop-dev'
 }
 if (isTauri()) {
   void import('@/core/utils/desktop')
-    .then(({ initializeNativeNotifications }) =>
-      initializeNativeNotifications((route) => void router.push(route))
-    )
+    .then(({ initializeNativeNotifications }) => initializeNativeNotifications())
     .catch((error) => console.error('Unable to initialize native notifications', error))
 }

@@ -220,10 +220,10 @@ and publishes nothing, the way `desktop` opts into packaging.
   mobile `beforeDevCommand`/`devUrl` override.
 - **Notifications**: local notifications work through the Tauri notification plugin
   while the process lives. The app requests `POST_NOTIFICATIONS`, creates the
-  `fallout_notifications` channel, and posts bell events when the app is hidden. Tapping
-  a notification opens the app and routes to its page when the tap event is delivered.
-  There is still no push when the process is killed; that needs FCM plus a backend
-  sender, and the bell's SSE stream does not survive Android backgrounding for long.
+  `fallout_notifications` channel, and posts bell events when the app is hidden.
+  Tapping a notification opens the app. There is still no push when the process is
+  killed; that needs FCM plus a backend sender, and the bell's SSE stream does not
+  survive Android backgrounding for long.
 - **Voice chat**: `getUserMedia`/`MediaRecorder` need `RECORD_AUDIO` and a native
   permission handler in `WryActivity`; not wired yet.
 - **UI**: portrait is still locked out, and depth screens (quests, objectives) leave

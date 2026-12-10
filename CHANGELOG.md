@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.97.0 (2026-12-10)
+
+### Features
+
+* **caravan:** the traders come to the vault ([#1784](https://github.com/ElderEvil/falloutProject/issues/1784)) 346c8fa
+
 ## 3.96.1 (2026-12-10)
 
 ### Bug Fixes

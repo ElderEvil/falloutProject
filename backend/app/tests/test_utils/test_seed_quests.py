@@ -462,6 +462,10 @@ def test_quest_gear_rewards_are_catalog_backed() -> None:
         ("almost_human", 4, "harkness"),
         ("climbing_the_ranks", 4, "sarah-lyons"),
         ("a_settler_needs_your_help", 5, "preston-garvey"),
+        ("major_players", 4, "preston-garvey"),
+        ("railroaded", 4, "desdemona"),
+        ("betrayal_of_steel", 4, "paladin-danse"),
+        ("armistice_artifice", 4, "conrad-kellogg"),
     ],
 )
 async def test_wasteland_chains_seed_unlock_and_grant_rewards(
@@ -497,6 +501,10 @@ async def test_wasteland_chains_seed_unlock_and_grant_rewards(
 
     dweller.age_group = AgeGroupEnum.ADULT
     dweller.level = 50
+    # The authored chains gate on Charisma 5 and Intelligence 5/6; the factory
+    # randomizes SPECIAL, so pin the stats the ladder actually checks.
+    dweller.charisma = max(dweller.charisma, 5)
+    dweller.intelligence = max(dweller.intelligence, 6)
     async_session.add(dweller)
     catalog_weapon = next(weapon for weapon in game_data_store.weapons if weapon.name == "Plasma rifle")
     weapon = build_weapon(catalog_weapon.model_dump(), catalog_weapon.rarity)

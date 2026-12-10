@@ -131,6 +131,32 @@ describe('Android native notifications', () => {
     })
   })
 
+  it.each(['session changed', 'window shown'])(
+    'drops delayed Android delivery after %s',
+    async (reason) => {
+      let resolvePermission!: (granted: boolean) => void
+      const pending = new Promise<boolean>((resolve) => {
+        resolvePermission = resolve
+      })
+      vi.mocked(isPermissionGranted).mockReturnValue(pending)
+      let current = true
+      const delivery = notifyNative(androidNotification, () => current)
+      await vi.waitFor(() => expect(isPermissionGranted).toHaveBeenCalled())
+      if (reason === 'session changed') current = false
+      else vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+      resolvePermission(true)
+      await delivery
+      expect(sendNotification).not.toHaveBeenCalled()
+    }
+  )
+
+  it('logs a failed channel setup', async () => {
+    vi.mocked(isPermissionGranted).mockRejectedValue(new Error('denied'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await initializeNativeNotifications()
+    expect(warn).toHaveBeenCalled()
+  })
+
   it('prompts for permission before creating the channel', async () => {
     vi.mocked(isPermissionGranted).mockResolvedValue(false)
     await initializeNativeNotifications()

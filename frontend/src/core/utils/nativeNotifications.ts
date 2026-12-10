@@ -19,6 +19,9 @@ export async function notifyNative(
     const { isPermissionGranted, sendNotification } =
       await import('@tauri-apps/plugin-notification')
     if (!(await isPermissionGranted())) return
+    // The permission check is async: a session change or a foregrounded window
+    // during it must cancel Android delivery too.
+    if (document.visibilityState !== 'hidden' || !ownsSession()) return
     if (isAndroid()) {
       sendNotification({
         title: notification.title,
@@ -54,6 +57,6 @@ export async function initializeNativeNotifications(): Promise<void> {
       visibility: Visibility.Private,
     })
   } catch (error) {
-    handleStoreError(error, 'Unable to initialize Android notifications', false)
+    console.warn('Unable to initialize Android notifications', error)
   }
 }

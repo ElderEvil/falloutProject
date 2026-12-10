@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.96.1 (2026-12-10)
+
+### Bug Fixes
+
+* **auth:** use a focused layout without the global navbar ([#1785](https://github.com/ElderEvil/falloutProject/issues/1785)) 4281565
+
 ## 3.96.0 (2026-12-10)
 
 ### Features

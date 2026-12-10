@@ -190,7 +190,7 @@ const caravanReady = computed(() => caravan.value !== null && caravan.value.refu
 const caravanMerchant = computed(() => caravan.value?.merchant_name ?? '')
 const caravanTrade = computed(() => caravan.value?.merchant_title ?? '')
 const caravanStock = computed(() =>
-  (caravan.value?.stock ?? []).map((line) => `${line.quantity} × ${line.item_name}`).join(', '),
+  (caravan.value?.stock ?? []).map((line) => `${line.quantity} × ${line.item_name}`).join(', ')
 )
 const caravanBand = computed(() =>
   caravan.value ? `${caravan.value.band[0]}–${caravan.value.band[1]} per trip` : ''

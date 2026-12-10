@@ -178,7 +178,7 @@ class HappinessService:
             # Apply change
             old_happiness = dweller.happiness
             # The drift is a fraction of the gap, so the int alone would truncate it every tick.
-            happiness, remainder = split_happiness(dweller.happiness + dweller.happiness_remainder + change)
+            happiness, remainder = split_happiness(dweller.effective_happiness + change)
             dweller.sqlmodel_update({"happiness": happiness, "happiness_remainder": remainder})
             actual_change = dweller.happiness - old_happiness
 
@@ -333,7 +333,7 @@ class HappinessService:
                 rivals_by_dweller=rivals_by_dweller,
             )
         )
-        return (target - dweller.happiness) * drift_share(tick_multiplier)
+        return (target - dweller.effective_happiness) * drift_share(tick_multiplier)
 
     @staticmethod
     async def _calculate_happiness_change(
@@ -371,7 +371,7 @@ class HappinessService:
                 dwellers_by_room=dwellers_by_room,
                 rivals_by_dweller=rivals_by_dweller,
             )
-        return (target - dweller.happiness) * drift_share(tick_multiplier)
+        return (target - dweller.effective_happiness) * drift_share(tick_multiplier)
 
     @staticmethod
     async def get_happiness_modifiers(

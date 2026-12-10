@@ -206,6 +206,14 @@ class TestHappinessService:
         await async_session.refresh(working_dweller)
         assert (working_dweller.happiness, working_dweller.happiness_remainder) == (start + 1, 0.0)
 
+    async def test_drift_gap_includes_the_remainder(
+        self, async_session: AsyncSession, working_dweller: Dweller
+    ) -> None:
+        working_dweller.happiness = 65
+        working_dweller.happiness_remainder = 0.5
+        change = await HappinessService._calculate_happiness_change(async_session, working_dweller, {}, 60, target=65)
+        assert change == pytest.approx(-0.025)
+
     async def test_low_resources_reduces_happiness(self, async_session: AsyncSession, vault: Vault, working_dweller):
         await _set_resources(async_session, vault, level=15)
         initial_happiness = working_dweller.happiness

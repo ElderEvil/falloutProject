@@ -78,6 +78,11 @@ class DwellerBaseWithoutStats(SQLModel):
     )
 
     @property
+    def effective_happiness(self) -> float:
+        """The persisted int plus the sub-point carry the next tick must see."""
+        return self.happiness + self.happiness_remainder
+
+    @property
     def effective_max_health(self) -> int:
         """Maximum health available after radiation damage."""
         return max(1, self.max_health + pet_modifiers_for(self).max_health - self.radiation)

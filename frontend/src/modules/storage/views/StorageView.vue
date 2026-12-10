@@ -107,30 +107,60 @@ const totalItems = computed(
     pets.value.length
 )
 
-// Stack identical items by name and rarity. Junk and supplies are fungible stacks;
-// weapons and outfits are instances, but a loot run hands you eight identical pipe
-// rifles, so they get the same treatment and the card can sell the whole stack.
-const groupByNameAndRarity = (items: StorageItem[]): DisplayStorageItem[] => {
+// Every field StorageItemCard/ItemCard renders, in a fixed order. A stack may
+// only merge instances the player cannot tell apart, because "Sell all" sells
+// the whole row: two pipe rifles with different damage must stay separate rows.
+// Add any newly displayed field here.
+const STACK_KEY_FIELDS = [
+  'name',
+  'rarity',
+  'value',
+  'description',
+  'image_url',
+  'weapon_type',
+  'weapon_subtype',
+  'outfit_type',
+  'junk_type',
+  'item_type',
+  'stat',
+  'damage_min',
+  'damage_max',
+  'gender',
+  'strength',
+  'perception',
+  'endurance',
+  'charisma',
+  'intelligence',
+  'agility',
+  'luck',
+  'fire_resist',
+  'radiation_resist',
+] as const
+
+const stackKey = (entry: StorageItem): string =>
+  JSON.stringify(STACK_KEY_FIELDS.map((field) => (entry as Record<string, unknown>)[field]))
+
+const groupForStack = (items: StorageItem[]): DisplayStorageItem[] => {
   const grouped = new Map<string, DisplayStorageItem>()
 
-  items.forEach((entry) => {
-    const key = `${entry.name}-${entry.rarity}`
+  for (const entry of items) {
+    const key = stackKey(entry)
     const group = grouped.get(key)
     if (group) {
       group.count++
       group.ids.push(entry.id)
-      return
+      continue
     }
     grouped.set(key, { id: entry.id, item: entry, count: 1, ids: [entry.id] })
-  })
+  }
 
   return Array.from(grouped.values())
 }
 
-const groupedJunk = computed(() => groupByNameAndRarity(junk.value))
-const groupedSupplies = computed(() => groupByNameAndRarity(supplies.value))
-const groupedWeapons = computed(() => groupByNameAndRarity(weapons.value))
-const groupedOutfits = computed(() => groupByNameAndRarity(outfits.value))
+const groupedJunk = computed(() => groupForStack(junk.value))
+const groupedSupplies = computed(() => groupForStack(supplies.value))
+const groupedWeapons = computed(() => groupForStack(weapons.value))
+const groupedOutfits = computed(() => groupForStack(outfits.value))
 
 // Card type for the item display: fixed per equipment tab, read off generic supplies
 const cardItemType = (entry: DisplayStorageItem): string => {

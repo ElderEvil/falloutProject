@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue/offline'
+import { formatStatPoints } from '@/core/utils/format'
 
 interface ProductionInfo {
   resourceType: string
@@ -96,7 +97,7 @@ defineProps<Props>()
         <div class="stat-card">
           <div class="stat-label">Total Stat Points</div>
           <div class="stat-value">
-            {{ productionInfo.abilitySum }}
+            {{ formatStatPoints(productionInfo.abilitySum) }}
           </div>
         </div>
       </template>

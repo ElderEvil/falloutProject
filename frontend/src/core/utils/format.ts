@@ -94,3 +94,15 @@ export function formatClock(totalSeconds: number, options: ClockOptions = {}): s
   ]
   return segments.join(':')
 }
+
+/**
+ * A computed points total, rounded for display so binary-float noise never
+ * reaches the screen (`18.799999999999997` → `18.8`). Whole numbers keep no
+ * decimal; anything else shows one. Only for presentation — never feed the
+ * result back into a calculation.
+ */
+export function formatStatPoints(value: number): string {
+  if (!Number.isFinite(value)) return '0'
+  const rounded = Math.round(value * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+}

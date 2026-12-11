@@ -319,12 +319,13 @@ watch(vaultId, async () => {
             role="group"
             aria-label="Terminal counters"
           >
-            <button
+            <Button
               v-for="counter in counters"
               :key="counter.key"
-              type="button"
+              variant="outline"
+              size="sm"
               :aria-label="`${counter.value} ${counter.hint}, open ${counter.tab}`"
-              class="flex min-w-12 flex-col items-center gap-0.5 rounded border border-theme-primary/25 px-2 py-1 leading-none transition-colors hover:border-theme-primary/60 focus-visible:outline-2 focus-visible:outline-theme-primary/60"
+              class="h-auto min-w-12 flex-col gap-0.5 px-2 py-1 leading-none"
               @click="openTab(counter.tab)"
             >
               <span class="text-[10px] font-bold tracking-[0.12em] text-theme-primary/60">
@@ -336,7 +337,7 @@ watch(vaultId, async () => {
               >
                 {{ counter.value }}
               </span>
-            </button>
+            </Button>
           </div>
         </template>
       </PageHeader>

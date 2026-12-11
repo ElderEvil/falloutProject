@@ -25,25 +25,6 @@ export async function openExternalUrl(url: string): Promise<void> {
   }
 }
 
-export async function notifyDesktop(
-  notification: { title: string; message: string },
-  ownsSession: () => boolean
-): Promise<void> {
-  if (!isDesktop() || document.visibilityState !== 'hidden' || !ownsSession()) return
-  try {
-    const { isPermissionGranted, sendNotification } =
-      await import('@tauri-apps/plugin-notification')
-    if (!(await isPermissionGranted())) return
-    const { resolveResource } = await import('@tauri-apps/api/path')
-    const icon = await resolveResource('notification-icon.png')
-    if (document.visibilityState !== 'hidden' || !ownsSession()) return
-    sendNotification({ title: notification.title, body: notification.message, icon })
-  } catch (error) {
-    // OS delivery is optional; the existing bell/toast delivery must keep working.
-    handleStoreError(error, 'Unable to send desktop notification', false)
-  }
-}
-
 /** Payload type every in-page dweller drag writes; see the vault drop zones. */
 const DWELLER_DRAG_TYPE = 'application/json'
 

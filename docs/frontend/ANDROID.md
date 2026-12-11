@@ -218,9 +218,12 @@ and publishes nothing, the way `desktop` opts into packaging.
 - **Dev loop**: `tauri.conf.json` uses `devUrl: http://127.0.0.1:5173` and
   `desktop:serve` binds 127.0.0.1. A phone needs a LAN-reachable dev server and a
   mobile `beforeDevCommand`/`devUrl` override.
-- **Notifications**: Tauri's notification plugin delivers locally and only while the
-  process lives. The bell's SSE stream will not survive Android backgrounding; real
-  push needs FCM plus a backend sender.
+- **Notifications**: local notifications work through the Tauri notification plugin
+  while the process lives. The app requests `POST_NOTIFICATIONS`, creates the
+  `fallout_notifications` channel, and posts bell events when the app is hidden.
+  Tapping a notification opens the app. There is still no push when the process is
+  killed; that needs FCM plus a backend sender, and the bell's SSE stream does not
+  survive Android backgrounding for long.
 - **Voice chat**: `getUserMedia`/`MediaRecorder` need `RECORD_AUDIO` and a native
   permission handler in `WryActivity`; not wired yet.
 - **UI**: portrait is still locked out, and depth screens (quests, objectives) leave

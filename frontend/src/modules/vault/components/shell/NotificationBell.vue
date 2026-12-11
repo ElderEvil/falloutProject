@@ -30,7 +30,8 @@ import { Button } from '@/core/components/ui/button'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
 import type { InboxNotification } from '@/modules/vault/services/notificationService'
 import { useStorageStore } from '@/modules/storage/stores/storage'
-import { isDesktop, notifyDesktop } from '@/core/utils/desktop'
+import { isDesktop } from '@/core/utils/desktop'
+import { initializeNativeNotifications, notifyNative } from '@/core/utils/nativeNotifications'
 
 const inboxStore = useNotificationInboxStore()
 const authStore = useAuthStore()
@@ -117,7 +118,7 @@ function processNotification(notificationData: InboxNotification) {
   const token = authStore.token
   const currentVaultId = vaultStore.currentVaultId
   if (!notificationData.vault_id || notificationData.vault_id === currentVaultId) {
-    void notifyDesktop(
+    void notifyNative(
       notificationData,
       () =>
         !!sessionKey &&
@@ -396,6 +397,7 @@ const getPriorityColor = (priority: string): string => {
 }
 
 onMounted(() => {
+  void initializeNativeNotifications()
   window.addEventListener('keydown', handleKeydown)
   void fetchNotifications(false, true).then(fetchUnreadCount)
   if (authStore.token) {

@@ -21,9 +21,10 @@ export interface MarkerTypeMeta {
 export const EXPEDITION_SITE_ICON = 'mdi:map-marker-star'
 
 /** Base glyph size in marker user units, before the body scale is applied. At
- *  the default body radius of 4.2 this fills about 52% of the body's width, and
- *  it keeps that share wherever the body is scaled down. */
-export const MARKER_GLYPH_SIZE = 4.4
+ *  the default body radius of 4.2 this fills about 64% of the body's width — big
+ *  enough for the archetype silhouettes to read at map scale, while the 3.1-radius
+ *  selection ring still clears the artwork. */
+export const MARKER_GLYPH_SIZE = 5.4
 
 /**
  * Place markers draw on a 72% body: the backing disc, selection rings, badges

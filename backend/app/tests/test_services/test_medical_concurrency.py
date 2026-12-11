@@ -6,7 +6,6 @@ vault, and dweller rows and removes them afterwards.
 """
 
 import asyncio
-import random
 import uuid
 from uuid import UUID
 
@@ -23,6 +22,7 @@ from app.models.user import User
 from app.models.vault import Vault
 from app.services import medical_service as med
 from app.tests.factory.dwellers import create_random_common_dweller
+from app.tests.factory.vaults import random_vault_number
 from app.utils.exceptions import ContentNoChangeException, ResourceConflictException
 from app.utils.radiation import radiation_removal_amount
 
@@ -40,7 +40,7 @@ async def radiated_dweller(live_pg_engine: AsyncEngine) -> tuple[UUID, int]:
         user = User(username=f"locktest_{tag}", email=f"locktest_{tag}@vault.test", hashed_password="x")
         session.add(user)
         await session.flush()
-        vault = Vault(number=random.randint(700, 999), user_id=user.id)
+        vault = Vault(number=random_vault_number(700, 999), user_id=user.id)
         session.add(vault)
         await session.flush()
         dweller = Dweller(

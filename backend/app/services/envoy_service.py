@@ -3,6 +3,7 @@
 import logging
 from datetime import datetime, timedelta
 from math import hypot
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -24,6 +25,9 @@ from app.utils.diplomacy import trade_locked, upkeep_per_day, war_fatigued
 from app.utils.exceptions import NotFoundException, ResourceConflictException, ValidationException
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
@@ -79,8 +83,14 @@ def _relation_read(relation: VaultRelation, *, vault_id: UUID) -> EnvoyRelationR
 class EnvoyService:
     """Signals, hails and filings for one vault's terminal."""
 
-    async def list_signals(self, db_session: AsyncSession, vault_id: UUID) -> list[EnvoySignalRead]:
-        """Every live vault on the atlas, with this vault's relation and radio range applied."""
+    async def list_signals(
+        self, db_session: AsyncSession, vault_id: UUID, *, viewer: User | None = None
+    ) -> list[EnvoySignalRead]:
+        """The vaults this player has found, most recently active first, with the pair's relation applied.
+
+        A vault is found once a dweller of *any* vault the player owns has been near its slot — the
+        atlas fog draws the same line. Superusers keep the whole registry in view.
+        """
         now = utcnow()
         await self._expire_overdue(db_session, vault_id, now)
         roster = await slot_crud.list_markers(db_session)
@@ -96,8 +106,18 @@ class EnvoyService:
         outgoing = {
             filing.to_vault_id for filing in await filing_crud.list_pending_outgoing(db_session, vault_id=vault_id)
         }
+        vault = await vault_crud.get_or_none(db_session, vault_id)
         visited = await world_location_crud.list_visited_coords(db_session, vault_id=vault_id)
+        owner_id = vault.user_id if vault is not None else None
+        found_by = (
+            await world_location_crud.list_visited_coords_for_user(db_session, user_id=owner_id)
+            if owner_id is not None
+            else []
+        )
         radius = game_config.diplomacy.hail_radius
+        sight = game_config.diplomacy.discovery_radius
+        sees_whole_registry = viewer is not None and viewer.is_superuser
+        activity = await filing_crud.last_activity_by_counterpart(db_session, vault_id=vault_id)
         gate = game_config.diplomacy.trade_gate
         level = await dweller_crud.get_max_level(db_session, vault_id) or 1
         signals: list[EnvoySignalRead] = []
@@ -112,6 +132,13 @@ class EnvoyService:
             status = VaultRelationStatus(relation.status) if relation is not None else VaultRelationStatus.UNMET
             target = slot_coords(slot_index)
             near = any(hypot(coord_x - target[0], coord_y - target[1]) <= radius for coord_x, coord_y in visited)
+            if not sees_whole_registry:
+                discovered = any(
+                    hypot(coord_x - target[0], coord_y - target[1]) <= sight for coord_x, coord_y in found_by
+                )
+                # A pair you already have a file on never drops out: an unanswered treaty is not fog.
+                if not (discovered or relation is not None or other_id in incoming or other_id in outgoing):
+                    continue
             locked_until = relation.locked_until if relation is not None else None
             locked = locked_until is not None and locked_until > now
             war_started_at = relation.war_started_at if relation is not None else None
@@ -143,10 +170,29 @@ class EnvoyService:
                     war_days=war_days,
                     fatigue_reached=war_fatigued(war_days),
                     ceasefire_until=relation.ceasefire_until if relation is not None else None,
+                    last_activity=activity.get(other_id),
                 )
             )
         await db_session.commit()
-        return signals
+        return self._most_active_first(signals)
+
+    @staticmethod
+    def _most_active_first(signals: list[EnvoySignalRead]) -> list[EnvoySignalRead]:
+        """A hail waiting on you first, then whoever was last heard from, then the reachable, then the near.
+
+        Activity outranks distance: an ally you traded with this morning belongs above a stranger
+        who merely happens to sit closer. Vaults never in touch fall back to radio range and distance.
+        """
+        return sorted(
+            signals,
+            key=lambda signal: (
+                not signal.incoming_hail,
+                -(signal.last_activity.timestamp() if signal.last_activity else 0.0),
+                not signal.can_hail,
+                signal.distance if signal.distance is not None else float("inf"),
+                signal.number,
+            ),
+        )
 
     async def hail(self, db_session: AsyncSession, vault_id: UUID, *, target_vault_id: UUID) -> EnvoyFilingRead:
         """File a hail; the answer opens contact. Treaties arrive in a later slice."""

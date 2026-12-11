@@ -30,6 +30,9 @@ class EnvoySignalRead(BaseModel):
     war_days: int | None = Field(default=None, description="Whole days at WAR; null unless at war")
     fatigue_reached: bool = Field(default=False, description="True once the war outlasts the fatigue clock")
     ceasefire_until: OptionalUTCDateTimeJSON = None
+    last_activity: OptionalUTCDateTimeJSON = Field(
+        default=None, description="Last filing either side sent or answered; null when never in touch"
+    )
 
 
 class EnvoyFilingRead(BaseModel):

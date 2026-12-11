@@ -55,7 +55,7 @@ function outgoingRaid(): Raid | null {
         v-if="!signals.length"
         icon="mdi:radio-tower"
         title="NO SIGNALS"
-        description="No other vault is transmitting. The atlas lists every live vault; this band stays silent until one has a slot and a callsign."
+        description="None of your dwellers have come near another vault yet. Send an expedition past a registry slot and its signal appears here."
       />
 
       <ul v-else class="flex flex-col gap-3">

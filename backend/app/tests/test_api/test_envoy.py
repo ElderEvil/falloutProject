@@ -1,9 +1,9 @@
 """Envoy Terminal: flag gating, the hail proximity gate, first contact and lockouts."""
 
 from collections.abc import AsyncGenerator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from math import hypot
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -29,7 +29,9 @@ from app.models.user import User
 from app.models.vault_relation import VaultRelation
 from app.models.world_location import DwellerLocation, VaultLocationState, WorldLocation
 from app.schemas.dweller import DwellerCreate
+from app.schemas.envoy import EnvoySignalRead
 from app.services.diplomacy_upkeep_service import settle_upkeep
+from app.services.envoy_service import EnvoyService
 from app.tests.factory.dwellers import create_rush_dweller_payload
 from app.utils.diplomacy import war_upkeep_for_days
 from app.utils.time import utcnow
@@ -122,25 +124,32 @@ async def test_flag_off_returns_404_on_all_six_routes(async_client, owner, vault
     assert [response.status_code for response in responses] == [404] * 7
 
 
-async def test_signals_gate_hailing_on_a_visited_place_in_range(
+async def test_signals_list_only_vaults_your_dwellers_have_found(
     async_client, owner, vault, user_with_vault, async_session
 ) -> None:
     _other_user, other = user_with_vault
     mine, theirs = await _claim(async_session, vault, other)
+    their_coords = slot_coords(theirs)
 
-    far = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
-    assert far.status_code == 200, far.text
-    signal = _signal(far.json(), other)
-    assert signal["status"] == "UNMET"
-    assert signal["can_hail"] is False
-    assert signal["standing"] == 0
-    assert signal["distance"] > game_config.diplomacy.hail_radius
+    # Never travelled near it: the vault is not on your terminal at all.
+    unseen = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    assert unseen.status_code == 200, unseen.text
+    assert all(row["vault_id"] != str(other.id) for row in unseen.json())
 
-    await _visit(async_session, vault.id, slot_coords(theirs))
-    near = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
-    signal = _signal(near.json(), other)
+    # Found, but outside radio range: it appears and cannot be hailed.
+    found_at = (their_coords[0] + game_config.diplomacy.hail_radius + 2, their_coords[1])
+    await _visit(async_session, vault.id, found_at)
+    distant = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert distant["status"] == "UNMET"
+    assert distant["can_hail"] is False
+    assert distant["standing"] == 0
+    assert distant["distance"] > game_config.diplomacy.hail_radius
+
+    # Standing beside it: in range, hailable.
+    await _visit(async_session, vault.id, their_coords)
+    signal = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
     assert signal["can_hail"] is True
-    mine_coords, their_coords = slot_coords(mine), slot_coords(theirs)
+    mine_coords = slot_coords(mine)
     assert signal["distance"] == round(hypot(their_coords[0] - mine_coords[0], their_coords[1] - mine_coords[1]), 1)
 
 
@@ -203,6 +212,8 @@ async def test_being_hailed_waives_range_for_the_answer(
     app.dependency_overrides[get_current_active_user] = lambda: owner
     reach_back = await _hail(async_client, vault, other)  # no visit on this side at all
     assert reach_back.status_code == 201, reach_back.text
+    # Hand the identity back: a leaked override would authenticate every later test as this user.
+    app.dependency_overrides.pop(get_current_active_user, None)
 
 
 async def test_a_vault_without_a_slot_can_still_hail(
@@ -223,6 +234,56 @@ async def test_a_vault_without_a_slot_can_still_hail(
     assert _signal(signals.json(), other)["can_hail"] is True
     filed = await _hail(async_client, vault, other)
     assert filed.status_code == 201, filed.text
+
+
+async def test_a_superuser_sees_every_vault_on_the_atlas(
+    async_client, owner, vault, user_with_vault, async_session, superuser
+) -> None:
+    """Fog is a player rule; an overseer looking at the registry keeps the whole picture."""
+    _other_user, other = user_with_vault
+    await _claim(async_session, vault, other)
+
+    as_player = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    assert as_player.status_code == 200, as_player.text
+    assert all(row["vault_id"] != str(other.id) for row in as_player.json())
+
+    app.dependency_overrides[get_current_active_user] = lambda: superuser
+    try:
+        as_overseer = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    finally:
+        app.dependency_overrides[get_current_active_user] = lambda: owner
+    assert as_overseer.status_code == 200, as_overseer.text
+    assert _signal(as_overseer.json(), other)["status"] == "UNMET"
+
+
+def _signal_row(**overrides) -> EnvoySignalRead:
+    base = {
+        "vault_id": uuid4(),
+        "number": 1,
+        "owner_username": "Overseer",
+        "status": VaultRelationStatus.UNMET,
+        "standing": 0,
+        "distance": 5.0,
+        "can_hail": False,
+        "incoming_hail": False,
+        "trade_locked": False,
+        "upkeep_per_day": 0,
+    }
+    return EnvoySignalRead(**{**base, **overrides})
+
+
+def test_signals_put_a_waiting_hail_first_then_the_most_recently_active() -> None:
+    quiet = _signal_row(number=1, distance=1.0)
+    busy = _signal_row(number=2, distance=9.0, last_activity=datetime(2026, 12, 11, 12, 0, tzinfo=UTC))
+    waiting = _signal_row(number=3, distance=40.0, incoming_hail=True)
+
+    ordered = EnvoyService._most_active_first([quiet, busy, waiting])
+
+    assert [row.number for row in ordered] == [3, 2, 1]
+    # With no activity on either side, the nearer vault still comes first.
+    assert [
+        row.number for row in EnvoyService._most_active_first([busy, quiet, _signal_row(number=4, distance=0.5)])
+    ] == [2, 4, 1]
 
 
 async def test_accepting_a_hail_opens_contact_and_pays_standing_once(

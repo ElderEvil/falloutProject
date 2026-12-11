@@ -12,6 +12,7 @@ from sqlmodel import col, func, select
 
 from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, PlaceKindEnum
 from app.models.dweller import Dweller
+from app.models.vault import Vault
 from app.models.world_location import DwellerLocation, VaultLocationState, WorldLocation
 from app.utils.place_groups import group_for_place_name
 from app.utils.places import collision_nudge, normalize_place_name, schematic_coords
@@ -21,8 +22,6 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from sqlmodel.ext.asyncio.session import AsyncSession
-
-    from app.models.vault import Vault
 
 logger = logging.getLogger(__name__)
 
@@ -313,6 +312,23 @@ class CRUDWorldLocation:
             .join(Dweller, Dweller.id == DwellerLocation.dweller_id)
             .where(
                 Dweller.vault_id == vault_id,
+                DwellerLocation.relation == DwellerLocationRelationEnum.VISITED,
+            )
+            .distinct()
+        )
+        return [(float(coord_x), float(coord_y)) for coord_x, coord_y in result.all()]
+
+    async def list_visited_coords_for_user(
+        self, db_session: AsyncSession, *, user_id: UUID
+    ) -> list[tuple[float, float]]:
+        """Places any dweller of any vault this user owns has visited; found is a user fact, not a vault one."""
+        result = await db_session.execute(
+            select(WorldLocation.coord_x, WorldLocation.coord_y)
+            .join(DwellerLocation, DwellerLocation.location_id == WorldLocation.id)
+            .join(Dweller, Dweller.id == DwellerLocation.dweller_id)
+            .join(Vault, Vault.id == Dweller.vault_id)
+            .where(
+                Vault.user_id == user_id,
                 DwellerLocation.relation == DwellerLocationRelationEnum.VISITED,
             )
             .distinct()

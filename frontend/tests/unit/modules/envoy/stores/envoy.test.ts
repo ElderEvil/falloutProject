@@ -167,6 +167,35 @@ describe('envoy store', () => {
     expect(polling.resume).toHaveBeenCalledTimes(1)
   })
 
+  it('puts the most recently active pair above a merely closer stranger', async () => {
+    const store = useEnvoyStore()
+    api.signals.mockResolvedValue([
+      signal({ vault_id: 'vault-7', number: 7, distance: 0.2 }),
+      signal({
+        vault_id: 'vault-8',
+        number: 8,
+        distance: 8,
+        status: 'ACCORD',
+        last_activity: '2026-12-11T12:00:00Z',
+      }),
+      signal({
+        vault_id: 'vault-9',
+        number: 9,
+        distance: 9,
+        status: 'CONTACT',
+        last_activity: '2026-12-11T09:00:00Z',
+      }),
+    ])
+
+    await store.start('vault-1')
+
+    expect(store.sortedSignals.map((entry) => entry.vault_id)).toEqual([
+      'vault-8',
+      'vault-9',
+      'vault-7',
+    ])
+  })
+
   it('files a hail and marks that vault as awaiting a reply', async () => {
     const store = useEnvoyStore()
     await store.start('vault-1')

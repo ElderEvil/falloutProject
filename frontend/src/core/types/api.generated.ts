@@ -6636,6 +6636,8 @@ export interface components {
             remaining: number;
             /** Unit Price */
             unit_price: number;
+            /** Image Url */
+            image_url?: string | null;
         };
         /**
          * ChangeEntry
@@ -9056,6 +9058,11 @@ export interface components {
             fatigue_reached: boolean;
             /** Ceasefire Until */
             ceasefire_until?: string | null;
+            /**
+             * Last Activity
+             * @description Last filing either side sent or answered; null when never in touch
+             */
+            last_activity?: string | null;
         };
         /**
          * EnvoyStakeDuelCreate

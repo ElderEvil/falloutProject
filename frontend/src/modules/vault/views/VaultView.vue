@@ -382,7 +382,6 @@ const retryLoad = () => {
 
           <WorldEventBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
 
-
           <!-- Incident surfaces fold into the build dock while building, so the
                destructive control owns the row instead of competing with them. -->
           <div v-if="!buildModeActive && activeIncidents.length > 0" class="w-full mb-4">

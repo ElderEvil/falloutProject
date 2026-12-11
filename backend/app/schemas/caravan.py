@@ -24,6 +24,8 @@ class CaravanVisitStockLineRead(SQLModel):
     quantity: int
     remaining: int
     unit_price: int
+    #: The cart shows the thing itself; every gear row has art, and a chem row falls back to its glyph.
+    image_url: str | None = None
 
 
 class CaravanVisitStateRead(SQLModel):

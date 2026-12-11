@@ -7,6 +7,21 @@ import SidePanel from '@/core/components/common/SidePanel.vue'
 
 vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
+// The panel grows a Caravan entry while a trader is parked. Hold the store in a plain object so a
+// test can park a merchant before mount, and so no call reaches the API.
+const caravan = vi.hoisted(() => ({
+  inTown: false,
+  merchant: null as { name: string; title: string; specialty: string } | null,
+  departureAt: null as string | null,
+  load: vi.fn(async () => {}),
+}))
+
+// Reactive, so the panel's nav computed re-evaluates when a test parks or clears the merchant.
+vi.mock('@/modules/caravan/stores/caravan', async () => {
+  const { reactive } = await import('vue')
+  return { useCaravanStore: () => reactive(caravan) }
+})
+
 // The panel reads the world-event flag for its "Relay" entry; keep it off here while
 // leaving the gated Envoy Terminal entry on, so the base navigation stays complete.
 vi.mock('@/core/stores/featureFlags', () => ({
@@ -130,6 +145,28 @@ describe('SidePanel', () => {
       expect(linkByLabel(links, 'Overview').attributes('href')).toBe('/vault/vault-1')
       expect(linkByLabel(links, 'Dwellers').attributes('href')).toBe('/vault/vault-1/dwellers')
       expect(linkByLabel(links, 'Envoy Terminal').attributes('href')).toBe('/vault/vault-1/envoy')
+    })
+
+    it('grows a temporary Caravan entry only while a trader is parked', () => {
+      const quiet = mountPanel()
+      const quietLabels = quiet.findAll('a.nav-item .nav-label').map((label) => label.text())
+      expect(quietLabels).not.toContain('Caravan')
+
+      caravan.inTown = true
+      caravan.merchant = { name: 'Doc Hoff', title: 'chems and meds', specialty: 'chems' }
+      caravan.departureAt = new Date(Date.now() + 65 * 60_000).toISOString()
+      const trading = mountPanel()
+      const links = trading.findAll('a.nav-item')
+      expect(links).toHaveLength(11)
+
+      const entry = linkByLabel(links, 'Caravan')
+      expect(entry.attributes('href')).toBe('/vault/vault-1/caravan')
+      // A countdown, not a static label: the badge is what marks the entry as temporary.
+      expect(entry.find('.nav-badge').text()).toMatch(/^\d+[hm]/)
+
+      caravan.inTown = false
+      caravan.merchant = null
+      caravan.departureAt = null
     })
 
     it('keeps the collapse toggle a button', () => {

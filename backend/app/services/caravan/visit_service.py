@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.event_bus import GameEvent, event_bus
@@ -25,6 +26,9 @@ from app.crud.dweller import dweller as dweller_crud
 from app.crud.storage import storage as storage_crud
 from app.crud.vault import vault as vault_crud
 from app.models.caravan_visit import CaravanVisit
+from app.models.junk import Junk
+from app.models.outfit import Outfit
+from app.models.weapon import Weapon
 from app.options.races import can_use_radaway
 from app.schemas.caravan import (
     CaravanMerchantRead,
@@ -110,6 +114,26 @@ async def current_visit(db_session: AsyncSession, vault: Vault) -> CaravanVisit 
     return visit
 
 
+#: The catalogue table behind each cart line's art. Chems have none and fall back to a glyph.
+_IMAGE_MODELS: dict[str, Any] = {"weapon": Weapon, "outfit": Outfit, "junk": Junk}
+
+
+async def _cart_images(db_session: AsyncSession, lines: list[dict[str, Any]]) -> dict[str, str | None]:
+    """Picture per SKU, read off the catalogue row the cart was drawn from: one query per item type."""
+    names_by_type: dict[str, set[str]] = {}
+    for line in lines:
+        model = _IMAGE_MODELS.get(str(line["item_type"]))
+        if model is not None:
+            names_by_type.setdefault(str(line["item_type"]), set()).add(str(line["item_name"]))
+    images: dict[str, str | None] = {}
+    for item_type, names in names_by_type.items():
+        model = _IMAGE_MODELS[item_type]
+        rows = await db_session.execute(select(model.name, model.image_url).where(model.name.in_(names)))
+        for name, image_url in rows.all():
+            images[str(name)] = image_url
+    return images
+
+
 async def state(db_session: AsyncSession, vault: Vault) -> CaravanVisitStateRead:
     """The page payload: the trader, the shelf with remaining counts, and the next arrival."""
     visit = await current_visit(db_session, vault)
@@ -121,6 +145,7 @@ async def state(db_session: AsyncSession, vault: Vault) -> CaravanVisitStateRead
             next_arrival_at=schedule.arrival,
             bottle_caps=vault.bottle_caps,
         )
+    images = await _cart_images(db_session, visit.stock)
     return CaravanVisitStateRead(
         status="in_town",
         merchant=_merchant_read(visit.merchant_id),
@@ -134,6 +159,7 @@ async def state(db_session: AsyncSession, vault: Vault) -> CaravanVisitStateRead
                 quantity=line["quantity"],
                 remaining=line["quantity"] - visit.sold.get(line["item_name"], 0),
                 unit_price=line["unit_price"],
+                image_url=images.get(str(line["item_name"])),
             )
             for line in visit.stock
         ],

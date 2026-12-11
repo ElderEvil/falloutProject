@@ -3,8 +3,13 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { useMediaQuery } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
+import { useCountdown } from '@/core/composables/useCountdown'
+import { usePolling } from '@/core/composables/usePolling'
 import { useSidePanel } from '@/core/composables/useSidePanel'
+import { computeRemainingSeconds } from '@/core/utils/time'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
+import { useCaravanStore } from '@/modules/caravan/stores/caravan'
+import { formatCountdown } from '@/modules/caravan/utils/countdown'
 import {
   Tooltip,
   TooltipContent,
@@ -18,8 +23,24 @@ const { isCollapsed, toggle } = useSidePanel()
 
 const props = defineProps<{ vaultId?: string | null }>()
 const featureFlags = useFeatureFlagsStore()
+const caravanStore = useCaravanStore()
 
 const vaultId = computed(() => (route.params.id as string | undefined) ?? props.vaultId)
+
+// The caravan is a visiting thing, not a page: its entry exists only while a trader is parked.
+// Polled from the panel so the entry appears and vanishes wherever the player happens to be.
+async function refreshCaravan(): Promise<void> {
+  if (vaultId.value) await caravanStore.load(vaultId.value)
+}
+
+const caravanDepartureSeconds = computed(() => {
+  const departure = caravanStore.departureAt
+  return departure ? computeRemainingSeconds(departure, Date.now()) : 0
+})
+const { secondsLeft: caravanSecondsLeft } = useCountdown(caravanDepartureSeconds)
+const caravanBadge = computed(() =>
+  caravanSecondsLeft.value <= 0 ? 'LEAVING' : formatCountdown(caravanSecondsLeft.value)
+)
 
 interface NavItem {
   id: string
@@ -28,6 +49,8 @@ interface NavItem {
   path: string
   hotkey?: string
   wip?: boolean
+  /** A short transient marker, e.g. how long the caravan stays. */
+  badge?: string
 }
 
 const navItems = computed((): NavItem[] => {
@@ -98,6 +121,16 @@ const navItems = computed((): NavItem[] => {
       hotkey: '9',
     },
   ]
+
+  if (caravanStore.inTown && caravanStore.merchant) {
+    navItems.push({
+      id: 'caravan',
+      label: 'Caravan',
+      icon: 'mdi:truck-delivery',
+      path: `/vault/${vaultId.value}/caravan`,
+      badge: caravanBadge.value,
+    })
+  }
 
   if (featureFlags.worldEvents) {
     navItems.push({
@@ -260,6 +293,10 @@ onMounted(() => {
   void featureFlags.fetchFlags()
 })
 
+usePolling(refreshCaravan, { interval: 60_000 })
+
+watch(vaultId, () => void refreshCaravan(), { immediate: true })
+
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyPress)
 })
@@ -303,6 +340,9 @@ watch(
                     <TooltipContent>Work in progress</TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
+                <span v-else-if="showLabels && item.badge" class="nav-badge" aria-hidden="true">{{
+                  item.badge
+                }}</span>
                 <span
                   v-else-if="showLabels && item.hotkey && !isAndroid"
                   class="hotkey-badge"
@@ -499,6 +539,16 @@ watch(
   font-weight: 700;
 }
 
+.nav-badge {
+  font-size: 11px;
+  padding: 3px 7px;
+  border: 1px dashed var(--color-theme-primary);
+  border-radius: 3px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 .wip-badge {
   font-size: 10px;
   padding: 2px 6px;
@@ -511,7 +561,8 @@ watch(
 }
 
 .collapsed .nav-label,
-.collapsed .hotkey-badge {
+.collapsed .hotkey-badge,
+.collapsed .nav-badge {
   display: none;
 }
 

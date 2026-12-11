@@ -165,7 +165,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
       return true
     } catch (error) {
       if (version === loadVersion)
-        errorMessage.value = handleStoreError(error, 'Failed to load the Envoy Terminal', false)
+        errorMessage.value = handleStoreError(error, 'Failed to reach the radio relay', false)
       return false
     } finally {
       if (version === loadVersion) loading.value = false
@@ -198,7 +198,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     } catch (error) {
       // Keep the last good sweep on screen; the banner names the failure.
       if (version === loadVersion)
-        errorMessage.value = handleStoreError(error, 'Failed to refresh the Envoy Terminal', false)
+        errorMessage.value = handleStoreError(error, 'Failed to refresh the radio relay', false)
     } finally {
       refreshing.value = false
       if (sweepQueued) {

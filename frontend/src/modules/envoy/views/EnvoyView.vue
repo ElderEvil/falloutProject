@@ -22,6 +22,8 @@ import SignalList from '../components/SignalList.vue'
 import RaidDialog from '../components/RaidDialog.vue'
 import RaidList from '../components/RaidList.vue'
 import type { EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
+import { FILING_LABEL } from '../models/labels'
+import { standingUpkeepPct, upkeepAtStanding } from '../models/standing'
 import { useEnvoyStore } from '../stores/envoy'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 
@@ -40,17 +42,65 @@ const treatyTarget = ref<{ signal: EnvoySignal; kind: TreatyKind } | null>(null)
 const warTarget = ref<EnvoySignal | null>(null)
 const raidTarget = ref<EnvoySignal | null>(null)
 const raidPartyLoading = ref(false)
+/** True once a sweep has tried and failed to read the flags: the spinner then offers a retry. */
+const flagsStalled = ref(false)
 
 const featureOff = computed(() => featureFlags.loaded && !featureFlags.vaultDiplomacy)
+
+/** Counters jump to the section that owns the number. */
+function openTab(tab: string): void {
+  activeTab.value = tab
+}
+
+/**
+ * What the terminal is for, at a glance. The page polls on its own, so a refresh button was
+ * only ever a way to read the state twice; these numbers say the same thing and can be clicked
+ * through to the section that owns them.
+ */
+const counters = computed(() => [
+  {
+    key: 'inbox',
+    label: 'INBOX',
+    value: envoyStore.pendingIncomingCount,
+    tab: 'inbox',
+    hint: 'unanswered filings',
+  },
+  {
+    key: 'raids',
+    label: 'RAIDS',
+    value: envoyStore.raids.filter((raid) => raid.status === 'TRAVELLING').length,
+    tab: 'raids',
+    hint: 'raids in the field',
+  },
+  {
+    key: 'war',
+    label: 'WAR',
+    value: envoyStore.signals.filter((signal) => signal.status === 'WAR').length,
+    tab: 'signals',
+    hint: 'vaults at war',
+  },
+  {
+    key: 'pacts',
+    label: 'PACTS',
+    value: envoyStore.signals.filter(
+      (signal) => signal.status === 'ACCORD' || signal.status === 'COMPACT'
+    ).length,
+    tab: 'signals',
+    hint: 'treaties standing',
+  },
+])
 
 /** The offered rung's price comes from config, except a truce, which quotes the war drain it stops. */
 const treatyUpkeep = computed(() => {
   const pending = treatyTarget.value
   if (!pending) return 0
+  // A truce quotes the war drain it stops, which carries no goodwill discount.
   if (pending.kind === 'CEASEFIRE') return pending.signal.upkeep_per_day
-  return pending.kind === 'ACCORD'
-    ? (envoyStore.config?.accord_upkeep ?? 0)
-    : (envoyStore.config?.compact_upkeep ?? 0)
+  const base =
+    pending.kind === 'ACCORD'
+      ? (envoyStore.config?.accord_upkeep ?? 0)
+      : (envoyStore.config?.compact_upkeep ?? 0)
+  return upkeepAtStanding(base, pending.signal.standing)
 })
 
 /** The dialog owns the copy; the view owns the numbers both offers quote. */
@@ -63,6 +113,10 @@ const treatyOffer = computed<DispatchOffer>(() => ({
   kind: treatyTarget.value?.kind ?? 'ACCORD',
   upkeepPerDay: treatyUpkeep.value,
   ceasefireDays: envoyStore.config?.ceasefire_days ?? 7,
+  standingPct:
+    treatyTarget.value && treatyTarget.value.kind !== 'CEASEFIRE'
+      ? standingUpkeepPct(treatyTarget.value.signal.standing)
+      : 0,
 }))
 
 /** The party picker draws from the living roster. */
@@ -79,7 +133,8 @@ const responseTitle = computed(() => {
   const pending = responseTarget.value
   if (!pending) return ''
   if (pending.filing.kind === 'HAIL') return pending.accept ? 'OPEN THE LINE' : 'REFUSE THE HAIL'
-  return pending.accept ? `SIGN THE ${pending.filing.kind}` : `REFUSE THE ${pending.filing.kind}`
+  const offer = FILING_LABEL[pending.filing.kind]
+  return pending.accept ? `ACCEPT THE ${offer}` : `REFUSE THE ${offer}`
 })
 
 const responseMessage = computed(() => {
@@ -102,6 +157,7 @@ async function sweep(): Promise<void> {
   const token = ++sweepToken
   // A failed first fetch leaves flags unloaded; without this retry the guard below sticks.
   if (!featureFlags.loaded) await featureFlags.fetchFlags()
+  flagsStalled.value = !featureFlags.loaded
   if (token !== sweepToken || !featureFlags.vaultDiplomacy) return
   await envoyStore.start(vaultId.value)
 }
@@ -252,20 +308,36 @@ watch(vaultId, async () => {
   <VaultPageShell rail terminal>
     <div class="flex flex-col gap-6">
       <PageHeader
-        title="ENVOY TERMINAL"
+        title="RADIO RELAY"
         icon="mdi:radio-tower"
         subtitle="Inter-vault relations · emergency band 47.2"
       >
         <template #actions>
-          <Button
-            variant="outline"
-            size="sm"
-            :disabled="envoyStore.loading || envoyStore.refreshing || featureOff"
-            @click="sweep"
+          <div
+            class="flex items-center gap-1.5"
+            :class="envoyStore.refreshing ? 'opacity-60' : ''"
+            role="group"
+            aria-label="Terminal counters"
           >
-            <Icon icon="mdi:refresh" :ariaHidden="true" />
-            Refresh
-          </Button>
+            <button
+              v-for="counter in counters"
+              :key="counter.key"
+              type="button"
+              :aria-label="`${counter.value} ${counter.hint}, open ${counter.tab}`"
+              class="flex min-w-12 flex-col items-center gap-0.5 rounded border border-theme-primary/25 px-2 py-1 leading-none transition-colors hover:border-theme-primary/60 focus-visible:outline-2 focus-visible:outline-theme-primary/60"
+              @click="openTab(counter.tab)"
+            >
+              <span class="text-[10px] font-bold tracking-[0.12em] text-theme-primary/60">
+                {{ counter.label }}
+              </span>
+              <span
+                class="text-sm font-bold tabular-nums"
+                :class="counter.value ? 'text-theme-primary' : 'text-theme-primary/40'"
+              >
+                {{ counter.value }}
+              </span>
+            </button>
+          </div>
         </template>
       </PageHeader>
 
@@ -273,13 +345,18 @@ watch(vaultId, async () => {
         v-if="featureOff"
         icon="mdi:radio-tower"
         title="TERMINAL OFFLINE"
-        description="Vault diplomacy is disabled on this server, so every Envoy route answers 404. The band stays silent until an operator enables vault diplomacy."
+        description="Vault diplomacy is disabled on this server, so every relay route answers 404. The band stays silent until an operator enables vault diplomacy."
       />
 
-      <TerminalLoadingState
-        v-else-if="!featureFlags.loaded || (envoyStore.loading && !envoyStore.signals.length)"
-        message="Tuning the emergency band..."
-      />
+      <div v-else-if="!featureFlags.loaded || (envoyStore.loading && !envoyStore.signals.length)">
+        <TerminalLoadingState message="Tuning the emergency band..." />
+        <div v-if="flagsStalled" class="text-center">
+          <Button variant="secondary" size="sm" @click="sweep">
+            <Icon icon="mdi:refresh" :ariaHidden="true" />
+            Retry sweep
+          </Button>
+        </div>
+      </div>
 
       <Alert
         v-else-if="envoyStore.errorMessage && !envoyStore.signals.length"
@@ -308,7 +385,7 @@ watch(vaultId, async () => {
         <Tabs v-model="activeTab">
           <div class="overflow-x-auto">
             <!-- @vue-ignore -->
-            <TabsList aria-label="Envoy Terminal sections" class="min-w-full w-max">
+            <TabsList aria-label="Radio relay sections" class="min-w-full w-max">
               <TabsTrigger value="signals" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
                 SIGNALS
               </TabsTrigger>

@@ -87,7 +87,7 @@ describe('EnvoyDispatchDialog — treaty', () => {
     const wrapper = mountDialog(treaty())
 
     expect(wrapper.text()).toContain('VAULT 12 · OVERSEER ada')
-    expect(wrapper.text()).toContain('An accord opens the trade gate')
+    expect(wrapper.text()).toContain('A trade pact opens the trade gate')
     expect(wrapper.text()).toContain('UPKEEP')
     expect(wrapper.text()).toContain('300 CAPS/DAY')
   })
@@ -103,14 +103,14 @@ describe('EnvoyDispatchDialog — treaty', () => {
   it('describes the compact as the higher rung of the ladder', () => {
     const wrapper = mountDialog(treaty('COMPACT', 1500, 7))
 
-    expect(wrapper.text()).toContain('A compact is the top of the ladder')
+    expect(wrapper.text()).toContain('An alliance is the top of the ladder')
     expect(wrapper.text()).toContain('1500 CAPS/DAY')
   })
 
   it('files the filing only after the confirm action', async () => {
     const wrapper = mountDialog(treaty())
 
-    await button(wrapper, 'FILE ACCORD').trigger('click')
+    await button(wrapper, 'FILE TRADE PACT').trigger('click')
 
     expect(wrapper.emitted('confirm')).toHaveLength(1)
   })
@@ -118,7 +118,7 @@ describe('EnvoyDispatchDialog — treaty', () => {
   it('disables the filing while an action is in flight', () => {
     const wrapper = mountDialog(treaty(), { busy: true })
 
-    expect(button(wrapper, 'FILE ACCORD').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'FILE TRADE PACT').attributes('disabled')).toBeDefined()
   })
 
   it('shows the server reason when the filing is refused', () => {

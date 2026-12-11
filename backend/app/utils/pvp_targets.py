@@ -59,7 +59,8 @@ def raid_block_reason(
     if target_scenario_key or target_incidents_disabled:
         return "That is a test vault."
     if target_mode != viewer_mode:
-        return f"Only {target_mode} vaults raid {target_mode} vaults."
+        # Name the viewer's mode: the sentence has to say what *the reader* can do.
+        return f"{viewer_mode.title()} vaults can only raid {viewer_mode} vaults."
     if target_shielded_until is not None and target_shielded_until > now:
         hours = int((target_shielded_until - now) / timedelta(hours=1)) + 1
         return f"Shielded for {hours} h."

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useNow } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
@@ -11,6 +12,22 @@ const props = withDefaults(defineProps<{ raids: Raid[]; loading?: boolean }>(), 
 })
 
 const now = useNow()
+const openReplayId = ref<string | null>(null)
+
+interface RaidJournalEntry {
+  kind?: string
+  side?: string
+  message?: string
+}
+
+/** The stored journal is untyped JSONB; read the two fields the replay renders. */
+function journalEntries(raid: Raid): RaidJournalEntry[] {
+  return (raid.journal ?? []) as RaidJournalEntry[]
+}
+
+function toggleReplay(raid: Raid): void {
+  openReplayId.value = openReplayId.value === raid.raid_id ? null : raid.raid_id
+}
 
 function headline(raid: Raid): string {
   if (raid.status === 'TRAVELLING') {
@@ -73,6 +90,31 @@ function detail(raid: Raid): string {
         <p v-if="raid.incoming" class="text-xs text-theme-primary/50">
           {{ raid.target_name }} sent the party.
         </p>
+        <div
+          v-if="raid.status === 'RESOLVED' && journalEntries(raid).length"
+          class="flex flex-col gap-2"
+        >
+          <button
+            type="button"
+            class="w-fit rounded border border-theme-primary/40 px-2 py-1 text-[11px] font-bold tracking-[0.12em] text-theme-primary hover:border-theme-primary"
+            :aria-expanded="openReplayId === raid.raid_id"
+            @click="toggleReplay(raid)"
+          >
+            {{ openReplayId === raid.raid_id ? 'HIDE REPLAY' : 'REPLAY' }}
+          </button>
+          <ol
+            v-if="openReplayId === raid.raid_id"
+            class="flex max-h-56 flex-col gap-1 overflow-y-auto border-l-2 border-theme-primary/30 pl-3 text-xs text-theme-primary/80"
+          >
+            <li
+              v-for="(entry, index) in journalEntries(raid)"
+              :key="index"
+              :class="entry.kind === 'outcome' ? 'font-bold text-theme-primary' : ''"
+            >
+              {{ entry.message }}
+            </li>
+          </ol>
+        </div>
       </li>
     </ul>
   </div>

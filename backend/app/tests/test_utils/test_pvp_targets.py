@@ -49,6 +49,12 @@ def test_a_raid_already_in_the_field_blocks_every_marker() -> None:
     assert reason(viewer_has_active_raid=True) == "Your vault already has a raid in the field."
 
 
+def test_the_mode_mismatch_names_the_viewer_s_mode() -> None:
+    # A survival viewer reading a standard marker must be told what survival can do, not the target.
+    assert reason(viewer_mode="survival", target_mode="standard") == "Survival vaults can only raid survival vaults."
+    assert reason(viewer_mode="standard", target_mode="survival") == "Standard vaults can only raid standard vaults."
+
+
 def test_the_cooldown_blocks_the_atlas_the_way_the_launch_path_does() -> None:
     assert (
         reason(viewer_last_raid_at=NOW - timedelta(hours=1), raid_cooldown_hours=6)

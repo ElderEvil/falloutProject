@@ -12096,6 +12096,10 @@ export interface components {
              * @default []
              */
             casualties: string[];
+            /** Journal */
+            journal?: {
+                [key: string]: unknown;
+            }[] | null;
             /** Created At */
             created_at?: string | null;
             /** Resolved At */

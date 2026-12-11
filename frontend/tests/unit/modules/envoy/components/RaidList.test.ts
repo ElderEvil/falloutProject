@@ -18,6 +18,7 @@ function raid(overrides: Partial<Raid> = {}): Raid {
     loot_caps: 0,
     loot_item: null,
     casualties: [],
+    journal: null,
     created_at: '2026-01-04T00:00:00Z',
     resolved_at: null,
     ...overrides,
@@ -65,5 +66,33 @@ describe('RaidList', () => {
     const text = wrapper.text()
     expect(text).toContain('RAID LOST')
     expect(text).toContain('No losses')
+  })
+
+  it('replays a settled fight from its journal', async () => {
+    const wrapper = mount(RaidList, {
+      props: {
+        raids: [
+          raid({
+            status: 'RESOLVED',
+            outcome: 'attacker',
+            resolved_at: '2026-01-04T01:00:00Z',
+            journal: [
+              { kind: 'hit', side: 'challenger', message: 'Ada hits Bo for 10.' },
+              { kind: 'outcome', side: 'challenger', message: 'Vault 1 wins.' },
+            ],
+          }),
+        ],
+      },
+    })
+
+    const toggle = wrapper.get('button')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+
+    expect(wrapper.text()).toContain('Ada hits Bo for 10.')
+    expect(wrapper.text()).toContain('Vault 1 wins.')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    await toggle.trigger('click')
+    expect(wrapper.text()).not.toContain('Ada hits Bo for 10.')
   })
 })

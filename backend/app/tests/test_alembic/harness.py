@@ -4,7 +4,9 @@ The historical replay of the pre-baseline graph is retired: this module gives a
 scratch database per test, upgrades it through the graph in ``alembic.ini``, and
 seeds the few rows a migration test needs. Tests that exercised a folded
 migration file by revision id were retired with that graph; what remains pins
-the baseline itself (see ``test_baseline_experiment.py``) and the live schema.
+the baseline itself (see ``test_baseline_experiment.py``), the live schema, and
+runtime guarantees that only a live database can show
+(``test_storage_maintenance.py`` races two sessions on one trial).
 """
 
 from __future__ import annotations

@@ -23,7 +23,7 @@ import RaidDialog from '../components/RaidDialog.vue'
 import RaidList from '../components/RaidList.vue'
 import type { EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
 import { FILING_LABEL } from '../models/labels'
-import { standingUpkeepPct, upkeepAtStanding } from '../models/standing'
+import { ACCEPT_STANDING, standingUpkeepPct, upkeepAtStanding } from '../models/standing'
 import { useEnvoyStore } from '../stores/envoy'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 
@@ -91,6 +91,11 @@ const counters = computed(() => [
 ])
 
 /** The offered rung's price comes from config, except a truce, which quotes the war drain it stops. */
+/** The standing the pair will hold once this offer is signed: acceptance pays, and the cap holds. */
+const quotedStanding = computed(() =>
+  Math.min(100, (treatyTarget.value?.signal.standing ?? 0) + ACCEPT_STANDING)
+)
+
 const treatyUpkeep = computed(() => {
   const pending = treatyTarget.value
   if (!pending) return 0
@@ -100,7 +105,8 @@ const treatyUpkeep = computed(() => {
     pending.kind === 'ACCORD'
       ? (envoyStore.config?.accord_upkeep ?? 0)
       : (envoyStore.config?.compact_upkeep ?? 0)
-  return upkeepAtStanding(base, pending.signal.standing)
+  // Accepting raises standing by 5 before a single day is billed, so the quote uses that number.
+  return upkeepAtStanding(base, quotedStanding.value)
 })
 
 /** The dialog owns the copy; the view owns the numbers both offers quote. */
@@ -115,7 +121,7 @@ const treatyOffer = computed<DispatchOffer>(() => ({
   ceasefireDays: envoyStore.config?.ceasefire_days ?? 7,
   standingPct:
     treatyTarget.value && treatyTarget.value.kind !== 'CEASEFIRE'
-      ? standingUpkeepPct(treatyTarget.value.signal.standing)
+      ? standingUpkeepPct(quotedStanding.value)
       : 0,
 }))
 

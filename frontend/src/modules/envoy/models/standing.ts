@@ -31,6 +31,9 @@ function roundHalfToEven(value: number): number {
   return floor % 2 === 0 ? floor : floor + 1
 }
 
+/** An answered treaty adds this much standing, so an offer is quoted at the price it will bill. */
+export const ACCEPT_STANDING = 5
+
 /** The daily price of a treaty at this standing, rounded the way the server rounds it. */
 export function upkeepAtStanding(base: number, standing: number): number {
   return Math.max(0, roundHalfToEven((base * (100 + standingUpkeepPct(standing))) / 100))

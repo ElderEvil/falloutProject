@@ -335,10 +335,14 @@ async def test_refusing_locks_the_line_for_the_configured_hours(
     assert blocked.status_code == 409, blocked.text
 
 
-async def test_our_own_offer_timing_out_costs_the_pair_nothing(
+async def test_a_lapsed_offer_charges_the_pair_whichever_side_notices_first(
     async_client, owner, vault, user_with_vault, async_session
 ) -> None:
-    """An unanswered offer is only a refusal by the side that received it."""
+    """The pair pays for the silence; who happens to look first must not change that.
+
+    The sender's own sweep expires the row, which is the only chance anyone gets to bill it — a
+    skipped charge there would pay the pair for ignoring an offer.
+    """
     _other_user, other = user_with_vault
     _mine, theirs = await _claim(async_session, vault, other)
     await _visit(async_session, vault.id, slot_coords(theirs))
@@ -351,9 +355,17 @@ async def test_our_own_offer_timing_out_costs_the_pair_nothing(
     async_session.add(filing)
     await async_session.commit()
 
-    signal = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
-    assert signal["standing"] == 0
-    assert signal["locked_until"] is None
+    # The sender reads first: the pair is charged there, not owed to the recipient's later sweep.
+    _resp = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    assert _resp.status_code == 200, _resp.text
+    mine = _signal(_resp.json(), other)
+    assert mine["standing"] == -5
+    assert mine["locked_until"] is not None
+
+    # A later sweep finds the row already EXPIRED, so the pair is not billed twice.
+    await async_client.get(f"/vaults/{vault.id}/envoy/log")
+    again = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert again["standing"] == -5
 
 
 async def test_an_overdue_filing_expires_on_read_and_cannot_be_answered(

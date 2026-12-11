@@ -12,6 +12,7 @@ from app.core.enums import DiplomaticFilingKind, DiplomaticFilingStatus, VaultRe
 from app.core.game_config import game_config
 from app.crud import diplomatic_filing as filing_crud
 from app.crud import dweller as dweller_crud
+from app.services.diplomacy_upkeep_service import settle_upkeep
 from app.crud import vault as vault_crud
 from app.crud import vault_relation as relation_crud
 from app.crud import world_location as world_location_crud
@@ -355,7 +356,7 @@ class EnvoyService:
             stale = await relation_crud.get_or_create(
                 db_session, vault_id=vault_id, other_vault_id=filing.from_vault_id, for_update=True
             )
-            self._charge_for_silence(stale, now)
+            await self._charge_for_silence(db_session, stale, vault_id, filing.from_vault_id, now)
             await db_session.commit()
             raise ValidationException("This filing has expired.")
         relation = await relation_crud.get_or_create(
@@ -372,6 +373,7 @@ class EnvoyService:
             await filing_crud.resolve(db_session, filing, status=DiplomaticFilingStatus.ACCEPTED, responded_at=now)
             self._apply_accept(relation, kind, now)
         else:
+            await self._settle_pair(db_session, vault_id, filing.from_vault_id, now)
             await filing_crud.resolve(db_session, filing, status=DiplomaticFilingStatus.REFUSED, responded_at=now)
             relation.locked_until = now + timedelta(hours=game_config.diplomacy.refusal_lock_hours)
             relation.standing = max(MIN_STANDING, relation.standing - ANSWER_STANDING)
@@ -470,12 +472,28 @@ class EnvoyService:
         return any(hypot(coord_x - target[0], coord_y - target[1]) <= radius for coord_x, coord_y in visited)
 
     @staticmethod
-    def _charge_for_silence(relation: VaultRelation, now: datetime) -> None:
+    async def _settle_pair(
+        db_session: AsyncSession, vault_id: UUID, counterparty_id: UUID, now: datetime
+    ) -> None:
+        """Bill the days already owed at the rate they were earned at, before standing moves.
+
+        Upkeep settles lazily on a resource read, so a rung's last days would otherwise be priced
+        at the standing this very answer creates — and a dearer bill can lapse the treaty and take
+        another standing hit for a debt the pair never ran up.
+        """
+        await settle_upkeep(db_session, vault_id=vault_id, now=now)
+        await settle_upkeep(db_session, vault_id=counterparty_id, now=now)
+
+    @classmethod
+    async def _charge_for_silence(
+        cls, db_session: AsyncSession, relation: VaultRelation, vault_id: UUID, counterparty_id: UUID, now: datetime
+    ) -> None:
         """An unanswered filing costs exactly what a refusal costs.
 
         Anything else makes ignoring an offer cheaper than answering it, which empties the inbox
         of the one decision it exists to carry.
         """
+        await cls._settle_pair(db_session, vault_id, counterparty_id, now)
         relation.standing = max(MIN_STANDING, relation.standing - ANSWER_STANDING)
         relation.locked_until = now + timedelta(hours=game_config.diplomacy.refusal_lock_hours)
 
@@ -483,15 +501,14 @@ class EnvoyService:
         """Lapse overdue filings and ceasefires before anything reads them; the entry point's commit lands it."""
         expired = await filing_crud.expire_overdue(db_session, vault_id=vault_id, now=now)
         for _filing_id, from_vault_id, to_vault_id in expired:
-            # Only our own inbox going stale counts. An offer we sent that timed out is not the
-            # other vault's refusal, and silence costs exactly what saying no costs — otherwise
-            # ignoring a filing would be cheaper than answering it.
-            if to_vault_id != vault_id:
-                continue
+            # The pair pays for a lapse whichever side's read finds it. The recipient ignored the
+            # filing; the sender's sweep noticing first must not commute that charge, and the row
+            # is already EXPIRED by then, so nobody else can bill it.
+            counterparty = from_vault_id if from_vault_id != vault_id else to_vault_id
             relation = await relation_crud.get_or_create(
-                db_session, vault_id=vault_id, other_vault_id=from_vault_id, for_update=True
+                db_session, vault_id=vault_id, other_vault_id=counterparty, for_update=True
             )
-            self._charge_for_silence(relation, now)
+            await self._charge_for_silence(db_session, relation, vault_id, counterparty, now)
             db_session.add(relation)
         if expired:
             logger.info("Expired %d diplomacy filings for vault %s", len(expired), vault_id)

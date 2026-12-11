@@ -4,7 +4,7 @@
   "Quest objective": "Eliminate the Glowing One.",
   "Short description": "Confront a Glowing One and its Ghoul minions.",
   "Requirements": "Level 27 dwellers",
-  "Rewards": "Combat shotgun, Rare outfit, 550 caps",
+  "Rewards": "Combat shotgun, Rare outfit, 1800 caps",
   "quest_requirements": [
     {"requirement_type": "level", "requirement_data": {"level": 27}, "is_mandatory": true}
   ],

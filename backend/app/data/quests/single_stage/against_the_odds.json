@@ -4,7 +4,7 @@
   "Quest objective": "Kill the Psycho 77's leader.",
   "Short description": "Wipe out the Psycho 77.",
   "Requirements": "Level 46 dwellers",
-  "Rewards": "Legendary junk, Rare weapon, Pet Carrier, 200 caps",
+  "Rewards": "Legendary junk, Rare weapon, Pet Carrier, 12000 caps",
   "quest_requirements": [
     {"requirement_type": "level", "requirement_data": {"level": 46}, "is_mandatory": true}
   ],

@@ -56,13 +56,15 @@ def test_legacy_init_container_lookup_failure_fails_the_deploy(tmp_path: Path) -
     assert "No run-migrations init container" not in result.stdout
 
 
-def test_migration_job_adopts_legacy_database_only_in_maintenance() -> None:
+def test_migration_job_verifies_the_database_before_upgrading() -> None:
     workflow = WORKFLOW.read_text()
     migration = workflow[workflow.index('container["command"]') : workflow.index('for key in ("args"')]
     assert "prepare --database" in migration
-    assert "inputs.maintenance_mode" in migration
-    assert "ADOPT=" in migration
-    assert "--apply" in migration
+    assert "uv run alembic upgrade head" in migration
+    assert "current --check-heads" in migration
+    # The baseline is folded, so no database is ever adopted: a refusal, not a stamp.
+    assert "ADOPT=" not in migration
+    assert "--apply" not in migration
     assert workflow.index("baseline_tools prepare") < workflow.index("uv run alembic upgrade head")
 
 

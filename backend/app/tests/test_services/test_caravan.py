@@ -508,10 +508,12 @@ async def test_a_failed_commit_after_surplus_settlement_leaves_the_vault_untouch
     async_session.add(exploration)
     await async_session.commit()
 
-    with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
-        with patch.object(async_session, "commit", new=AsyncMock(side_effect=RuntimeError("commit failed"))):
-            with pytest.raises(RuntimeError, match="commit failed"):
-                await exploration_service.finalize_return(async_session, exploration.id)
+    with (
+        patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit,
+        patch.object(async_session, "commit", new=AsyncMock(side_effect=RuntimeError("commit failed"))),
+        pytest.raises(RuntimeError, match="commit failed"),
+    ):
+        await exploration_service.finalize_return(async_session, exploration.id)
     assert not emit.await_count, "a success event was delivered before the settle landed"
 
     await async_session.rollback()

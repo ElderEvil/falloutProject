@@ -44,7 +44,6 @@ class TestFeaturesEndpoint:
             "race_mechanics": True,
             "faction_mechanics": False,
             "world_events": False,
-            "pvp_duels": False,
             "vault_diplomacy": False,
             "combat_zone": False,
         }

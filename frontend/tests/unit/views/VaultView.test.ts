@@ -42,7 +42,6 @@ const stubs = {
     props: idProps,
   },
   RadioNewsWidget: { template: '<div data-testid="floating-radio" />' },
-  RaidBanner: { name: 'RaidBanner', template: '<div data-testid="raid-banner" />', props: idProps },
   IncidentAlert: true,
   UnassignedDwellers: true,
   WastelandPanel: true,
@@ -182,12 +181,6 @@ describe('VaultView', () => {
   it('no longer floats a radio widget over the vault', async () => {
     const { wrapper } = await mountLoadedVault()
     expect(wrapper.find('[data-testid="floating-radio"]').exists()).toBe(false)
-  })
-
-  it('renders the raid entry banner for the loaded vault', async () => {
-    const { wrapper } = await mountLoadedVault()
-    expect(wrapper.find('[data-testid="raid-banner"]').exists()).toBe(true)
-    expect(wrapper.findComponent({ name: 'RaidBanner' }).props('vaultId')).toBe('vault-1')
   })
 
   it('drops a superseded vault load before it reads the old vault', async () => {

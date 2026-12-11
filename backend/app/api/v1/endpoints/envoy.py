@@ -14,10 +14,8 @@ from app.schemas.envoy import (
     EnvoyHailCreate,
     EnvoyRelationRead,
     EnvoySignalRead,
-    EnvoyStakeDuelCreate,
     EnvoyTreatyCreate,
 )
-from app.schemas.pvp_duel import PvpDuelRead
 from app.schemas.raid import RaidCreate, RaidRead
 from app.services.envoy_service import envoy_service
 from app.services.raid_service import raid_service
@@ -81,20 +79,6 @@ async def declare_war(
     """Declare war on a vault you have met; a declaration takes no answer."""
     await get_user_vault_or_403(vault_id, user, db_session)
     return await envoy_service.declare_war(db_session, vault_id, target_vault_id=body.target_vault_id)
-
-
-@router.post("/stake-duel", response_model=PvpDuelRead, status_code=status.HTTP_201_CREATED)
-async def post_stake_duel(
-    vault_id: UUID,
-    body: EnvoyStakeDuelCreate,
-    user: CurrentActiveUser,
-    db_session: DBSession,
-) -> PvpDuelRead:
-    """Wager caps on a bout against a belligerent; the server prices the stake and escrows it."""
-    await get_user_vault_or_403(vault_id, user, db_session)
-    return await envoy_service.post_stake_duel(
-        db_session, vault_id, target_vault_id=body.target_vault_id, dweller_ids=body.dweller_ids
-    )
 
 
 @router.post("/raids", response_model=RaidRead, status_code=status.HTTP_201_CREATED)

@@ -757,8 +757,8 @@ function dwellerDisplayName(first: string, last: string | null) {
             v-if="isVaultMarker"
             class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"
           >
-            No overseer is recorded for this signal. It is not a travel destination — exhibition
-            duels are arranged from your vault's raid board.
+            No overseer is recorded for this signal. It is not a travel destination — raids launch
+            from another overseer's vault on the atlas.
           </p>
         </section>
 

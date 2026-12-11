@@ -51,11 +51,6 @@ describe('getNotificationRoute', () => {
       '/vault/vault-1/quests',
     ],
     [
-      'a settled duel from its combat notification',
-      { notification_type: 'combat_victory', meta_data: { duel_id: 'duel-1' } },
-      '/vault/vault-1/pvp?duel=duel-1',
-    ],
-    [
       'a settled Combat Zone bout from its combat notification',
       { notification_type: 'combat_victory', meta_data: { combat_zone_match_id: 'cz-1' } },
       '/vault/vault-1/map?combatZoneMatch=cz-1',

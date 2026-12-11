@@ -191,7 +191,7 @@ async def _delete_tracked_rows(engine, rows: list[tuple[str, object]]) -> None:
     vaults = [row_id for table, row_id in rows if table == "vault"]
     async with engine.begin() as connection:
         # `notification` holds a RESTRICT foreign key to both `user` and `dweller`, so it goes
-        # first; vaults then cascade their dwellers, duels and notifications.
+        # first; vaults then cascade their dwellers and notifications.
         if users:
             await connection.execute(sa.text("DELETE FROM notification WHERE user_id = ANY(:ids)"), {"ids": users})
         if vaults:

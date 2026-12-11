@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useNow } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
+import { Button } from '@/core/components/ui/button'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import { formatRemaining } from '@/core/utils/time'
 import type { Raid } from '../models/envoy'
@@ -94,14 +95,15 @@ function detail(raid: Raid): string {
           v-if="raid.status === 'RESOLVED' && journalEntries(raid).length"
           class="flex flex-col gap-2"
         >
-          <button
-            type="button"
-            class="w-fit rounded border border-theme-primary/40 px-2 py-1 text-[11px] font-bold tracking-[0.12em] text-theme-primary hover:border-theme-primary"
+          <Button
+            variant="outline"
+            size="xs"
+            class="w-fit border-theme-primary/40 text-[11px] font-bold tracking-[0.12em] text-theme-primary"
             :aria-expanded="openReplayId === raid.raid_id"
             @click="toggleReplay(raid)"
           >
             {{ openReplayId === raid.raid_id ? 'HIDE REPLAY' : 'REPLAY' }}
-          </button>
+          </Button>
           <ol
             v-if="openReplayId === raid.raid_id"
             class="flex max-h-56 flex-col gap-1 overflow-y-auto border-l-2 border-theme-primary/30 pl-3 text-xs text-theme-primary/80"

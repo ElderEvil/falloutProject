@@ -48,9 +48,7 @@ def standing_upkeep_pct(standing: int) -> int:
     return 50
 
 
-def upkeep_per_day(
-    status: VaultRelationStatus, *, level: int, war_days: int = 0, standing: int = 0
-) -> int:
+def upkeep_per_day(status: VaultRelationStatus, *, level: int, war_days: int = 0, standing: int = 0) -> int:
     """Caps a standby pair costs its payer each whole day; WAR is priced by vault level and age.
 
     The war ramp is the fatigue clock's other half: every ``fatigue_ramp_days`` of war adds

@@ -15,13 +15,13 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.gateway import gateway_provider
 
 from app.core.config import Settings, settings
+from app.utils.exceptions import AIProviderCreditsExhaustedException, AIProviderException
 from app.utils.image_processing import image_url_to_bytes
 
 if TYPE_CHECKING:
     from openai.types import ImagesResponse
     from openai.types.audio import Transcription
     from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
-    from pydantic_ai.usage import RunUsage
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +62,8 @@ class AIService:
 
         self._model: Any | None = None
         self._client: openai.Client | None = None
+        self._transcription_client: openai.Client | None = None
+        self._transcription_model: str = settings.TRANSCRIPTION_MODEL
         self._using_gateway: bool = False
 
         self._initialize_provider()
@@ -76,6 +78,8 @@ class AIService:
         """
         config = config or settings
         mode = mode or config.ai_provider_mode
+
+        self._initialize_transcription_client(config)
 
         match mode:
             case "gateway":
@@ -166,6 +170,23 @@ class AIService:
         """Initialize the direct OpenAI client used for image and audio features."""
         if config.OPENAI_API_KEY:
             self._client = openai.Client(api_key=config.OPENAI_API_KEY)
+
+    def _initialize_transcription_client(self, config: Settings = settings) -> None:
+        """Build the client for POST /audio/transcriptions.
+
+        Transcription is OpenAI-compatible but not Gateway-routed, so it gets its own
+        client: the key falls back to OPENAI_API_KEY, while URL and model may name any
+        compatible provider. Keeping it separate lets voice chat keep working when the
+        OpenAI account cannot bill the request.
+        """
+        api_key = config.TRANSCRIPTION_API_KEY or config.OPENAI_API_KEY
+        if not api_key:
+            return
+        self._transcription_client = openai.Client(
+            api_key=api_key,
+            base_url=config.TRANSCRIPTION_BASE_URL or None,
+        )
+        self._transcription_model = config.TRANSCRIPTION_MODEL
 
     @property
     def model(self) -> Any | None:
@@ -393,16 +414,17 @@ class AIService:
         return speech_file_path
 
     async def transcribe_audio(self, audio_bytes: bytes, filename: str = "audio.webm") -> str:
-        """Transcribe audio to text using Whisper via direct OpenAI client.
+        """Transcribe audio to text through an OpenAI-compatible provider.
 
-        Note: Audio transcription uses direct OpenAI client, not Gateway.
-        Gateway does not support OpenAI's native Whisper API. Set OPENAI_API_KEY for transcription.
+        Never Gateway-routed: the Gateway has no Whisper endpoint. The client and model come
+        from TRANSCRIPTION_API_KEY/BASE_URL/MODEL, falling back to OPENAI_API_KEY and
+        whisper-1. Provider failures are mapped to domain errors so the API answers with a
+        real status instead of an opaque 500 that CORS hides from the client.
         """
-        self._ensure_client_available()
-        if self._client is None:
-            raise RuntimeError("OpenAI client not available")
+        if self._transcription_client is None:
+            raise RuntimeError("Transcription client not available. Set OPENAI_API_KEY or TRANSCRIPTION_API_KEY.")
         if self._using_gateway:
-            logger.debug("Audio transcription via direct OpenAI client (Gateway doesn't support Whisper API)")
+            logger.debug("Audio transcription via direct OpenAI-compatible client (Gateway has no Whisper API)")
         try:
             from io import BytesIO
 
@@ -410,16 +432,24 @@ class AIService:
             audio_file.name = filename
 
             response = await asyncio.to_thread(
-                self._client.audio.transcriptions.create,
-                model="whisper-1",
+                self._transcription_client.audio.transcriptions.create,
+                model=self._transcription_model,
                 file=audio_file,
                 response_format="text",
             )
             return response.strip() if isinstance(response, str) else cast("Transcription", response).text.strip()
-        except Exception as e:
-            err_msg = f"Error transcribing audio: {e}"
-            logger.exception(err_msg)
-            raise
+        except openai.RateLimitError as error:
+            logger.exception("Transcription provider rejected the request")
+            if getattr(error, "code", None) == "insufficient_quota":
+                raise AIProviderCreditsExhaustedException(
+                    detail="Voice transcription is unavailable: the AI provider has no credits left."
+                ) from error
+            raise AIProviderException(detail="Voice transcription is busy. Please try again.") from error
+        except openai.APIError as error:
+            logger.exception("Transcription provider request failed")
+            raise AIProviderException(
+                detail="Voice transcription is unavailable right now. Please try again later."
+            ) from error
 
     async def chat_completion(self, messages: list[dict[str, str]]) -> str:
         result = await self.chat_completion_with_usage(messages)
@@ -445,7 +475,7 @@ class AIService:
         result = await agent.run(user_input)
 
         try:
-            usage = cast("RunUsage", result.usage() if callable(result.usage) else result.usage)
+            usage = result.usage
             prompt_tokens = usage.input_tokens
             completion_tokens = usage.output_tokens
             total_tokens = usage.total_tokens

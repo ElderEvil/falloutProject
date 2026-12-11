@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     AI_MODEL: str = "gpt-4o"
     AI_IMAGE_MODEL: str = "gpt-image-1"
     OPENAI_API_KEY: str | None = None
+    # Transcription is OpenAI-compatible but never routed through the Gateway (it has no
+    # Whisper endpoint). Point these at any provider serving POST /audio/transcriptions
+    # (Groq's whisper-large-v3, a self-hosted whisper server) to keep voice chat working
+    # when the OpenAI account cannot bill the request. Unset = OpenAI whisper-1.
+    TRANSCRIPTION_API_KEY: str | None = None
+    TRANSCRIPTION_BASE_URL: str | None = None
+    TRANSCRIPTION_MODEL: str = "whisper-1"
     OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
     LMSTUDIO_BASE_URL: str = "http://localhost:1234/v1"
 

@@ -136,7 +136,7 @@
     "duration_minutes": 60,
     "quest_requirements": [],
     "quest_rewards": [
-      {"reward_type": "LUNCHBOX", "reward_data": {"amount": 1}, "reward_chance": 1.0, "item_data": {"name": "Lunchbox", "item_type": "lunchbox", "rarity": "common"}},
+      {"reward_type": "LUNCHBOX", "reward_data": {"amount": 1}, "reward_chance": 1.0, "item_data": {"name": "Lunchbox", "item_type": "lunchbox", "rarity": "legendary"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Assault rifle", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Assault rifle", "item_type": "weapon", "rarity": "rare"}}
     ]

@@ -182,6 +182,13 @@ def _build_outfit(name: str, rarity: str, data: dict[str, Any], storage_id: UUID
 
 _JUNK_PLACEHOLDER_RE = re.compile(r"^(?:common|uncommon|rare|legendary)\s+junk$", re.IGNORECASE)
 
+#: Canonical rarity per consumable name. Consumables have no catalog row, so this map is
+#: their identity: a quest authoring a different rarity must not split the item into a
+#: second storage stack (Quantum was authored common 15 times and rare 9).
+CONSUMABLE_RARITIES: dict[str, str] = {
+    "nuka-cola quantum": RarityEnum.RARE.value,
+}
+
 
 def _resolve_junk(name: str, rarity: str, data: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
     """Junk rewards settle from the junk catalog; a '<Rarity> junk' placeholder resolves
@@ -258,6 +265,11 @@ async def grant_item(
     # storage stacks; the container's contents still roll their own rarity on open.
     if item_type == "lunchbox":
         item_rarity = RarityEnum.LEGENDARY.value
+    # Consumables have no catalog row, so authored rarity decides which storage stack an
+    # item joins. Quantum was authored as both common and rare across quests, splitting
+    # one cola into two stacks; the map is the identity, authoring is not.
+    elif item_type == "consumable":
+        item_rarity = CONSUMABLE_RARITIES.get(str(item_name).casefold(), RarityEnum.COMMON.value)
 
     if item_type == "dweller":
         return await _grant_as_dweller(db_session, vault_id, str(item_name), str(item_rarity), quantity)

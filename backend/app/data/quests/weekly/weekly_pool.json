@@ -13,7 +13,7 @@
       {"reward_type": "CAPS", "reward_data": {"amount": 500}, "reward_chance": 1.0},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Nuka-Cola Quantum", "quantity": 4}, "reward_chance": 1.0, "item_data": {"name": "Nuka-Cola Quantum", "item_type": "consumable", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Pet Carrier", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Pet Carrier", "item_type": "pet_carrier", "rarity": "common"}},
-      {"reward_type": "LUNCHBOX", "reward_data": {"amount": 1}, "reward_chance": 1.0, "item_data": {"name": "Lunchbox", "item_type": "lunchbox", "rarity": "common"}}
+      {"reward_type": "LUNCHBOX", "reward_data": {"amount": 1}, "reward_chance": 1.0, "item_data": {"name": "Lunchbox", "item_type": "lunchbox", "rarity": "legendary"}}
     ]
   },
   {
@@ -34,7 +34,7 @@
       {"reward_type": "CAPS", "reward_data": {"amount": 500}, "reward_chance": 1.0},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Nuka-Cola Quantum", "quantity": 4}, "reward_chance": 1.0, "item_data": {"name": "Nuka-Cola Quantum", "item_type": "consumable", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Pet Carrier", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Pet Carrier", "item_type": "pet_carrier", "rarity": "common"}},
-      {"reward_type": "LUNCHBOX", "reward_data": {"amount": 1}, "reward_chance": 1.0, "item_data": {"name": "Lunchbox", "item_type": "lunchbox", "rarity": "common"}}
+      {"reward_type": "LUNCHBOX", "reward_data": {"amount": 1}, "reward_chance": 1.0, "item_data": {"name": "Lunchbox", "item_type": "lunchbox", "rarity": "legendary"}}
     ]
   }
 ]

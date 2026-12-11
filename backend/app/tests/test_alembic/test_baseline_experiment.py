@@ -143,9 +143,7 @@ def _config_with_probe_revision(tmp_path: Path) -> Config:
         'def upgrade():\n    op.create_table("squash_probe", sa.Column("id", sa.Integer(), primary_key=True))\n'
         'def downgrade():\n    op.drop_table("squash_probe")\n'
     )
-    config.set_main_option(
-        "version_locations", os.pathsep.join((str(versions), str(BASELINE_VERSIONS)))
-    )
+    config.set_main_option("version_locations", os.pathsep.join((str(versions), str(BASELINE_VERSIONS))))
     return config
 
 

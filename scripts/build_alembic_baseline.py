@@ -67,7 +67,15 @@ def _capture(
 
 def _detect_container(engine: str, namespace: str | None = None) -> str:
     prefix = [engine, "-n", namespace] if namespace else [engine]
-    output = _capture([*prefix, "get", "pods", "-o", "custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image"])
+    output = _capture(
+        [
+            *prefix,
+            "get",
+            "pods",
+            "-o",
+            "custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image",
+        ]
+    )
     candidates = []
     for line in output.splitlines():
         name, _, image = line.partition("\t")
@@ -349,9 +357,7 @@ def _main() -> None:
         choices=["podman", "docker", "kubectl"],
         help="container engine (kubectl execs into a pod)",
     )
-    parser.add_argument(
-        "--namespace", help="Kubernetes namespace for --engine kubectl"
-    )
+    parser.add_argument("--namespace", help="Kubernetes namespace for --engine kubectl")
     parser.add_argument("--keep", action="store_true", help="keep the scratch database")
     parser.add_argument(
         "--skip-migrations",

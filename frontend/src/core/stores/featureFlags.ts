@@ -11,7 +11,6 @@ export const useFeatureFlagsStore = defineStore('featureFlags', () => {
   const raceMechanics = ref(true)
   const factionMechanics = ref(false)
   const worldEvents = ref(false)
-  const pvpDuels = ref(false)
   const vaultDiplomacy = ref(false)
   const loaded = ref(false)
 
@@ -26,7 +25,6 @@ export const useFeatureFlagsStore = defineStore('featureFlags', () => {
         raceMechanics.value = flags.race_mechanics
         factionMechanics.value = flags.faction_mechanics
         worldEvents.value = flags.world_events
-        pvpDuels.value = flags.pvp_duels
         vaultDiplomacy.value = flags.vault_diplomacy
         loaded.value = true
       } catch (error) {
@@ -42,7 +40,6 @@ export const useFeatureFlagsStore = defineStore('featureFlags', () => {
     raceMechanics,
     factionMechanics,
     worldEvents,
-    pvpDuels,
     vaultDiplomacy,
     loaded,
     fetchFlags,

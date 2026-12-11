@@ -27,7 +27,6 @@ vi.mock('@/modules/caravan/stores/caravan', async () => {
 vi.mock('@/core/stores/featureFlags', () => ({
   useFeatureFlagsStore: () => ({
     worldEvents: false,
-    pvpDuels: false,
     vaultDiplomacy: true,
     loaded: true,
     fetchFlags: vi.fn(),

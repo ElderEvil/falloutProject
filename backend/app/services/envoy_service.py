@@ -19,9 +19,7 @@ from app.crud.vault_slot import vault_slot as slot_crud
 from app.models.diplomatic_filing import DiplomaticFiling
 from app.models.vault_relation import VaultRelation
 from app.schemas.envoy import EnvoyConfigRead, EnvoyFilingRead, EnvoyRelationRead, EnvoySignalRead
-from app.schemas.pvp_duel import PvpDuelRead
 from app.services.diplomacy_upkeep_service import settle_upkeep
-from app.services.pvp_duel_service import pvp_duel_service
 from app.utils.diplomacy import trade_locked, upkeep_per_day, war_fatigued
 from app.utils.exceptions import NotFoundException, ResourceConflictException, ValidationException
 from app.utils.time import utcnow
@@ -297,49 +295,6 @@ class EnvoyService:
         await db_session.commit()
         logger.info("Vault %s declared war on %s", vault_id, target_vault_id)
         return _relation_read(relation, vault_id=target_vault_id)
-
-    async def post_stake_duel(
-        self,
-        db_session: AsyncSession,
-        vault_id: UUID,
-        *,
-        target_vault_id: UUID,
-        dweller_ids: list[UUID],
-    ) -> PvpDuelRead:
-        """Wager caps on a bout at a belligerent. Only a war makes the wager legitimate.
-
-        The stake is server-priced from the vault's purse so the terminal can never post a
-        number the vault cannot cover, and the escrow happens in the duel's own transaction.
-        """
-        now = utcnow()
-        await self._expire_overdue(db_session, vault_id, now)
-        if target_vault_id == vault_id:
-            raise ValidationException("A vault cannot duel itself.")
-        # Locked: a ceasefire accepted through a concurrent respond must not race this check, or the
-        # duel would escrow caps for a pair that is no longer at war.
-        relation = await relation_crud.get_pair(
-            db_session, vault_id=vault_id, other_vault_id=target_vault_id, for_update=True
-        )
-        if relation is None or VaultRelationStatus(relation.status) != VaultRelationStatus.WAR:
-            raise ResourceConflictException("Stake duels are only legal at war.")
-
-        vault = await vault_crud.get(db_session, vault_id)
-        if vault is None:
-            raise NotFoundException("Vault not found.")
-        diplomacy = game_config.diplomacy
-        stake = max(diplomacy.stake_min, vault.bottle_caps * diplomacy.stake_pct // 100)
-        stake = min(stake, diplomacy.stake_max, vault.bottle_caps)
-        if stake <= 0:
-            raise ValidationException("Your vault cannot cover a stake.")
-
-        logger.info("Vault %s staked %s caps against %s", vault_id, stake, target_vault_id)
-        return await pvp_duel_service.post(
-            db_session,
-            vault_id,
-            defender_vault_id=target_vault_id,
-            dweller_ids=dweller_ids,
-            stake_caps=stake,
-        )
 
     async def respond(
         self, db_session: AsyncSession, vault_id: UUID, filing_id: UUID, *, accept: bool

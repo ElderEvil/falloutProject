@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from app.services.pvp.resolver import CHALLENGER, DEFENDER, resolve_duel
+from app.services.pvp.resolver import CHALLENGER, DEFENDER, resolve_fight
 
 TUNING: dict[str, Any] = {"max_rounds": 5, "hp_per_power": 1.0, "level_bonus_damage": 0.0}
 
@@ -34,8 +34,8 @@ def test_identical_snapshots_produce_a_byte_identical_journal() -> None:
     challenger = _side("Alpha", [_member("Ada", 20, 12), _member("Bo", 15, 9)])
     defender = _side("Beta", [_member("Cy", 18, 11), _member("Dee", 14, 8)])
 
-    first = resolve_duel(challenger, defender)
-    second = resolve_duel(challenger, defender)
+    first = resolve_fight(challenger, defender)
+    second = resolve_fight(challenger, defender)
 
     assert first.outcome == second.outcome
     assert first.journal == second.journal
@@ -47,7 +47,7 @@ def test_hit_lines_name_dwellers_and_the_outcome_stays_vault_level() -> None:
     challenger = _side("Alpha", [_member("Ada", 20, 12), _member("Bo", 15, 9)])
     defender = _side("Beta", [_member("Cy", 18, 11), _member("Dee", 14, 8)])
 
-    journal = resolve_duel(challenger, defender).journal
+    journal = resolve_fight(challenger, defender).journal
 
     assert [entry["message"] for entry in journal] == [
         "Ada hits Cy for 11.",
@@ -101,7 +101,7 @@ def test_hit_lines_rotate_the_roster_across_rounds_and_targets() -> None:
     defender = _side("Beta", [_member("Cy", 40, 10), _member("Dee", 35, 8)])
     names = [member["name"] for member in challenger["members"]]
 
-    hits = [entry for entry in resolve_duel(challenger, defender).journal if entry["kind"] == "hit"]
+    hits = [entry for entry in resolve_fight(challenger, defender).journal if entry["kind"] == "hit"]
     actors_by_round: dict[int, list[str]] = {}
     for entry in hits:
         if entry["side"] == CHALLENGER:
@@ -118,7 +118,7 @@ def test_simultaneous_defeat_goes_to_the_side_with_more_power_left() -> None:
     challenger = _side("Alpha", [_member("Ada", 10, 12)])
     defender = _side("Beta", [_member("Cy", 12, 10)])
 
-    resolution = resolve_duel(challenger, defender)
+    resolution = resolve_fight(challenger, defender)
 
     assert resolution.outcome == DEFENDER
     assert resolution.journal[-1]["side"] == DEFENDER
@@ -128,7 +128,7 @@ def test_simultaneous_defeat_with_equal_power_goes_to_the_challenger() -> None:
     challenger = _side("Alpha", [_member("Ada", 10, 10)])
     defender = _side("Beta", [_member("Cy", 10, 10)])
 
-    resolution = resolve_duel(challenger, defender)
+    resolution = resolve_fight(challenger, defender)
 
     assert resolution.outcome == CHALLENGER
 
@@ -139,4 +139,4 @@ def test_snapshots_must_share_tuning() -> None:
     defender["tuning"] = {**TUNING, "hp_per_power": 3.0}
 
     with pytest.raises(ValueError, match="tuning"):
-        resolve_duel(challenger, defender)
+        resolve_fight(challenger, defender)

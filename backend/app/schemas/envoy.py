@@ -75,13 +75,6 @@ class EnvoyDeclareWar(BaseModel):
     target_vault_id: UUID
 
 
-class EnvoyStakeDuelCreate(BaseModel):
-    """Wager caps against a belligerent: the server prices the stake, you pick the party."""
-
-    target_vault_id: UUID
-    dweller_ids: list[UUID]
-
-
 class EnvoyRelationRead(BaseModel):
     """The pair row a declaration returns: the new status and the clock it started."""
 

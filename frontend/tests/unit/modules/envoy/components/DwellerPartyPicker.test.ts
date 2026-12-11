@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import DwellerPartyPicker from '@/modules/pvp/components/DwellerPartyPicker.vue'
+import DwellerPartyPicker from '@/modules/envoy/components/DwellerPartyPicker.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
 function dweller(id: string, name: string, status = 'idle'): DwellerShort {

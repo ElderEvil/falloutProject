@@ -851,23 +851,4 @@ describe('NotificationBell popup accessibility', () => {
     await flushPromises()
     expect(useNotificationInboxStore().recentNotifications).toEqual([])
   })
-  it.each(['combat_victory', 'combat_defeat'])(
-    'recovers an unread %s duel result once without double-counting it',
-    async (notification_type) => {
-      await mountBell([
-        notification({
-          id: `duel-${notification_type}`,
-          vault_id: 'vault-1',
-          notification_type,
-          title: 'Exhibition duel result',
-          message: 'The duel result is ready to replay',
-          is_read: false,
-          meta_data: { duel_id: 'duel-1' },
-        }),
-      ])
-
-      expect(toastsWith('The duel result is ready to replay')).toHaveLength(1)
-      expect(useNotificationInboxStore().unreadCount).toBe(1)
-    }
-  )
 })

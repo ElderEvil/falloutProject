@@ -1,7 +1,12 @@
 # Vault Raids — map entry and rules
 
-> Status: **decided, building.** This supersedes the earlier draft of this file (which proposed a
-> second raid system) and the raids slice of [issue #1577](https://github.com/ElderEvil/falloutProject/issues/1577).
+> Status: **decided; the only PvP loop.** This supersedes the earlier draft of this file (which
+> proposed a second raid system) and the raids slice of [issue #1577](https://github.com/ElderEvil/falloutProject/issues/1577).
+>
+> The exhibition-duel surface (`PvpDuel`, its board and its stake endpoint) was **retired**: it
+> duplicated this engine without a world consequence, and the 2026-12-11 two-account playtest
+> confirmed raids carry the loop on their own. A targeted challenge is just a raid on a chosen
+> vault; the frozen-party resolver and snapshots stay because this engine uses them.
 >
 > The raid **engine already exists** (`app/services/raid_service.py`, `app/models/raid.py`): frozen
 > parties, 30-minute travel, one settlement, caps loot, journal, casualties, defence picked
@@ -82,5 +87,5 @@ blocked, non-participant list is empty, scenario vault rejection.
 
 ## Out of scope
 
-Home Guard preset, item loot in standard, spectating, public leaderboards, alliances, changing the
-friendly duel surface, M2 presence or live combat.
+Home Guard preset, spectating, public leaderboards, alliances, M2 presence or live combat. Item
+loot in standard mode and the survival-death warning are open decisions tracked separately.

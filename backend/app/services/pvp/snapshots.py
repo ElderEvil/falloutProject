@@ -1,4 +1,4 @@
-"""Builds frozen duel snapshots from live dwellers.
+"""Builds frozen fight snapshots from live dwellers.
 
 This is the only module allowed to call combat_power: it reads live ORM rows and
 game_config, then stores plain numbers so a later replay cannot drift when stats,
@@ -13,7 +13,7 @@ from app.models.dweller import Dweller
 from app.models.vault import Vault
 from app.utils.combat import combat_power
 
-# Frozen into every snapshot; changing these only affects future duels.
+# Frozen into every snapshot; changing these only affects future fights.
 TUNING: dict[str, float | int] = {
     "max_rounds": 10,
     "hp_per_power": 2.0,
@@ -38,7 +38,7 @@ def build_snapshot(vault: Vault, dwellers: list[Dweller], tuning: dict[str, floa
     """Freeze a party's per-dweller power, damage range, level bonus and the tuning used.
 
     ``tuning`` lets the accepting side adopt the challenger's frozen block, so a deploy
-    between post and accept cannot make a duel unsettleable.
+    between post and accept cannot make a fight unsettleable.
     """
     members = []
     for dweller in dwellers:

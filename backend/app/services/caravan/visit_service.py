@@ -210,7 +210,7 @@ async def _ensure_can_receive(db_session: AsyncSession, vault: Vault, line: dict
     """
     if line["item_type"] in _MEDICATION_TYPES:
         field = MEDICATION_STOCK_FIELD[line["item_type"]]
-        carriers = await dweller_crud.get_multi_by_vault(db_session, vault_id=vault.id, skip=0, limit=100)
+        carriers = list(await dweller_crud.get_all_by_vault(db_session, vault.id))
         if field == "radaway":
             carriers = [dweller for dweller in carriers if can_use_radaway(dweller)]
         if not carriers:

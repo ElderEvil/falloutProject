@@ -179,6 +179,18 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         response = await db_session.execute(query)
         return response.scalars().all()
 
+    async def get_all_by_vault(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
+        """Every dweller in a vault. Vault population reaches 200, so the 100-row default page is not a roster."""
+        page = 200
+        dwellers: list[Dweller] = []
+        skip = 0
+        while True:
+            batch = await self.get_multi_by_vault(db_session, vault_id=vault_id, skip=skip, limit=page)
+            dwellers.extend(batch)
+            if len(batch) < page:
+                return dwellers
+            skip += page
+
     async def get_multi_by_vault(
         self,
         db_session: AsyncSession,

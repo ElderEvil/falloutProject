@@ -5,7 +5,7 @@ Deferred delivery defers the commit (app.utils.reward_delivery).
 """
 
 import logging
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -16,7 +16,11 @@ from app.crud.storage import storage as storage_crud
 from app.models.storage import Storage
 from app.options.races import can_use_radaway
 from app.services.user_service import user_service
-from app.utils.reward_delivery import persist_reward_change, reward_delivery_is_deferred
+from app.utils.reward_delivery import (
+    defer_reward_delivery,
+    persist_reward_change,
+    reward_delivery_is_deferred,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +32,19 @@ MEDICATION_CARRY_LIMIT = 15
 MEDICATION_STOCK_FIELD = {"stimpak": "stimpack", "radaway": "radaway"}
 
 
-async def carry_medication(db_session: AsyncSession, dwellers: list[Any], field: str, amount: int) -> int:
-    """Hand chems to the given dwellers, each up to its ceiling; returns how many found a carrier."""
+class MedicationPlacement(NamedTuple):
+    """What found a carrier, and the first dweller who actually took a unit (not the first offered)."""
+
+    placed: int
+    first_dweller_id: UUID | None
+
+
+async def carry_medication(
+    db_session: AsyncSession, dwellers: list[Any], field: str, amount: int
+) -> MedicationPlacement:
+    """Hand chems to the given dwellers, each up to its ceiling."""
     placed = 0
+    first_dweller_id: UUID | None = None
     for dweller in dwellers:
         if placed >= amount:
             break
@@ -40,8 +54,10 @@ async def carry_medication(db_session: AsyncSession, dwellers: list[Any], field:
         moved = min(room, amount - placed)
         setattr(dweller, field, (getattr(dweller, field) or 0) + moved)
         await persist_reward_change(db_session, dweller)
+        if first_dweller_id is None:
+            first_dweller_id = dweller.id
         placed += moved
-    return placed
+    return MedicationPlacement(placed, first_dweller_id)
 
 
 async def grant_caps(
@@ -147,7 +163,7 @@ async def _grant_medication(
 ) -> dict[str, Any]:
     from app.crud.dweller import dweller as dweller_crud
 
-    dwellers = await dweller_crud.get_multi_by_vault(db_session, vault_id=vault_id, skip=0, limit=100)
+    dwellers = await dweller_crud.get_all_by_vault(db_session, vault_id)
     if not dwellers:
         logger.warning(f"No dwellers found in vault {vault_id} to grant {reward_type}s")
         return {"reward_type": reward_type, "amount": 0, "message": "No dwellers found"}
@@ -156,19 +172,28 @@ async def _grant_medication(
     if stock_field == "radaway":
         carriers = [dweller for dweller in dwellers if can_use_radaway(dweller)]
 
-    # Spread across carriers up to the ceiling rather than piling onto one at random: a dweller holding 20
-    # stimpaks breaks the Dweller model's le=15, and the shop already refuses to sell past the same room.
-    placed = await carry_medication(db_session, carriers, stock_field, amount)
-    result: dict[str, Any] = {"reward_type": reward_type, "amount": amount}
-    if placed:
-        result["dweller_id"] = str(carriers[0].id)
-    if placed < amount:
-        # Nobody could take the rest: vault stock holds it, so a reward never evaporates and no dweller
-        # ends up over the ceiling. The shop refuses instead of reaching this branch.
-        storage = await storage_crud.get_by_vault(db_session, vault_id) or Storage(vault_id=vault_id)
-        setattr(storage, stock_field, (getattr(storage, stock_field) or 0) + amount - placed)
-        await persist_reward_change(db_session, storage)
-        result["vault_id"] = str(vault_id)
+    # Carriers, overflow, and storage are one grant: a failure anywhere must leave the vault as it was, or
+    # a retry hands out a second unit for the same reward. A caller already inside a settlement keeps its own
+    # transaction, so only the owning grant commits.
+    owns_transaction = not reward_delivery_is_deferred(db_session)
+    async with defer_reward_delivery(db_session):
+        # Spread across carriers up to the ceiling rather than piling onto one at random: a dweller holding
+        # 20 stimpaks breaks the Dweller model's le=15, and the shop refuses past the same room.
+        placement = await carry_medication(db_session, carriers, stock_field, amount)
+        result: dict[str, Any] = {"reward_type": reward_type, "amount": amount}
+        if placement.first_dweller_id is not None:
+            result["dweller_id"] = str(placement.first_dweller_id)
+        if placement.placed < amount:
+            # Nobody could take the rest: vault stock holds it, so a reward never evaporates and no dweller
+            # ends up over the ceiling. The shop refuses instead of reaching this branch.
+            storage = await storage_crud.get_by_vault(db_session, vault_id) or Storage(vault_id=vault_id)
+            setattr(storage, stock_field, (getattr(storage, stock_field) or 0) + amount - placement.placed)
+            await persist_reward_change(db_session, storage)
+            result["vault_id"] = str(vault_id)
+        await persist_reward_change(db_session)
+    if owns_transaction:
+        await db_session.commit()
+    return result
     if emit_event and not reward_delivery_is_deferred(db_session):
         await event_bus.emit(GameEvent.ITEM_COLLECTED, vault_id, {"item_type": reward_type, "amount": amount})
 

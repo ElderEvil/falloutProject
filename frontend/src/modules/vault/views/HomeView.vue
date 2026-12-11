@@ -53,6 +53,9 @@ const sortedVaults = computed(() =>
 )
 
 /** The server decides runtime state; the card only renders it. */
+const vaultIsPaused = (vault: { runtime_state?: string }): boolean =>
+  vault.runtime_state === 'paused'
+
 const vaultRuntimeLabel = (vault: {
   runtime_state?: string
   paused_at?: string | null
@@ -131,6 +134,27 @@ const deleteVault = async (id: string) => {
 
 const selectVault = (id: string) => {
   selectedVaultId.value = id
+}
+
+const pausingVault = ref<string | null>(null)
+
+/**
+ * Pause or resume from the card. The store patches `runtime_state` from the authoritative
+ * response, so the card flips without refetching the list; a refusal is already toasted
+ * there, and the card keeps the state it had.
+ */
+const toggleVaultPause = async (vault: { id: string; runtime_state?: string }) => {
+  if (pausingVault.value) return
+  pausingVault.value = vault.id
+  try {
+    await (vaultIsPaused(vault)
+      ? vaultStore.resumeVault(vault.id)
+      : vaultStore.pauseVault(vault.id))
+  } catch {
+    // Reported by the store; nothing else to do here.
+  } finally {
+    pausingVault.value = null
+  }
 }
 
 const loadVault = async (id: string) => {
@@ -241,15 +265,9 @@ onMounted(async () => {
                   </div>
                   <p
                     class="flex items-center gap-1.5 text-[0.65rem] font-bold tracking-[0.08em]"
-                    :class="
-                      vault.runtime_state === 'paused' ? 'text-warning' : 'text-theme-primary'
-                    "
+                    :class="vaultIsPaused(vault) ? 'text-warning' : 'text-theme-primary'"
                   >
-                    <Icon
-                      :icon="
-                        vault.runtime_state === 'paused' ? 'mdi:pause-circle' : 'mdi:check-circle'
-                      "
-                    />
+                    <Icon :icon="vaultIsPaused(vault) ? 'mdi:pause-circle' : 'mdi:check-circle'" />
                     {{ vaultRuntimeLabel(vault) }}
                   </p>
                 </section>
@@ -276,28 +294,38 @@ onMounted(async () => {
                         <span
                           v-if="isCompactLayout"
                           class="flex items-center gap-1 text-[0.55rem] font-bold tracking-[0.08em]"
-                          :class="
-                            vault.runtime_state === 'paused' ? 'text-warning' : 'text-theme-primary'
-                          "
+                          :class="vaultIsPaused(vault) ? 'text-warning' : 'text-theme-primary'"
                         >
                           <Icon
-                            :icon="
-                              vault.runtime_state === 'paused'
-                                ? 'mdi:pause-circle'
-                                : 'mdi:check-circle'
-                            "
+                            :icon="vaultIsPaused(vault) ? 'mdi:pause-circle' : 'mdi:check-circle'"
                             class="h-3 w-3"
                           />
                           {{ vaultRuntimeLabel(vault) }}
                         </span>
                       </div>
                     </div>
-                    <p
-                      class="text-right text-theme-primary/60"
-                      :class="isCompactLayout ? 'text-[0.6rem]' : 'text-xs'"
-                    >
-                      Updated {{ formatDateTime(vault.updated_at) }}
-                    </p>
+                    <div class="flex flex-wrap items-center justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        :size="isCompactLayout ? 'xs' : 'sm'"
+                        class="shrink-0 font-bold tracking-[0.12em]"
+                        :disabled="pausingVault === vault.id"
+                        :aria-label="`${vaultIsPaused(vault) ? 'Resume' : 'Pause'} vault ${vault.number}`"
+                        @click.stop="toggleVaultPause(vault)"
+                      >
+                        <Icon
+                          :icon="vaultIsPaused(vault) ? 'mdi:play' : 'mdi:pause'"
+                          class="mr-1 h-3.5 w-3.5"
+                        />
+                        {{ vaultIsPaused(vault) ? 'RESUME' : 'PAUSE' }}
+                      </Button>
+                      <p
+                        class="text-right text-theme-primary/60"
+                        :class="isCompactLayout ? 'text-[0.6rem]' : 'text-xs'"
+                      >
+                        Updated {{ formatDateTime(vault.updated_at) }}
+                      </p>
+                    </div>
                   </header>
 
                   <div

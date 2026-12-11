@@ -205,6 +205,51 @@ describe('HomeView', () => {
       expect(wrapper.text()).not.toContain('SYSTEMS ONLINE')
     })
 
+    it('pauses a vault from its card without selecting it', async () => {
+      vaultStore.vaults = [vault()] as never
+      vi.mocked(axios.post).mockResolvedValueOnce({
+        data: { is_paused: true, paused_at: new Date().toISOString() },
+      })
+
+      const wrapper = mountView()
+      await settleView()
+
+      const toggle = wrapper.get('button[aria-label="Pause vault 101"]')
+      expect(toggle.text()).toContain('PAUSE')
+      await toggle.trigger('click')
+      await settleView()
+
+      expect(vi.mocked(axios.post).mock.calls.map((call) => String(call[0]))).toContain(
+        '/api/v1/game/vaults/vault-1/pause'
+      )
+      // The card's own click selects the vault; the toggle must not fire it.
+      expect(buttonWithText(wrapper, 'Select Vault')).toBeDefined()
+      expect(buttonWithText(wrapper, 'Load Vault')).toBeUndefined()
+      // The response flipped the state, so the same control now offers the opposite action.
+      expect(wrapper.get('button[aria-label="Resume vault 101"]').text()).toContain('RESUME')
+      expect(wrapper.text()).toContain('PAUSED')
+    })
+
+    it('resumes a paused vault from its card', async () => {
+      vaultStore.vaults = [
+        vault({ runtime_state: 'paused', paused_at: new Date().toISOString() }),
+      ] as never
+      vi.mocked(axios.post).mockResolvedValueOnce({ data: { is_paused: false } })
+
+      const wrapper = mountView()
+      await settleView()
+      expect(wrapper.text()).toContain('PAUSED')
+
+      await wrapper.get('button[aria-label="Resume vault 101"]').trigger('click')
+      await settleView()
+
+      expect(vi.mocked(axios.post).mock.calls.map((call) => String(call[0]))).toContain(
+        '/api/v1/game/vaults/vault-1/resume'
+      )
+      expect(wrapper.get('button[aria-label="Pause vault 101"]').text()).toContain('PAUSE')
+      expect(wrapper.text()).toContain('SYSTEMS ONLINE')
+    })
+
     it('opens vault commissioning when no vaults exist', async () => {
       vaultStore.vaults = []
 

@@ -25,21 +25,49 @@ def trade_locked(status: VaultRelationStatus, gate: str) -> bool:
     return _STATUS_RANK[status] < _GATE_RANK[gate]
 
 
-def upkeep_per_day(status: VaultRelationStatus, *, level: int, war_days: int = 0) -> int:
+#: Standing bands, matching the meter's ladder: (floor, percent the daily bill moves by).
+_STANDING_UPKEEP_BANDS: tuple[tuple[int, int], ...] = (
+    (80, -40),
+    (60, -25),
+    (25, -10),
+    (-24, 0),
+    (-59, 15),
+    (-80, 30),
+)
+
+
+def standing_upkeep_pct(standing: int) -> int:
+    """Percent a pair's standing adds to, or takes off, a standby treaty's daily bill.
+
+    Goodwill is the one thing standing buys: the same accord costs a fraction of the caps
+    between two vaults that have kept their word, and a surcharge between two that have not.
+    """
+    for floor, percent in _STANDING_UPKEEP_BANDS:
+        if standing >= floor:
+            return percent
+    return 50
+
+
+def upkeep_per_day(
+    status: VaultRelationStatus, *, level: int, war_days: int = 0, standing: int = 0
+) -> int:
     """Caps a standby pair costs its payer each whole day; WAR is priced by vault level and age.
 
     The war ramp is the fatigue clock's other half: every ``fatigue_ramp_days`` of war adds
-    another base increment, so a stalemate gets dearer the longer it stays undecided.
+    another base increment, so a stalemate gets dearer the longer it stays undecided. War is
+    priced by that clock alone; goodwill discounts only the treaties a pair chose to keep.
     """
     diplomacy = game_config.diplomacy
     if status == VaultRelationStatus.ACCORD:
-        return diplomacy.accord_upkeep
-    if status == VaultRelationStatus.COMPACT:
-        return diplomacy.compact_upkeep
-    if status == VaultRelationStatus.WAR:
-        base = diplomacy.war_upkeep_per_level * max(1, level)
-        return base * (1 + max(0, war_days) // diplomacy.fatigue_ramp_days)
-    return 0
+        base = diplomacy.accord_upkeep
+    elif status == VaultRelationStatus.COMPACT:
+        base = diplomacy.compact_upkeep
+    elif status == VaultRelationStatus.WAR:
+        war_base = diplomacy.war_upkeep_per_level * max(1, level)
+        return war_base * (1 + max(0, war_days) // diplomacy.fatigue_ramp_days)
+    else:
+        return 0
+    return max(0, round(base * (100 + standing_upkeep_pct(standing)) / 100))
 
 
 def war_upkeep_for_days(base_per_day: int, *, war_days_start: int, days: int) -> int:

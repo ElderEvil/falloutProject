@@ -121,8 +121,14 @@ class CRUDDiplomaticFiling:
         rows = (await db_session.execute(query)).all()
         return dict(rows)
 
-    async def expire_overdue(self, db_session: AsyncSession, *, vault_id: UUID, now: datetime) -> Sequence[UUID]:
-        """Expire overdue PENDING filings; the WHERE clause re-checks PENDING so an answer is never overwritten."""
+    async def expire_overdue(
+        self, db_session: AsyncSession, *, vault_id: UUID, now: datetime
+    ) -> Sequence[tuple[UUID, UUID, UUID]]:
+        """Expire overdue PENDING filings; the WHERE clause re-checks PENDING so an answer is never overwritten.
+
+        Returns ``(id, from_vault_id, to_vault_id)`` for each one: the caller needs to know which
+        side was left unanswered, because that side is the one that refused by silence.
+        """
         statement = (
             update(DiplomaticFiling)
             .where(
@@ -131,9 +137,13 @@ class CRUDDiplomaticFiling:
                 DiplomaticFiling.expires_at <= now,
             )
             .values(status=DiplomaticFilingStatus.EXPIRED.value)
-            .returning(DiplomaticFiling.id)
+            .returning(
+                DiplomaticFiling.id,
+                DiplomaticFiling.from_vault_id,
+                DiplomaticFiling.to_vault_id,
+            )
         )
-        return list((await db_session.execute(statement)).scalars().all())
+        return [tuple(row) for row in (await db_session.execute(statement)).all()]
 
     async def resolve(
         self,

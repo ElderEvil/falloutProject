@@ -63,13 +63,6 @@
         "item_type": "junk",
         "rarity": "legendary"
       }
-    },
-    {
-      "reward_type": "CAPS",
-      "reward_data": {
-        "amount": 500
-      },
-      "reward_chance": 1.0
     }
   ]
 }

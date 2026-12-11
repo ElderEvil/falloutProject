@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.100.1 (2026-12-11)
+
+### Bug Fixes
+
+* **exploration:** carry a chem cart the vault cannot store, sell only the surplus ([#1787](https://github.com/ElderEvil/falloutProject/issues/1787)) 78dbfc7
+
 ## 3.100.0 (2026-12-11)
 
 ### Features

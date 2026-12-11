@@ -377,7 +377,10 @@ class RewardsService:
         for item_type, moved in (("stimpak", carried_stimpaks), ("radaway", carried_radaways)):
             if moved > 0:
                 self._queue_event(
-                    db_session, GameEvent.ITEM_COLLECTED, exploration.vault_id, {"item_type": item_type, "amount": moved}
+                    db_session,
+                    GameEvent.ITEM_COLLECTED,
+                    exploration.vault_id,
+                    {"item_type": item_type, "amount": moved},
                 )
         carried = carried_stimpaks + carried_radaways
         sold = stimpaks + radaways - carried

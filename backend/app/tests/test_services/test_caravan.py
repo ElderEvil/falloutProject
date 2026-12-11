@@ -460,9 +460,7 @@ async def test_sold_surplus_reaches_the_reported_totals(
     async_session: AsyncSession, vault: Vault, dweller: Dweller
 ) -> None:
     """The wallet, the journey log, and the reward payload must agree, or the modal shows 0 caps for a paid run."""
-    exploration, rewards, after_fee = await _settled_chem_cart(
-        async_session, vault, dweller, capacity=None, hand=15
-    )
+    exploration, rewards, after_fee = await _settled_chem_cart(async_session, vault, dweller, capacity=None, hand=15)
     sold = rewards.stimpaks * SHOPPING.chem_buyback_value
 
     assert sold > 0, "this case must actually sell something"
@@ -528,9 +526,7 @@ async def test_a_rejected_finalization_does_not_settle_the_sale_twice(
     async_session: AsyncSession, vault: Vault, dweller: Dweller
 ) -> None:
     """A second finalize is rejected, and the first sale stays a single credit."""
-    exploration, rewards, after_fee = await _settled_chem_cart(
-        async_session, vault, dweller, capacity=None, hand=15
-    )
+    exploration, rewards, after_fee = await _settled_chem_cart(async_session, vault, dweller, capacity=None, hand=15)
     sold = rewards.stimpaks * SHOPPING.chem_buyback_value
 
     with pytest.raises(ValidationException):

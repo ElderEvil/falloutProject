@@ -82,14 +82,13 @@ uv run alembic upgrade head
 uv run fastapi dev main.py
 ```
 
-`alembic upgrade head` applies the single squashed baseline revision. A database created
-before the squash must first reach the frozen legacy head and be adopted once (writers
-stopped), then upgraded:
+`alembic upgrade head` applies the single baseline revision, which creates the whole
+schema and the migration-owned seeds. A database stamped at that revision is already
+current and needs no further step; a database from before the squash must be restored
+or upgraded with a release tag that still ships the historical graph:
 
 ```bash
-uv run alembic -c alembic-legacy.ini upgrade head
-uv run python -m app.alembic.baseline_tools check --database fallout_db
-uv run python -m app.alembic.baseline_tools adopt --database fallout_db --apply
+uv run python -m app.alembic.baseline_tools prepare --database fallout_db
 uv run alembic upgrade head
 ```
 

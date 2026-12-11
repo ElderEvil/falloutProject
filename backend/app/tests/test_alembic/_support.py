@@ -23,11 +23,10 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 
-VERSIONS = Path(__file__).resolve().parents[2] / "alembic/versions"
 BASELINE_VERSIONS = Path(__file__).resolve().parents[2] / "alembic/baseline_versions"
 
 
-def migration_path(name: str, directory: Path = VERSIONS) -> Path:
+def migration_path(name: str, directory: Path = BASELINE_VERSIONS) -> Path:
     """Resolve a version filename, or a bare revision, to its single file."""
     if name.endswith(".py"):
         return directory / name
@@ -36,7 +35,7 @@ def migration_path(name: str, directory: Path = VERSIONS) -> Path:
     return matches[0]
 
 
-def load_migration(name: str, module_name: str, directory: Path = VERSIONS) -> ModuleType:
+def load_migration(name: str, module_name: str, directory: Path = BASELINE_VERSIONS) -> ModuleType:
     path = migration_path(name, directory)
     spec = importlib.util.spec_from_file_location(module_name, path)
     assert spec is not None

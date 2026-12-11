@@ -18,7 +18,6 @@ from sqlmodel import SQLModel
 from app.core.config import settings
 from app.core.enums import SPECIALEnum
 from app.schemas.training import TrainingRead
-from app.tests.test_alembic._support import BASELINE_VERSIONS, bind_op, column_names, load_migration, sqlite_db
 from app.utils.types import UTCDateTime
 
 INSTANTS = (
@@ -259,17 +258,3 @@ async def test_utc_datetime_type_round_trips_on_postgres(utc_connection: AsyncCo
     assert row.ts.utcoffset() == timedelta(0)
     result = await utc_connection.execute(table.select().where(table.c.ts <= instant + timedelta(minutes=15)))
     assert result.one().id == 1
-
-
-def test_quest_rotation_migration_adds_nullable_unadopted_periods():
-    migration = load_migration("b3f7a2c9d4e8", "quest_rotation_periods", BASELINE_VERSIONS)
-    with sqlite_db("CREATE TABLE gamestate (id INTEGER PRIMARY KEY)", "INSERT INTO gamestate VALUES (1)") as db:
-        bind_op(migration, db)
-        migration.upgrade()
-        assert {"daily_quests_period", "weekly_quests_period"} <= set(column_names(db, "gamestate"))
-        assert db.exec_driver_sql("SELECT daily_quests_period, weekly_quests_period FROM gamestate").one() == (
-            None,
-            None,
-        )
-        migration.downgrade()
-        assert column_names(db, "gamestate") == ["id"]

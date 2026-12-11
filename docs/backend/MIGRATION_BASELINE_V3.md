@@ -1,10 +1,11 @@
 # Migration baseline (folded 2026-12-11)
 
-**Status: one revision, one graph, no legacy history.** `alembic.ini` runs
-`squash_a3f5c7d9e1b2` — revision id `a3f5c7d9e1b2` — which creates every table,
-enum, index and migration-owned seed a new database needs. There is no
-`alembic-legacy.ini` and no `app/alembic/versions/`; both were deleted with the
-graph they described.
+**Status: one baseline, no history before it.** `alembic.ini` starts at
+`a3f5c7d9e1b2`, a single revision that creates every table, enum, index and
+migration-owned seed a new database needs. Migrations written afterwards chain
+onto it normally, so "upgrade head" is the baseline plus however much has landed
+since. There is no `alembic-legacy.ini` and no `app/alembic/versions/`; both were
+deleted with the graph they described.
 
 ## Why the id has no `squash_` prefix
 
@@ -35,14 +36,17 @@ database upgraded with the new baseline reproduces the same manifest and passes
 | --- | --- |
 | `backend/alembic.ini` + `app/alembic/baseline_versions/` | The only graph: one baseline revision |
 | `baseline_a3f5c7d9e1b2.sql` | Frozen schema and migration-owned content from the replay |
-| `baseline_a3f5c7d9e1b2.json` | Reviewed manifest: schema state, PostgreSQL major, revision pair |
+| `baseline_a3f5c7d9e1b2.json` | Reviewed manifest: the schema at `a3f5c7d9e1b2`, the PostgreSQL major, and the baseline/head pair recorded at freeze time |
 | `app/alembic/baseline_tools.py` | Operator `check`, `prepare` and `freeze`; read-only against live data |
 | `scripts/build_alembic_baseline.py` | Replays the graph into a scratch database and re-founds the baseline |
 
 `prepare` is what the deploy Job runs before `upgrade head`: it classifies the
-database as `fresh`, `baseline` (verified against the manifest) or `migrated`,
-and refuses any revision the graph does not know. `check` never writes; `freeze`
-writes a manifest and refuses to overwrite one.
+database as `fresh`, `baseline` (verified against the manifest) or `migrated`
+(on a known revision past the baseline, where the manifest no longer describes
+the schema), and refuses any revision the graph does not know. `check` never
+writes: it verifies the manifest when the database sits exactly on the baseline
+and accepts a known descendant otherwise. `freeze` writes a manifest and refuses
+to overwrite one.
 
 ## Regenerating the baseline
 

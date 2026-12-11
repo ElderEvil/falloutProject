@@ -71,7 +71,7 @@ def test_graph_starts_at_the_manifest_baseline_and_has_no_history_before_it() ->
     baseline = _manifest()["baseline_revision"]
     assert script.get_bases() == [baseline]
     assert len(script.get_heads()) == 1
-    assert _manifest()["replayed_head"] == script.get_current_head()
+    assert _manifest()["replayed_head"] == baseline
     for revision in script.walk_revisions():
         assert baseline in {ancestor.revision for ancestor in script.iterate_revisions(revision.revision, "base")}
 

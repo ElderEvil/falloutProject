@@ -1,10 +1,10 @@
 """Frozen PostgreSQL baseline through a3f5c7d9e1b2.
 
-The only revision in the graph: it creates every table, enum, index and
-migration-owned seed a fresh database needs, and it is the head the previous
-history replayed to. A database already stamped with this id holds exactly this
-schema, so nothing has to be re-stamped. The SQL snapshot contains no local
-player data.
+The graph's only base: it creates every table, enum, index and migration-owned
+seed a fresh database needs, and it is the head the previous history replayed to.
+Revisions written since chain onto this id, so a database already stamped with it
+holds exactly this schema and nothing had to be re-stamped. The SQL snapshot
+contains no local player data.
 """
 
 from pathlib import Path

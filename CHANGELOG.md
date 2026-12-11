@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.102.1 (2026-12-11)
+
+### Bug Fixes
+
+* **rewards:** one lunchbox type, always legendary ([#1803](https://github.com/ElderEvil/falloutProject/issues/1803)) 35bf4f4
+
 ## 3.102.0 (2026-12-11)
 
 ### Features

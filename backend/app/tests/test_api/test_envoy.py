@@ -356,9 +356,9 @@ async def test_a_lapsed_offer_charges_the_pair_whichever_side_notices_first(
     await async_session.commit()
 
     # The sender reads first: the pair is charged there, not owed to the recipient's later sweep.
-    _resp = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
-    assert _resp.status_code == 200, _resp.text
-    mine = _signal(_resp.json(), other)
+    resp = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    assert resp.status_code == 200, resp.text
+    mine = _signal(resp.json(), other)
     assert mine["standing"] == -5
     assert mine["locked_until"] is not None
 

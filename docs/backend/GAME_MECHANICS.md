@@ -1108,6 +1108,10 @@ dwellers carry the rest home (15 of each per head), and only what no dweller can
 `EXPLORATION_SHOPPING_CHEM_BUYBACK_VALUE` (25 caps, half the 50-cap shelf price). One journey-log line
 records the split, so a cart bought with caps never silently disappears.
 
+The same 15-unit ceiling is the one the counter respects: buying more than the vault can still carry is
+refused before the caps leave, and a reward that finds no room waits in vault stock rather than pushing a
+dweller over the ceiling.
+
 Chems are consumed rather than built with, so a chems cart rides its own band (`chem_band`, 3-6, beside
 the merchant roster in `settlement_trade.json`) instead of the per-place shipment band: 3-6 stimpaks is
 150-300 caps of shelf value against a 150-cap settlement fee, where a material-sized 1-2 was worth less

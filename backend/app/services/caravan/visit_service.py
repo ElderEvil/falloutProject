@@ -25,6 +25,7 @@ from app.crud.dweller import dweller as dweller_crud
 from app.crud.storage import storage as storage_crud
 from app.crud.vault import vault as vault_crud
 from app.models.caravan_visit import CaravanVisit
+from app.options.races import can_use_radaway
 from app.schemas.caravan import (
     CaravanMerchantRead,
     CaravanVisitBuyRead,
@@ -34,6 +35,7 @@ from app.schemas.caravan import (
 from app.services.catalog_service import load_junk_items, load_outfits, load_weapons
 from app.services.exploration.caravan_merchants import CARAVAN_ORDER, CaravanMerchant, merchants
 from app.services.rewards.items import grant_item
+from app.services.rewards.resources import MEDICATION_CARRY_LIMIT, MEDICATION_STOCK_FIELD
 from app.services.vault.economy import withdraw_caps
 from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
 from app.utils.reward_delivery import defer_reward_delivery
@@ -207,9 +209,16 @@ async def _ensure_can_receive(db_session: AsyncSession, vault: Vault, line: dict
     neither, and charging first would take the caps and drop the purchase on the floor.
     """
     if line["item_type"] in _MEDICATION_TYPES:
-        carriers = await dweller_crud.get_multi_by_vault(db_session, vault_id=vault.id, skip=0, limit=1)
+        field = MEDICATION_STOCK_FIELD[line["item_type"]]
+        carriers = await dweller_crud.get_multi_by_vault(db_session, vault_id=vault.id, skip=0, limit=100)
+        if field == "radaway":
+            carriers = [dweller for dweller in carriers if can_use_radaway(dweller)]
         if not carriers:
             raise ValidationException("Nobody in the vault can carry chems yet")
+        # Room, not presence: a dweller at the ceiling cannot take one more, and charging would buy nothing.
+        room = sum(MEDICATION_CARRY_LIMIT - (getattr(dweller, field) or 0) for dweller in carriers)
+        if room < quantity:
+            raise ValidationException(f"The vault can carry {max(room, 0)} more of that chem")
         return
     storage = await storage_crud.get_by_vault(db_session, vault.id)
     if storage is None:

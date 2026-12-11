@@ -316,6 +316,39 @@ async def test_grant_stimpak_no_dwellers(async_session: AsyncSession) -> None:
     assert "No dwellers" in result["message"]
 
 
+async def test_grant_stimpak_stops_at_the_carry_ceiling(async_session: AsyncSession) -> None:
+    """A dweller holds 15, not 18: the rest waits in vault stock instead of breaking the model ceiling."""
+    vault = await _vault(async_session)
+    dweller = await _dweller(async_session, vault, first_name="At", last_name="Ceiling")
+    dweller.stimpack = 14
+    storage = Storage(vault_id=vault.id)
+    async_session.add_all([dweller, storage])
+    await async_session.commit()
+
+    result = await resources.grant_stimpak(async_session, vault.id, 3)
+
+    await async_session.refresh(dweller)
+    await async_session.refresh(storage)
+    assert result["amount"] == 3
+    assert (dweller.stimpack, storage.stimpack) == (15, 2), "the overflow belongs to the vault, not the dweller"
+
+
+async def test_grant_stimpak_fills_the_carrier_with_room(async_session: AsyncSession) -> None:
+    """A full hand is skipped rather than picked at random, so nothing spills that did not have to."""
+    vault = await _vault(async_session)
+    full = await _dweller(async_session, vault, first_name="Full", last_name="Hands")
+    spare = await _dweller(async_session, vault, first_name="Spare", last_name="Hands")
+    full.stimpack, spare.stimpack = 15, 0
+    async_session.add_all([full, spare])
+    await async_session.commit()
+
+    await resources.grant_stimpak(async_session, vault.id, 5)
+
+    await async_session.refresh(full)
+    await async_session.refresh(spare)
+    assert (full.stimpack, spare.stimpack) == (15, 5)
+
+
 async def test_grant_radaway_success(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     await _dweller(async_session, vault, first_name="Rad")

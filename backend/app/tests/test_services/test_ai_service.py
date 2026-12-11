@@ -1,4 +1,5 @@
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
+from urllib.parse import urlparse
 
 import httpx
 import openai
@@ -338,7 +339,8 @@ class TestTranscriptionProviderSettings:
             svc._initialize_transcription_client(settings)
 
         assert svc._transcription_client is not None
-        assert str(svc._transcription_client.base_url).startswith("https://api.groq.com/openai/v1")
+        groq = urlparse(str(svc._transcription_client.base_url))
+        assert (groq.scheme, groq.hostname, groq.path.rstrip("/")) == ("https", "api.groq.com", "/openai/v1")
         assert svc._transcription_model == "whisper-large-v3"
 
     def test_transcription_falls_back_to_the_openai_key(self) -> None:
@@ -352,7 +354,8 @@ class TestTranscriptionProviderSettings:
             svc._initialize_transcription_client(settings)
 
         assert svc._transcription_client is not None
-        assert str(svc._transcription_client.base_url).startswith("https://api.openai.com")
+        openai_url = urlparse(str(svc._transcription_client.base_url))
+        assert (openai_url.scheme, openai_url.hostname) == ("https", "api.openai.com")
         assert svc._transcription_model == "whisper-1"
 
 

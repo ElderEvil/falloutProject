@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.102.0 (2026-12-11)
+
+### Features
+
+* **envoy:** make standing pay, and call the ladder by its plain names ([#1801](https://github.com/ElderEvil/falloutProject/issues/1801)) 26d7d3f
+
 ## 3.101.0 (2026-12-11)
 
 ### Features

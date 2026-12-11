@@ -168,28 +168,34 @@ const rarityTone: Record<string, string> = {
           </span>
 
           <!-- A plain stepper: a number input here grew browser spinners nobody could hit. -->
-          <div class="flex h-9 items-stretch rounded border border-terminal-green/40">
-            <button
+          <div
+            class="flex h-9 items-stretch overflow-hidden rounded border border-terminal-green/40"
+          >
+            <Button
               type="button"
-              class="w-7 rounded-l text-base leading-none text-terminal-green hover:bg-terminal-green/10 disabled:text-terminal-green/45 disabled:hover:bg-transparent"
+              variant="ghost"
+              size="sm"
+              class="h-full w-7 rounded-none px-0 text-base leading-none hover:bg-terminal-green/10 disabled:text-terminal-green/45"
               :disabled="line.remaining === 0 || quantityFor(line) <= 1"
               :aria-label="`One fewer ${line.item_name}`"
               @click="setQuantity(line, quantityFor(line) - 1)"
             >
               −
-            </button>
+            </Button>
             <span class="flex w-7 items-center justify-center text-sm tabular-nums">{{
               quantityFor(line)
             }}</span>
-            <button
+            <Button
               type="button"
-              class="w-7 rounded-r text-base leading-none text-terminal-green hover:bg-terminal-green/10 disabled:text-terminal-green/45 disabled:hover:bg-transparent"
+              variant="ghost"
+              size="sm"
+              class="h-full w-7 rounded-none px-0 text-base leading-none hover:bg-terminal-green/10 disabled:text-terminal-green/45"
               :disabled="line.remaining === 0 || quantityFor(line) >= line.remaining"
               :aria-label="`One more ${line.item_name}`"
               @click="setQuantity(line, quantityFor(line) + 1)"
             >
               +
-            </button>
+            </Button>
           </div>
 
           <Button

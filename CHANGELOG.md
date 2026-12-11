@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.98.0 (2026-12-11)
+
+### Features
+
+* **pvp:** raid loop backend — one rail predicate, launch, loot (ships dark) ([#1789](https://github.com/ElderEvil/falloutProject/issues/1789)) aa9488e
+
 ## 3.97.0 (2026-12-10)
 
 ### Features

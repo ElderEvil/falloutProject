@@ -5,6 +5,7 @@ material volume of a comparable clear, and one trip per settlement cooldown.
 """
 
 from datetime import datetime, timedelta
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlmodel import select
@@ -12,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import DwellerLocationRelationEnum, ExplorationPurpose, ExplorationStatus
+from app.core.event_bus import GameEvent
 from app.core.game_config import game_config
 from app.crud import storage as storage_crud
 from app.models.dweller import Dweller
@@ -451,3 +453,88 @@ async def test_a_chem_cart_is_stored_carried_or_sold(
         assert dweller.stimpack == hand
         assert any(f"{haul} sold for {haul * SHOPPING.chem_buyback_value} caps" in note for note in notes)
         assert vault.bottle_caps == after_fee + haul * SHOPPING.chem_buyback_value
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_sold_surplus_reaches_the_reported_totals(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """The wallet, the journey log, and the reward payload must agree, or the modal shows 0 caps for a paid run."""
+    exploration, rewards, after_fee = await _settled_chem_cart(
+        async_session, vault, dweller, capacity=None, hand=15
+    )
+    sold = rewards.stimpaks * SHOPPING.chem_buyback_value
+
+    assert sold > 0, "this case must actually sell something"
+    assert rewards.caps == sold
+    assert rewards.caps_credited == sold
+    assert vault.bottle_caps == after_fee + sold
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_carried_chems_count_for_collection_objectives(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """A vault with no Medbay collects chems on the party, so the objective must see them (unlike sold units)."""
+    with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
+        _exploration, rewards, _after_fee = await _settled_chem_cart(
+            async_session, vault, dweller, capacity=None, hand=0
+        )
+    haul = rewards.stimpaks
+    collected = {
+        payload.get("item_type"): payload.get("amount")
+        for event, _vault_id, payload in (call.args for call in emit.call_args_list)
+        if event == GameEvent.ITEM_COLLECTED
+    }
+
+    assert collected.get("stimpak") == haul
+    assert collected.get("radaway", 0) + collected.get("stimpak", 0) == haul, "nothing double-counted"
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_failed_commit_after_surplus_settlement_leaves_the_vault_untouched(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """Stored, carried, and sold settle together: a late failure must undo all three and deliver no success."""
+    location, state = await _register_place(async_session, vault, dweller)
+    await _park_window(async_session, state, "Megaton", "doc_hoff")
+    await storage_crud.storage.create_for_vault(db_session=async_session, vault_id=vault.id)
+    dweller.stimpack = 15
+    async_session.add(dweller)
+    await async_session.commit()
+    after_fee = vault.bottle_caps - SHOPPING.caps_cost_settlement
+    exploration = await _trade(async_session, vault, dweller, location)
+    await resolve_dispatch_arrival(async_session, exploration.id, arrived=True)
+    await async_session.refresh(exploration)
+    exploration.return_completes_at = utcnow() - timedelta(seconds=1)
+    async_session.add(exploration)
+    await async_session.commit()
+
+    with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
+        with patch.object(async_session, "commit", new=AsyncMock(side_effect=RuntimeError("commit failed"))):
+            with pytest.raises(RuntimeError, match="commit failed"):
+                await exploration_service.finalize_return(async_session, exploration.id)
+    assert not emit.await_count, "a success event was delivered before the settle landed"
+
+    await async_session.rollback()
+    await async_session.refresh(vault)
+    await async_session.refresh(dweller)
+    storage = await storage_crud.get_storage_by_vault(async_session, vault.id)
+    assert (vault.bottle_caps, dweller.stimpack, storage.stimpack if storage else None) == (after_fee, 15, 0)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_rejected_finalization_does_not_settle_the_sale_twice(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """A second finalize is rejected, and the first sale stays a single credit."""
+    exploration, rewards, after_fee = await _settled_chem_cart(
+        async_session, vault, dweller, capacity=None, hand=15
+    )
+    sold = rewards.stimpaks * SHOPPING.chem_buyback_value
+
+    with pytest.raises(ValidationException):
+        await exploration_service.finalize_return(async_session, exploration.id)
+
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == after_fee + sold

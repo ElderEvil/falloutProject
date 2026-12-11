@@ -358,7 +358,7 @@ class RewardsService:
 
     async def _settle_surplus_chems(
         self, db_session: AsyncSession, exploration: Exploration, *, stimpaks: int, radaways: int
-    ) -> None:
+    ) -> int:
         """Send the chems the vault cannot store home on the party, then sell what nobody can carry.
 
         A Medbay needs population 14, so a young vault is Doc Hoff's customer rather than a refusal: the party
@@ -366,12 +366,20 @@ class RewardsService:
         journey log records one line so a cart bought with caps never simply vanishes.
         """
         if stimpaks <= 0 and radaways <= 0:
-            return
+            return 0
         party = await self._returning_party(db_session, exploration)
-        carried = await carry_medication(db_session, party, "stimpack", stimpaks)
-        carried += await carry_medication(
+        carried_stimpaks = await carry_medication(db_session, party, "stimpack", stimpaks)
+        carried_radaways = await carry_medication(
             db_session, [member for member in party if can_use_radaway(member)], "radaway", radaways
         )
+        # Carried chems are collected chems: without this a vault with no Medbay never progresses the
+        # "Collect 5 Stimpaks" objective, which is the vault this ladder exists for.
+        for item_type, moved in (("stimpak", carried_stimpaks), ("radaway", carried_radaways)):
+            if moved > 0:
+                self._queue_event(
+                    db_session, GameEvent.ITEM_COLLECTED, exploration.vault_id, {"item_type": item_type, "amount": moved}
+                )
+        carried = carried_stimpaks + carried_radaways
         sold = stimpaks + radaways - carried
         caps = 0
         if sold:
@@ -396,6 +404,8 @@ class RewardsService:
             loot={"outcome": "trade", "caps": caps, "items": []},
         )
         db_session.add(exploration)
+        # The wallet and the journey log already show these caps; the returned total must agree with them.
+        return caps
 
     async def _returning_party(self, db_session: AsyncSession, exploration: Exploration) -> list[Dweller]:
         """The dwellers who actually walk home: the whole team or the single anchor, the dead excluded."""
@@ -498,12 +508,17 @@ class RewardsService:
 
         # Chems the Medbay/Lab cap refused: the party carries them home and only the excess is sold, so a
         # vault without a Medbay trades for chems instead of being refused at the map.
-        await self._settle_surplus_chems(
+        surplus_caps = await self._settle_surplus_chems(
             db_session,
             exploration,
             stimpaks=max(0, exploration.stimpaks - stimpaks_stored),
             radaways=max(0, exploration.radaways - radaways_stored),
         )
+        if surplus_caps:
+            # Sold surplus reached the wallet, so the reported totals must count it or the modal shows 0 caps
+            # for a run that was paid.
+            total_caps += surplus_caps
+            credited += surplus_caps
 
         if commit:
             try:

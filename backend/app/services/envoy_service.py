@@ -84,7 +84,10 @@ class EnvoyService:
         now = utcnow()
         await self._expire_overdue(db_session, vault_id, now)
         roster = await slot_crud.list_markers(db_session)
-        origin = next((slot_coords(index) for index, other_id, *_ in roster if other_id == vault_id), None)
+        origin = next(
+            (slot_coords(row["slot_index"]) for row in roster if row["vault_id"] == vault_id),
+            None,
+        )
         relations = {
             (relation.vault_b_id if relation.vault_a_id == vault_id else relation.vault_a_id): relation
             for relation in await relation_crud.list_for_vault(db_session, vault_id=vault_id)
@@ -98,7 +101,11 @@ class EnvoyService:
         gate = game_config.diplomacy.trade_gate
         level = await dweller_crud.get_max_level(db_session, vault_id) or 1
         signals: list[EnvoySignalRead] = []
-        for slot_index, other_id, number, _owner_id, username in roster:
+        for row in roster:
+            slot_index = row["slot_index"]
+            other_id = row["vault_id"]
+            number = row["number"]
+            username = row["username"]
             if other_id == vault_id:
                 continue
             relation = relations.get(other_id)

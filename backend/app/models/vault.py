@@ -74,6 +74,8 @@ class Vault(BaseUUIDModel, VaultBase, TimeStampMixin, SoftDeleteMixin, table=Tru
     scenario_key: str | None = Field(default=None, max_length=64, exclude=True)
     last_exit_request_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
     arena_morale_awarded_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
+    #: A raided vault is immune to further raids until this deadline; the atlas draws the shield.
+    shielded_until: datetime | None = Field(sa_type=UTCDateTime, default=None)
 
     @field_serializer(
         "created_at",

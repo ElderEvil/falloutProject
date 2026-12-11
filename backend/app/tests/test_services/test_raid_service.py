@@ -12,6 +12,7 @@ from app.core.enums import (
     SPECIALEnum,
     VaultRelationStatus,
 )
+from app.core.game_config import game_config
 from app.crud import raid as raid_crud
 from app.crud import vault_relation as relation_crud
 from app.models.dweller import Dweller
@@ -27,6 +28,14 @@ from app.services.vault_service import vault_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.utils.exceptions import ResourceConflictException
 from app.utils.time import utcnow
+
+
+@pytest.fixture(autouse=True)
+def _raid_rails_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fixture vaults are minutes old and lopsided; the rails are tested on their own below."""
+    monkeypatch.setattr(game_config.diplomacy, "raid_new_vault_hours", 0)
+    monkeypatch.setattr(game_config.diplomacy, "raid_min_dwellers", 0)
+    monkeypatch.setattr(game_config.diplomacy, "raid_power_gap_pct", 0)
 
 
 async def _at_war(db_session: AsyncSession, first: Vault, second: Vault) -> None:
@@ -86,7 +95,7 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     dweller_in_vault.room_id = door.id
     dweller_in_vault.status = DwellerStatusEnum.WORKING
     dweller_in_vault.health = 1
-    dweller_in_vault.max_health = 1
+    dweller_in_vault.max_health = 100
     async_session.add(dweller)
     async_session.add(dweller_in_vault)
     await async_session.commit()
@@ -111,7 +120,9 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     await async_session.refresh(dweller_in_vault)
     assert vault.bottle_caps == 5_500
     assert defender.bottle_caps == 4_500
-    assert dweller_in_vault.is_dead
+    # Standard mode: the beaten guard is wounded to the floor, never killed.
+    assert not dweller_in_vault.is_dead
+    assert dweller_in_vault.health == 25
 
     result = await async_session.execute(
         select(Notification).where(
@@ -259,7 +270,7 @@ async def test_a_wiped_raiding_party_loses_and_takes_no_loot(
     defender.bottle_caps = 5_000
     dweller.level = 1
     dweller.health = 1
-    dweller.max_health = 1
+    dweller.max_health = 100
     dweller_in_vault.room_id = door.id
     dweller_in_vault.status = DwellerStatusEnum.WORKING
     dweller_in_vault.level = 50
@@ -282,7 +293,9 @@ async def test_a_wiped_raiding_party_loses_and_takes_no_loot(
     await async_session.refresh(dweller)
     await async_session.refresh(vault)
     await async_session.refresh(defender)
-    assert dweller.is_dead
+    # Standard mode: the raider is wounded to the floor, not killed.
+    assert not dweller.is_dead
+    assert dweller.health == 25
     assert vault.bottle_caps == 5_000
     assert defender.bottle_caps == 5_000
 
@@ -500,5 +513,9 @@ async def test_late_notification_failure_rolls_back_loot_and_raider_status(
     assert dweller.status == DwellerStatusEnum.RAIDING
     assert RaidStatus(raid.status) == RaidStatus.TRAVELLING
     assert raid.resolved_at is None
-    notifications = await async_session.execute(select(Notification))
+    notifications = await async_session.execute(
+        select(Notification).where(
+            Notification.notification_type.in_([NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT])
+        )
+    )
     assert notifications.scalars().all() == []

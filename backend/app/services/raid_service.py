@@ -1,6 +1,7 @@
 """War raids: freeze both sides, settle once, apply loot and real casualties."""
 
 import logging
+import math
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
@@ -13,6 +14,7 @@ from app.core.enums import (
     DwellerStatusEnum,
     NotificationType,
     RaidStatus,
+    VaultModeEnum,
     VaultRelationStatus,
 )
 from app.core.event_bus import GameEvent, event_bus
@@ -23,12 +25,14 @@ from app.crud.dweller import dweller as dweller_crud
 from app.crud.room import room as room_crud
 from app.crud.storage import storage as storage_crud
 from app.crud.vault import vault as vault_crud
+from app.crud.vault_relation import ordered_pair
 from app.crud.vault_relation import vault_relation as relation_crud
 from app.models.dweller import Dweller
 from app.models.raid import Raid
 from app.models.room import Room
 from app.models.storage import Storage
 from app.models.vault import Vault
+from app.models.vault_relation import VaultRelation
 from app.schemas.raid import RaidRead
 from app.services.dweller_service import dweller_service
 from app.services.family.death_service import death_service
@@ -44,6 +48,7 @@ from app.utils.exceptions import (
     ValidationException,
 )
 from app.utils.item_factory import build_junk
+from app.utils.pvp_targets import raid_block_reason
 from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
@@ -62,15 +67,23 @@ class RaidService:
         *,
         target_vault_id: UUID,
         dweller_ids: list[UUID],
+        declare_war: bool = False,
     ) -> RaidRead:
-        """Freeze the party and the defence at launch; nothing is resolved until the timer."""
+        """Freeze the party and the defence at launch; nothing is resolved until the timer.
+
+        ``declare_war`` is the atlas path: the raid is the declaration, so a pair that has never
+        met ends up at war in the same transaction instead of being refused.
+        """
         if target_vault_id == vault_id:
             raise ValidationException("A vault cannot raid itself.")
 
-        attacker, defender = await self._lock_belligerents(db_session, vault_id, target_vault_id)
+        attacker, defender = await self._lock_belligerents(
+            db_session, vault_id, target_vault_id, declare_war=declare_war
+        )
         party, attacker_snapshot = await self._freeze_attackers(db_session, attacker, dweller_ids)
         defenders, defender_room = await self._select_defenders(db_session, defender)
         defender_snapshot = build_snapshot(defender, defenders, tuning=attacker_snapshot["tuning"])
+        self._assert_power_gap(attacker_snapshot, defender_snapshot)
         raid = await self._persist_raid_transaction(
             db_session,
             attacker,
@@ -90,7 +103,7 @@ class RaidService:
         return await self._read(db_session, raid, vault_id)
 
     async def _lock_belligerents(
-        self, db_session: AsyncSession, vault_id: UUID, target_vault_id: UUID
+        self, db_session: AsyncSession, vault_id: UUID, target_vault_id: UUID, *, declare_war: bool = False
     ) -> tuple[Vault, Vault]:
         """Lock vaults in upkeep order, then the relation lock that gates a ceasefire."""
         locked: dict[UUID, Vault | None] = {}
@@ -105,11 +118,65 @@ class RaidService:
         relation = await relation_crud.get_pair(
             db_session, vault_id=vault_id, other_vault_id=target_vault_id, for_update=True
         )
-        if relation is None or VaultRelationStatus(relation.status) != VaultRelationStatus.WAR:
+        at_war = relation is not None and VaultRelationStatus(relation.status) == VaultRelationStatus.WAR
+        if declare_war and not at_war:
+            relation = await self._open_war(db_session, vault_id, target_vault_id, relation)
+            at_war = True
+        if not at_war:
             raise ResourceConflictException("Raids are only legal at war.")
+
+        # One predicate with the atlas: a marker that offers the raid must be launchable, and a
+        # target the atlas hides must not be reachable by posting its id.
+        now = utcnow()
+        reason = raid_block_reason(
+            now=now,
+            viewer_vault_id=vault_id,
+            viewer_mode=attacker.vault_mode,
+            target_vault_id=defender.id,
+            target_mode=defender.vault_mode,
+            target_owner_id=defender.user_id,
+            target_scenario_key=defender.scenario_key,
+            target_incidents_disabled=defender.incidents_disabled,
+            target_created_at=defender.created_at,
+            target_dweller_count=await raid_crud.count_living_dwellers(db_session, defender.id),
+            target_shielded_until=defender.shielded_until,
+            new_vault_hours=game_config.diplomacy.raid_new_vault_hours,
+            min_dwellers=game_config.diplomacy.raid_min_dwellers,
+        )
+        if reason is not None:
+            raise ResourceConflictException(reason)
+
+        cooldown = game_config.diplomacy.raid_cooldown_hours
+        last_launch = await raid_crud.last_launched_at(db_session, vault_id)
+        if cooldown and last_launch is not None and now - last_launch < timedelta(hours=cooldown):
+            raise ResourceConflictException(f"Your vault raided {cooldown} hours ago; wait before raiding again.")
+
         if await raid_crud.has_active_for_attacker(db_session, vault_id):
             raise ResourceConflictException("Your vault already has a raid in the field.")
         return attacker, defender
+
+    async def _open_war(
+        self,
+        db_session: AsyncSession,
+        vault_id: UUID,
+        target_vault_id: UUID,
+        relation: VaultRelation | None,
+    ) -> VaultRelation:
+        """A raid launched from the atlas is its own declaration of war."""
+        now = utcnow()
+        if relation is None:
+            low, high = ordered_pair(vault_id, target_vault_id)
+            relation = VaultRelation(vault_a_id=low, vault_b_id=high)
+        relation.status = VaultRelationStatus.WAR
+        relation.met_at = relation.met_at or now
+        relation.war_started_at = now
+        relation.status_since = now
+        relation.settled_at = now
+        relation.ceasefire_until = None
+        db_session.add(relation)
+        await db_session.flush()
+        logger.info("Vault %s declared war on %s by raiding it", vault_id, target_vault_id)
+        return relation
 
     async def _freeze_attackers(
         self, db_session: AsyncSession, attacker: Vault, dweller_ids: list[UUID]
@@ -147,8 +214,23 @@ class RaidService:
             resolves_at=now + timedelta(minutes=game_config.diplomacy.raid_duration_minutes),
         )
         db_session.add(raid)
+        # The defender can still prepare during the travel window; the notice is the whole point of
+        # the thirty-minute delay.
+        if defender.user_id is not None:
+            minutes = game_config.diplomacy.raid_duration_minutes
+            await NotificationService.create_and_send(
+                db_session,
+                user_id=defender.user_id,
+                vault_id=defender.id,
+                notification_type=NotificationType.COMBAT_STARTED,
+                title="Raid incoming",
+                message=f"Vault {attacker.number} has launched a raid. It arrives in {minutes} minutes.",
+                meta_data={"raid_id": str(raid.id), "attacker_vault_id": str(attacker.id)},
+                commit=False,
+            )
         await db_session.commit()
         await db_session.refresh(raid)
+        await NotificationService.deliver_deferred_notifications(db_session)
         return raid
 
     async def list_raids(self, db_session: AsyncSession, vault_id: UUID) -> list[RaidRead]:
@@ -233,6 +315,20 @@ class RaidService:
         return sorted(dwellers, key=lambda dweller: (-dweller.combat_power, str(dweller.id)))[:limit]
 
     @staticmethod
+    def _assert_power_gap(attacker_snapshot: dict[str, Any], defender_snapshot: dict[str, Any]) -> None:
+        """A raid must not be a guaranteed win: seal-clubbing is refused, raiding up is not."""
+        gap = game_config.diplomacy.raid_power_gap_pct
+        if gap <= 0:
+            return
+        attacker_power = sum(float(member.get("power", 0)) for member in attacker_snapshot.get("members", []))
+        defender_power = sum(float(member.get("power", 0)) for member in defender_snapshot.get("members", []))
+        # An empty vault has no guard to be unfair against; the unopposed win is its own outcome.
+        if attacker_power <= 0 or not defender_snapshot.get("members"):
+            return
+        if defender_power * 100 < attacker_power * (100 - gap):
+            raise ValidationException("That vault's guard is too weak to be worth raiding.")
+
+    @staticmethod
     def _quote_loot(defender: Vault) -> int:
         caps = max(0, defender.bottle_caps)
         if caps <= 0:
@@ -269,18 +365,31 @@ class RaidService:
         }
         locked = await self._lock_participants(db_session, members)
         journal: list[dict[str, Any]] = []
+        resolution = None
         if members["defender"]:
-            journal = resolve_duel(raid.attacker_snapshot, raid.defender_snapshot).journal
+            resolution = resolve_duel(raid.attacker_snapshot, raid.defender_snapshot)
+            journal = resolution.journal
 
         damage = self._damage_by_target(journal)
+        # Survival keeps the permanent-death rule; standard floors wounds so a raid costs stimpaks,
+        # never a dweller.
+        lethal = attacker.vault_mode == VaultModeEnum.SURVIVAL.value
         attacker_alive, defender_alive, casualties = await self._apply_casualties(
-            db_session, members, locked, damage, attacker, defender
+            db_session, members, locked, damage, attacker, defender, lethal=lethal
         )
-        won = bool(attacker_alive) and not defender_alive
+        # The outcome is the fight's, not the body count: a floored standard-mode guard survives and
+        # still loses.
+        won = resolution.outcome == "challenger" if resolution is not None else bool(attacker_alive)
         loot_taken, loot_credited, item_granted = await self._award_loot(
             db_session, raid, attacker, defender, storage, won=won
         )
         await self._restore_survivors(db_session, attacker_alive, locked, attacker.id)
+        # The shield starts when the raid lands, not when it is announced: a vault gets one beating
+        # and then six hours of quiet, whatever the result.
+        shield_hours = game_config.diplomacy.raid_shield_hours
+        if shield_hours:
+            defender.shielded_until = utcnow() + timedelta(hours=shield_hours)
+            db_session.add(defender)
         await self._persist_settlement_transaction(
             db_session,
             raid,
@@ -329,6 +438,8 @@ class RaidService:
         damage: dict[str, int],
         attacker: Vault,
         defender: Vault,
+        *,
+        lethal: bool = True,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[str]]]:
         valid: dict[str, set[str]] = {"attacker": set(), "defender": set()}
         casualties: dict[str, list[str]] = {"attacker": [], "defender": []}
@@ -343,6 +454,10 @@ class RaidService:
                 if dealt <= 0:
                     continue
                 remaining = max(0, dweller.health - dealt)
+                if remaining <= 0 and not lethal:
+                    # A floored guard counts as a casualty of the fight: wounded, not lost.
+                    remaining = max(1, math.ceil(dweller.max_health * 0.25))
+                    casualties[side].append(member["name"])
                 if remaining <= 0:
                     await death_service.mark_as_dead(db_session, dweller, DeathCauseEnum.COMBAT, commit=False)
                     casualties[side].append(member["name"])
@@ -508,14 +623,15 @@ class RaidService:
     async def _notify_attacker(self, db_session: AsyncSession, raid: Raid, attacker: Vault, defender: Vault) -> None:
         won = raid.outcome == "attacker"
         losses = len((raid.casualties or {}).get("attacker", []))
+        fate = "lost" if attacker.vault_mode == VaultModeEnum.SURVIVAL.value else "wounded"
         if won:
             message = (
                 f"Your raid on Vault {defender.number} returned {raid.loot_credited} caps"
                 + (f" and one {raid.loot_item_name}" if raid.item_granted else "")
-                + f"; {losses} raider(s) lost."
+                + f"; {losses} raider(s) {fate}."
             )
         else:
-            message = f"Your raid on Vault {defender.number} failed; {losses} raider(s) lost."
+            message = f"Your raid on Vault {defender.number} failed; {losses} raider(s) {fate}."
         await NotificationService.create_and_send(
             db_session,
             user_id=attacker.user_id,
@@ -530,8 +646,9 @@ class RaidService:
     async def _notify_defender(self, db_session: AsyncSession, raid: Raid, attacker: Vault, defender: Vault) -> None:
         won = raid.outcome == "attacker"
         losses = len((raid.casualties or {}).get("defender", []))
+        fate = "lost" if defender.vault_mode == VaultModeEnum.SURVIVAL.value else "wounded"
         message = (
-            f"Vault {attacker.number} raided your vault: {raid.loot_taken} caps taken; {losses} defender(s) lost."
+            f"Vault {attacker.number} raided your vault: {raid.loot_taken} caps taken; {losses} defender(s) {fate}."
             if won
             else f"Vault {attacker.number}'s raid was turned back at the door."
         )

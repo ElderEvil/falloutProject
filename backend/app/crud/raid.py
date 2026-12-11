@@ -3,11 +3,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlmodel import col, select
+from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import RaidStatus
 from app.crud.base import CRUDBase
+from app.models.dweller import Dweller
 from app.models.raid import Raid
 
 
@@ -68,6 +69,29 @@ class CRUDRaid(CRUDBase[Raid, None, None]):
             .limit(1)
         )
         return result.scalar_one_or_none() is not None
+
+    async def last_launched_at(self, db_session: AsyncSession, vault_id: UUID) -> datetime | None:
+        """When this vault last sent raiders, settled or not; the cooldown gate reads it."""
+        result = await db_session.execute(
+            select(self.model.created_at)
+            .where(self.model.attacker_vault_id == vault_id)
+            .order_by(col(self.model.created_at).desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+    async def count_living_dwellers(self, db_session: AsyncSession, vault_id: UUID) -> int:
+        """Population the atlas and the launch path both judge a vault by."""
+        result = await db_session.execute(
+            select(func.count())
+            .select_from(Dweller)
+            .where(
+                Dweller.vault_id == vault_id,
+                Dweller.is_deleted == False,  # ruff: ignore[true-false-comparison]
+                Dweller.is_dead == False,  # ruff: ignore[true-false-comparison]
+            )
+        )
+        return int(result.scalar_one())
 
 
 raid = CRUDRaid(Raid)

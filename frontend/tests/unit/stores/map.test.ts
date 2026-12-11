@@ -155,7 +155,7 @@ describe('Map Store', () => {
         {
           key: 'gas_station',
           label: 'Gas Station',
-          icon: 'mdi:gas-station',
+          icon: 'fallout:map_redrocket',
           risk: 'low',
           description: 'A roadside fuel stop.',
         },

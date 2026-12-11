@@ -38,12 +38,12 @@ describe('markerTypeMeta', () => {
   })
 
   it('prefers the site-type archetype icon when the location has one', () => {
-    const icons = new Map([['gas_station', 'mdi:gas-station']])
-    expect(locationMarkerIcon('discovery', 'gas_station', icons)).toBe('mdi:gas-station')
+    const icons = new Map([['gas_station', 'fallout:map_redrocket']])
+    expect(locationMarkerIcon('discovery', 'gas_station', icons)).toBe('fallout:map_redrocket')
   })
 
   it('falls back to the neutral place glyph without an archetype', () => {
-    const icons = new Map([['gas_station', 'mdi:gas-station']])
+    const icons = new Map([['gas_station', 'fallout:map_redrocket']])
     expect(locationMarkerIcon('discovery', null, icons)).toBe('mdi:map-marker-outline')
     expect(locationMarkerIcon('origin', 'unknown_group', icons)).toBe('mdi:map-marker-outline')
     expect(locationMarkerIcon('visited', null, icons)).toBe('mdi:map-marker-outline')

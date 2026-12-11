@@ -3,10 +3,18 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { PLACE_GROUP_ICONS, serverIconName } from '@/core/icons/server-icons'
 import subset from '@/core/icons/offline-icons.json'
+import mapIcons from '@/core/icons/fallout-map.json'
 
-const glyphNames = (prefix: 'mdi'): Set<string> => {
-  const collection = (subset as Record<string, { icons?: object; aliases?: object }>)[prefix]
-  return new Set([...Object.keys(collection.icons ?? {}), ...Object.keys(collection.aliases ?? {})])
+type Collection = Record<string, { icons?: object; aliases?: object }>
+
+/**
+ * Shipped glyph names per prefix. The boot subset nests collections by prefix; the map's
+ * collection is a single collection at the root.
+ */
+const glyphNames = (prefix: 'mdi' | 'fallout'): Set<string> => {
+  const collection = (prefix === 'mdi' ? subset : mapIcons) as unknown as Collection
+  const shipped = (collection[prefix] ?? collection) as NonNullable<Collection[string]>
+  return new Set([...Object.keys(shipped.icons ?? {}), ...Object.keys(shipped.aliases ?? {})])
 }
 
 /** The backend catalogue the map's place-group icons are seeded from. */
@@ -14,10 +22,12 @@ const CATALOGUE = resolve(__dirname, '../../../../../backend/app/data/places/pla
 
 describe('server-named icons', () => {
   it('ships every glyph the API can name', () => {
-    const shipped = glyphNames('mdi')
-
-    // A server name missing from the subset renders an empty marker, not a fallback.
-    expect(PLACE_GROUP_ICONS.filter((icon) => !shipped.has(icon.split(':', 2)[1]!))).toEqual([])
+    // A server name missing from its collection renders an empty marker, not a fallback.
+    const missing = PLACE_GROUP_ICONS.filter((icon) => {
+      const [prefix, name] = icon.split(':', 2)
+      return !glyphNames(prefix as 'mdi' | 'fallout').has(name!)
+    })
+    expect(missing).toEqual([])
   })
 
   it.skipIf(!existsSync(CATALOGUE))('covers every place group the backend seeds', () => {
@@ -30,8 +40,9 @@ describe('server-named icons', () => {
   })
 
   it('falls back to a pin rather than an empty glyph', () => {
-    expect(serverIconName('mdi:city')).toBe('mdi:city')
-    expect(serverIconName('mdi:glyph-nobody-bundled')).toBe('mdi:map-marker-outline')
+    expect(serverIconName('fallout:map_city')).toBe('fallout:map_city')
+    expect(serverIconName('mdi:city')).toBe('mdi:map-marker-outline')
+    expect(serverIconName('fallout:map_nobody_drew')).toBe('mdi:map-marker-outline')
     expect(serverIconName(null)).toBe('mdi:map-marker-outline')
   })
 })

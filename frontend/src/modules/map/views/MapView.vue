@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from '@/core/components/ui/select'
 import WorldMap from '../components/WorldMap.vue'
+import { registerMapIcons } from '../icons'
 import MarkerDetailModal from '../components/MarkerDetailModal.vue'
 import CombatZonePanel from '@/modules/combat-zone/components/CombatZonePanel.vue'
 import VaultInfoModal from '../components/VaultInfoModal.vue'
@@ -57,6 +58,8 @@ const explorationStore = useExplorationStore()
 const { filter: dwellerStore } = useDwellerStore()
 const roomStore = useRoomStore()
 const vaultStore = useVaultStore()
+// Marker art ships in its own collection so it stays in this route's chunk.
+registerMapIcons()
 const route = useRoute()
 const router = useRouter()
 const { isCollapsed } = useSidePanel()

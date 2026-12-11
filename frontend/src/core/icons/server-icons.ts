@@ -12,29 +12,33 @@
  * So every server-named glyph is declared here. `server-icons.test.ts` keeps this list honest in
  * both directions: each name must be in the shipped subset, and every icon the backend seeds must
  * be in this list.
+ *
+ * Archetype glyphs come from the `fallout` collection (`core/icons/fallout-map.json`), which the
+ * map route registers; that keeps marker art in the map chunk. The guard still applies: a name
+ * outside this list degrades to the neutral pin instead of a blank marker.
  */
 
 /** `place_groups.json` in the backend catalogue, one glyph per place archetype. */
 export const PLACE_GROUP_ICONS = [
-  'mdi:home-group',
-  'mdi:city',
-  'mdi:gas-station',
-  'mdi:cart',
-  'mdi:factory',
-  'mdi:subway-variant',
-  'mdi:shield-sword',
-  'mdi:shield',
-  'mdi:flask',
-  'mdi:lightning-bolt',
-  'mdi:ferris-wheel',
-  'mdi:bank',
-  'mdi:radioactive',
-  'mdi:wall',
-  'mdi:map',
-  'mdi:fence',
-  'mdi:sign-direction',
-  'mdi:monitor-eye',
-  'mdi:office-building',
+  'fallout:map_settlement',
+  'fallout:map_city',
+  'fallout:map_redrocket',
+  'fallout:map_goodneighbor',
+  'fallout:map_factory',
+  'fallout:map_mta',
+  'fallout:map_military',
+  'fallout:map_bos',
+  'fallout:map_institute',
+  'fallout:map_electricaltower',
+  'fallout:map_drivein',
+  'fallout:map_monument',
+  'fallout:map_vault',
+  'fallout:map_ruinedbuilding',
+  'fallout:map_mountains',
+  'fallout:map_radiation',
+  'fallout:map_junkyard',
+  'fallout:map_observatory',
+  'fallout:map_tower',
 ] as const
 
 /** A place the catalogue has no glyph for: a pin still carries the marker's meaning. */

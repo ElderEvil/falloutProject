@@ -441,8 +441,8 @@ function onListKeydown(event: KeyboardEvent) {
 }
 
 .group-icon {
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
 }
 
@@ -482,8 +482,8 @@ function onListKeydown(event: KeyboardEvent) {
 }
 
 .marker-group-icon {
-  width: 11px;
-  height: 11px;
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
 }
 

@@ -113,6 +113,16 @@ const router = createRouter({
             component: () => import('@/modules/map/views/MapMarkerCardPreview.vue'),
           },
           {
+            path: '/dev/map-icons',
+            name: 'map-icons-preview',
+            meta: {
+              public: true,
+              devTitle: 'Map icons',
+              devDescription: 'Compare the archetype marker art at close-up and production scale.',
+            },
+            component: () => import('@/modules/map/views/MapIconsPreview.vue'),
+          },
+          {
             path: '/dev/caravan-shop',
             name: 'caravan-shop-preview',
             meta: {

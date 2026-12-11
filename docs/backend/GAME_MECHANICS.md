@@ -1099,6 +1099,20 @@ a comparable clear. The merchant and the cart both derive from `(place, shopping
 `CARAVAN_ROTATION_HOURS`, so the map's offer is exactly the delivery and a retried settlement cannot
 reroll the shelf.
 
+### Chems the vault cannot store
+
+Stimpaks and radaways are not crafting material: a dweller carries up to 15 of each, so a vault under
+population 14 — no Medbay yet — is Doc Hoff's customer rather than a refusal. A returning party settles
+its chems in one ladder: the Medbay/Science Lab cap takes what it can into vault stock, the returning
+dwellers carry the rest home (15 of each per head), and only what no dweller can hold is sold at
+`EXPLORATION_SHOPPING_CHEM_BUYBACK_VALUE` (25 caps, half the 50-cap shelf price). One journey-log line
+records the split, so a cart bought with caps never silently disappears.
+
+Chems are consumed rather than built with, so a chems cart rides its own band (`chem_band`, 3-6, beside
+the merchant roster in `settlement_trade.json`) instead of the per-place shipment band: 3-6 stimpaks is
+150-300 caps of shelf value against a 150-cap settlement fee, where a material-sized 1-2 was worth less
+than the trip it paid for.
+
 ### The visiting caravan
 
 The same traders also come to the vault, as a page under `/vault/:id/caravan`. The schedule is

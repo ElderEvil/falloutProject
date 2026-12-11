@@ -150,6 +150,21 @@ def _valid_band(band: Any) -> bool:
 
 
 @lru_cache(maxsize=1)
+def load_chem_band() -> tuple[int, int]:
+    """The chems cart band: a consumable supply, not the per-place material shipment band.
+
+    Chems are carried by dwellers and consumed, so the half-a-comparable-clear rule that sizes a material
+    shipment would under-scale them by an order of magnitude. Kept next to the roster it belongs to: data,
+    like the band it deliberately does not share.
+    """
+    with TRADE_FILE.open(encoding="utf-8") as f:
+        low, high = (int(unit) for unit in json.load(f)["chem_band"])
+    if low < 1 or high < low:
+        raise ValueError("chem_band must satisfy 1 <= low <= high")
+    return low, high
+
+
+@lru_cache(maxsize=1)
 def load_settlement_trade() -> dict[str, dict[str, Any]]:
     """Caravan shipment catalog by normalized place name; a tradeable place without one is an error."""
     with TRADE_FILE.open(encoding="utf-8") as f:

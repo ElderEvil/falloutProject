@@ -13,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.core.enums import DwellerLocationRelationEnum, ExplorationPurpose, ExplorationStatus
 from app.core.game_config import game_config
+from app.crud import storage as storage_crud
 from app.models.dweller import Dweller
 from app.models.exploration import Exploration
 from app.models.vault import Vault
@@ -25,7 +26,7 @@ from app.services.exploration.rewards_service import rewards_service
 from app.services.exploration_service import exploration_service
 from app.services.map import bio_registration, reads
 from app.utils.exceptions import ValidationException
-from app.utils.place_groups import get_place_group, group_for_place_name, load_settlement_trade
+from app.utils.place_groups import get_place_group, group_for_place_name, load_chem_band, load_settlement_trade
 from app.utils.place_loot import loot_table
 from app.utils.static_data import game_data_store
 from app.utils.time import utcnow
@@ -372,3 +373,81 @@ async def test_trade_run_grants_no_xp(async_session: AsyncSession, vault: Vault,
 
     assert rewards_calculator.calculate_exploration_xp(exploration, dweller) > 0
     assert await rewards_service._grant_member_xp(async_session, exploration, dweller) == 0
+
+
+async def _medbay(async_session: AsyncSession, vault: Vault, *, capacity: int = 10) -> None:
+    """Give the vault a Medbay: the only room the chem ladder reads for stimpak storage."""
+    from app.schemas.room import RoomCreate
+    from app.tests.factory.rooms import create_rush_room_payload
+
+    await crud.room.create(
+        async_session,
+        RoomCreate(vault_id=vault.id, **create_rush_room_payload(name="Medbay", capacity=capacity)),
+    )
+
+
+async def _settled_chem_cart(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, *, capacity: int | None, hand: int
+):
+    """Run one Doc Hoff cart home with ``hand`` stimpaks already carried, and return (rewards, caps after fee)."""
+    location, state = await _register_place(async_session, vault, dweller)
+    await _park_window(async_session, state, "Megaton", "doc_hoff")
+    await storage_crud.storage.create_for_vault(db_session=async_session, vault_id=vault.id)
+    if capacity is not None:
+        await _medbay(async_session, vault, capacity=capacity)
+    # The seeded dweller carries a random supply; the ladder is about room, not luck.
+    dweller.stimpack = hand
+    async_session.add(dweller)
+    await async_session.commit()
+    after_fee = vault.bottle_caps - SHOPPING.caps_cost_settlement
+
+    exploration = await _trade(async_session, vault, dweller, location)
+    await resolve_dispatch_arrival(async_session, exploration.id, arrived=True)
+    await async_session.refresh(exploration)
+    exploration.return_completes_at = utcnow() - timedelta(seconds=1)
+    async_session.add(exploration)
+    await async_session.commit()
+    rewards = await exploration_service.finalize_return(async_session, exploration.id)
+    await async_session.refresh(exploration)
+    await async_session.refresh(dweller)
+    await async_session.refresh(vault)
+    return exploration, rewards, after_fee
+
+
+@pytest.mark.parametrize(
+    ("capacity", "hand", "outcome"),
+    [
+        (None, 0, "party"),  # no Medbay: a young vault is Doc Hoff's customer, so the party carries it
+        (10, 0, "stock"),  # stock has room: it goes to the shelf and the party keeps only its own
+        (None, 15, "sold"),  # hands already full: the surplus is sold for caps instead of vanishing
+    ],
+)
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_chem_cart_is_stored_carried_or_sold(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, capacity: int | None, hand: int, outcome: str
+) -> None:
+    """One ladder for every source of chems: vault stock first, then the party, then the buyer in the wastes."""
+    exploration, rewards, after_fee = await _settled_chem_cart(
+        async_session, vault, dweller, capacity=capacity, hand=hand
+    )
+    haul = rewards.stimpaks
+    assert haul >= load_chem_band()[0], "the cart must be a real supply, not a rounding error"
+    storage = await storage_crud.get_storage_by_vault(async_session, vault.id)
+    assert storage is not None
+    notes = [event["description"] for event in exploration.events]
+
+    if outcome == "stock":
+        assert storage.stimpack == haul
+        assert dweller.stimpack == hand
+        assert vault.bottle_caps == after_fee
+        assert not any("No vault room" in note for note in notes), "no surplus, so no surplus line"
+        return
+    assert storage.stimpack == 0, "a cap of zero stores nothing"
+    if outcome == "party":
+        assert dweller.stimpack == min(15, hand + haul)
+        assert any(f"{haul} carried home" in note for note in notes)
+        assert vault.bottle_caps == after_fee
+    else:
+        assert dweller.stimpack == hand
+        assert any(f"{haul} sold for {haul * SHOPPING.chem_buyback_value} caps" in note for note in notes)
+        assert vault.bottle_caps == after_fee + haul * SHOPPING.chem_buyback_value

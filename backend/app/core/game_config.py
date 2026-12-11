@@ -1126,6 +1126,14 @@ class ShoppingConfig(BaseSettings):
     # tier decides how often you may trade, never how much a trip pays (that would break the guardrail).
     revisit_hours_settlement: int = Field(default=24, ge=1, description="Cooldown after a settlement trip")
     revisit_hours_city: int = Field(default=12, ge=1, description="Cooldown after a city trip")
+    chem_buyback_value: int = Field(
+        default=25,
+        ge=0,
+        description=(
+            "Caps paid per chem the vault cannot store and no returning dweller can carry. Half the 50-cap "
+            "shelf price: the wastes buy back what you cannot keep, so a purchased cart never simply vanishes."
+        ),
+    )
 
 
 class CaravanConfig(BaseSettings):

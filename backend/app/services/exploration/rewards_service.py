@@ -8,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import ExplorationPurpose
 from app.core.event_bus import GameEvent, event_bus
+from app.core.game_config import game_config
 from app.crud import dweller as dweller_crud
 from app.crud import exploration as crud_exploration
 from app.crud import outfit as crud_outfit
@@ -16,10 +17,12 @@ from app.crud import storage as crud_storage
 from app.crud import vault as crud_vault
 from app.crud import weapon as crud_weapon
 from app.crud.team import team_crud
+from app.models.dweller import Dweller
 from app.models.exploration import Exploration
 from app.models.outfit import Outfit
 from app.models.weapon import Weapon
 from app.options.pet_modifiers import MAX_PCT_BONUS, pet_modifiers_for
+from app.options.races import can_use_radaway
 from app.schemas.exploration import PendingOverflowRead
 from app.schemas.exploration_event import RewardsSchema
 from app.services.collectible_service import collectible_service
@@ -27,6 +30,7 @@ from app.services.exploration.locking import lock_exploration_with_vault_claim
 from app.services.exploration.rewards_calculator import rewards_calculator
 from app.services.loot_overflow_service import loot_overflow_service
 from app.services.resource_manager_service import compute_medical_capacity
+from app.services.rewards.resources import carry_medication
 from app.services.vault_service import vault_service
 from app.utils.collectibles import EXPEDITION_LOOT_PCT
 from app.utils.exceptions import ValidationException
@@ -352,6 +356,55 @@ class RewardsService:
             )
         return experience
 
+    async def _settle_surplus_chems(
+        self, db_session: AsyncSession, exploration: Exploration, *, stimpaks: int, radaways: int
+    ) -> None:
+        """Send the chems the vault cannot store home on the party, then sell what nobody can carry.
+
+        A Medbay needs population 14, so a young vault is Doc Hoff's customer rather than a refusal: the party
+        that fetched the cart walks in with it. Only what no returning dweller can hold is sold, and the
+        journey log records one line so a cart bought with caps never simply vanishes.
+        """
+        if stimpaks <= 0 and radaways <= 0:
+            return
+        party = await self._returning_party(db_session, exploration)
+        carried = await carry_medication(db_session, party, "stimpack", stimpaks)
+        carried += await carry_medication(
+            db_session, [member for member in party if can_use_radaway(member)], "radaway", radaways
+        )
+        sold = stimpaks + radaways - carried
+        caps = 0
+        if sold:
+            vault = await crud_vault.get(db_session, exploration.vault_id)
+            caps = await vault_service.deposit_caps(
+                db_session=db_session,
+                vault_obj=vault,
+                amount=sold * game_config.exploration.shopping.chem_buyback_value,
+                commit=False,
+                emit_event=False,
+            )
+            self._queue_event(
+                db_session,
+                GameEvent.RESOURCE_COLLECTED,
+                exploration.vault_id,
+                {"resource_type": "caps", "amount": caps},
+            )
+        exploration.add_event(
+            event_type="dispatch",
+            description=f"No vault room for {stimpaks + radaways} chems: {carried} carried home"
+            + (f", {sold} sold for {caps} caps." if sold else "."),
+            loot={"outcome": "trade", "caps": caps, "items": []},
+        )
+        db_session.add(exploration)
+
+    async def _returning_party(self, db_session: AsyncSession, exploration: Exploration) -> list[Dweller]:
+        """The dwellers who actually walk home: the whole team or the single anchor, the dead excluded."""
+        if exploration.team_id is not None:
+            members = await team_crud.get_exploration_team_dwellers(db_session, exploration.id)
+            return [member for member in members if not member.is_dead]
+        anchor = await dweller_crud.get(db_session, exploration.dweller_id)
+        return [anchor] if anchor is not None and not anchor.is_dead else []
+
     async def apply_rewards(
         self,
         db_session: AsyncSession,
@@ -442,6 +495,15 @@ class RewardsService:
                 exploration.vault_id,
                 {"item_type": "radaway", "amount": radaways_stored},
             )
+
+        # Chems the Medbay/Lab cap refused: the party carries them home and only the excess is sold, so a
+        # vault without a Medbay trades for chems instead of being refused at the map.
+        await self._settle_surplus_chems(
+            db_session,
+            exploration,
+            stimpaks=max(0, exploration.stimpaks - stimpaks_stored),
+            radaways=max(0, exploration.radaways - radaways_stored),
+        )
 
         if commit:
             try:

@@ -16,7 +16,7 @@ from app.services.exploration.caravan_merchants import (
     merchants,
     stock_for,
 )
-from app.utils.place_groups import shipment_items, trade_entry
+from app.utils.place_groups import load_chem_band, shipment_items, trade_entry
 
 ROTATION = timedelta(hours=game_config.caravan.rotation_hours)
 
@@ -75,14 +75,20 @@ def test_junk_merchant_ships_the_places_own_material(place: str) -> None:
     assert shipped[0].unit_value > 0
 
 
-def test_doc_hoff_ships_stimpaks_within_the_band() -> None:
-    """Chems have no catalog: his cart is the numeric stimpak grant, quantified by the place's band."""
+def test_doc_hoff_ships_stimpaks_within_his_own_band() -> None:
+    """Chems have no catalog: his cart is the numeric stimpak grant, sized as a supply rather than material.
+
+    Chems are consumed by dwellers, not spent on crafting, so they ride ``caravan.chem_band`` instead of
+    the per-place shipment band: 3-6 stimpaks is real value for a 150-cap settlement fee, where 1-2 was not.
+    """
     entry = _entry("Megaton")
     window = _window_for("Megaton", "doc_hoff")
     shipped = stock_for("Megaton", window, entry)
+    low, high = load_chem_band()
 
     assert [(line.item_name, line.item_type) for line in shipped] == [("Stimpak", "stimpak")]
-    assert entry["band"][0] <= shipped[0].quantity <= entry["band"][1]
+    assert low <= shipped[0].quantity <= high
+    assert high > entry["band"][1], "the chem band is deliberately wider than the material band"
 
 
 @pytest.mark.parametrize(("merchant_id", "specialty"), [("crow", "outfit"), ("lucky_harith", "weapon")])

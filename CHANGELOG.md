@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.100.0 (2026-12-11)
+
+### Features
+
+* **android:** deliver local notifications while the app is alive ([#1788](https://github.com/ElderEvil/falloutProject/issues/1788)) 16bf49a
+
 ## 3.99.0 (2026-12-11)
 
 ### Features

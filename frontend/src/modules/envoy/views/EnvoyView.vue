@@ -23,10 +23,12 @@ import RaidDialog from '../components/RaidDialog.vue'
 import RaidList from '../components/RaidList.vue'
 import type { EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
 import { useEnvoyStore } from '../stores/envoy'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 
 const route = useRoute()
 const featureFlags = useFeatureFlagsStore()
 const envoyStore = useEnvoyStore()
+const vaultStore = useVaultStore()
 const { filter: dwellerFilter } = useDwellerStore()
 const toast = useToast()
 
@@ -420,6 +422,7 @@ watch(vaultId, async () => {
       :max-party="envoyStore.config?.raid_party_max ?? 3"
       :busy="envoyStore.acting"
       :error="envoyStore.actionError"
+      :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
       @update:open="closeRaid"
       @confirm="confirmRaid"
     />

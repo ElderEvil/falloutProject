@@ -6,20 +6,22 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import DwellerPartyPicker from '@/modules/pvp/components/DwellerPartyPicker.vue'
-import type { EnvoySignal } from '../models/envoy'
 
 const props = withDefaults(
   defineProps<{
     open: boolean
-    signal: EnvoySignal | null
+    /** Anything the sheet can name: an envoy signal or an atlas marker. */
+    signal: { number: number; owner_username: string } | null
     roster: DwellerShort[]
     partyLoading?: boolean
     busy?: boolean
     error?: string | null
-    durationMinutes: number
+    durationMinutes?: number
     maxParty?: number
+    /** Survival vaults can kill raiders; standard vaults only wound them. */
+    lethal?: boolean
   }>(),
-  { partyLoading: false, busy: false, error: null, maxParty: 3 }
+  { partyLoading: false, busy: false, error: null, maxParty: 3, durationMinutes: 30, lethal: true }
 )
 
 const emit = defineEmits<{ 'update:open': [open: boolean]; confirm: [dwellerIds: string[]] }>()
@@ -90,7 +92,14 @@ function close(): void {
         <p class="text-xs font-bold tracking-[0.12em] text-warning">TERMS</p>
         <p class="mt-2 text-sm leading-6 text-theme-primary/80">
           Your raiders leave their posts for {{ durationMinutes }} minutes. The defenders at the
-          door take the hit first. Raiders can die; the vault keeps what they bring back.
+          door take the hit first.
+          <template v-if="lethal">
+            Raiders from this vault can die, and defenders die if theirs is set to survival.
+          </template>
+          <template v-else>
+            Raiders from this vault come home wounded, never killed; defenders die only if their
+            vault is set to survival.
+          </template>
         </p>
       </div>
 

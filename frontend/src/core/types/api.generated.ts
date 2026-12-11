@@ -5807,6 +5807,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/raids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Raids
+         * @description This vault's raids in both directions; due raids settle before the list is read.
+         */
+        get: operations["list_raids_api_v1_vaults__vault_id__raids_get"];
+        put?: never;
+        /**
+         * Launch Raid
+         * @description Launch a raid against a vault found on the atlas; the raid declares the war.
+         */
+        post: operations["launch_raid_api_v1_vaults__vault_id__raids_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -11504,6 +11528,18 @@ export interface components {
              * @default false
              */
             is_mine: boolean;
+            /**
+             * Raidable
+             * @default false
+             */
+            raidable: boolean;
+            /** Raid Blocked Reason */
+            raid_blocked_reason?: string | null;
+            /**
+             * Vault Mode
+             * @default standard
+             */
+            vault_mode: string;
         };
         /**
          * PopulationBucket
@@ -13394,6 +13430,8 @@ export interface components {
             last_exit_request_at?: string | null;
             /** Arena Morale Awarded At */
             arena_morale_awarded_at?: string | null;
+            /** Shielded Until */
+            shielded_until?: string | null;
         };
         /** VaultCreate */
         VaultCreate: {
@@ -23432,6 +23470,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvoyConfigRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_raids_api_v1_vaults__vault_id__raids_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launch_raid_api_v1_vaults__vault_id__raids_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaidCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidRead"];
                 };
             };
             /** @description Validation Error */

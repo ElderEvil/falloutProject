@@ -31,6 +31,7 @@ function mountModal(props: {
   vault: VaultWithNumbers | null
   marker?: PlayerVaultMarkerRead | null
   loading?: boolean
+  raidsEnabled?: boolean
 }) {
   return mount(VaultInfoModal, {
     props,
@@ -142,5 +143,58 @@ describe('VaultInfoModal', () => {
 
     expect(wrapper.emitted('update:open')).toEqual([[false]])
     expect(wrapper.findComponent(TerminalModal).props('open')).toBe(false)
+  })
+
+  it('offers the raid action for another player\u2019s raidable vault', () => {
+    const wrapper = mountModal({
+      open: true,
+      vault: null,
+      marker: createMarker({ raidable: true, raid_blocked_reason: null }),
+      raidsEnabled: true,
+    })
+
+    const raid = wrapper.findAll('button').find((button) => button.text().includes('Raid this vault'))
+    expect(raid).toBeTruthy()
+    expect(raid!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('disables the raid action and shows the server\u2019s reason', () => {
+    const wrapper = mountModal({
+      open: true,
+      vault: null,
+      marker: createMarker({ raidable: false, raid_blocked_reason: 'Shielded for 4 h.' }),
+      raidsEnabled: true,
+    })
+
+    const raid = wrapper.findAll('button').find((button) => button.text().includes('Raid this vault'))
+    expect(raid!.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('Shielded for 4 h.')
+  })
+
+  it('emits raid when the action is used', async () => {
+    const wrapper = mountModal({
+      open: true,
+      vault: null,
+      marker: createMarker({ raidable: true }),
+      raidsEnabled: true,
+    })
+
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Raid this vault'))!
+      .trigger('click')
+
+    expect(wrapper.emitted('raid')).toEqual([[]])
+  })
+
+  it('hides the raid action while diplomacy ships dark', () => {
+    const wrapper = mountModal({
+      open: true,
+      vault: null,
+      marker: createMarker({ raidable: true }),
+      raidsEnabled: false,
+    })
+
+    expect(wrapper.text()).not.toContain('Raid this vault')
   })
 })

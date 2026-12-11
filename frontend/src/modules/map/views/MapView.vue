@@ -14,6 +14,7 @@ import { isMature, type DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useGroupColors } from '@/core/composables/useGroupColors'
 import { useToast } from '@/core/composables/useToast'
 import { notifyErrorOnce, getErrorMessage } from '@/core/utils/errorHandler'
+import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import SidePanel from '@/core/components/common/SidePanel.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'
@@ -32,6 +33,10 @@ import WorldMap from '../components/WorldMap.vue'
 import MarkerDetailModal from '../components/MarkerDetailModal.vue'
 import CombatZonePanel from '@/modules/combat-zone/components/CombatZonePanel.vue'
 import VaultInfoModal from '../components/VaultInfoModal.vue'
+import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
+import { envoyService } from '@/modules/envoy/services/envoyService'
+import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
+import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
 import DwellerMarkerPopover from '../components/DwellerMarkerPopover.vue'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import type {
@@ -219,6 +224,89 @@ function handlePlayerVaultInfo(marker: PlayerVaultMarkerRead) {
   vaultInfoMarker.value = marker
   vaultInfoLoading.value = false
   showVaultInfo.value = true
+}
+
+// ── Raid sheet ───────────────────────────────────────────────────────
+// The atlas marker is the only door: find a vault, open its panel, send a party.
+// The launch also declares the war, which the backend does in one transaction.
+const featureFlags = useFeatureFlagsStore()
+const raidTarget = ref<PlayerVaultMarkerRead | null>(null)
+const raidOpen = ref(false)
+const raidBusy = ref(false)
+const raidPartyLoading = ref(false)
+const raidError = ref<string | null>(null)
+// The filtered roster page is not the raid roster: a search, a status filter or a
+// page in the dweller list hides adults a player is entitled to send. The complete
+// set is what the sheet offers, matching how the Envoy terminal builds its party.
+const raidRoster = computed(() => dwellerStore.allDwellers.filter(canDepartToWasteland))
+// The server owns the party cap and the travel time; ask it once instead of
+// letting the sheet invent numbers that the launch would then contradict.
+const raidLimits = ref<{ maxParty: number; durationMinutes: number } | null>(null)
+
+async function loadRaidLimits(id: string): Promise<void> {
+  if (raidLimits.value) return
+  try {
+    const config = await envoyService.config(id)
+    raidLimits.value = {
+      maxParty: config.raid_party_max,
+      durationMinutes: config.raid_duration_minutes,
+    }
+  } catch {
+    // The sheet keeps its documented defaults; the launch is still judged by the server.
+  }
+}
+
+async function openRaidFromPanel(): Promise<void> {
+  const marker = vaultInfoMarker.value
+  const id = vaultId.value
+  if (!marker?.raidable || !id) return
+  raidTarget.value = marker
+  raidError.value = null
+  raidOpen.value = true
+  void loadRaidLimits(id)
+  // The atlas route does not hydrate the vault roster, and a party sheet without
+  // one is a dead end. Load it on demand instead of showing an empty list.
+  if (raidPartyLoading.value || dwellerStore.allDwellersLoadedVaultId === id) return
+  raidPartyLoading.value = true
+  try {
+    await dwellerStore.fetchAllDwellers(id)
+  } finally {
+    raidPartyLoading.value = false
+  }
+  // fetchAllDwellers reports failures through the cache, not by throwing, so a
+  // dead request would otherwise leave the sheet empty with nothing said.
+  if (dwellerStore.allDwellersLoadedVaultId !== id)
+    raidError.value = 'Could not load your roster. Close this and try again.'
+}
+
+async function confirmRaid(dwellerIds: string[]): Promise<void> {
+  const target = raidTarget.value
+  const sourceVaultId = vaultId.value
+  if (!target || !sourceVaultId || raidBusy.value) return
+  raidBusy.value = true
+  raidError.value = null
+  try {
+    const raid = await envoyService.launchRaid(sourceVaultId, target.vault_id, dwellerIds)
+    raidOpen.value = false
+    raidTarget.value = null
+    // A vault switch during the launch would make every one of these a lie on the
+    // vault now on screen, so the outcome only applies to the vault that sent it.
+    if (vaultId.value !== sourceVaultId) return
+    // The panel behind the sheet still offers the raid it just sent: close it and
+    // re-read the atlas so every marker carries the new field state.
+    showVaultInfo.value = false
+    selectedMarkerId.value = null
+    void mapStore.refreshMap(sourceVaultId).catch(() => {})
+    const eta = formatDuration(computeRemainingSeconds(raid.resolves_at, Date.now()), {
+      omitZeroHours: true,
+      rounding: 'round',
+    })
+    toast.success(`Raid sent to VAULT ${target.number} — the party is back in ${eta}`)
+  } catch (error) {
+    if (vaultId.value === sourceVaultId) raidError.value = getErrorMessage(error)
+  } finally {
+    raidBusy.value = false
+  }
 }
 
 // Explorer tracking: active runs projected onto the map. Dispatched runs mark
@@ -798,6 +886,20 @@ const hasNoData = computed(
             :vault="vaultInfoVault"
             :marker="vaultInfoMarker"
             :loading="vaultInfoLoading"
+            :raids-enabled="featureFlags.vaultDiplomacy"
+            @raid="openRaidFromPanel"
+          />
+          <RaidDialog
+            v-model:open="raidOpen"
+            :signal="raidTarget"
+            :roster="raidRoster"
+            :party-loading="raidPartyLoading"
+            :busy="raidBusy"
+            :error="raidError"
+            :max-party="raidLimits?.maxParty ?? 3"
+            :duration-minutes="raidLimits?.durationMinutes ?? 30"
+            :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
+            @confirm="confirmRaid"
           />
         </PageContentRail>
       </div>

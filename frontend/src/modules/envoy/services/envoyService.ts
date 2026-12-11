@@ -22,9 +22,9 @@ export const envoyService = {
   /** A declaration is an act, not an offer: the relation comes back at WAR. */
   declareWar: (vaultId: string, targetVaultId: string) =>
     apiPost<EnvoyRelation>(`${base(vaultId)}/declare`, { target_vault_id: targetVaultId }),
-  /** Send a raid party at a belligerent; the server freezes the defence and the loot. */
+  /** Send a raid party at a vault found on the atlas; the launch is also the declaration of war. */
   launchRaid: (vaultId: string, targetVaultId: string, dwellerIds: string[]) =>
-    apiPost<Raid>(`${base(vaultId)}/raids`, {
+    apiPost<Raid>(`/api/v1/vaults/${vaultId}/raids`, {
       target_vault_id: targetVaultId,
       dweller_ids: dwellerIds,
     }),

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.100.2 (2026-12-11)
+
+### Bug Fixes
+
+* **rewards:** keep a chem grant inside the 15-unit ceiling 731fbec
+
 ## 3.100.1 (2026-12-11)
 
 ### Bug Fixes

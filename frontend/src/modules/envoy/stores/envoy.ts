@@ -20,15 +20,24 @@ function errorStatus(error: unknown): number | null {
   return null
 }
 
-/** incoming hails first, then reachable vaults by distance, then the rest by distance. */
+/** When this pair last filed or answered anything; 0 for a vault never in touch. */
+function lastHeard(signal: EnvoySignal): number {
+  return signal.last_activity ? Date.parse(signal.last_activity) : 0
+}
+
+/** A hail waiting on you first, then whoever was last heard from, then the reachable, then the near. */
 function rank(signal: EnvoySignal): number {
-  if (signal.incoming_hail) return 0
-  return signal.can_hail ? 1 : 2
+  return signal.incoming_hail ? 0 : 1
 }
 
 function compareSignals(first: EnvoySignal, second: EnvoySignal): number {
   const byRank = rank(first) - rank(second)
   if (byRank !== 0) return byRank
+  // Activity outranks distance: an ally you traded with this morning sits above a nearer stranger.
+  const byActivity = lastHeard(second) - lastHeard(first)
+  if (byActivity !== 0) return byActivity
+  const byReach = Number(!first.can_hail) - Number(!second.can_hail)
+  if (byReach !== 0) return byReach
   const firstDistance = first.distance ?? Number.POSITIVE_INFINITY
   const secondDistance = second.distance ?? Number.POSITIVE_INFINITY
   if (firstDistance !== secondDistance) return firstDistance - secondDistance

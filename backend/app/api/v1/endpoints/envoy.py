@@ -44,7 +44,7 @@ async def list_envoy_signals(
 ) -> list[EnvoySignalRead]:
     """List every live vault with this vault's relation and radio range."""
     await get_user_vault_or_403(vault_id, user, db_session)
-    return await envoy_service.list_signals(db_session, vault_id)
+    return await envoy_service.list_signals(db_session, vault_id, viewer=user)
 
 
 @router.post("/hail", response_model=EnvoyFilingRead, status_code=status.HTTP_201_CREATED)

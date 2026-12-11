@@ -1477,6 +1477,14 @@ class DiplomacyConfig(BaseSettings):
     hail_radius: float = Field(
         default=2.0, ge=0.0, description="Map units a dweller must have visited near a slot to hail it"
     )
+    discovery_radius: float = Field(
+        default=12.0,
+        ge=0.0,
+        description=(
+            "Map units within which a place a dweller visited marks a vault as found; roughly one "
+            "atlas cell, so exploring next door reveals the neighbour"
+        ),
+    )
     filing_ttl_hours: int = Field(default=48, ge=1, description="Hours a filing waits for an answer")
     refusal_lock_hours: int = Field(default=24, ge=0, description="Hours a refused filing kind stays locked")
     repropose_hours: int = Field(default=72, ge=1, description="Hours before a refused filing is free to propose again")

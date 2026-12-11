@@ -2,11 +2,11 @@
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
-import { Input } from '@/core/components/ui/input'
-import { Label } from '@/core/components/ui/label'
+import ItemIcon from '@/core/components/common/ItemIcon.vue'
 import { useCountdown } from '@/core/composables/useCountdown'
-import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
+import { computeRemainingSeconds } from '@/core/utils/time'
 import type { CaravanState, CaravanStockLine } from '../services/caravanService'
+import { formatCountdown } from '../utils/countdown'
 
 /** The shop itself: the trader, the cart and the caps. Pure presentation — the page owns the data. */
 const props = defineProps<{ state: CaravanState; busyItem?: string | null }>()
@@ -25,15 +25,12 @@ const { secondsLeft: untilDeparture } = useCountdown(departureSeconds)
 const { secondsLeft: untilArrival } = useCountdown(arrivalSeconds)
 
 const inTown = computed(() => props.state.status === 'in_town' && props.state.merchant !== null)
-const departureLabel = computed(() =>
-  untilDeparture.value <= 0
-    ? 'packing up'
-    : formatDuration(untilDeparture.value, { omitZeroHours: true, suffix: 'left' })
+// Bare durations: the sentence already says "Leaves in", so a "left" suffix would read twice.
+const departureRemaining = computed(() =>
+  untilDeparture.value <= 0 ? 'packing up' : formatCountdown(untilDeparture.value)
 )
-const arrivalLabel = computed(() =>
-  untilArrival.value <= 0
-    ? 'due any moment'
-    : formatDuration(untilArrival.value, { omitZeroHours: true, suffix: 'away' })
+const arrivalRemaining = computed(() =>
+  untilArrival.value <= 0 ? 'due any moment' : formatCountdown(untilArrival.value)
 )
 
 function quantityFor(line: CaravanStockLine): number {
@@ -48,6 +45,11 @@ function setQuantity(line: CaravanStockLine, value: number): void {
   )
 }
 
+/** "Stimpak · common · stimpak" says the name twice; the type only earns its place when it differs. */
+function showsType(line: CaravanStockLine): boolean {
+  return line.item_type.toLowerCase() !== line.item_name.toLowerCase()
+}
+
 function canAfford(line: CaravanStockLine): boolean {
   return line.remaining > 0 && props.state.bottle_caps >= line.unit_price * quantityFor(line)
 }
@@ -55,6 +57,15 @@ function canAfford(line: CaravanStockLine): boolean {
 function buy(line: CaravanStockLine): void {
   emit('buy', line.item_name, quantityFor(line))
 }
+
+/** A merchant titled "chems and meds" should not also be introduced as trading in chems. */
+const specialtyLine = computed(() => {
+  const title = props.state.merchant?.title?.toLowerCase() ?? ''
+  const specialty = props.state.merchant?.specialty ?? ''
+  return specialty && !title.includes(specialty.toLowerCase())
+    ? `${props.state.merchant?.title} · trades in ${specialty}`
+    : (props.state.merchant?.title ?? '')
+})
 
 const rarityTone: Record<string, string> = {
   common: 'text-terminal-green/60',
@@ -65,78 +76,90 @@ const rarityTone: Record<string, string> = {
 </script>
 
 <template>
-  <div
-    v-if="!inTown"
-    class="rounded border-2 border-terminal-green/30 bg-surface-raised p-8 text-center"
-  >
-    <Icon
-      icon="mdi:road-variant"
-      class="mx-auto mb-3 h-8 w-8 text-terminal-green/40"
-      ariaHidden="true"
-    />
-    <p class="text-terminal-green/80">The road is empty.</p>
-    <p class="mt-2 text-sm text-terminal-green/60">
-      Next caravan arrives in <span class="font-bold text-terminal-green">{{ arrivalLabel }}</span>
+  <div v-if="!inTown" class="rounded border-2 border-terminal-green/30 bg-surface-raised px-6 py-5">
+    <p class="flex items-center gap-2 font-bold">
+      <Icon icon="mdi:road-variant" class="h-5 w-5 text-terminal-green/40" ariaHidden="true" />
+      The road is empty.
+    </p>
+    <p class="mt-1 text-sm text-terminal-green/60">
+      Next caravan arrives in
+      <span class="font-bold text-terminal-green">{{ arrivalRemaining }}</span>
     </p>
   </div>
 
   <template v-else-if="state.merchant">
-    <div class="rounded border-2 border-terminal-green/40 bg-surface-raised p-6">
-      <div class="flex flex-wrap items-baseline gap-3">
-        <h2 class="text-2xl font-bold">{{ state.merchant.name }}</h2>
-        <span
-          class="inline-flex items-center gap-1.5 rounded border border-terminal-green/40 px-2 py-0.5 text-xs font-bold tracking-[0.12em]"
+    <!-- The trader, in one strip: who, what, how long, how much. -->
+    <div class="w-full max-w-3xl rounded border-2 border-terminal-green/40 bg-surface-raised p-4">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Icon
+          icon="mdi:truck-delivery"
+          class="h-8 w-8 shrink-0 text-terminal-green/80"
+          ariaHidden="true"
+        />
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-baseline gap-2">
+            <h2 class="text-xl leading-tight font-bold">{{ state.merchant.name }}</h2>
+            <span
+              class="inline-flex items-center gap-1 rounded border border-terminal-green/40 px-1.5 py-px text-[10px] font-bold tracking-[0.12em]"
+            >
+              <Icon icon="mdi:access-point" class="h-3 w-3" ariaHidden="true" />
+              IN TOWN
+            </span>
+          </div>
+          <p class="truncate text-xs text-terminal-green/60">{{ specialtyLine }}</p>
+        </div>
+        <div
+          class="flex items-center gap-4 border-l border-terminal-green/20 pl-4 text-sm tabular-nums"
         >
-          <Icon icon="mdi:access-point" class="h-3.5 w-3.5" ariaHidden="true" />
-          IN TOWN
-        </span>
-      </div>
-      <p class="mt-1 text-sm text-terminal-green/70">{{ state.merchant.title }}</p>
-      <div class="mt-4 flex flex-wrap gap-6 text-sm">
-        <span class="flex items-center gap-1.5">
-          <Icon icon="mdi:tag-outline" class="h-4 w-4 text-terminal-green/60" ariaHidden="true" />
-          Trades in <strong class="ml-1">{{ state.merchant.specialty }}</strong>
-        </span>
-        <span class="flex items-center gap-1.5">
-          <Icon icon="mdi:clock-outline" class="h-4 w-4 text-terminal-green/60" ariaHidden="true" />
-          Leaves in <strong class="ml-1">{{ departureLabel }}</strong>
-        </span>
-        <span class="flex items-center gap-1.5">
-          <Icon icon="mdi:coins" class="h-4 w-4 text-(--color-caps)" ariaHidden="true" />
-          <strong>{{ state.bottle_caps }}</strong> caps
-        </span>
+          <span class="flex items-center gap-1.5" title="Time until the cart leaves">
+            <Icon
+              icon="mdi:clock-outline"
+              class="h-4 w-4 text-terminal-green/60"
+              ariaHidden="true"
+            />
+            Leaves in <strong>{{ departureRemaining }}</strong>
+          </span>
+          <span class="flex items-center gap-1.5" title="Caps on hand">
+            <Icon icon="mdi:coins" class="h-4 w-4 text-(--color-caps)" ariaHidden="true" />
+            <strong>{{ state.bottle_caps }}</strong>
+          </span>
+        </div>
       </div>
     </div>
 
-    <div class="rounded border-2 border-terminal-green/40 bg-surface-raised">
-      <div
-        class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-3 border-b border-terminal-green/20 px-4 py-2 text-xs font-bold tracking-[0.14em] text-terminal-green/50"
-      >
-        <span>ON THE CART</span>
-        <span class="text-right">LEFT</span>
-        <span class="text-right">EACH</span>
-        <span class="w-[104px]" />
-      </div>
-
+    <!-- The cart: picture, name, price, count, buy — nothing else. -->
+    <div class="w-full max-w-3xl rounded border-2 border-terminal-green/40 bg-surface-raised">
       <ul>
         <li
-          v-for="(line, index) in state.stock"
+          v-for="line in state.stock"
           :key="line.item_name"
-          class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-3 border-b border-terminal-green/10 px-4 py-3 last:border-b-0"
+          class="grid grid-cols-[3rem_minmax(0,1fr)_3.5rem_4.5rem_auto_auto] items-center gap-3 border-b border-terminal-green/10 px-4 py-2.5 last:border-b-0"
           :class="{ 'opacity-40': line.remaining === 0 }"
         >
-          <div class="min-w-0">
-            <p class="truncate font-bold">{{ line.item_name }}</p>
-            <p class="text-xs">
+          <ItemIcon
+            :item="{ name: line.item_name, image_url: line.image_url }"
+            :item-type="line.item_type"
+            :alt="line.item_name"
+            img-class="h-12 w-12 object-contain"
+            icon-class="h-8 w-8 text-terminal-green/70"
+          />
+
+          <div class="flex min-w-0 items-baseline gap-3">
+            <p class="min-w-0 truncate leading-tight font-bold">{{ line.item_name }}</p>
+            <span class="shrink-0 text-xs text-terminal-green/60">
               <span :class="rarityTone[line.rarity] ?? 'text-terminal-green/60'">{{
                 line.rarity
               }}</span>
-              <span class="text-terminal-green/40"> · {{ line.item_type }}</span>
-            </p>
+              <template v-if="showsType(line)"> · {{ line.item_type }}</template>
+            </span>
           </div>
 
-          <span class="text-right text-sm tabular-nums">
-            {{ line.remaining }}<span class="text-terminal-green/40">/{{ line.quantity }}</span>
+          <span
+            class="text-right text-xs tabular-nums"
+            :class="line.remaining === 0 ? 'text-terminal-green/40' : 'text-terminal-green/75'"
+            :title="`${line.remaining} of ${line.quantity} left on the cart`"
+          >
+            {{ line.remaining }}/{{ line.quantity }}
           </span>
 
           <span class="flex items-center justify-end gap-1 text-sm tabular-nums">
@@ -144,27 +167,50 @@ const rarityTone: Record<string, string> = {
             {{ line.unit_price }}
           </span>
 
-          <div class="flex w-[104px] items-center justify-end gap-2">
-            <Label :for="`caravan-qty-${index}`" class="sr-only">
-              Quantity of {{ line.item_name }}
-            </Label>
-            <Input
-              :id="`caravan-qty-${index}`"
-              type="number"
-              :disabled="line.remaining === 0"
-              :model-value="String(quantityFor(line))"
-              class="w-12 px-1 py-1 text-right text-sm tabular-nums"
-              @update:model-value="setQuantity(line, Number($event))"
-            />
-            <Button size="sm" :disabled="!canAfford(line) || !!busyItem" @click="buy(line)">
-              {{ line.remaining === 0 ? 'SOLD' : 'BUY' }}
+          <!-- A plain stepper: a number input here grew browser spinners nobody could hit. -->
+          <div
+            class="flex h-9 items-stretch overflow-hidden rounded border border-terminal-green/40"
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="h-full w-7 rounded-none px-0 text-base leading-none hover:bg-terminal-green/10 disabled:text-terminal-green/45"
+              :disabled="line.remaining === 0 || quantityFor(line) <= 1"
+              :aria-label="`One fewer ${line.item_name}`"
+              @click="setQuantity(line, quantityFor(line) - 1)"
+            >
+              −
+            </Button>
+            <span class="flex w-7 items-center justify-center text-sm tabular-nums">{{
+              quantityFor(line)
+            }}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="h-full w-7 rounded-none px-0 text-base leading-none hover:bg-terminal-green/10 disabled:text-terminal-green/45"
+              :disabled="line.remaining === 0 || quantityFor(line) >= line.remaining"
+              :aria-label="`One more ${line.item_name}`"
+              @click="setQuantity(line, quantityFor(line) + 1)"
+            >
+              +
             </Button>
           </div>
+
+          <Button
+            size="sm"
+            class="h-9 w-16"
+            :disabled="!canAfford(line) || !!busyItem"
+            @click="buy(line)"
+          >
+            {{ line.remaining === 0 ? 'SOLD' : 'BUY' }}
+          </Button>
         </li>
       </ul>
     </div>
 
-    <p class="text-xs text-terminal-green/40">
+    <p class="max-w-3xl text-xs text-terminal-green/40">
       Caps leave at the sale; nothing is reserved while the cart is open. The trader keeps the shelf
       until departure.
     </p>

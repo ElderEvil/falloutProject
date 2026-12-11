@@ -8,6 +8,7 @@ import pytest_asyncio
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.enums import JunkTypeEnum
 from app.core.game_config import game_config
 from app.models.caravan_visit import CaravanVisit
 from app.models.dweller import Dweller
@@ -313,6 +314,34 @@ async def test_buy_refuses_when_away_unknown_over_remaining_or_unaffordable(
     with pytest.raises(ValidationException, match="not in town"):
         await visit_service.buy(async_session, caravan_vault, line["item_name"], 1)
     assert await visit_service.current_visit(async_session, caravan_vault) is None
+
+
+async def test_cart_images_read_the_catalogue_row_and_skip_chems(
+    async_session: AsyncSession,
+) -> None:
+    art = "https://example.test/bent-tin-can.png"
+    async_session.add(
+        Junk(
+            name="Bent tin can",
+            rarity="common",
+            value=1,
+            image_url=art,
+            junk_type=JunkTypeEnum.STEEL,
+            description="Dented beyond use",
+        )
+    )
+    await async_session.commit()
+
+    images = await visit_service._cart_images(
+        async_session,
+        [
+            {"item_name": "Bent tin can", "item_type": "junk"},
+            {"item_name": "Stimpak", "item_type": "stimpak"},
+        ],
+    )
+
+    # A chem has no catalogue row: the cart falls back to its glyph rather than a broken picture.
+    assert images == {"Bent tin can": art}
 
 
 @pytest.mark.usefixtures("default_world_snapshot")

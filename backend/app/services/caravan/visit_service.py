@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
+from app.crud import junk, outfit, weapon
 from app.crud.caravan_visit import caravan_visit_crud
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.storage import storage as storage_crud
@@ -110,6 +111,23 @@ async def current_visit(db_session: AsyncSession, vault: Vault) -> CaravanVisit 
     return visit
 
 
+#: The catalogue behind each cart line's art. Chems have none and fall back to a glyph.
+_IMAGE_CRUD: dict[str, Any] = {"weapon": weapon, "outfit": outfit, "junk": junk}
+
+
+async def _cart_images(db_session: AsyncSession, lines: list[dict[str, Any]]) -> dict[str, str | None]:
+    """Picture per SKU, read off the catalogue row the cart was drawn from: one query per item type."""
+    names_by_type: dict[str, set[str]] = {}
+    for line in lines:
+        item_type = str(line["item_type"])
+        if item_type in _IMAGE_CRUD:
+            names_by_type.setdefault(item_type, set()).add(str(line["item_name"]))
+    images: dict[str, str | None] = {}
+    for item_type, names in names_by_type.items():
+        images.update(await _IMAGE_CRUD[item_type].image_urls_by_name(db_session, sorted(names)))
+    return images
+
+
 async def state(db_session: AsyncSession, vault: Vault) -> CaravanVisitStateRead:
     """The page payload: the trader, the shelf with remaining counts, and the next arrival."""
     visit = await current_visit(db_session, vault)
@@ -121,6 +139,7 @@ async def state(db_session: AsyncSession, vault: Vault) -> CaravanVisitStateRead
             next_arrival_at=schedule.arrival,
             bottle_caps=vault.bottle_caps,
         )
+    images = await _cart_images(db_session, visit.stock)
     return CaravanVisitStateRead(
         status="in_town",
         merchant=_merchant_read(visit.merchant_id),
@@ -134,6 +153,7 @@ async def state(db_session: AsyncSession, vault: Vault) -> CaravanVisitStateRead
                 quantity=line["quantity"],
                 remaining=line["quantity"] - visit.sold.get(line["item_name"], 0),
                 unit_price=line["unit_price"],
+                image_url=images.get(str(line["item_name"])),
             )
             for line in visit.stock
         ],

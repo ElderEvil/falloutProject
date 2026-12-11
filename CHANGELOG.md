@@ -2,6 +2,8 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.102.4 (2026-12-11)
+
 ## 3.102.3 (2026-12-11)
 
 ### Bug Fixes

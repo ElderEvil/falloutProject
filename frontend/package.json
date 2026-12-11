@@ -1,6 +1,6 @@
 {
   "name": "frontend",
-  "version": "3.102.3",
+  "version": "3.102.4",
   "private": true,
   "type": "module",
   "scripts": {

@@ -133,7 +133,7 @@
         "reward_chance": 1.0,
         "item_data": {"name": "Combat shotgun", "item_type": "weapon", "rarity": "rare"}
       },
-      {"reward_type": "CAPS", "reward_data": {"amount": 3000}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 1200}, "reward_chance": 1.0}
     ]
   },
   {

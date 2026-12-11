@@ -12,19 +12,12 @@ import type { UserProfile } from '@/models/profile'
 
 vi.mock('@/core/plugins/axios')
 
-const mockProfile: UserProfile = {
-  id: 'profile-123',
-  user_id: 'user-123',
-  bio: 'Test bio',
-  avatar_url: 'https://example.com/avatar.jpg',
-  preferences: { theme: 'dark' },
-  total_dwellers_created: 10,
-  total_caps_earned: 500,
-  total_explorations: 5,
-  total_rooms_built: 8,
-  created_at: '2023-01-01T00:00:00Z',
-  updated_at: '2023-01-02T00:00:00Z',
-}
+const mockProfile: UserProfile = Object.assign(
+  { id: 'profile-123', user_id: 'user-123', bio: 'Test bio', preferences: { theme: 'dark' } },
+  { avatar_url: 'https://example.com/avatar.jpg' },
+  { total_dwellers_created: 10, total_caps_earned: 500, total_explorations: 5 },
+  { total_rooms_built: 8, created_at: '2023-01-01T00:00:00Z', updated_at: '2023-01-02T00:00:00Z' }
+)
 
 /** A profile whose notification digest can be toggled per category. */
 const notificationProfile = (): UserProfile => ({
@@ -34,7 +27,8 @@ const notificationProfile = (): UserProfile => ({
 
 const switchByLabel = (wrapper: VueWrapper, label: string) =>
   wrapper.find(`button[role="switch"][aria-label="${label}"]`)
-
+const pressed = (wrapper: VueWrapper, label: string) =>
+  wrapper.find(`[aria-label="${label}"]`).attributes('aria-pressed')
 const activePanel = (wrapper: VueWrapper) =>
   wrapper.get('[role="tabpanel"][data-state="active"]').text()
 
@@ -50,47 +44,45 @@ describe('PreferencesView', () => {
       routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }],
     })
     await router.push('/preferences')
-    const { toasts } = useToast()
-    toasts.value = []
-    vi.mocked(axios.put).mockImplementation(async (_url, data) => {
-      const store = useProfileStore()
-      return {
-        data: {
-          ...(store.profile as UserProfile),
-          preferences: (data as { preferences: Record<string, unknown> }).preferences,
-        },
-      }
-    })
+    useToast().toasts.value = []
+    // Echo the submitted preferences back the way the API does.
+    vi.mocked(axios.put).mockImplementation(async (_url, data) => ({
+      data: {
+        ...(useProfileStore().profile as UserProfile),
+        preferences: (data as { preferences: Record<string, unknown> }).preferences,
+      },
+    }))
   })
 
-  /** Mount with the standard stubs and wait for the next tick. */
-  async function mountView(stubs: Record<string, unknown> = {}, settle = false) {
-    const wrapper = mount(PreferencesView, {
+  /** Mount with the standard stubs, optionally replacing one of them. */
+  async function mountView(stubs: Record<string, unknown> = {}) {
+    return mount(PreferencesView, {
       global: {
         plugins: [router],
         stubs: { SidePanel: true, Icon: true, PageNavigation: true, ...stubs },
       },
     })
-    if (settle) await flushPromises()
-    return wrapper
   }
 
   /** Route to a tab first, then mount — the view reads the tab from the query. */
-  async function mountAt(query: string, stubs: Record<string, unknown> = {}) {
+  async function mountAt(query: string) {
     await router.push(`/preferences${query}`)
-    return mountView(stubs)
+    return mountView()
+  }
+
+  /** A profile with a clean notification digest, opened on the notifications tab. */
+  async function mountNotifications() {
+    useProfileStore().profile = notificationProfile()
+    return mountAt('?tab=notifications')
   }
 
   it.each([
-    ['sound', 'Sound Enabled'],
-    ['notifications', 'Notification Preferences'],
-    ['gameplay', 'Automatically pause when an incident starts'],
-  ])('opens a direct link to %s', async (tab, text) => {
+    ['sound', 'Sound', 'Sound Enabled'],
+    ['notifications', 'Notifications', 'Notification Preferences'],
+    ['gameplay', 'Gameplay', 'Automatically pause when an incident starts'],
+  ])('opens a direct link to %s', async (tab, label, text) => {
     const wrapper = await mountAt(`?tab=${tab}`)
-
-    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe(
-      tab.charAt(0).toUpperCase() + tab.slice(1)
-    )
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe(label)
     expect(activePanel(wrapper)).toContain(text)
     expect(activePanel(wrapper)).not.toContain('Color Theme')
     wrapper.unmount()
@@ -98,13 +90,11 @@ describe('PreferencesView', () => {
 
   it('keeps other query parameters when switching tabs and follows route changes', async () => {
     const wrapper = await mountAt('?vault=vault-123')
-
     await wrapper
       .findAll('[role="tab"]')
       .find((tab) => tab.text() === 'Sound')!
       .trigger('mousedown')
     await flushPromises()
-
     expect(router.currentRoute.value.query).toEqual({ vault: 'vault-123', tab: 'sound' })
     expect(activePanel(wrapper)).toContain('Sound Enabled')
 
@@ -117,7 +107,6 @@ describe('PreferencesView', () => {
 
   it('falls back to Appearance for an unknown tab', async () => {
     const wrapper = await mountAt('?tab=unknown')
-
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe('Appearance')
     expect(activePanel(wrapper)).toContain('Color Theme')
     wrapper.unmount()
@@ -126,7 +115,6 @@ describe('PreferencesView', () => {
   it('shows saved volume levels but disables audio controls while muted', async () => {
     audioManager.setMuted(true)
     const wrapper = await mountAt('?tab=sound')
-
     const sliders = wrapper.findAllComponents({ name: 'Slider' })
     expect(sliders).toHaveLength(4)
     for (const slider of sliders) expect(slider.props('disabled')).toBe(true)
@@ -137,7 +125,6 @@ describe('PreferencesView', () => {
   it('provides one-percent volume adjustments', async () => {
     audioManager.setMuted(false)
     const wrapper = await mountAt('?tab=sound')
-
     const sliders = wrapper.findAllComponents({ name: 'Slider' })
     expect(sliders).toHaveLength(4)
     for (const slider of sliders) expect(slider.props('step')).toBe(0.01)
@@ -149,12 +136,10 @@ describe('PreferencesView', () => {
     audioManager.setMuted(false)
     audioManager.setAlarmEnabled(true)
     const wrapper = await mountAt('?tab=sound')
-
     const toggle = switchByLabel(wrapper, 'Toggle incident alarm')
     expect(toggle.attributes('aria-checked')).toBe('true')
 
     await toggle.trigger('click')
-
     expect(audioManager.alarmEnabled).toBe(false)
     expect(audioManager.muted).toBe(false)
     expect(toggle.attributes('aria-checked')).toBe('false')
@@ -166,34 +151,28 @@ describe('PreferencesView', () => {
   it('saves the optional pause-on-incident preference', async () => {
     useProfileStore().profile = { ...mockProfile, preferences: {} }
     const wrapper = await mountAt('?tab=gameplay')
-
     const toggle = switchByLabel(wrapper, 'Automatically pause when an incident starts')
     expect(toggle.attributes('aria-checked')).toBe('false')
 
     await toggle.trigger('click')
     await flushPromises()
-
     expect(useProfileStore().profile?.preferences?.pause_on_incident).toBe(true)
     expect(toggle.attributes('aria-checked')).toBe('true')
   })
 
   it('passes the persisted selection to the vault sidebar after a refresh', async () => {
     useVaultStore().selectedVaultId = 'vault-123'
-
-    const wrapper = await mountView({
-      SidePanel: {
-        props: ['vaultId'],
-        template: '<div data-testid="side-panel" :data-vault="vaultId" />',
-      },
-    })
-
+    const sidePanel = {
+      props: ['vaultId'],
+      template: '<div data-testid="side-panel" :data-vault="vaultId" />',
+    }
+    const wrapper = await mountView({ SidePanel: sidePanel })
     expect(wrapper.get('[data-testid="side-panel"]').attributes('data-vault')).toBe('vault-123')
   })
 
   it('renders the grouped preferences page', async () => {
     useProfileStore().profile = mockProfile
     const wrapper = await mountView()
-
     expect(wrapper.text()).toContain('Preferences')
     expect(wrapper.text()).toContain('Appearance')
     expect(activePanel(wrapper)).not.toContain('Notification Preferences')
@@ -202,9 +181,7 @@ describe('PreferencesView', () => {
   })
 
   it('preserves both changes on rapid consecutive toggles', async () => {
-    useProfileStore().profile = notificationProfile()
-    const wrapper = await mountAt('?tab=notifications')
-
+    const wrapper = await mountNotifications()
     await switchByLabel(wrapper, 'Disable Dweller Advancement').trigger('click')
     await switchByLabel(wrapper, 'Disable Social Activity').trigger('click')
     await flushPromises()
@@ -219,22 +196,17 @@ describe('PreferencesView', () => {
   })
 
   it('reverts the toggle and toasts on save failure', async () => {
-    useProfileStore().profile = notificationProfile()
     vi.mocked(axios.put).mockRejectedValueOnce(new Error('Network error'))
-    const wrapper = await mountAt('?tab=notifications')
-
+    const wrapper = await mountNotifications()
     await switchByLabel(wrapper, 'Disable Dweller Advancement').trigger('click')
     await flushPromises()
 
     expect(switchByLabel(wrapper, 'Disable Dweller Advancement').exists()).toBe(true)
-    const { toasts } = useToast()
-    expect(toasts.value.some((toast) => toast.variant === 'error')).toBe(true)
+    expect(useToast().toasts.value.some((toast) => toast.variant === 'error')).toBe(true)
   })
 
   it('toggles from a click on the row label text', async () => {
-    useProfileStore().profile = notificationProfile()
-    const wrapper = await mountAt('?tab=notifications')
-
+    const wrapper = await mountNotifications()
     const row = wrapper
       .findAll('label.setting-row')
       .find((label) => label.text().includes('Crafting'))
@@ -251,10 +223,8 @@ describe('PreferencesView', () => {
   it('saves theme changes from the shared picker', async () => {
     useProfileStore().profile = mockProfile
     const wrapper = await mountView()
-
     await wrapper.get('[aria-label="Select Fallout: New Vegas — Amber Terminal"]').trigger('click')
     await flushPromises()
-
     expect(axios.put).toHaveBeenCalledWith('/api/v1/users/me/profile', {
       preferences: { theme: 'fnv' },
     })
@@ -263,42 +233,23 @@ describe('PreferencesView', () => {
   it('selects glow intensity through the toggle group', async () => {
     useProfileStore().profile = mockProfile
     const wrapper = await mountView()
-
     await wrapper.find('[aria-label="Set glow to Strong"]').trigger('click')
-
-    expect(wrapper.find('[aria-label="Set glow to Strong"]').attributes('aria-pressed')).toBe(
-      'true'
-    )
-    expect(wrapper.find('[aria-label="Set glow to Normal"]').attributes('aria-pressed')).toBe(
-      'false'
-    )
+    expect(pressed(wrapper, 'Set glow to Strong')).toBe('true')
+    expect(pressed(wrapper, 'Set glow to Normal')).toBe('false')
   })
 
-  it('starts the colourful-badges switch on and flips it off', async () => {
+  it.each([
+    ['colourful-badges', 'Colourful Badges', 'on'],
+    ['map-group-colors', 'Colourful Map Markers', 'off'],
+  ])('starts the %s switch %s and flips it', async (id, label, start) => {
     useProfileStore().profile = mockProfile
     const wrapper = await mountView()
-
-    const switchButton = wrapper.find('button#colourful-badges')
-    // Badges stay tinted by default; the toggle exists to go back to mono.
-    expect(wrapper.find('label[for="colourful-badges"]').text()).toContain('Colourful Badges')
-    expect(switchButton.attributes('aria-checked')).toBe('true')
-
-    await switchButton.trigger('click')
-
-    expect(switchButton.attributes('aria-checked')).toBe('false')
-  })
-
-  it('starts the map-group-colors switch off and flips it on', async () => {
-    useProfileStore().profile = mockProfile
-    const wrapper = await mountView()
-
-    const switchButton = wrapper.find('button#map-group-colors')
-    // The map reads purpose-first by default; family tints are opt-in.
-    expect(wrapper.find('label[for="map-group-colors"]').text()).toContain('Colourful Map Markers')
-    expect(switchButton.attributes('aria-checked')).toBe('false')
+    const switchButton = wrapper.find(`button#${id}`)
+    // One default is opt-out (tinted badges), the other opt-in (family map tints).
+    expect(wrapper.find(`label[for="${id}"]`).text()).toContain(label)
+    expect(switchButton.attributes('aria-checked')).toBe(start === 'on' ? 'true' : 'false')
 
     await switchButton.trigger('click')
-
-    expect(switchButton.attributes('aria-checked')).toBe('true')
+    expect(switchButton.attributes('aria-checked')).toBe(start === 'on' ? 'false' : 'true')
   })
 })

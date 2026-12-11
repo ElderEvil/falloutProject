@@ -1095,3 +1095,43 @@ dead end. Below ~0.35 the vault becomes unwinnable at 20+ dwellers rather than t
 
 **Room rushes** scale by the same multiplier (unchanged code path, new value), so rush payouts cannot
 be used to bypass the experiment.
+
+## 11. Chem cart band (2026-12-11): 3-6 units, and the fee is what the young vault pays
+
+Trial for the band introduced with the settlement ladder (#1787, PR #1791): a chems cart no longer rides the
+per-place material band (1-2) and instead draws `chem_band` (3-6) from the trade catalog.
+
+**Method.** The real ladder, not a model of it: `load_chem_band()` plus `game_config.exploration.shopping`,
+with the settlement arithmetic store -> carry -> sell replayed over every vault size and hand state in the
+band. One end-to-end run confirmed the arithmetic against the running code — a three-dweller vault with
+hands at 10/10/10 takes a three-stimpak cart with no Medbay, and the party walks in at 13/10/10, storage 0.
+
+**Effective cost of one usable stimpak** (shelf 50, settlement fee 150, buyback 25):
+
+| dwellers | hand | qty | carried | sold | caps spent | caps back | per usable stimpak |
+|---|---|---|---|---|---|---|---|
+| 2 | 0 | 3 | 3 | 0 | 300 | 0 | 100 |
+| 2 | 0 | 6 | 6 | 0 | 450 | 0 | 75 |
+| 3 | 10 | 3 | 3 | 0 | 300 | 0 | 100 |
+| 3 | 10 | 6 | 6 | 0 | 450 | 0 | 75 |
+| 6 | 15 | 3 | 0 | 3 | 300 | 75 | -225 (nothing usable) |
+| 6 | 15 | 6 | 0 | 6 | 450 | 150 | -300 (nothing usable) |
+
+**Findings.**
+
+1. The flat 150-cap fee dominates at the low end: a 3-unit cart costs 100 caps per stimpak, a 6-unit cart 75.
+   The cart is a premium tier over shelf price (50) for exactly the vaults that need it — those below
+   population 14, which cannot build the Medbay that produces chems. Three stimpaks for 300 caps is three
+   lives with no cheaper legal source, so the premium is intended, not a defect.
+2. The premium is worst on the smallest cart, so the band's top end is the fair deal. That is a deliberate
+   shape: a merchant hauling a small favor charges for the trip. Moving the floor to 4 would flatten it;
+   it was not done, because 3 units for a vault mid-crisis is still the cheapest rescue available.
+3. Chems *are* producible — `resource_manager_service` maps medbay -> stimpack — so once a vault passes the
+   population-14 gate the cart stops being a supply line and returns to being an opportunistic buy.
+4. The surplus sale (25 caps, half shelf) cannot be reached by a purchase: the counter refuses a sale no
+   dweller has room for (PR #1794). The sale exists only for medicine found on clear and salvage runs that
+   a full party cannot carry, which is the loss #1787 described. There is no buy-low/sell-high loop: 25 is
+   below the 50 shelf price, so a resale always loses half.
+
+**Decision.** Keep `chem_band` at 3-6. A regression test does not encode this: the numbers depend on the
+shelf price and the fee, both of which are config, and the ladder tests already fail if the split drifts.

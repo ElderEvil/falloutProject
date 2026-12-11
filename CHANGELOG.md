@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.102.2 (2026-12-11)
+
+### Bug Fixes
+
+* **rewards:** one rarity per authored item ([#1805](https://github.com/ElderEvil/falloutProject/issues/1805)) 48a4bd7
+
 ## 3.102.1 (2026-12-11)
 
 ### Bug Fixes

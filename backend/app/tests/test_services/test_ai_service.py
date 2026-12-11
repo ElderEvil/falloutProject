@@ -1,5 +1,7 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
+import httpx
+import openai
 import pytest
 from pydantic import ValidationError
 
@@ -42,9 +44,10 @@ def _usage(prompt: int, completion: int) -> MagicMock:
 def _agent_run(output: str, usage: MagicMock | None = None) -> MagicMock:
     result = MagicMock(output=output)
     if usage is None:
-        result.usage.side_effect = Exception("usage failed")
+        # `usage` is a property on the agent result; reading it is what can fail.
+        type(result).usage = PropertyMock(side_effect=Exception("usage failed"))
     else:
-        result.usage.return_value = usage
+        result.usage = usage
     return MagicMock(run=AsyncMock(return_value=result))
 
 
@@ -127,16 +130,24 @@ class TestInitializationDirect:
 class TestInitializeProviderRouting:
     def test_routes_to_direct(self) -> None:
         svc = _svc()
-        with patch(f"{AI}.settings") as mock_settings:
+        with (
+            patch(f"{AI}.settings") as mock_settings,
+            patch.object(svc, "_initialize_transcription_client"),
+        ):
             mock_settings.ai_provider_mode = "direct"
             svc._initialize_direct_provider = MagicMock()
             svc._initialize_provider()
         svc._initialize_direct_provider.assert_called_once()
 
     def test_routes_to_disabled(self) -> None:
-        with patch(f"{AI}.settings") as mock_settings, patch(f"{AI}.logger") as logger:
+        svc = _svc()
+        with (
+            patch(f"{AI}.settings") as mock_settings,
+            patch(f"{AI}.logger") as logger,
+            patch.object(svc, "_initialize_transcription_client"),
+        ):
             mock_settings.ai_provider_mode = "disabled"
-            _svc()._initialize_provider()
+            svc._initialize_provider()
         logger.warning.assert_called_once()
 
 
@@ -265,22 +276,84 @@ class TestGenerateSpeechFromText:
 
 class TestTranscribeAudio:
     async def test_transcribe_audio_propagates_exception(self) -> None:
-        svc = _svc(_client=MagicMock())
-        svc._client.audio.transcriptions.create.side_effect = ValueError("Whisper error")
+        svc = _svc(_transcription_client=MagicMock())
+        svc._transcription_client.audio.transcriptions.create.side_effect = ValueError("Whisper error")
         with pytest.raises(ValueError, match="Whisper error"):
             await svc.transcribe_audio(audio_bytes=b"fake")
 
     async def test_transcribe_audio_raises_without_client(self) -> None:
-        with pytest.raises(RuntimeError, match="OpenAI client not available"):
-            await _svc(_client=None).transcribe_audio(audio_bytes=b"fake")
+        with pytest.raises(RuntimeError, match="Transcription client not available"):
+            await _svc(_transcription_client=None).transcribe_audio(audio_bytes=b"fake")
 
     async def test_transcribe_audio_through_gateway_logs_debug(self) -> None:
-        svc = _svc(_client=MagicMock(), _using_gateway=True)
-        svc._client.audio.transcriptions.create.return_value = "done"
+        svc = _svc(_transcription_client=MagicMock(), _using_gateway=True)
+        svc._transcription_client.audio.transcriptions.create.return_value = "done"
         with patch(f"{AI}.logger") as logger:
             await svc.transcribe_audio(audio_bytes=b"fake")
         logger.debug.assert_called_once()
         assert "Gateway" in logger.debug.call_args[0][0]
+
+    async def test_transcribe_audio_reports_exhausted_credits(self) -> None:
+        """A provider with no credits answers 503 with a reason the player can read.
+
+        Unmapped, it surfaced as a bare 500 with no CORS headers, so the app reported a
+        network failure instead of the truth.
+        """
+        from app.utils.exceptions import AIProviderCreditsExhaustedException
+
+        request = httpx.Request("POST", "https://api.openai.com/v1/audio/transcriptions")
+        svc = _svc(_transcription_client=MagicMock())
+        svc._transcription_client.audio.transcriptions.create.side_effect = openai.RateLimitError(
+            "no credits",
+            response=httpx.Response(429, request=request),
+            body={"code": "insufficient_quota", "message": "You have no credits remaining."},
+        )
+
+        with pytest.raises(AIProviderCreditsExhaustedException) as exc_info:
+            await svc.transcribe_audio(audio_bytes=b"fake")
+        assert exc_info.value.status_code == 503
+
+    async def test_transcribe_audio_maps_provider_failures(self) -> None:
+        from app.utils.exceptions import AIProviderException
+
+        request = httpx.Request("POST", "https://api.openai.com/v1/audio/transcriptions")
+        svc = _svc(_transcription_client=MagicMock())
+        svc._transcription_client.audio.transcriptions.create.side_effect = openai.APIConnectionError(request=request)
+
+        with pytest.raises(AIProviderException) as exc_info:
+            await svc.transcribe_audio(audio_bytes=b"fake")
+        assert exc_info.value.status_code == 502
+        assert "transcription is unavailable" in str(exc_info.value.detail).lower()
+
+
+class TestTranscriptionProviderSettings:
+    def test_transcription_can_use_another_provider(self) -> None:
+        """The OpenAI-compatible endpoint is configurable, so voice chat is not tied to one account."""
+        svc = _svc()
+        with (
+            patch.object(settings, "TRANSCRIPTION_API_KEY", "gsk-test"),
+            patch.object(settings, "TRANSCRIPTION_BASE_URL", "https://api.groq.com/openai/v1"),
+            patch.object(settings, "TRANSCRIPTION_MODEL", "whisper-large-v3"),
+        ):
+            svc._initialize_transcription_client(settings)
+
+        assert svc._transcription_client is not None
+        assert str(svc._transcription_client.base_url).startswith("https://api.groq.com/openai/v1")
+        assert svc._transcription_model == "whisper-large-v3"
+
+    def test_transcription_falls_back_to_the_openai_key(self) -> None:
+        svc = _svc()
+        with (
+            patch.object(settings, "TRANSCRIPTION_API_KEY", None),
+            patch.object(settings, "OPENAI_API_KEY", "sk-test"),
+            patch.object(settings, "TRANSCRIPTION_BASE_URL", None),
+            patch.object(settings, "TRANSCRIPTION_MODEL", "whisper-1"),
+        ):
+            svc._initialize_transcription_client(settings)
+
+        assert svc._transcription_client is not None
+        assert str(svc._transcription_client.base_url).startswith("https://api.openai.com")
+        assert svc._transcription_model == "whisper-1"
 
 
 class TestChatCompletion:

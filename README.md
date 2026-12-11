@@ -375,6 +375,7 @@ podman compose start fastapi dramatiq_worker
   - `PYDANTIC_AI_GATEWAY_BASE_URL` - Regional Gateway proxy URL, such as `https://gateway-eu.pydantic.dev/proxy`
   - `AI_PROVIDER` - `openai` (default), `ollama`, or `lmstudio` (local/free)
   - `OPENAI_API_KEY` - Required for OpenAI image generation, TTS, and transcription; also enables legacy direct chat when no Gateway key is set
+  - `TRANSCRIPTION_API_KEY` / `TRANSCRIPTION_BASE_URL` / `TRANSCRIPTION_MODEL` - Point voice-chat transcription at any OpenAI-compatible provider (for example Groq: `https://api.groq.com/openai/v1` with `whisper-large-v3`, or a self-hosted whisper server). Unset keeps `OPENAI_API_KEY` with `whisper-1`; the Gateway has no transcription endpoint, so this path never routes through it
   - Database: `POSTGRES_SERVER`, `POSTGRES_DB`, `POSTGRES_USER`
   - Redis: `REDIS_HOST`, `REDIS_PORT`
 

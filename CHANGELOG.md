@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.101.0 (2026-12-11)
+
+### Features
+
+* **caravan:** discovery-scoped envoy signals and a terminal built around the visit ([#1798](https://github.com/ElderEvil/falloutProject/issues/1798)) 288973b
+
 ## 3.100.3 (2026-12-11)
 
 ### Bug Fixes

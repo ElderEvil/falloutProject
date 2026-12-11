@@ -723,6 +723,28 @@ async def test_grant_item_nuka_cola_succeeds_with_full_storage(async_session: As
     assert stored == 1  # only the counted filler; the bottles are space-free
 
 
+async def test_quantum_rarity_ignores_the_authored_rarity(async_session: AsyncSession) -> None:
+    """One rarity per consumable: authoring common must not split Quantum into a second stack."""
+    vault = await _vault_with_storage(async_session)
+    granted = await items.grant_item(
+        async_session,
+        vault.id,
+        {"item_type": "consumable", "name": "Nuka-Cola Quantum", "rarity": "common"},
+    )
+    bottle = await async_session.get(Item, UUID(granted["item_id"]))
+    assert bottle is not None
+    assert bottle.rarity == RarityEnum.RARE
+
+    plain = await items.grant_item(
+        async_session,
+        vault.id,
+        {"item_type": "consumable", "name": "Nuka-Cola", "rarity": "rare"},
+    )
+    cola = await async_session.get(Item, UUID(plain["item_id"]))
+    assert cola is not None
+    assert cola.rarity == RarityEnum.COMMON
+
+
 async def test_grant_item_full_storage_still_rejects_counted_items(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     await _storage_with_filler(async_session, vault)

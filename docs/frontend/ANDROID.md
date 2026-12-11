@@ -159,12 +159,25 @@ decisions:
 - `applicationId` is `tech.evillab.fallout`; debug builds add `.debug`, so the first
   release APK installs beside the debug app rather than over it. It starts with a fresh
   login (vault data is server-side); the release install does not require removing the
-  debug app first, and you can keep or remove it afterwards.
+  debug app first, and you can keep or remove it afterwards. That duplicate costs a
+  launcher slot and is easy to confuse with the installed release, so remove the debug
+  build once its branch is verified (`adb uninstall tech.evillab.fallout.debug`).
 - The release key is one keystore, kept forever. Rotating it means every user must
   uninstall before updating.
 - `versionCode` is derived by Tauri as `major*1_000_000 + minor*1_000 + patch` from
   `frontend/package.json`, and semantic-release bumps that on every release, so it
   increases without anyone remembering to.
+
+### Display name
+
+The launcher label and window title are **Fallout Project**, so the app no longer shares
+a name with the Bethesda game installed beside it. Two places hold it:
+`frontend/src-tauri/tauri.conf.json` (`productName`, and the window `title`) and the
+Android project's `gen/android/app/src/main/res/values/strings.xml` (`app_name`,
+`main_activity_title`), which is what the launcher actually renders. The name is
+cosmetic; `applicationId`, the signing key and the release asset name
+(`fallout-shelter-android-arm64.apk`) stay put, because Android's in-place upgrade,
+Obtainium's tracked entry and every documented install command hang on them.
 
 ### One-time keystore setup
 
@@ -214,6 +227,13 @@ and publishes nothing, the way `desktop` opts into packaging.
 3. The first release install sits beside the debug APK (`.debug` package) and needs a
    fresh login. Removing the debug app afterwards is optional; updates from then on are
    in place.
+
+Verified on 2026-12-11: the tracked entry read `v3.101.0 Installed / Latest`, a
+pull-to-refresh inside the app resolved `v3.101.0 → v3.102.4` within seconds, Play
+Protect asked for a scan ("This app looks safe"), and the installed `base.apk` hashed to
+the release's `SHA256SUMS.android` entry (`a6a93f91…684b`), signed by the certificate
+Obtainium pins (`d7e233b2…022e`). The check runs on the app's own schedule or when it is
+opened, so a fresh release can sit unnoticed until the list is refreshed.
 
 
 - **Dev loop**: `tauri.conf.json` uses `devUrl: http://127.0.0.1:5173` and

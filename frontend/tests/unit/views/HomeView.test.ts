@@ -180,7 +180,7 @@ describe('HomeView', () => {
       const wrapper = mountView()
       await settleView()
 
-      expect(wrapper.text()).toContain('Welcome to Fallout Shelter')
+      expect(wrapper.text()).toContain('Welcome to Fallout Project')
     })
 
     it('renders the create vault form', async () => {

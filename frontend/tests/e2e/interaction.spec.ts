@@ -303,7 +303,7 @@ test.describe('About page', () => {
     await open(page, '/about')
     await expect(page.locator('body')).toBeVisible({ timeout: 10000 })
     const bodyText = await page.locator('body').innerText()
-    expect(bodyText).toContain('Fallout Shelter')
+    expect(bodyText).toContain('Fallout Project')
     expect(bodyText).toContain('Vue')
   })
 

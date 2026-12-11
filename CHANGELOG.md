@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.100.3 (2026-12-11)
+
+### Bug Fixes
+
+* **android:** declare the microphone permissions voice chat needs ([#1796](https://github.com/ElderEvil/falloutProject/issues/1796)) 0a61e22
+* **chat:** make voice transcription configurable and stop hiding its failures ([#1797](https://github.com/ElderEvil/falloutProject/issues/1797)) 681c779
+* **vaults:** refuse a reserved vault number before the player submits ([#1799](https://github.com/ElderEvil/falloutProject/issues/1799)) fbd5433
+
 ## 3.100.2 (2026-12-11)
 
 ### Bug Fixes

@@ -13,8 +13,12 @@ import type { VaultScenarioOption } from '../stores/vault'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 
 const props = withDefaults(
-  defineProps<{ creating: boolean; scenarios?: VaultScenarioOption[] }>(),
-  { scenarios: () => [] }
+  defineProps<{
+    creating: boolean
+    scenarios?: VaultScenarioOption[]
+    reservedNumbers?: number[]
+  }>(),
+  { scenarios: () => [], reservedNumbers: () => [] }
 )
 const emit = defineEmits<{ create: [options: VaultNumberData] }>()
 const { glowClass } = useVisualEffects()
@@ -187,6 +191,7 @@ function advance() {
           <VaultNumberField
             ref="numberField"
             :model-value="number"
+            :reserved="props.reservedNumbers"
             @update:model-value="updateNumber"
           />
 

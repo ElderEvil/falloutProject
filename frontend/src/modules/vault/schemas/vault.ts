@@ -11,8 +11,8 @@ export interface VaultNumberData {
   scenario?: string | null
 }
 
-const MIN_VAULT_NUMBER = 1
-const MAX_VAULT_NUMBER = 999
+export const MIN_VAULT_NUMBER = 1
+export const MAX_VAULT_NUMBER = 999
 
 /**
  * Parse and validate a vault number from string or numeric input.

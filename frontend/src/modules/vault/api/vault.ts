@@ -27,6 +27,11 @@ export function getScenarioOptions(): Promise<VaultScenarioRead[]> {
   return apiGet<VaultScenarioRead[]>('/api/v1/vaults/scenarios')
 }
 
+/** Numbers a seeded wasteland signal already owns; creation refuses them. */
+export function getReservedNumbers(): Promise<number[]> {
+  return apiGet<number[]>('/api/v1/vaults/reserved-numbers')
+}
+
 export function createVault(payload: {
   number: number
   boosted: boolean

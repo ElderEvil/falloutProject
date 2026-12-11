@@ -5136,6 +5136,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/reserved-numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reserved Vault Numbers
+         * @description Vault numbers claimed by seeded wasteland signals; creation refuses them.
+         */
+        get: operations["list_reserved_vault_numbers_api_v1_vaults_reserved_numbers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/scenarios": {
         parameters: {
             query?: never;
@@ -22266,6 +22286,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VaultReadWithNumbers"][];
+                };
+            };
+        };
+    };
+    list_reserved_vault_numbers_api_v1_vaults_reserved_numbers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number[];
                 };
             };
         };

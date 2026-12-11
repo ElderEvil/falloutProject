@@ -56,6 +56,8 @@ export const useVaultStore = defineStore('vault', () => {
   // State
   const vaults = ref<VaultWithNumbers[]>([])
   const scenarioOptions = ref<VaultScenarioOption[]>([])
+  // Numbers a seeded wasteland signal owns; the picker refuses them up front.
+  const reservedNumbers = ref<number[]>([])
   const selectedVaultId = useLocalStorage<string | null>('selectedVaultId', null)
   const loadedVaults = ref<Record<string, VaultWithNumbers>>({})
   const resourceRates = ref<Record<string, ResourceRates>>({})
@@ -138,6 +140,18 @@ export const useVaultStore = defineStore('vault', () => {
       return true
     } catch (error) {
       handleStoreError(error, 'Failed to fetch scenario options')
+      return false
+    }
+  }
+
+  async function fetchReservedNumbers(): Promise<boolean> {
+    try {
+      const numbers = await vaultApi.getReservedNumbers()
+      reservedNumbers.value = Array.isArray(numbers) ? numbers : []
+      return true
+    } catch (error) {
+      // The create path still refuses a reserved number; the picker just cannot warn early.
+      handleStoreError(error, 'Failed to fetch reserved vault numbers', false)
       return false
     }
   }
@@ -500,6 +514,7 @@ export const useVaultStore = defineStore('vault', () => {
     // State
     vaults,
     scenarioOptions,
+    reservedNumbers,
     selectedVaultId,
     loadedVaults,
     resourceRates,
@@ -514,6 +529,7 @@ export const useVaultStore = defineStore('vault', () => {
     // Actions
     fetchVaults,
     fetchScenarioOptions,
+    fetchReservedNumbers,
     createVault,
     deleteVault,
     ensureVaultLoaded,

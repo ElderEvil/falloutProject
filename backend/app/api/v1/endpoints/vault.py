@@ -59,6 +59,12 @@ async def read_my_vaults(
     return await vault_service.get_vaults_with_room_and_dweller_count(db_session=db_session, user_id=user.id)
 
 
+@router.get("/reserved-numbers", response_model=list[int])
+async def list_reserved_vault_numbers(_: CurrentActiveUser) -> list[int]:
+    """Vault numbers claimed by seeded wasteland signals; creation refuses them."""
+    return vault_service.reserved_vault_numbers()
+
+
 @router.get("/scenarios", response_model=list[VaultScenarioRead])
 async def list_scenario_options(
     *,

@@ -546,6 +546,8 @@ describe('Vault Store', () => {
         stale.resolve({ data: vault({ power: 10 }) })
         await vi.advanceTimersByTimeAsync(0)
         expect(store.loadedVaults['vault-2']).toEqual(vaultB)
+        // The stale poll wrote to its captured vault ID, so the guard must leave vault 1 at 55.
+        expect(store.loadedVaults['vault-1'].power).toBe(55)
         store.stopResourcePolling()
       } finally {
         vi.useRealTimers()

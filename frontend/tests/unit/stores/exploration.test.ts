@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
+import type { MockInstance } from 'vite-plus/test'
 import { setActivePinia, createPinia } from 'pinia'
 import { ref, nextTick } from 'vue'
 import {
@@ -132,8 +133,11 @@ async function emitSse(data: Record<string, unknown>) {
 const toastShownFor = (message: string) =>
   useToast().toasts.value.some((toast) => toast.message === message)
 
-/** Failing action, its API, the store call, the thrown text and the recorded error. */
-const actionFailures: [string, () => unknown, (s: Store) => Promise<unknown>, string, string][] = [
+/** A mocked API method of any signature — `never[]` params accept every concrete signature. */
+type FailingApi = MockInstance<(...args: never[]) => unknown>
+
+/** Failing action, its API mock, the store call, the thrown text and the recorded error. */
+const actionFailures: [string, FailingApi, (s: Store) => Promise<unknown>, string, string][] = [
   [
     'sendDwellerToWasteland',
     api.sendDwellerToWasteland,
@@ -387,8 +391,8 @@ describe('Exploration Store', () => {
   describe('action failures', () => {
     it.each(actionFailures)(
       '%s rejects, records the store error and clears loading',
-      async (_, api, invoke, thrown, recorded) => {
-        api.mockRejectedValueOnce(new Error(thrown))
+      async (_, failingApi, invoke, thrown, recorded) => {
+        failingApi.mockRejectedValueOnce(new Error(thrown))
         await expect(invoke(store)).rejects.toThrow(thrown)
         expect(store.error).toBe(recorded)
         expect(store.isLoading).toBe(false)

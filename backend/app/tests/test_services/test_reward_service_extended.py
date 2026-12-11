@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from typing import Any
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
@@ -314,6 +315,74 @@ async def test_grant_stimpak_no_dwellers(async_session: AsyncSession) -> None:
     result = await resources.grant_stimpak(async_session, vault.id, 5)
     assert (result["reward_type"], result["amount"]) == (RewardType.STIMPAK, 0)
     assert "No dwellers" in result["message"]
+
+
+async def test_grant_stimpak_stops_at_the_carry_ceiling(async_session: AsyncSession) -> None:
+    """A dweller holds 15, not 18: the rest waits in vault stock instead of breaking the model ceiling."""
+    vault = await _vault(async_session)
+    dweller = await _dweller(async_session, vault, first_name="At", last_name="Ceiling")
+    dweller.stimpack = 14
+    storage = Storage(vault_id=vault.id)
+    async_session.add_all([dweller, storage])
+    await async_session.commit()
+
+    result = await resources.grant_stimpak(async_session, vault.id, 3)
+
+    await async_session.refresh(dweller)
+    await async_session.refresh(storage)
+    assert result["amount"] == 3
+    assert (dweller.stimpack, storage.stimpack) == (15, 2), "the overflow belongs to the vault, not the dweller"
+
+
+async def test_grant_stimpak_fills_the_carrier_with_room(async_session: AsyncSession) -> None:
+    """A full hand is skipped, and the report names the dweller who actually took the chems."""
+    vault = await _vault(async_session)
+    spare = await _dweller(async_session, vault, first_name="Spare", last_name="Hands")
+    full = await _dweller(async_session, vault, first_name="Full", last_name="Hands")
+    full.stimpack, spare.stimpack = 15, 0
+    async_session.add_all([full, spare])
+    await async_session.commit()
+
+    # Roster order is newest first, so the full hand is offered the chems before the empty one.
+    result = await resources.grant_stimpak(async_session, vault.id, 5)
+
+    await async_session.refresh(full)
+    await async_session.refresh(spare)
+    assert (full.stimpack, spare.stimpack) == (15, 5)
+    assert result["dweller_id"] == str(spare.id), "reported the dweller who was skipped"
+
+
+async def test_grant_stimpak_commits_once_so_a_failed_storage_write_grants_nothing(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Carriers and overflow settle together: a failure after the first carrier must not leave a unit behind."""
+    vault = await _vault(async_session)
+    dweller = await _dweller(async_session, vault, first_name="Half", last_name="Full")
+    dweller.stimpack = 14
+    storage = Storage(vault_id=vault.id)
+    async_session.add_all([dweller, storage])
+    await async_session.commit()
+
+    real_persist = resources.persist_reward_change
+    writes = 0
+
+    async def explode_on_the_storage_write(db_session: AsyncSession, obj: Any = None, **kwargs: Any) -> None:
+        """Fail the second write: the carrier lands first, the storage overflow second."""
+        nonlocal writes
+        writes += 1
+        if writes == 2:
+            raise RuntimeError("storage write failed")
+        await real_persist(db_session, obj, **kwargs)
+
+    monkeypatch.setattr(resources, "persist_reward_change", explode_on_the_storage_write)
+
+    with pytest.raises(RuntimeError, match="storage write failed"):
+        await resources.grant_stimpak(async_session, vault.id, 3)
+
+    await async_session.rollback()
+    await async_session.refresh(dweller)
+    await async_session.refresh(storage)
+    assert (dweller.stimpack, storage.stimpack) == (14, 0), "the unit on the carrier survived the failure"
 
 
 async def test_grant_radaway_success(async_session: AsyncSession) -> None:

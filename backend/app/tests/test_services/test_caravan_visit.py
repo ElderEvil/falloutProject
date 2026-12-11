@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.game_config import game_config
 from app.models.caravan_visit import CaravanVisit
+from app.models.dweller import Dweller
 from app.models.item import Item
 from app.models.junk import Junk
 from app.models.outfit import Outfit
@@ -174,6 +175,60 @@ async def test_buy_refuses_chems_when_no_dweller_can_carry_them(
         await visit_service.buy(async_session, caravan_vault, "Stimpak", 1)
     await async_session.refresh(caravan_vault)
     assert caravan_vault.bottle_caps == before
+
+
+def _stock_only_stimpaks(monkeypatch: pytest.MonkeyPatch, quantity: int = 2) -> None:
+    """A one-line chem shelf, so a purchase is arithmetic: 50 caps a stimpak."""
+    line = {
+        "item_name": "Stimpak",
+        "rarity": "common",
+        "item_type": "stimpak",
+        "quantity": quantity,
+        "unit_price": 50,
+    }
+    monkeypatch.setattr(visit_service, "_stock_for", lambda vault_id, schedule: [dict(line)])
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_buy_refuses_chems_a_full_handed_vault_cannot_carry(
+    async_session: AsyncSession, caravan_vault: Vault, dweller: Dweller, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dweller at the ceiling has nowhere to put a stimpak, so the caps must stay in the vault."""
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _stock_only_stimpaks(monkeypatch)
+    dweller.stimpack = 15
+    async_session.add(dweller)
+    await async_session.commit()
+    await _fresh_visit(async_session, caravan_vault)
+    before = caravan_vault.bottle_caps
+
+    with pytest.raises(ValidationException, match="can carry 0 more"):
+        await visit_service.buy(async_session, caravan_vault, "Stimpak", 1)
+    await async_session.refresh(caravan_vault)
+    await async_session.refresh(dweller)
+    assert (caravan_vault.bottle_caps, dweller.stimpack) == (before, 15)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_buy_hands_chems_to_a_dweller_below_the_ceiling(
+    async_session: AsyncSession, caravan_vault: Vault, dweller: Dweller, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The last legal unit is sellable: one more would exceed the ceiling the settlement ladder enforces."""
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _stock_only_stimpaks(monkeypatch)
+    dweller.stimpack = 14
+    async_session.add(dweller)
+    await async_session.commit()
+    await _fresh_visit(async_session, caravan_vault)
+    before = caravan_vault.bottle_caps
+
+    receipt = await visit_service.buy(async_session, caravan_vault, "Stimpak", 1)
+
+    await async_session.refresh(dweller)
+    await async_session.refresh(caravan_vault)
+    assert receipt.caps_spent == 50
+    assert caravan_vault.bottle_caps == before - 50
+    assert dweller.stimpack == 15, "one fits, and it stops at the ceiling"
 
 
 @pytest.mark.usefixtures("default_world_snapshot")

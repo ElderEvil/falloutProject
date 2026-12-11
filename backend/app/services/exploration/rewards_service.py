@@ -376,10 +376,12 @@ class RewardsService:
         if stimpaks <= 0 and radaways <= 0:
             return ChemSettlement(0, 0, 0)
         party = await self._returning_party(db_session, exploration)
-        carried_stimpaks = await carry_medication(db_session, party, "stimpack", stimpaks)
-        carried_radaways = await carry_medication(
-            db_session, [member for member in party if can_use_radaway(member)], "radaway", radaways
-        )
+        carried_stimpaks = (await carry_medication(db_session, party, "stimpack", stimpaks)).placed
+        carried_radaways = (
+            await carry_medication(
+                db_session, [member for member in party if can_use_radaway(member)], "radaway", radaways
+            )
+        ).placed
         carried = carried_stimpaks + carried_radaways
         sold = stimpaks + radaways - carried
         caps = 0

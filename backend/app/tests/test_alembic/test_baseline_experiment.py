@@ -1,11 +1,12 @@
 """The frozen baseline is the only migration base; these tests guard it.
 
-The pre-baseline history is gone. One revision now creates the whole schema and
-migration-owned seeds, so the tests that replayed the old chain, adopted a legacy
-marker or asserted a folded revision's data effect were retired with it. What
-remains pins the invariants that still protect live databases: one head that is
-also the base, a fresh upgrade that equals the frozen manifest, models that agree
-with it, and operator commands that refuse anything else.
+The pre-baseline history is gone. One revision creates the whole schema and the
+migration-owned seeds, and everything written since chains onto it, so the tests
+that replayed the old chain, adopted a legacy marker or asserted a folded
+revision's data effect were retired with it. What remains pins the invariants
+that still protect live databases: a graph with no history before the baseline,
+a fresh upgrade that equals the frozen manifest, models that agree with the head,
+and operator commands that refuse anything else.
 """
 
 from __future__ import annotations
@@ -65,12 +66,14 @@ def schema_state(db: MigrationHarness) -> dict:
     return asyncio.run(read())
 
 
-def test_graph_is_one_revision_and_it_is_the_manifest_baseline() -> None:
+def test_graph_starts_at_the_manifest_baseline_and_has_no_history_before_it() -> None:
     script = ScriptDirectory.from_config(_config())
-    manifest = _manifest()
-    assert len(list(script.walk_revisions())) == 1
-    assert script.get_heads() == script.get_bases() == [manifest["baseline_revision"]]
-    assert manifest["replayed_head"] == manifest["baseline_revision"]
+    baseline = _manifest()["baseline_revision"]
+    assert script.get_bases() == [baseline]
+    assert len(script.get_heads()) == 1
+    assert _manifest()["replayed_head"] == script.get_current_head()
+    for revision in script.walk_revisions():
+        assert baseline in {ancestor.revision for ancestor in script.iterate_revisions(revision.revision, "base")}
 
 
 def test_upgrade_keeps_application_loggers_enabled(harness: MigrationHarness) -> None:
@@ -99,16 +102,20 @@ def test_upgrade_keeps_application_loggers_enabled(harness: MigrationHarness) ->
 
 
 def test_fresh_upgrade_matches_the_frozen_manifest(harness: MigrationHarness) -> None:
-    command.upgrade(_config(), "head")
     manifest = _manifest()
+    command.upgrade(_config(), manifest["baseline_revision"])
     produced = schema_state(harness)
     for category, rows in manifest["schema"].items():
         assert produced[category] == rows, f"{category} drifted from the manifest"
     assert harness.scalar("SELECT version_num FROM alembic_version") == manifest["baseline_revision"]
+    # Later revisions chain onto the baseline, so a fresh database carries on past it.
+    command.upgrade(_config(), "head")
+    head = ScriptDirectory.from_config(_config()).get_current_head()
+    assert harness.scalar("SELECT version_num FROM alembic_version") == head
 
 
 def test_fresh_upgrade_seeds_migration_owned_content(harness: MigrationHarness) -> None:
-    command.upgrade(_config(), "head")
+    command.upgrade(_config(), _manifest()["baseline_revision"])
     assert harness.scalar("SELECT COUNT(*) FROM objective") > 0
     assert harness.scalar("SELECT COUNT(*) FROM prompt") > 0
     assert harness.scalar("SELECT COUNT(*) FROM vault WHERE number = 101") == 1
@@ -122,7 +129,7 @@ def test_fresh_upgrade_seeds_migration_owned_content(harness: MigrationHarness) 
 
 
 def test_scenario_opt_in_schema_is_present_after_a_fresh_upgrade(harness: MigrationHarness) -> None:
-    command.upgrade(_config(), "head")
+    command.upgrade(_config(), _manifest()["baseline_revision"])
     vault_id = _seed_vault(harness, number=69)
     assert harness.fetch(
         "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' "
@@ -166,10 +173,15 @@ def test_prepare_classifies_fresh_baseline_and_unknown(harness: MigrationHarness
     database = _database(harness)
     assert asyncio.run(baseline_tools.prepare_database(database))["state"] == "fresh"
 
-    command.upgrade(_config(), "head")
+    command.upgrade(_config(), _manifest()["baseline_revision"])
     result = asyncio.run(baseline_tools.prepare_database(database))
     assert result["state"] == "baseline"
     assert result["schema_matches"] is True
+
+    command.upgrade(_config(), "head")
+    result = asyncio.run(baseline_tools.prepare_database(database))
+    assert result["state"] == "migrated"
+    assert result["revision"] == ScriptDirectory.from_config(_config()).get_current_head()
 
     harness.execute("UPDATE alembic_version SET version_num = 'unsupported_revision'")
     with pytest.raises(RuntimeError, match="restore a supported release tag"):
@@ -178,7 +190,7 @@ def test_prepare_classifies_fresh_baseline_and_unknown(harness: MigrationHarness
 
 
 def test_check_refuses_schema_drift_without_touching_the_marker(harness: MigrationHarness) -> None:
-    command.upgrade(_config(), "head")
+    command.upgrade(_config(), _manifest()["baseline_revision"])
     harness.execute("ALTER TABLE exploration ALTER COLUMN unclaimed_loot DROP NOT NULL")
     database = _database(harness)
     with pytest.raises(RuntimeError, match="Schema drift"):
@@ -202,7 +214,7 @@ def test_freeze_records_the_reference_and_refuses_to_overwrite(harness: Migratio
     assert runner.invoke(baseline_tools.app, arguments).exit_code == 0
     frozen = json.loads(output.read_text())
     assert frozen["baseline_revision"] == _manifest()["baseline_revision"]
-    assert frozen["replayed_head"] == _manifest()["baseline_revision"]
+    assert frozen["replayed_head"] == ScriptDirectory.from_config(_config()).get_current_head()
     assert frozen["schema"] == schema_state(harness)
     assert runner.invoke(baseline_tools.app, arguments).exit_code == 1
     assert json.loads(output.read_text()) == frozen

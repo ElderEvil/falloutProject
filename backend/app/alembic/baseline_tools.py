@@ -113,22 +113,27 @@ async def inspect_database(
                 }
             manifest = json.loads(MANIFEST.read_text())
             baseline = manifest["baseline_revision"]
-            if baseline != _base_for(baseline_config or _config("alembic.ini")):
+            graph = baseline_config or _config("alembic.ini")
+            if baseline != _base_for(graph):
                 raise RuntimeError(
                     "Manifest and baseline graph base differ; regenerate and rehearse the release artifacts."
                 )
             if major != manifest["postgres_major"]:
                 raise RuntimeError("PostgreSQL major differs from the rehearsed reference.")
-            if revisions != [baseline]:
+            known = {revision.revision for revision in ScriptDirectory.from_config(graph).walk_revisions()}
+            if len(revisions) != 1 or revisions[0] not in known:
                 raise RuntimeError(
-                    "Database is not at the frozen baseline revision; restore a supported release or adopt through its own tooling."
+                    "Database is at no revision this release knows; restore a supported release tag and upgrade from there."
                 )
+            if revisions[0] != baseline:
+                # Later migrations have run since the freeze; the manifest covers the baseline only.
+                return {"database": database, "baseline": baseline, "revision": revisions[0], "schema_matches": None}
             changed = [name for name, rows in manifest["schema"].items() if schema[name] != rows]
             if changed:
                 raise RuntimeError(
                     f"Schema drift in {', '.join(changed)}; reconcile against the baseline manifest first."
                 )
-            return {"database": database, "baseline": baseline, "schema_matches": True}
+            return {"database": database, "baseline": baseline, "revision": baseline, "schema_matches": True}
     finally:
         await engine.dispose()
 

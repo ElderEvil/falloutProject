@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -18,8 +18,7 @@ import type { IncidentTeamMember } from '@/modules/combat/models/incident'
 import { audioManager } from '@/core/audio/audioManager'
 import type { User } from '@/modules/auth/types/user'
 
-// Opening the vitals dialog must not reach the network in a component test; the
-// dialog's own suite covers what it renders.
+// Opening the vitals dialog must not reach the network; its own suite covers rendering.
 vi.mock('@/modules/vault/api/vault', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/modules/vault/api/vault')>()
   return {
@@ -33,16 +32,11 @@ vi.mock('@/modules/vault/api/vault', async (importOriginal) => {
 })
 
 vi.mock('@/core/composables/useVersionDetection', () => ({
-  useVersionDetection: () => ({
-    versionBadgeVisible: { value: false },
-    showChangelog: vi.fn(),
-  }),
+  useVersionDetection: () => ({ versionBadgeVisible: { value: false }, showChangelog: vi.fn() }),
 }))
 
-// Armable one-shot failure for the lazily imported rooms module: the mock
-// namespace is created once, so the getter flips per import instead of being
-// cached by the module runner. The first read after arming rejects (simulating
-// a chunk-load failure after a deploy); later reads return the real export.
+// Armable one-shot failure for the lazily imported rooms module: the first read
+// after arming rejects (a chunk-load failure after a deploy), later reads succeed.
 const roomsLoadState = vi.hoisted(() => ({ failNext: false }))
 
 vi.mock('@/modules/rooms/models/roomParts', async (importOriginal) => {
@@ -67,7 +61,9 @@ const vaultHeader = vi.hoisted(() => ({
   energy: null as { value: { current: number; max: number } } | null,
   food: null as { value: { current: number; max: number } } | null,
   water: null as { value: { current: number; max: number } } | null,
-  resourceRates: null as { value: Record<'power' | 'food' | 'water', number> } | null,
+  resourceRates: null as {
+    value: Record<'power' | 'food' | 'water', number>
+  } | null,
   nukaColaCount: null as { value: number | null } | null,
 }))
 vi.mock('@/modules/vault/composables/useVaultHeaderContext', () => {
@@ -80,15 +76,17 @@ vi.mock('@/modules/vault/composables/useVaultHeaderContext', () => {
   const water = ref({ current: 70, max: 100 })
   const resourceRates = ref({ power: 1, food: 2, water: 3 })
   const nukaColaCount = ref<number | null>(42)
-  vaultHeader.vault = vault
-  vaultHeader.isVaultRoute = isVaultRoute
-  vaultHeader.isReady = isReady
-  vaultHeader.loadFailed = loadFailed
-  vaultHeader.energy = energy
-  vaultHeader.food = food
-  vaultHeader.water = water
-  vaultHeader.resourceRates = resourceRates
-  vaultHeader.nukaColaCount = nukaColaCount
+  Object.assign(vaultHeader, {
+    vault,
+    isVaultRoute,
+    isReady,
+    loadFailed,
+    energy,
+    food,
+    water,
+    resourceRates,
+    nukaColaCount,
+  })
   return {
     useVaultHeaderContext: () => ({
       vault,
@@ -125,7 +123,7 @@ const testUser: User = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const productionRoom: Room = {
+const productionRoom = {
   id: 'garden-1',
   name: 'Garden',
   category: 'production',
@@ -133,7 +131,7 @@ const productionRoom: Room = {
 } as Room
 
 /** Mounts the bar on `path`; every route the bar links to exists so no push warns. */
-async function mountNavBarWithRouter(path = '/vault/vault-1') {
+async function mountNavBar(path = '/vault/vault-1'): Promise<VueWrapper> {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: ['/', '/login', '/profile', '/vault/:id', '/vault/:id/happiness'].map((route) => ({
@@ -143,16 +141,22 @@ async function mountNavBarWithRouter(path = '/vault/vault-1') {
   })
   await router.push(path)
   await router.isReady()
-
   const wrapper = mount(NavBar, {
     global: { plugins: [router], stubs: { Icon: true, NotificationBell: true } },
   })
   await flushPromises()
-  return { wrapper, router }
+  return wrapper
 }
 
-async function mountNavBar(path = '/vault/vault-1'): Promise<VueWrapper> {
-  return (await mountNavBarWithRouter(path)).wrapper
+/** Mounts the bar as (optionally) a signed-in user on a vault route. */
+async function mountBar({
+  signedIn = false,
+  vaultRoute = false,
+  path = '/vault/vault-1',
+} = {}): Promise<VueWrapper> {
+  if (signedIn) signIn()
+  if (vaultRoute) vaultHeader.isVaultRoute!.value = true
+  return mountNavBar(path)
 }
 
 function metric(wrapper: VueWrapper, label: string) {
@@ -166,6 +170,10 @@ function resourceBar(wrapper: VueWrapper, label: string) {
   if (!found) throw new Error(`No resource bar labelled "${label}"`)
   return found
 }
+
+/** The account chip that opens the user menu. */
+const userMenuButton = (wrapper: VueWrapper) =>
+  wrapper.get('button[aria-label="User menu for Overseer"]')
 
 function signIn(): void {
   const authStore = useAuthStore()
@@ -198,48 +206,38 @@ describe('NavBar', () => {
     vi.restoreAllMocks()
   })
 
+  enableAutoUnmount(afterEach)
+
   it('applies the configured text glow to the vault number', async () => {
     localStorage.setItem('visual-effects:glow', 'subtle')
     vaultHeader.vault!.value = { number: 42 }
-
     const wrapper = await mountNavBar()
-
     const vaultNumber = wrapper.find('[aria-label="Current vault 42"]')
     expect(vaultNumber.classes()).toContain('terminal-glow-subtle')
     expect(vaultNumber.classes()).not.toContain('terminal-glow')
-    wrapper.unmount()
   })
-
   it('keeps the Vaults link aria-label verbatim', async () => {
     const wrapper = await mountNavBar()
-
     const link = wrapper.find('a[aria-label="Navigate to vaults list"]')
     expect(link.exists()).toBe(true)
     expect(link.attributes('aria-label')).toBe('Navigate to vaults list')
     expect(link.text()).toContain('Vaults')
   })
-
   it('shows a prominent vault number beside the list link above the sidebar', async () => {
     vaultHeader.vault!.value = { number: 42 }
-
     const wrapper = await mountNavBar()
-
     const link = wrapper.find('a[aria-label="Navigate to vaults list"]')
     expect(link.text()).not.toContain('Vault 42')
     expect(wrapper.find('[aria-label="Vaults and current vault"]').text()).toContain('Vault 42')
   })
-
-  it('keeps the five navbar groups in order with currency separate from account controls', async () => {
-    signIn()
-    vaultHeader.isVaultRoute!.value = true
-
-    const wrapper = await mountNavBar()
-
+  it('keeps the five navbar groups in order with currency outside account controls', async () => {
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
     const vaults = wrapper.find('[aria-label="Vaults and current vault"]')
     const population = wrapper.find('[aria-label="Vault population"]')
     const resources = wrapper.find('[aria-label="Vault resources"]')
     const currency = wrapper.find('[aria-label="Vault currency"]')
     const account = wrapper.find('[aria-label="Account and notifications"]')
+
     expect(vaults.element.nextElementSibling).toBe(account.element.parentElement)
     expect(population.element.nextElementSibling).toBe(resources.element)
     // Currency must sit outside the horizontally scrolled resource row: anything inside it
@@ -261,24 +259,17 @@ describe('NavBar', () => {
     expect(currency.findAllComponents(PageHeaderMetric).map((item) => item.props('label'))).toEqual(
       ['Caps', 'Nuka bottles']
     )
-    // Nuka bottles is the secondary currency: it yields to caps below 1536px rather than
-    // forcing the row to clip the counter the player actually spends.
+    // Nuka bottles yields to caps below 1536px instead of clipping the counter players spend.
     expect(metric(wrapper, 'Nuka bottles').element.closest('div.hidden')).toBeTruthy()
     expect(metric(wrapper, 'Caps').props('value')).toBe('500')
     expect(metric(wrapper, 'Nuka bottles').props('value')).toBe('42')
     expect(account.find('notification-bell-stub').exists()).toBe(true)
     expect(currency.element.textContent).toContain('500')
   })
-
   it('opens vitals history with the metric it was launched from', async () => {
-    signIn()
-    vaultHeader.isVaultRoute!.value = true
-
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
     await resourceBar(wrapper, 'Power').find('[role="button"]').trigger('click')
     await flushPromises()
-
     const dialog = wrapper.findComponent(VaultVitalsDialog)
     expect(dialog.props('open')).toBe(true)
     expect(dialog.props('initialMetric')).toBe('power')
@@ -287,22 +278,15 @@ describe('NavBar', () => {
     await metric(wrapper, 'Happiness').find('[role="button"]').trigger('click')
     await flushPromises()
     expect(dialog.props('initialMetric')).toBe('happiness')
-    wrapper.unmount()
   })
-
   it('gives every vitals entry point a distinct accessible name', async () => {
-    signIn()
-    vaultHeader.isVaultRoute!.value = true
-
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
     const labels = [
       ...['Power', 'Food', 'Water'].map((label) =>
         resourceBar(wrapper, label).find('[role="button"]').attributes('aria-label')
       ),
       metric(wrapper, 'Happiness').find('[role="button"]').attributes('aria-label'),
     ]
-
     expect(labels).toEqual([
       expect.stringContaining('Show power history'),
       expect.stringContaining('Show food history'),
@@ -310,44 +294,26 @@ describe('NavBar', () => {
       expect.stringContaining('Show happiness history'),
     ])
     expect(new Set(labels).size).toBe(4)
-    wrapper.unmount()
   })
-
   it('centers the resource group in the row between population and the currency', async () => {
-    signIn()
-    vaultHeader.isVaultRoute!.value = true
-
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
     const resources = wrapper.find('[aria-label="Vault resources"]')
     expect(resources.element.parentElement?.classList.contains('justify-between')).toBe(false)
     expect(resources.classes()).toContain('mx-auto')
-    wrapper.unmount()
   })
-
   it('renders the Nuka bottles dash until loaded, then the formatted count', async () => {
-    signIn()
-    vaultHeader.isVaultRoute!.value = true
     vaultHeader.nukaColaCount!.value = null
-
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
     expect(metric(wrapper, 'Nuka bottles').props('value')).toBe('—')
-
     vaultHeader.nukaColaCount!.value = 1234
     await wrapper.vm.$nextTick()
     expect(metric(wrapper, 'Nuka bottles').props('value')).toBe('1,234')
   })
-
   it('points a critical resource warning at the production room that fixes it', async () => {
-    signIn()
-    vaultHeader.isVaultRoute!.value = true
     vaultHeader.food!.value = { current: 15, max: 100 }
     vaultHeader.resourceRates!.value = { power: 1, food: -5, water: 3 }
     useRoomStore().rooms = [productionRoom]
-
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
     const foodBar = resourceBar(wrapper, 'Food')
     // The rooms module resolves behind a dynamic import, so the link lands one tick later.
     await vi.waitFor(() =>
@@ -355,17 +321,11 @@ describe('NavBar', () => {
     )
     expect(foodBar.text()).toContain('Food empty in ~3 min')
   })
-
   it('retries the production rooms load after a failed dynamic import', async () => {
-    signIn()
-    vaultHeader.isVaultRoute!.value = true
     useRoomStore().rooms = [productionRoom]
-
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-
     roomsLoadState.failNext = true
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
     await vi.waitFor(() =>
       expect(consoleError).toHaveBeenCalledWith(
         expect.stringContaining('production room'),
@@ -383,14 +343,9 @@ describe('NavBar', () => {
       )
     )
   })
-
   it('shows loading and failure states without placeholder status values', async () => {
-    signIn()
-    vaultHeader.isVaultRoute!.value = true
     vaultHeader.isReady!.value = false
-
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
     expect(wrapper.text()).toContain('Syncing vault status')
     expect(wrapper.findAllComponents(ResourceBar)).toHaveLength(0)
     expect(wrapper.text()).not.toContain('0 / 0')
@@ -400,16 +355,13 @@ describe('NavBar', () => {
     expect(wrapper.text()).toContain('Vault status unavailable')
     expect(wrapper.findAllComponents(ResourceBar)).toHaveLength(0)
   })
-
   it('closes the user menu on logout so it stays closed after re-login', async () => {
-    signIn()
+    const wrapper = await mountBar({ signedIn: true })
     const authStore = useAuthStore()
     vi.spyOn(authStore, 'logout').mockImplementation(async () => {
       authStore.token = null
       authStore.user = null
     })
-
-    const wrapper = await mountNavBar()
 
     await wrapper.get('button[aria-label="User menu for Overseer"]').trigger('click')
     expect(wrapper.find('[role="menu"]').exists()).toBe(true)
@@ -424,107 +376,74 @@ describe('NavBar', () => {
     const button = wrapper.get('button[aria-label="User menu for Overseer"]')
     expect(button.attributes('aria-expanded')).toBe('false')
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
-    wrapper.unmount()
   })
-
   it('uses a terminal-green highlight for user menu items', async () => {
-    signIn()
-
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true })
     await wrapper.find('button[aria-label="User menu for Overseer"]').trigger('click')
-
     const profileItem = wrapper.find('a[aria-label="View profile"]')
     expect(profileItem.classes()).toContain('hover:bg-theme-primary/10')
     expect(profileItem.classes()).toContain('focus:bg-theme-primary/15')
     expect(profileItem.classes()).not.toContain('hover:bg-gray-900')
   })
-
   it('marks the profile control active on the profile route', async () => {
-    signIn()
-
-    const wrapper = await mountNavBar('/profile')
-
-    expect(wrapper.find('button[aria-label="User menu for Overseer"]').classes()).toContain(
-      'bg-theme-primary/10'
-    )
+    const wrapper = await mountBar({ signedIn: true, path: '/profile' })
+    expect(userMenuButton(wrapper).classes()).toContain('bg-theme-primary/10')
   })
-
   it('shows the profile picture in the menu button when the profile has an avatar', async () => {
-    signIn()
     useProfileStore().profile = {
       bio: null,
       avatar_url: 'https://example.com/overseer.png',
     } as ProfileRead
-
-    const wrapper = await mountNavBar()
-
+    const wrapper = await mountBar({ signedIn: true })
     const button = wrapper.find('button[aria-label="User menu for Overseer"]')
     const img = button.find('img')
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('https://example.com/overseer.png')
     expect(img.classes()).toContain('size-9')
-    wrapper.unmount()
   })
-
   it('caps the username width so a long name cannot push the header off-screen', async () => {
-    signIn()
-
-    const wrapper = await mountNavBar()
-
-    // Measured at 640px with an incident alarm present: an unbounded username pushed the
-    // account group 145px past the viewport, taking the caps counter with it.
+    const wrapper = await mountBar({ signedIn: true })
+    // At 640px an unbounded username pushed the account group 145px past the viewport.
     const name = wrapper.get('button[aria-label="User menu for Overseer"] span')
     expect(name.classes()).toContain('truncate')
     expect(name.classes()).toContain('max-w-24')
-    wrapper.unmount()
   })
-
   it('keeps the generic icon when the profile has no avatar', async () => {
-    signIn()
-
     // No profile loaded at all.
-    let wrapper = await mountNavBar()
-    expect(wrapper.find('button[aria-label="User menu for Overseer"] img').exists()).toBe(false)
-    wrapper.unmount()
-
+    const withoutProfile = await mountBar({ signedIn: true })
+    expect(userMenuButton(withoutProfile).find('img').exists()).toBe(false)
     // Profile loaded but avatar_url empty.
     useProfileStore().profile = { bio: null, avatar_url: null } as ProfileRead
-    wrapper = await mountNavBar()
-    expect(wrapper.find('button[aria-label="User menu for Overseer"] img').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="User menu for Overseer"] .h-9.w-9').exists()).toBe(true)
-    wrapper.unmount()
+    const emptyAvatar = await mountBar({ signedIn: true })
+    expect(userMenuButton(emptyAvatar).find('img').exists()).toBe(false)
+    expect(userMenuButton(emptyAvatar).find('.h-9.w-9').exists()).toBe(true)
   })
-
   it('falls back after an avatar error and retries when its URL changes', async () => {
-    signIn()
     const profile = useProfileStore()
-    profile.profile = { avatar_url: 'https://example.com/broken.png' } as ProfileRead
-
-    const wrapper = await mountNavBar('/profile')
-
+    profile.profile = {
+      avatar_url: 'https://example.com/broken.png',
+    } as ProfileRead
+    const wrapper = await mountBar({ signedIn: true, path: '/profile' })
     const button = wrapper.get('button[aria-label="User menu for Overseer"]')
     await button.get('img').trigger('error')
     expect(button.find('img').exists()).toBe(false)
-    profile.profile = { avatar_url: 'https://example.com/fixed.png' } as ProfileRead
+    profile.profile = {
+      avatar_url: 'https://example.com/fixed.png',
+    } as ProfileRead
     await nextTick()
     expect(button.get('img').attributes('src')).toBe('https://example.com/fixed.png')
-    wrapper.unmount()
   })
 
   describe('alarm toggle', () => {
     it('is hidden while no incident is active', async () => {
       const wrapper = await mountNavBar()
-
       expect(wrapper.find('button[aria-label="Silence incident alarm"]').exists()).toBe(false)
       expect(wrapper.find('button[aria-label="Enable incident alarm"]').exists()).toBe(false)
     })
 
     it('offers to silence the alarm while an incident is active', async () => {
       useIncidentStore().activeIncidentIds = ['incident-1']
-
       const wrapper = await mountNavBar()
-
       expect(wrapper.find('button[aria-label="Silence incident alarm"]').exists()).toBe(true)
     })
 
@@ -532,11 +451,8 @@ describe('NavBar', () => {
       useIncidentStore().activeIncidentIds = ['incident-1']
       audioManager.setMuted(false)
       audioManager.setAlarmEnabled(true)
-
       const wrapper = await mountNavBar()
-
       await wrapper.find('button[aria-label="Silence incident alarm"]').trigger('click')
-
       expect(audioManager.alarmEnabled).toBe(false)
       expect(audioManager.muted).toBe(false)
       expect(wrapper.find('button[aria-label="Enable incident alarm"]').exists()).toBe(true)
@@ -556,7 +472,6 @@ describe('NavBar', () => {
 
     it('is hidden while no incident is active', async () => {
       const wrapper = await mountNavBar()
-
       expect(wrapper.find('[aria-label*="responders on scene"]').exists()).toBe(false)
     })
 
@@ -568,18 +483,14 @@ describe('NavBar', () => {
         { ...teamMember, id: 'tm-2', dweller_id: 'dweller-2' },
         { ...teamMember, id: 'tm-3', dweller_id: 'dweller-3' },
       ])
-
       const wrapper = await mountNavBar()
-
       const chip = wrapper.get('[aria-label="3 responders on scene"]')
       expect(chip.text()).toContain('3')
     })
 
     it('is informational: no glow or hover intent classes', async () => {
       useIncidentStore().activeIncidentIds = ['incident-1']
-
       const wrapper = await mountNavBar()
-
       const chip = wrapper.find('[aria-label="0 responders on scene"]')
       expect(chip.classes()).toContain('badge-info')
       expect(chip.classes()).not.toContain('badge-live')

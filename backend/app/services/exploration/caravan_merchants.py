@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 
 from app.core.game_config import game_config
 from app.services.catalog_service import load_outfits, load_weapons
-from app.utils.place_groups import load_caravan_merchants, shipment_items
+from app.utils.place_groups import load_caravan_merchants, load_chem_band, shipment_items
 from app.utils.places import normalize_place_name
 from app.utils.time import as_utc
 
@@ -84,9 +84,11 @@ def merchant_for(place_key: str, window_start: datetime | None) -> CaravanMercha
 def stock_for(place_key: str, window_start: datetime | None, entry: dict) -> list[StockLine]:
     """What the visiting merchant unloads here: one cart line, always a full one.
 
-    Junk and medicals take the place's band as the quantity; gear is one picked SKU at ``max(1, band_low)``
-    units — one cart, one SKU, still bounded by the band. A gear merchant whose catalog holds nothing
-    under ``stock_max_rarity`` falls back to the place's junk shipment rather than an empty cart: the map
+    Junk takes the place's band as the quantity; gear is one picked SKU at ``max(1, band_low)`` units —
+    one cart, one SKU, still bounded by the band. Chems ride their own band (``caravan.chem_band``):
+    stimpaks are consumables a dweller carries, not crafting material, so the per-place shipment band
+    would under-scale them by an order of magnitude. A gear merchant whose catalog holds nothing under
+    ``stock_max_rarity`` falls back to the place's junk shipment rather than an empty cart: the map
     offers the trade and the fee is charged at departure, so an empty cart would sell nothing for caps.
     """
     merchant = merchant_for(place_key, window_start)
@@ -95,7 +97,8 @@ def stock_for(place_key: str, window_start: datetime | None, entry: dict) -> lis
 
     if merchant.specialty == "chems":
         name, rarity, value = _STIMPAK
-        return [StockLine(name, rarity, "stimpak", _quantity(digest, low, high), value)]
+        chem_low, chem_high = load_chem_band()
+        return [StockLine(name, rarity, "stimpak", _quantity(digest, chem_low, chem_high), value)]
     if merchant.specialty == "junk":
         return _junk_line(str(entry["material"]), digest, low, high)
 

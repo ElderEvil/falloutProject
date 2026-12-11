@@ -6,6 +6,7 @@
     {"id": "crow", "name": "Crow", "title": "armor", "specialty": "outfit"},
     {"id": "lucky_harith", "name": "Lucky Harith", "title": "weapons and ammo", "specialty": "weapon"}
   ],
+  "chem_band": [3, 6],
   "places": [
     {"place": "Arefu", "material": "steel", "band": [1, 2], "comparable": "Poseidon Energy"},
     {"place": "Big Town", "material": "cloth", "band": [1, 2], "comparable": "Super Duper Mart"},

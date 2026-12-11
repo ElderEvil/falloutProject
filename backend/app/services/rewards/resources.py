@@ -21,6 +21,26 @@ from app.utils.reward_delivery import persist_reward_change, reward_delivery_is_
 
 logger = logging.getLogger(__name__)
 
+# One dweller holds at most this many of each chem (the Dweller model's ceiling), so a three-dweller party
+# walks home with up to 45 of each. That carry space, not the Medbay, is why a young vault can take a cart.
+MEDICATION_CARRY_LIMIT = 15
+
+
+async def carry_medication(db_session: AsyncSession, dwellers: list[Any], field: str, amount: int) -> int:
+    """Hand chems to the given dwellers, each up to its ceiling; returns how many found a carrier."""
+    placed = 0
+    for dweller in dwellers:
+        if placed >= amount:
+            break
+        room = MEDICATION_CARRY_LIMIT - (getattr(dweller, field) or 0)
+        if room <= 0:
+            continue
+        moved = min(room, amount - placed)
+        setattr(dweller, field, (getattr(dweller, field) or 0) + moved)
+        await persist_reward_change(db_session, dweller)
+        placed += moved
+    return placed
+
 
 async def grant_caps(
     db_session: AsyncSession, vault_id: UUID, amount: int, *, emit_event: bool = True

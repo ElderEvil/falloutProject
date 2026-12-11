@@ -142,17 +142,21 @@ async def grant_stimpak(
     db_session: AsyncSession, vault_id: UUID, amount: int, *, emit_event: bool = True
 ) -> dict[str, Any]:
     """Grant stimpaks to random dweller in vault."""
-    return await _grant_medication(db_session, vault_id, amount, RewardType.STIMPAK, "stimpack", emit_event=emit_event)
+    return await _grant_medication_transaction(
+        db_session, vault_id, amount, RewardType.STIMPAK, "stimpack", emit_event=emit_event
+    )
 
 
 async def grant_radaway(
     db_session: AsyncSession, vault_id: UUID, amount: int, *, emit_event: bool = False
 ) -> dict[str, Any]:
     """Grant radaways to random dweller in vault."""
-    return await _grant_medication(db_session, vault_id, amount, RewardType.RADAWAY, "radaway", emit_event=emit_event)
+    return await _grant_medication_transaction(
+        db_session, vault_id, amount, RewardType.RADAWAY, "radaway", emit_event=emit_event
+    )
 
 
-async def _grant_medication(
+async def _grant_medication_transaction(
     db_session: AsyncSession,
     vault_id: UUID,
     amount: int,

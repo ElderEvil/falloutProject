@@ -20,13 +20,6 @@
   ],
   "quest_rewards": [
     {
-      "reward_type": "CAPS",
-      "reward_data": {
-        "amount": 12000
-      },
-      "reward_chance": 1.0
-    },
-    {
       "reward_type": "ITEM",
       "reward_data": {
         "item_name": "Legendary junk",

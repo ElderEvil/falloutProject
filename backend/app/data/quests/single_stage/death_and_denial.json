@@ -50,13 +50,6 @@
         "item_type": "consumable",
         "rarity": "rare"
       }
-    },
-    {
-      "reward_type": "CAPS",
-      "reward_data": {
-        "amount": 900
-      },
-      "reward_chance": 1.0
     }
   ]
 }

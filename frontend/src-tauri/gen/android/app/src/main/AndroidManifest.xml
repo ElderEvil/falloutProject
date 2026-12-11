@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Dweller voice chat records with getUserMedia/MediaRecorder. Chromium refuses the
+         capture unless BOTH are granted at app level ("Requires MODIFY_AUDIO_SETTINGS and
+         RECORD_AUDIO. No audio device will be available for recording"), and an undeclared
+         permission is denied without a prompt. RustWebChromeClient requests them at runtime
+         when the webview asks for audio capture; this declares what it asks for. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

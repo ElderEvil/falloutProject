@@ -80,7 +80,8 @@ android:screenOrientation="sensorLandscape"
 ```
 
 `android init` regenerates that manifest and `MainActivity.kt`; re-apply the
-orientation attribute and the immersive-mode code if the project is reinitialized.
+orientation attribute, the `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS` declarations and
+the immersive-mode code if the project is reinitialized.
 Use `userLandscape` instead if the app should honour the user's rotation lock.
 
 ## Landscape layout pass (2026-12-04)
@@ -224,8 +225,11 @@ and publishes nothing, the way `desktop` opts into packaging.
   Tapping a notification opens the app. There is still no push when the process is
   killed; that needs FCM plus a backend sender, and the bell's SSE stream does not
   survive Android backgrounding for long.
-- **Voice chat**: `getUserMedia`/`MediaRecorder` need `RECORD_AUDIO` and a native
-  permission handler in `WryActivity`; not wired yet.
+- **Voice chat**: the manifest declares both `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`;
+  Chromium captures nothing unless both are granted ("Requires MODIFY_AUDIO_SETTINGS and
+  RECORD_AUDIO. No audio device will be available for recording"). The generated
+  `RustWebChromeClient` requests them when the webview asks for audio capture, and
+  `android init` restores neither declaration — they are on the re-apply list above.
 - **UI**: portrait is still locked out, and depth screens (quests, objectives) leave
   large empty columns at this width. Touch-sized targets are already in place.
 - **OAuth**: still hidden on desktop and would need an App Links/deep-link return flow.

@@ -7,7 +7,6 @@ grows while the time to afford the next project falls.
 """
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -86,11 +85,15 @@ def test_event_quest_caps_follow_the_level_band(path: Path, quest: dict) -> None
 
 
 def _objective_caps(path: Path) -> list[tuple[str, int]]:
+    """Caps rewards decoded by the production parser, so casing or unit spelling cannot slip past."""
+    from app.core.enums import RewardType
+    from app.services.rewards.settlement import _parse_objective_reward
+
     rewards: list[tuple[str, int]] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        match = re.search(r'"reward":\s*"(\d+) caps"', line)
-        if match:
-            rewards.append((path.name, int(match.group(1))))
+    for objective in json.loads(path.read_text(encoding="utf-8")):
+        reward_type, data = _parse_objective_reward(str(objective["reward"]))
+        if reward_type is RewardType.CAPS:
+            rewards.append((path.name, int(data["amount"])))
     return rewards
 
 

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from app import crud
+from app.core.enums import RarityEnum
 from app.core.event_bus import GameEvent
 from app.models.item import Item
 from app.models.junk import Junk
@@ -56,7 +57,22 @@ async def test_lunchbox_reward_mints_unopened_item(async_session: AsyncSession) 
     assert _contract.validate_python(result).reward_type == "item"
     rows = (await async_session.execute(select(Item))).scalars().all()
     assert [item.item_type for item in rows] == ["lunchbox"]
+    # One sealed-box type: always legendary, whatever the reward authored.
+    assert rows[0].rarity == RarityEnum.LEGENDARY
     assert "dweller" not in result
+
+
+async def test_quest_authored_common_lunchbox_still_mints_legendary(async_session: AsyncSession) -> None:
+    """Authored rarity is ignored so a quest cannot split one box into two stacks."""
+    vault = await _vault_with_storage(async_session)
+    granted = await items.grant_item(
+        async_session,
+        vault.id,
+        {"item_type": "lunchbox", "name": "Lunchbox", "rarity": "common"},
+    )
+    box = await async_session.get(Item, UUID(granted["item_id"]))
+    assert box is not None
+    assert box.rarity == RarityEnum.LEGENDARY
 
 
 async def test_complete_response_rejects_unshaped_grant() -> None:

@@ -51,7 +51,7 @@ async def grant_lunchbox(db_session: AsyncSession, vault_id: UUID, amount: int =
     return await items.grant_item(
         db_session,
         vault_id,
-        {"item_type": "lunchbox", "name": "Lunchbox", "rarity": "common", "amount": amount},
+        {"item_type": "lunchbox", "name": "Lunchbox", "rarity": "legendary", "amount": amount},
     )
 
 

@@ -253,6 +253,12 @@ async def grant_item(
     item_rarity = item_data.get("rarity", "common")
     item_type = infer_item_type(str(item_name), item_data)
 
+    # One lunchbox type: a sealed box is always legendary. Authored rewards disagree
+    # (quest item_data says common or legendary), which split the same box into two
+    # storage stacks; the container's contents still roll their own rarity on open.
+    if item_type == "lunchbox":
+        item_rarity = RarityEnum.LEGENDARY.value
+
     if item_type == "dweller":
         return await _grant_as_dweller(db_session, vault_id, str(item_name), str(item_rarity), quantity)
 

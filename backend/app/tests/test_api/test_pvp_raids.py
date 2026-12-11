@@ -1,13 +1,17 @@
 """Atlas raid endpoints: launch declares the war, the list is participant-only, the flag hides all."""
 
 from collections.abc import AsyncGenerator
+from datetime import timedelta
+from uuid import UUID
 
 import pytest
 import pytest_asyncio
 
 from app.api.deps import get_current_active_user
 from app.core.game_config import game_config
+from app.crud.raid import raid as raid_crud
 from app.models.user import User
+from app.utils.time import utcnow
 from main import app
 
 
@@ -41,6 +45,31 @@ async def test_launch_declares_the_war_and_returns_the_raid(
     assert body["defender_vault_id"] == str(defender.id)
     assert body["status"] == "TRAVELLING"
     assert body["resolved_at"] is None
+
+
+async def test_a_settled_raid_exposes_its_journal(
+    async_client, async_session, owner, vault, dweller, user_with_vault, dweller_in_vault
+) -> None:
+    """The list is the replay door: a resolved raid carries the journal the UI renders."""
+    _, defender = user_with_vault
+    launched = await async_client.post(
+        f"/vaults/{vault.id}/raids",
+        json={"target_vault_id": str(defender.id), "dweller_ids": [str(dweller.id)]},
+    )
+    assert launched.status_code == 201, launched.text
+    raid = await raid_crud.get_for_update(async_session, UUID(launched.json()["raid_id"]))
+    assert raid is not None
+    raid.resolves_at = utcnow() - timedelta(minutes=1)
+    async_session.add(raid)
+    await async_session.commit()
+
+    listing = await async_client.get(f"/vaults/{vault.id}/raids")
+    assert listing.status_code == 200, listing.text
+    body = listing.json()[0]
+    assert body["status"] == "RESOLVED"
+    # Exposure over HTTP; the service test proves a fought raid fills it.
+    assert "journal" in body, "the raid list exposes the replay field"
+    assert isinstance(body["journal"], list)
 
 
 async def test_the_list_is_participant_only(

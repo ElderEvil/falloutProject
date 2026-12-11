@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Fallout Shelter",
+  "productName": "Fallout Project",
   "version": "../package.json",
   "identifier": "tech.evillab.fallout",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Fallout Shelter",
+        "title": "Fallout Project",
         "width": 1280,
         "height": 800,
         "minWidth": 800,

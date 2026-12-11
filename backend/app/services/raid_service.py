@@ -19,7 +19,6 @@ from app.core.enums import (
 )
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
-from app.crud import pvp_duel as pvp_duel_crud
 from app.crud import raid as raid_crud
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.room import room as room_crud
@@ -37,7 +36,7 @@ from app.schemas.raid import RaidRead
 from app.services.dweller_service import dweller_service
 from app.services.family.death_service import death_service
 from app.services.notification_service import NotificationService
-from app.services.pvp.resolver import resolve_duel
+from app.services.pvp.resolver import resolve_fight
 from app.services.pvp.snapshots import build_snapshot, select_party
 from app.services.room_assignment_policy import calculate_room_capacity
 from app.services.vault.economy import deposit_caps, withdraw_caps
@@ -146,13 +145,19 @@ class RaidService:
         if reason is not None:
             raise ResourceConflictException(reason)
 
-        cooldown = game_config.diplomacy.raid_cooldown_hours
-        last_launch = await raid_crud.last_launched_at(db_session, vault_id)
-        if cooldown and last_launch is not None and now - last_launch < timedelta(hours=cooldown):
-            raise ResourceConflictException(f"Your vault raided {cooldown} hours ago; wait before raiding again.")
-
+        # Same precedence as raid_block_reason: a raid in the field is the fact the player
+        # must act on first, so the cooldown cannot mask it.
         if await raid_crud.has_active_for_attacker(db_session, vault_id):
             raise ResourceConflictException("Your vault already has a raid in the field.")
+
+        cooldown = game_config.diplomacy.raid_cooldown_hours
+        last_launch = await raid_crud.last_launched_at(db_session, vault_id)
+        if cooldown and last_launch is not None:
+            elapsed = now - last_launch
+            if elapsed < timedelta(hours=cooldown):
+                remaining = timedelta(hours=cooldown) - elapsed
+                minutes = max(1, int(remaining.total_seconds() // 60) + 1)
+                raise ResourceConflictException(f"Cooling down: raid again in {minutes} min.")
         return attacker, defender
 
     async def _open_war(
@@ -278,7 +283,7 @@ class RaidService:
 
     async def _select_defenders(self, db_session: AsyncSession, defender: Vault) -> tuple[list[Dweller], Room | None]:
         """Door guards first; otherwise the first occupied room right of the shaft, then down."""
-        pool = [d for d in await pvp_duel_crud.get_party(db_session, defender.id, None) if d.is_mature]
+        pool = [d for d in await dweller_crud.get_party(db_session, defender.id) if d.is_mature]
         pool = [d for d in pool if d.status not in _RAID_UNAVAILABLE and d.room_id is not None]
 
         door = await room_crud.get_room_by_coordinates(
@@ -367,7 +372,7 @@ class RaidService:
         journal: list[dict[str, Any]] = []
         resolution = None
         if members["defender"]:
-            resolution = resolve_duel(raid.attacker_snapshot, raid.defender_snapshot)
+            resolution = resolve_fight(raid.attacker_snapshot, raid.defender_snapshot)
             journal = resolution.journal
 
         damage = self._damage_by_target(journal)
@@ -681,6 +686,7 @@ class RaidService:
             loot_caps=raid.loot_taken if incoming else raid.loot_credited,
             loot_item=raid.loot_item_name if (not incoming and raid.item_granted) else None,
             casualties=(raid.casualties or {}).get("defender" if incoming else "attacker", []),
+            journal=raid.journal,
             created_at=raid.created_at,
             resolved_at=raid.resolved_at,
         )

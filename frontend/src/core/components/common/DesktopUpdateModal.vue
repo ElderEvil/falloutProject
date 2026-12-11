@@ -151,7 +151,7 @@ function cancel(): void {
         <Icon icon="mdi:inbox-arrow-down" class="mt-0.5 h-4 w-4 shrink-0 text-theme-primary" />
         <span v-if="onWindows">
           The update is downloaded. Installing starts the installer and
-          <strong>closes Fallout Shelter</strong>; it reopens on the new version once the installer
+          <strong>closes Fallout Project</strong>; it reopens on the new version once the installer
           finishes.
         </span>
         <span v-else>
@@ -163,7 +163,7 @@ function cancel(): void {
       <p v-if="phase === 'installed'" class="flex items-start gap-2 text-sm text-foreground">
         <Icon icon="mdi:check-circle" class="mt-0.5 h-4 w-4 shrink-0 text-theme-primary" />
         <span
-          >Fallout Shelter will restart to finish updating. Nothing restarts until you choose.</span
+          >Fallout Project will restart to finish updating. Nothing restarts until you choose.</span
         >
       </p>
 

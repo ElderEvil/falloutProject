@@ -10,7 +10,7 @@ from app.core.game_config import game_config
 from app.crud.dweller import dweller as dweller_crud
 from app.models.dweller import Dweller
 from app.models.vault import Vault
-from app.services.pvp.resolver import resolve_duel
+from app.services.pvp.resolver import resolve_fight
 from app.services.pvp.snapshots import POWER_BANDS, build_snapshot, power_band
 
 
@@ -45,7 +45,7 @@ async def test_snapshot_freezes_power_and_level_bonus(
     loaded = await dweller_crud.get(async_session, dweller.id)
     snapshot = build_snapshot(vault, [loaded])
     expected_level_bonus = dweller.level * game_config.combat.level_bonus_multiplier
-    before = resolve_duel(snapshot, _opponent(snapshot))
+    before = resolve_fight(snapshot, _opponent(snapshot))
 
     monkeypatch.setattr(game_config.combat, "level_bonus_multiplier", 9)
     monkeypatch.setattr(
@@ -59,7 +59,7 @@ async def test_snapshot_freezes_power_and_level_bonus(
             "heavy": {"endurance": 1.0},
         },
     )
-    after = resolve_duel(snapshot, _opponent(snapshot))
+    after = resolve_fight(snapshot, _opponent(snapshot))
     rebuilt = build_snapshot(vault, [loaded])
 
     assert _hash(before.journal) == _hash(after.journal)

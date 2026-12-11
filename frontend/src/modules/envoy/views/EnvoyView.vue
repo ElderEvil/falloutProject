@@ -67,10 +67,10 @@ const counters = computed(() => [
   },
   {
     key: 'raids',
-    label: 'RAIDS',
+    label: 'IN FIELD',
     value: envoyStore.raids.filter((raid) => raid.status === 'TRAVELLING').length,
     tab: 'raids',
-    hint: 'raids in the field',
+    hint: 'raids still travelling',
   },
   {
     key: 'war',

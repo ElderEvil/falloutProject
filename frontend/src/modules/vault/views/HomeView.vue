@@ -149,7 +149,7 @@ onMounted(async () => {
   <div class="relative min-h-screen bg-terminal-background font-mono text-theme-primary">
     <PageContentRail width="narrow" class="flex flex-col items-center justify-center">
       <div class="flex w-full flex-col items-center" :class="{ flicker: isFlickering }">
-        <PageHeader v-if="!isCompactLayout" title="Welcome to Fallout Shelter" centered />
+        <PageHeader v-if="!isCompactLayout" title="Welcome to Fallout Project" centered />
 
         <Alert
           v-if="loadingVaults"

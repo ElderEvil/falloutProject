@@ -75,7 +75,6 @@ async def get_features() -> FeaturesResponse:
         race_mechanics=game_config.features.race_mechanics,
         faction_mechanics=game_config.features.faction_mechanics,
         world_events=game_config.features.world_events,
-        pvp_duels=game_config.features.pvp_duels,
         vault_diplomacy=game_config.features.vault_diplomacy,
         combat_zone=game_config.combat_zone.enabled,
     )

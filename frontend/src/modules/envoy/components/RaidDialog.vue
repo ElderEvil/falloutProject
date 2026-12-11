@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
-import DwellerPartyPicker from '@/modules/pvp/components/DwellerPartyPicker.vue'
+import DwellerPartyPicker from '@/modules/envoy/components/DwellerPartyPicker.vue'
 
 const props = withDefaults(
   defineProps<{

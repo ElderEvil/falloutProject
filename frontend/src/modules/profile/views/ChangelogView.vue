@@ -115,7 +115,7 @@ onMounted(() => {
       <PageHeader
         title="Changelog"
         icon="mdi:history"
-        subtitle="Version history and release notes for Fallout Shelter."
+        subtitle="Version history and release notes for Fallout Project."
       >
         <template #back>
           <PageNavigation back-label="Back to Home" back-to="/" :breadcrumbs="breadcrumbs" />

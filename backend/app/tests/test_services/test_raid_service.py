@@ -114,6 +114,9 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     assert resolved.status == RaidStatus.RESOLVED
     assert resolved.outcome == "attacker"
     assert resolved.loot_caps == 500
+    # The list is the replay door: a fought raid carries its journal entries.
+    assert resolved.journal, "a settled fight exposes its journal"
+    assert all("message" in entry for entry in resolved.journal)
 
     await async_session.refresh(vault)
     await async_session.refresh(defender)

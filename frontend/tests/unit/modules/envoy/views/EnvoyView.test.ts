@@ -219,7 +219,7 @@ describe('EnvoyView', () => {
     const counters = wrapper.findAll('[aria-label*="open"]')
     expect(counters.map((counter) => counter.text())).toEqual([
       'INBOX1',
-      'RAIDS1',
+      'IN FIELD1',
       'WAR1',
       'PACTS1',
     ])

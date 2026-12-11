@@ -16,7 +16,6 @@ import { aiSettingsRoutes } from '@/modules/ai-settings/routes'
 import { envoyRoutes } from '@/modules/envoy/routes'
 import { contaminationTeamRoutes } from '@/modules/contamination-team/routes'
 import { worldEventRoutes } from '@/modules/world-event/routes'
-import { pvpRoutes } from '@/modules/pvp/routes'
 import { caravanRoutes } from '@/modules/caravan/routes'
 
 const router = createRouter({
@@ -39,7 +38,6 @@ const router = createRouter({
     // Contamination team module routes
     ...contaminationTeamRoutes,
     ...worldEventRoutes,
-    ...pvpRoutes,
     ...caravanRoutes,
     // Progression module routes (training, quests, objectives)
     ...progressionRoutes,

@@ -18,7 +18,6 @@ import BuildModeButton from '@/core/components/common/BuildModeButton.vue'
 import RoomMenu from '@/modules/rooms/components/RoomMenu.vue'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
 import WorldEventBanner from '@/modules/world-event/components/WorldEventBanner.vue'
-import RaidBanner from '@/modules/pvp/components/RaidBanner.vue'
 import { getOverseerAttentionCount } from '@/modules/vault/models/overseerBriefing'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers.vue'
@@ -382,8 +381,6 @@ const retryLoad = () => {
           </GameControlPanel>
 
           <WorldEventBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
-
-          <RaidBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
 
           <!-- Incident surfaces fold into the build dock while building, so the
                destructive control owns the row instead of competing with them. -->

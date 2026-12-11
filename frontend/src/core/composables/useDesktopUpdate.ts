@@ -221,7 +221,7 @@ async function relaunchApp(): Promise<void> {
     const { relaunch } = await import('@tauri-apps/plugin-process')
     await relaunch()
   } catch (error) {
-    logQuietly(error, 'Unable to restart Fallout Shelter')
+    logQuietly(error, 'Unable to restart Fallout Project')
   }
 }
 

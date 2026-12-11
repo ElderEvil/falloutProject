@@ -383,8 +383,8 @@ jobs:
               return sig.read_text().strip()
 
           # GitHub rewrites characters it dislikes in release asset names — a local
-          # `Fallout Shelter_3.84.0_amd64.AppImage` is published as
-          # `Fallout.Shelter_3.84.0_amd64.AppImage`. Building the URL from the local
+          # `Fallout Project_3.84.0_amd64.AppImage` is published as
+          # `Fallout.Project_3.84.0_amd64.AppImage`. Building the URL from the local
           # filename therefore publishes a 404 to every installed app, so resolve each
           # asset against what the release actually holds and fail if it is missing.
           assets = json.loads(
@@ -425,7 +425,7 @@ jobs:
           except subprocess.CalledProcessError:
               notes = ''
           if not notes:
-              notes = f'Fallout Shelter {version}'
+              notes = f'Fallout Project {version}'
 
           manifest = {
               'version': version,

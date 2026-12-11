@@ -5559,90 +5559,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/vaults/{vault_id}/pvp-duels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Pvp Duels
-         * @description List open challenges this vault may accept.
-         */
-        get: operations["list_pvp_duels_api_v1_vaults__vault_id__pvp_duels_get"];
-        put?: never;
-        /**
-         * Post Pvp Duel
-         * @description Post one open exhibition challenge for this vault.
-         */
-        post: operations["post_pvp_duel_api_v1_vaults__vault_id__pvp_duels_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/pvp-duels/{duel_id}/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Accept Pvp Duel
-         * @description Accept a challenge, settle it and write the challenger's result notification.
-         */
-        post: operations["accept_pvp_duel_api_v1_vaults__vault_id__pvp_duels__duel_id__accept_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/pvp-duels/current": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Current Pvp Duel
-         * @description Return this vault's open challenge, if any.
-         */
-        get: operations["get_current_pvp_duel_api_v1_vaults__vault_id__pvp_duels_current_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/pvp-duels/{duel_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Pvp Duel
-         * @description Read one duel with its frozen parties and journal for replay.
-         */
-        get: operations["get_pvp_duel_api_v1_vaults__vault_id__pvp_duels__duel_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/vaults/{vault_id}/envoy/signals": {
         parameters: {
             query?: never;
@@ -5717,26 +5633,6 @@ export interface paths {
          * @description Declare war on a vault you have met; a declaration takes no answer.
          */
         post: operations["declare_war_api_v1_vaults__vault_id__envoy_declare_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/envoy/stake-duel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Stake Duel
-         * @description Wager caps on a bout against a belligerent; the server prices the stake and escrows it.
-         */
-        post: operations["post_stake_duel_api_v1_vaults__vault_id__envoy_stake_duel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9085,19 +8981,6 @@ export interface components {
             last_activity?: string | null;
         };
         /**
-         * EnvoyStakeDuelCreate
-         * @description Wager caps against a belligerent: the server prices the stake, you pick the party.
-         */
-        EnvoyStakeDuelCreate: {
-            /**
-             * Target Vault Id
-             * Format: uuid
-             */
-            target_vault_id: string;
-            /** Dweller Ids */
-            dweller_ids: string[];
-        };
-        /**
          * EnvoyTreatyCreate
          * @description Offer one rung of the ladder; the recipient's answer moves the pair.
          */
@@ -9593,8 +9476,6 @@ export interface components {
             faction_mechanics: boolean;
             /** World Events */
             world_events: boolean;
-            /** Pvp Duels */
-            pvp_duels: boolean;
             /** Vault Diplomacy */
             vault_diplomacy: boolean;
             /** Combat Zone */
@@ -11778,122 +11659,6 @@ export interface components {
             } | null;
         };
         /**
-         * PvpDuelAccept
-         * @description The accepting party: same contract, and the same sheet a dispatch would use.
-         */
-        PvpDuelAccept: {
-            /**
-             * Dweller Ids
-             * @description Party of 1-3 dwellers, no leader
-             */
-            dweller_ids: string[];
-        };
-        /**
-         * PvpDuelBoardEntry
-         * @description One open challenge in the discovery list.
-         */
-        PvpDuelBoardEntry: {
-            /**
-             * Duel Id
-             * Format: uuid
-             */
-            duel_id: string;
-            /** Challenger Vault Name */
-            challenger_vault_name: string;
-            /** Party Size */
-            party_size: number;
-            /** Member Names */
-            member_names: string[];
-            /** Power Band */
-            power_band: string;
-            /**
-             * Stake Caps
-             * @default 0
-             */
-            stake_caps: number;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /**
-         * PvpDuelCreate
-         * @description The posting party: same contract as an expedition dispatch — 1-3 dwellers, no leader.
-         */
-        PvpDuelCreate: {
-            /** Defender Vault Id */
-            defender_vault_id?: string | null;
-            /**
-             * Dweller Ids
-             * @description Party of 1-3 dwellers, no leader
-             */
-            dweller_ids: string[];
-        };
-        /**
-         * PvpDuelRead
-         * @description A duel with its frozen parties and (once settled) its journal.
-         */
-        PvpDuelRead: {
-            /**
-             * Duel Id
-             * Format: uuid
-             */
-            duel_id: string;
-            status: components["schemas"]["PvpDuelStatus"];
-            /** Outcome */
-            outcome?: string | null;
-            /**
-             * Challenger Vault Id
-             * Format: uuid
-             */
-            challenger_vault_id: string;
-            /** Defender Vault Id */
-            defender_vault_id?: string | null;
-            challenger_party: components["schemas"]["PvpPartyRead"];
-            defender_party?: components["schemas"]["PvpPartyRead"] | null;
-            /** Journal */
-            journal?: {
-                [key: string]: unknown;
-            }[] | null;
-            /**
-             * Stake Caps
-             * @default 0
-             */
-            stake_caps: number;
-            /** Created At */
-            created_at?: string | null;
-            /** Accepted At */
-            accepted_at?: string | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /**
-         * PvpDuelStatus
-         * @description Lifecycle of a cross-vault exhibition duel; stored as VARCHAR, not a PG enum.
-         *
-         *     No DECLINED: a defender who does not want the fight ignores it and it expires.
-         * @enum {string}
-         */
-        PvpDuelStatus: "OPEN" | "ACCEPTED" | "CANCELLED" | "EXPIRED";
-        /**
-         * PvpPartyRead
-         * @description A side as the board may show it: names and a coarse band, never exact power.
-         */
-        PvpPartyRead: {
-            /** Vault Name */
-            vault_name: string;
-            /** Party Size */
-            party_size: number;
-            /** Member Names */
-            member_names: string[];
-            /** Power Band */
-            power_band: string;
-        };
-        /**
          * QuestCompleteResponse
          * @description Response schema for quest completion with granted rewards.
          */
@@ -12331,6 +12096,10 @@ export interface components {
              * @default []
              */
             casualties: string[];
+            /** Journal */
+            journal?: {
+                [key: string]: unknown;
+            }[] | null;
             /** Created At */
             created_at?: string | null;
             /** Resolved At */
@@ -23030,171 +22799,6 @@ export interface operations {
             };
         };
     };
-    list_pvp_duels_api_v1_vaults__vault_id__pvp_duels_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelBoardEntry"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    post_pvp_duel_api_v1_vaults__vault_id__pvp_duels_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PvpDuelCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    accept_pvp_duel_api_v1_vaults__vault_id__pvp_duels__duel_id__accept_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-                duel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PvpDuelAccept"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_current_pvp_duel_api_v1_vaults__vault_id__pvp_duels_current_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"] | null;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_pvp_duel_api_v1_vaults__vault_id__pvp_duels__duel_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-                duel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_envoy_signals_api_v1_vaults__vault_id__envoy_signals_get: {
         parameters: {
             query?: never;
@@ -23318,41 +22922,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvoyRelationRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    post_stake_duel_api_v1_vaults__vault_id__envoy_stake_duel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EnvoyStakeDuelCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"];
                 };
             };
             /** @description Validation Error */

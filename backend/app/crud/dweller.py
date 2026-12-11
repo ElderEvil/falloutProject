@@ -520,6 +520,19 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         )
         return (await db_session.execute(query)).unique().scalars().all()
 
+    async def get_party(
+        self, db_session: AsyncSession, vault_id: UUID, dweller_ids: list[UUID] | None = None
+    ) -> Sequence[Dweller]:
+        """Living dwellers of one vault, optionally narrowed to ids, with gear eagerly loaded.
+
+        The raid snapshots read power from the equipped weapon and outfit, so both must arrive
+        in this query rather than as lazy loads.
+        """
+        query = self._vault_query(vault_id, *self._living_conditions()).options(*_WEAPON_OUTFIT_LOADS)
+        if dweller_ids is not None:
+            query = query.where(col(Dweller.id).in_(dweller_ids))
+        return (await db_session.execute(query)).scalars().all()
+
     async def get_equipment_recipients(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
         """Living dwellers with their room and equipped gear eagerly loaded, best first.
 

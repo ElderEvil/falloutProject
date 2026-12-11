@@ -2,7 +2,7 @@
   {
     "key": "settlement",
     "label": "Settlement",
-    "icon": "mdi:home-group",
+    "icon": "fallout:map_settlement",
     "risk": "low",
     "description": "A lived-in community: traders, scavengers, and the odd hired gun. Safer than the open wastes, never truly safe.",
     "clearable": false,
@@ -13,7 +13,7 @@
   {
     "key": "city",
     "label": "City",
-    "icon": "mdi:city",
+    "icon": "fallout:map_city",
     "risk": "medium",
     "description": "A dense pre-war metropolis, rebuilt in the rubble. Everything is for sale, including information.",
     "clearable": false,
@@ -24,7 +24,7 @@
   {
     "key": "gas_station",
     "label": "Gas Station",
-    "icon": "mdi:gas-station",
+    "icon": "fallout:map_redrocket",
     "risk": "low",
     "description": "A roadside fuel stop, picked over a hundred times but never quite empty.",
     "clearable": true,
@@ -36,7 +36,7 @@
   {
     "key": "supermarket",
     "label": "Supermarket",
-    "icon": "mdi:cart",
+    "icon": "fallout:map_goodneighbor",
     "risk": "low",
     "description": "A pre-war grocery with aisles of salvage and a stockroom nobody has fully cleared.",
     "clearable": true,
@@ -48,7 +48,7 @@
   {
     "key": "factory",
     "label": "Factory",
-    "icon": "mdi:factory",
+    "icon": "fallout:map_factory",
     "risk": "medium",
     "description": "Industrial machinery and raw scrap, guarded by whatever moved in after the bombs.",
     "clearable": true,
@@ -60,7 +60,7 @@
   {
     "key": "metro",
     "label": "Metro",
-    "icon": "mdi:subway-variant",
+    "icon": "fallout:map_mta",
     "risk": "medium",
     "description": "Collapsed transit tunnels: a shortcut for the bold and a den for everything else.",
     "clearable": true,
@@ -72,7 +72,7 @@
   {
     "key": "military",
     "label": "Military Site",
-    "icon": "mdi:shield-sword",
+    "icon": "fallout:map_military",
     "risk": "high",
     "description": "Armored remnants of the old world, still holding ordnance worth dying for.",
     "clearable": true,
@@ -84,7 +84,7 @@
   {
     "key": "brotherhood_outpost",
     "label": "Brotherhood Outpost",
-    "icon": "mdi:shield",
+    "icon": "fallout:map_bos",
     "risk": "high",
     "description": "A steel-and-lasers chapter holding, jealous of its technology and its borders.",
     "clearable": true,
@@ -96,7 +96,7 @@
   {
     "key": "research",
     "label": "Research Facility",
-    "icon": "mdi:flask",
+    "icon": "fallout:map_institute",
     "risk": "high",
     "description": "Labs and think tanks where the pre-war world experimented on things it could not control.",
     "clearable": true,
@@ -108,7 +108,7 @@
   {
     "key": "power",
     "label": "Power Facility",
-    "icon": "mdi:lightning-bolt",
+    "icon": "fallout:map_electricaltower",
     "risk": "medium",
     "description": "Reactors and substations humming with a current that never learned to stop.",
     "clearable": true,
@@ -120,7 +120,7 @@
   {
     "key": "entertainment",
     "label": "Entertainment",
-    "icon": "mdi:ferris-wheel",
+    "icon": "fallout:map_drivein",
     "risk": "low",
     "description": "Theatres, parks, and drive-ins \u2014 the old world's amusements, now quieter.",
     "clearable": true,
@@ -132,7 +132,7 @@
   {
     "key": "landmark",
     "label": "Landmark",
-    "icon": "mdi:bank",
+    "icon": "fallout:map_monument",
     "risk": "medium",
     "description": "A monument the wasteland still navigates by, for whatever it is worth now.",
     "clearable": false,
@@ -143,7 +143,7 @@
   {
     "key": "vault_tec",
     "label": "Vault-Tec Site",
-    "icon": "mdi:radioactive",
+    "icon": "fallout:map_vault",
     "risk": "medium",
     "description": "Vault-Tec property. The door is the only honest part of it.",
     "clearable": true,
@@ -155,7 +155,7 @@
   {
     "key": "ruin",
     "label": "Ruins",
-    "icon": "mdi:wall",
+    "icon": "fallout:map_ruinedbuilding",
     "risk": "medium",
     "description": "A settlement that did not make it \u2014 bones of a town, loot for whoever braves them.",
     "clearable": true,
@@ -167,7 +167,7 @@
   {
     "key": "region",
     "label": "Wasteland Region",
-    "icon": "mdi:map",
+    "icon": "fallout:map_mountains",
     "risk": "high",
     "description": "A stretch of the wastes too large to cross in one trip and too hostile to forget.",
     "clearable": false,
@@ -178,7 +178,7 @@
   {
     "key": "exclusion_zone",
     "label": "Restricted Exclusion Site",
-    "icon": "mdi:fence",
+    "icon": "fallout:map_radiation",
     "risk": "high",
     "description": "A chain of rusted fences around an abandoned industrial complex. Scavengers insist the air bends after radstorms and that shiny things appear where nobody left them. Engineers insist the scavengers drink too much.",
     "clearable": true,
@@ -190,7 +190,7 @@
   {
     "key": "wasteland_site",
     "label": "Wasteland Site",
-    "icon": "mdi:sign-direction",
+    "icon": "fallout:map_junkyard",
     "risk": "low",
     "description": "An unmapped ruin of the old world. Nobody wrote down what it was, and nobody who went in came back with a straight answer.",
     "clearable": true,
@@ -202,7 +202,7 @@
   {
     "key": "observation_facility",
     "label": "Observation Facility",
-    "icon": "mdi:monitor-eye",
+    "icon": "fallout:map_observatory",
     "risk": "medium",
     "description": "A sealed observation post whose exterior camera records disagree. The Department of Exterior Continuity calls every discrepancy scheduled maintenance.",
     "clearable": true,
@@ -214,7 +214,7 @@
   {
     "key": "vertical_refuge",
     "label": "Vertical Refuge",
-    "icon": "mdi:office-building",
+    "icon": "fallout:map_tower",
     "risk": "medium",
     "description": "A deep shelter arranged by rank: administrators above, residents between, and machinery workers beneath the resident rolls.",
     "clearable": true,

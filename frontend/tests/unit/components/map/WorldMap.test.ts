@@ -321,7 +321,7 @@ describe('WorldMap', () => {
     it('renders a grouped location marker with its archetype icon and no canvas art', async () => {
       const store = useMapStore()
       store.placeGroups = [
-        { key: 'gas_station', label: 'Gas Station', icon: 'mdi:gas-station' },
+        { key: 'gas_station', label: 'Gas Station', icon: 'fallout:map_redrocket' },
       ] as (typeof store.placeGroups)[number][]
       const [location] = createLocations(1)
       const grouped = { ...location, type: 'visited' as const, group_key: 'gas_station' }
@@ -330,7 +330,7 @@ describe('WorldMap', () => {
       await zoomPastDeclutterThreshold(wrapper)
 
       const marker = markerEls(wrapper)[0]
-      expect(marker.props('icon')).toBe('mdi:gas-station')
+      expect(marker.props('icon')).toBe('fallout:map_redrocket')
       expect(marker.props('artSrc')).toBeNull()
     })
 

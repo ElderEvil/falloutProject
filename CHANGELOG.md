@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.102.5 (2026-12-11)
+
+### Bug Fixes
+
+* **raids:** settle the playtest feedback on messages, order, replay and counters ([#1811](https://github.com/ElderEvil/falloutProject/issues/1811)) 4038a70
+
 ## 3.102.4 (2026-12-11)
 
 ## 3.102.3 (2026-12-11)

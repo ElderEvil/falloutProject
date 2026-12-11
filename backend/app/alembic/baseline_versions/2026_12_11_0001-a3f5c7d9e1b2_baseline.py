@@ -1,9 +1,10 @@
-"""Frozen PostgreSQL baseline through 4b3cbd7b15ff.
+"""Frozen PostgreSQL baseline through a3f5c7d9e1b2.
 
-This is the default graph in alembic.ini. Existing databases must finish the
-legacy history (alembic-legacy.ini) and pass the guarded adoption check before
-this revision is recorded; this is not an upgrade from an arbitrary historical
-revision. The SQL snapshot contains no local player data.
+The graph's only base: it creates every table, enum, index and migration-owned
+seed a fresh database needs, and it is the head the previous history replayed to.
+Revisions written since chain onto this id, so a database already stamped with it
+holds exactly this schema and nothing had to be re-stamped. The SQL snapshot
+contains no local player data.
 """
 
 from pathlib import Path
@@ -14,7 +15,7 @@ from alembic import op
 from app.core.config import settings
 from app.core.security import get_password_hash
 
-revision = "squash_4b3cbd7b15ff"
+revision = "a3f5c7d9e1b2"
 down_revision = None
 branch_labels = None
 depends_on = None
@@ -22,7 +23,7 @@ depends_on = None
 
 def upgrade() -> None:
     """Create the frozen schema and seeds for a new PostgreSQL database."""
-    snapshot = Path(__file__).with_name("baseline_4b3cbd7b15ff.sql").read_text(encoding="utf-8")
+    snapshot = Path(__file__).with_name("baseline_a3f5c7d9e1b2.sql").read_text(encoding="utf-8")
     op.execute(sa.DDL("DO $fallout_baseline$ BEGIN\n" + snapshot + "\nEND $fallout_baseline$;"))
     _seed_bootstrap_accounts()
 
@@ -74,4 +75,4 @@ def _seed_bootstrap_accounts() -> None:
 
 def downgrade() -> None:
     """Reject attempts to erase the baseline's schema and player data."""
-    raise RuntimeError("The experimental baseline cannot be downgraded; restore a backup or use the legacy history.")
+    raise RuntimeError("The baseline cannot be downgraded; restore a backup or replay a supported release tag.")

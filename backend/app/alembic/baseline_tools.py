@@ -1,4 +1,4 @@
-"""Explicit, guarded baseline adoption; independent of application startup."""
+"""Verify a database against the frozen baseline; independent of application startup."""
 
 import asyncio
 import json
@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import settings
 
 BACKEND = Path(__file__).resolve().parents[2]
-MANIFEST = Path(__file__).with_name("baseline_versions") / "baseline_4b3cbd7b15ff.json"
+MANIFEST = Path(__file__).with_name("baseline_versions") / "baseline_a3f5c7d9e1b2.json"
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 logger = logging.getLogger(__name__)
 
@@ -84,67 +84,56 @@ async def inspect_database(
     freeze: bool = False,
     baseline_config: Config | None = None,
 ) -> dict[str, Any]:
-    """Check the named target, optionally recording its baseline marker atomically."""
+    """Verify the named target against the frozen baseline; never writes."""
     url = make_url(str(settings.ASYNC_DATABASE_URI))
     if url.database != database:
         raise RuntimeError("Configured database does not match --database; check POSTGRES_DB and ASYNC_DATABASE_URI.")
     engine = create_async_engine(url)
     try:
         async with engine.begin() as connection:
-            if not apply:
-                await connection.execute(text("SET TRANSACTION READ ONLY"))
+            await connection.execute(text("SET TRANSACTION READ ONLY"))
             await connection.execute(text("SET LOCAL lock_timeout = '5s'"))
             await connection.execute(text("SET LOCAL statement_timeout = '30s'"))
             exists = await connection.scalar(text("SELECT to_regclass('public.alembic_version') IS NOT NULL"))
             if not exists:
-                raise RuntimeError("No Alembic version table; initialize an empty database with upgrade, not adoption.")
-            if apply:
-                # Maintenance stops application writers. These locks also prevent a
-                # concurrent writer from changing tables while verification/stamping runs.
-                tables = await connection.scalars(
-                    text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")
-                )
-                for table in tables:
-                    quoted = connection.dialect.identifier_preparer.quote_identifier(table)
-                    await connection.execute(text(f"LOCK TABLE public.{quoted} IN EXCLUSIVE MODE"))
+                raise RuntimeError("No Alembic version table; initialize an empty database with upgrade.")
             revisions = list(await connection.scalars(text("SELECT version_num FROM public.alembic_version")))
             major = int(await connection.scalar(text("SHOW server_version_num")) or 0) // 10000
             schema = await connection.run_sync(schema_state)
             if freeze:
-                legacy = _head_for(_config("alembic-legacy.ini"))
-                if revisions != [legacy]:
-                    raise RuntimeError("Reference database must be at the single current legacy head.")
+                graph = baseline_config or _config("alembic.ini")
+                head = _head_for(graph)
+                if revisions != [head]:
+                    raise RuntimeError("Reference database must be at the single current head.")
                 return {
-                    "legacy_revision": legacy,
-                    "baseline_revision": _base_for(baseline_config or _config("alembic.ini")),
+                    "baseline_revision": _base_for(graph),
+                    "replayed_head": head,
                     "postgres_major": major,
                     "schema": schema,
                 }
             manifest = json.loads(MANIFEST.read_text())
             baseline = manifest["baseline_revision"]
-            if baseline != _base_for(baseline_config or _config("alembic.ini")):
+            graph = baseline_config or _config("alembic.ini")
+            if baseline != _base_for(graph):
                 raise RuntimeError(
                     "Manifest and baseline graph base differ; regenerate and rehearse the release artifacts."
                 )
             if major != manifest["postgres_major"]:
                 raise RuntimeError("PostgreSQL major differs from the rehearsed reference.")
-            if revisions not in ([manifest["legacy_revision"]], [baseline]):
+            known = {revision.revision for revision in ScriptDirectory.from_config(graph).walk_revisions()}
+            if len(revisions) != 1 or revisions[0] not in known:
                 raise RuntimeError(
-                    "Database is not at the frozen legacy head or baseline; finish legacy upgrades first."
+                    "Database is at no revision this release knows; restore a supported release tag and upgrade from there."
                 )
+            if revisions[0] != baseline:
+                # Later migrations have run since the freeze; the manifest covers the baseline only.
+                return {"database": database, "baseline": baseline, "revision": revisions[0], "schema_matches": None}
             changed = [name for name, rows in manifest["schema"].items() if schema[name] != rows]
             if changed:
                 raise RuntimeError(
-                    f"Schema drift in {', '.join(changed)}; adoption refused. Reconcile and rehearse first."
+                    f"Schema drift in {', '.join(changed)}; reconcile against the baseline manifest first."
                 )
-            if apply and revisions != [baseline]:
-                result = await connection.execute(
-                    text("UPDATE public.alembic_version SET version_num = :baseline WHERE version_num = :legacy"),
-                    {"baseline": baseline, "legacy": manifest["legacy_revision"]},
-                )
-                if result.rowcount != 1:
-                    raise RuntimeError("Revision changed during adoption; no stamp committed.")
-            return {"database": database, "baseline": baseline, "applied": apply, "schema_matches": True}
+            return {"database": database, "baseline": baseline, "revision": baseline, "schema_matches": True}
     finally:
         await engine.dispose()
 
@@ -161,8 +150,8 @@ async def _version_marker(url: str) -> tuple[bool, list[str]]:
         await engine.dispose()
 
 
-async def prepare_database(database: str, *, apply: bool = False) -> dict[str, Any]:
-    """Adopt a legacy database, or confirm a fresh/already-baseline one, before upgrade."""
+async def prepare_database(database: str) -> dict[str, Any]:
+    """Classify the target as fresh, baseline-verified or migrated before upgrade."""
     url = make_url(str(settings.ASYNC_DATABASE_URI))
     if url.database != database:
         raise RuntimeError("Configured database does not match --database; check POSTGRES_DB and ASYNC_DATABASE_URI.")
@@ -176,20 +165,18 @@ async def prepare_database(database: str, *, apply: bool = False) -> dict[str, A
     scripts = ScriptDirectory.from_config(config)
     if len(revisions) == 1 and any(revision.revision == revisions[0] for revision in scripts.walk_revisions()):
         return {"database": database, "state": "migrated", "revision": revisions[0]}
-    if revisions != [_head_for(_config("alembic-legacy.ini"))]:
-        raise RuntimeError("Database is not at the frozen legacy head or baseline; finish legacy upgrades first.")
-    if not apply:
-        raise RuntimeError("Legacy database adoption requires --apply inside the maintenance cutover.")
-    return {**(await inspect_database(database, apply=True)), "state": "adopted"}
+    raise RuntimeError(
+        "Database is at no revision this release knows; restore a supported release tag and upgrade from there."
+    )
 
 
 def _run(
-    database: str, *, apply: bool = False, freeze: bool = False, prepare: bool = False
+    database: str, *, freeze: bool = False, prepare: bool = False
 ) -> dict[str, Any]:
     try:
         if prepare:
-            return asyncio.run(prepare_database(database, apply=apply))
-        return asyncio.run(inspect_database(database, apply=apply, freeze=freeze))
+            return asyncio.run(prepare_database(database))
+        return asyncio.run(inspect_database(database, freeze=freeze))
     except (RuntimeError, SQLAlchemyError) as exc:
         if isinstance(exc, SQLAlchemyError):
             logger.exception("Baseline database operation failed")
@@ -207,29 +194,19 @@ def check(database: Annotated[str, typer.Option(help="Must match the configured 
 
 
 @app.command()
-def adopt(
-    database: Annotated[str, typer.Option(help="Must match the configured database name")],
-    apply: Annotated[bool, typer.Option(help="Record the marker after verification; requires stopped writers")] = False,
-) -> None:
-    """Check by default; --apply changes only the version marker in one transaction."""
-    typer.echo(json.dumps(_run(database, apply=apply), indent=2))
-
-
-@app.command()
 def prepare(
     database: Annotated[str, typer.Option(help="Must match the configured database name")],
-    apply: Annotated[bool, typer.Option(help="Adopt a legacy database; requires stopped writers")] = False,
 ) -> None:
-    """Adopt a legacy database or confirm fresh/baseline state before upgrade head."""
-    typer.echo(json.dumps(_run(database, apply=apply, prepare=True), indent=2))
+    """Confirm fresh, verified-baseline or already-migrated state before upgrade head."""
+    typer.echo(json.dumps(_run(database, prepare=True), indent=2))
 
 
 @app.command()
 def freeze(
-    database: Annotated[str, typer.Option(help="Empty reference database upgraded through the legacy history")],
+    database: Annotated[str, typer.Option(help="Empty reference database upgraded through the current graph")],
     output: Annotated[Path, typer.Option(help="New manifest file; refuses to overwrite an existing artifact")],
 ) -> None:
-    """Write a release manifest after replaying the final legacy chain."""
+    """Write a release manifest after replaying the current graph to head."""
     result = _run(database, freeze=True)
     with output.open("x") as stream:
         stream.write(json.dumps(result, indent=2) + "\n")

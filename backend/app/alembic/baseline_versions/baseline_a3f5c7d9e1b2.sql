@@ -18,6 +18,23 @@ CREATE TYPE public.availabilityenum AS ENUM (
     'MARKET',
     'ARCHIVE'
 );
+CREATE TYPE public.combatzonematchstatus AS ENUM (
+    'ACTIVE',
+    'FINISHED'
+);
+CREATE TYPE public.combatzonepartystatus AS ENUM (
+    'TRAVELING',
+    'QUEUED',
+    'IN_MATCH',
+    'RETURNING',
+    'HOME'
+);
+CREATE TYPE public.combatzonestance AS ENUM (
+    'AGGRESSIVE',
+    'DEFENSIVE',
+    'FOCUS',
+    'RETREAT'
+);
 CREATE TYPE public.craftingorderstatus AS ENUM (
     'ACTIVE',
     'COMPLETED',
@@ -44,7 +61,8 @@ CREATE TYPE public.dwellerstatusenum AS ENUM (
     'RESTING',
     'DEAD',
     'QUESTING',
-    'FIGHTING'
+    'FIGHTING',
+    'RAIDING'
 );
 CREATE TYPE public.expeditionrunstatus AS ENUM (
     'IN_ROOM',
@@ -144,7 +162,10 @@ CREATE TYPE public.notificationtype AS ENUM (
     'STORAGE_ITEM_UPGRADED',
     'ROOM_UNLOCKED',
     'RUSH_SUCCEEDED',
-    'RUSH_FAILED'
+    'RUSH_FAILED',
+    'WORLD_EVENT_COMPLETED',
+    'COLLECTIBLE_FOUND',
+    'PETITION_OPENED'
 );
 CREATE TYPE public.outfittypeenum AS ENUM (
     'COMMON',
@@ -244,6 +265,12 @@ CREATE TYPE public.weapontypeenum AS ENUM (
     'ENERGY',
     'HEAVY'
 );
+CREATE TYPE public.worldeventstatus AS ENUM (
+    'SCHEDULED',
+    'ACTIVE',
+    'COMPLETED',
+    'EXPIRED'
+);
 CREATE TABLE public.account_merge (
     id uuid NOT NULL,
     source_user_id uuid NOT NULL,
@@ -305,6 +332,16 @@ CREATE TABLE public.broadcast (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone
 );
+CREATE TABLE public.caravanvisit (
+    id uuid NOT NULL,
+    vault_id uuid NOT NULL,
+    merchant_id character varying(32) NOT NULL,
+    window_start timestamp with time zone NOT NULL,
+    window_end timestamp with time zone NOT NULL,
+    stock json NOT NULL,
+    sold json NOT NULL,
+    created_at timestamp with time zone NOT NULL
+);
 CREATE TABLE public.chatmessage (
     vault_id uuid NOT NULL,
     from_user_id uuid,
@@ -319,7 +356,88 @@ CREATE TABLE public.chatmessage (
     id uuid NOT NULL,
     created_at timestamp with time zone NOT NULL,
     happiness_delta double precision,
-    happiness_reason character varying(255)
+    happiness_reason character varying(255),
+    conversation_id uuid
+);
+CREATE TABLE public.combat_zone_event (
+    id uuid NOT NULL,
+    match_id uuid NOT NULL,
+    sequence integer NOT NULL,
+    round_seq integer DEFAULT 1 NOT NULL,
+    kind character varying(16) NOT NULL,
+    message character varying(200) NOT NULL,
+    action json,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone
+);
+CREATE TABLE public.combat_zone_match (
+    id uuid NOT NULL,
+    party_a_id uuid NOT NULL,
+    party_b_id uuid NOT NULL,
+    party_a_dweller_id uuid,
+    party_b_dweller_id uuid,
+    party_a_name character varying(64) NOT NULL,
+    party_b_name character varying(64) NOT NULL,
+    party_a_vault_number integer NOT NULL,
+    party_b_vault_number integer NOT NULL,
+    party_a_level integer,
+    party_b_level integer,
+    party_a_power double precision,
+    party_b_power double precision,
+    party_a_age_group character varying(16),
+    party_b_age_group character varying(16),
+    party_a_race character varying(32),
+    party_b_race character varying(32),
+    status public.combatzonematchstatus DEFAULT 'ACTIVE'::public.combatzonematchstatus NOT NULL,
+    next_attack_party character varying(1) DEFAULT 'A'::character varying NOT NULL,
+    round_seq integer DEFAULT 1 NOT NULL,
+    pot_caps integer DEFAULT 0 NOT NULL,
+    winner_party_id uuid,
+    finish_reason character varying(32),
+    party_a_health integer,
+    party_b_health integer,
+    party_a_max_health integer,
+    party_b_max_health integer,
+    party_a_credited_caps integer,
+    party_b_credited_caps integer,
+    carry json,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    max_ends_at timestamp with time zone,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    party_a_stance character varying(16),
+    party_b_stance character varying(16),
+    CONSTRAINT ck_combat_zone_match_distinct_parties CHECK ((party_a_id <> party_b_id)),
+    CONSTRAINT ck_combat_zone_match_pot_non_negative CHECK ((pot_caps >= 0)),
+    CONSTRAINT ck_combat_zone_match_round_positive CHECK ((round_seq >= 1))
+);
+CREATE TABLE public.combat_zone_party (
+    id uuid NOT NULL,
+    vault_id uuid NOT NULL,
+    dweller_id uuid NOT NULL,
+    origin_room_id uuid,
+    status public.combatzonepartystatus DEFAULT 'HOME'::public.combatzonepartystatus NOT NULL,
+    stance public.combatzonestance DEFAULT 'DEFENSIVE'::public.combatzonestance NOT NULL,
+    stance_updated_at timestamp with time zone NOT NULL,
+    arrives_at timestamp with time zone,
+    escrow_caps integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    CONSTRAINT ck_combat_zone_party_escrow_non_negative CHECK ((escrow_caps >= 0))
+);
+CREATE TABLE public.conversation (
+    id uuid NOT NULL,
+    vault_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    dweller_id uuid NOT NULL,
+    summary text,
+    summary_through_message_id uuid,
+    last_message_at timestamp with time zone,
+    message_count integer NOT NULL,
+    context jsonb,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone
 );
 CREATE TABLE public.craftingorder (
     created_at timestamp with time zone,
@@ -342,6 +460,18 @@ CREATE TABLE public.craftingorder (
     id uuid NOT NULL,
     cancelled_at timestamp with time zone,
     junk_snapshot jsonb DEFAULT '[]'::jsonb NOT NULL
+);
+CREATE TABLE public.diplomaticfiling (
+    id uuid NOT NULL,
+    from_vault_id uuid NOT NULL,
+    to_vault_id uuid NOT NULL,
+    kind character varying(16) NOT NULL,
+    terms jsonb NOT NULL,
+    status character varying(16) NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    responded_at timestamp with time zone,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone
 );
 CREATE TABLE public.dweller (
     created_at timestamp with time zone,
@@ -398,9 +528,21 @@ CREATE TABLE public.dweller (
     content_provenance character varying(16),
     sharing_consent boolean,
     departed_at timestamp with time zone,
-    departure_eligible_at timestamp with time zone
+    departure_eligible_at timestamp with time zone,
+    collectible_bonus jsonb,
+    magazine_boon jsonb,
+    happiness_remainder double precision DEFAULT 0 NOT NULL
 )
 WITH (fillfactor='80', autovacuum_vacuum_scale_factor='0.05', autovacuum_vacuum_threshold='50', autovacuum_analyze_scale_factor='0.02');
+CREATE TABLE public.dweller_memory (
+    id uuid NOT NULL,
+    dweller_id uuid NOT NULL,
+    fact text NOT NULL,
+    fact_hash character varying(64) NOT NULL,
+    source_message_id uuid,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone
+);
 CREATE TABLE public.dwellerlocation (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
@@ -461,7 +603,10 @@ CREATE TABLE public.exploration (
     pos_y double precision,
     trail jsonb,
     position_as_of timestamp with time zone,
-    paused_at timestamp with time zone
+    paused_at timestamp with time zone,
+    location_xp integer,
+    purpose character varying(16) NOT NULL,
+    encounter_snapshot jsonb
 );
 CREATE TABLE public.gamestate (
     created_at timestamp with time zone,
@@ -481,7 +626,12 @@ CREATE TABLE public.gamestate (
     daily_objectives_period timestamp with time zone,
     weekly_objectives_period timestamp with time zone,
     achievement_tracks_initialized boolean DEFAULT false NOT NULL,
-    recent_tick_ids json DEFAULT '[]'::json NOT NULL
+    recent_tick_ids json DEFAULT '[]'::json NOT NULL,
+    daily_quests_period timestamp with time zone,
+    weekly_quests_period timestamp with time zone,
+    food_deprived_ms bigint DEFAULT '0'::bigint NOT NULL,
+    water_deprived_ms bigint DEFAULT '0'::bigint NOT NULL,
+    vitals_samples json DEFAULT '[]'::json NOT NULL
 );
 CREATE TABLE public.incident (
     created_at timestamp with time zone,
@@ -501,7 +651,8 @@ CREATE TABLE public.incident (
     vault_id uuid NOT NULL,
     room_id uuid NOT NULL,
     combat_progress double precision DEFAULT 0 NOT NULL,
-    unclaimed_loot jsonb DEFAULT '[]'::jsonb NOT NULL
+    unclaimed_loot jsonb DEFAULT '[]'::jsonb NOT NULL,
+    last_spread_time timestamp with time zone
 );
 CREATE TABLE public.incident_event (
     id uuid NOT NULL,
@@ -649,6 +800,21 @@ CREATE TABLE public.prompt (
     version integer NOT NULL,
     is_active boolean NOT NULL
 );
+CREATE TABLE public.pvpduel (
+    id uuid NOT NULL,
+    challenger_vault_id uuid NOT NULL,
+    defender_vault_id uuid,
+    status character varying(20) NOT NULL,
+    challenger_snapshot jsonb NOT NULL,
+    defender_snapshot jsonb,
+    outcome character varying(20),
+    journal jsonb,
+    created_at timestamp with time zone NOT NULL,
+    accepted_at timestamp with time zone,
+    expires_at timestamp with time zone NOT NULL,
+    stake_caps integer DEFAULT 0 NOT NULL,
+    stake_settled_at timestamp with time zone
+);
 CREATE TABLE public.quest (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
@@ -681,6 +847,27 @@ CREATE TABLE public.questreward (
     quest_id uuid NOT NULL,
     item_data jsonb
 );
+CREATE TABLE public.raid (
+    id uuid NOT NULL,
+    attacker_vault_id uuid NOT NULL,
+    defender_vault_id uuid NOT NULL,
+    status character varying(20) NOT NULL,
+    attacker_snapshot jsonb NOT NULL,
+    defender_snapshot jsonb NOT NULL,
+    defender_room_id uuid,
+    loot_quoted integer DEFAULT 0 NOT NULL,
+    loot_taken integer DEFAULT 0 NOT NULL,
+    loot_credited integer DEFAULT 0 NOT NULL,
+    loot_item_name character varying(80),
+    item_granted boolean DEFAULT false NOT NULL,
+    outcome character varying(20),
+    journal jsonb,
+    casualties jsonb,
+    rules_version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    resolves_at timestamp with time zone NOT NULL,
+    resolved_at timestamp with time zone
+);
 CREATE TABLE public.relationship (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
@@ -688,7 +875,10 @@ CREATE TABLE public.relationship (
     dweller_2_id uuid,
     relationship_type public.relationshiptypeenum NOT NULL,
     affinity integer NOT NULL,
-    id uuid NOT NULL
+    id uuid NOT NULL,
+    last_ruled_at timestamp with time zone,
+    last_ruling character varying(16),
+    neglected_ticks integer NOT NULL
 );
 CREATE TABLE public.room (
     created_at timestamp with time zone,
@@ -805,7 +995,7 @@ CREATE TABLE public.userprofile (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
     bio character varying(500),
-    avatar_url character varying(255),
+    avatar_url character varying(2048),
     preferences jsonb,
     total_dwellers_created integer NOT NULL,
     total_caps_earned integer NOT NULL,
@@ -846,7 +1036,10 @@ CREATE TABLE public.vault (
     last_exit_request_at timestamp with time zone,
     arena_morale_awarded_at timestamp with time zone,
     vault_mode character varying(50) DEFAULT 'standard'::character varying NOT NULL,
-    continuous_training boolean DEFAULT false NOT NULL
+    continuous_training boolean DEFAULT false NOT NULL,
+    scenario_key character varying(64),
+    overseer_id uuid,
+    shielded_until timestamp with time zone
 );
 CREATE TABLE public.vault_recipe_unlock (
     vault_id uuid NOT NULL,
@@ -862,6 +1055,17 @@ CREATE TABLE public.vault_theme (
     crafted_at timestamp with time zone,
     source character varying(16) NOT NULL
 );
+CREATE TABLE public.vaultcollectible (
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    id uuid NOT NULL,
+    vault_id uuid NOT NULL,
+    collectible_key character varying(32) NOT NULL,
+    finder_dweller_id uuid,
+    location_id uuid,
+    found_at timestamp with time zone NOT NULL,
+    bonus_live boolean DEFAULT true NOT NULL
+);
 CREATE TABLE public.vaultlocationstate (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
@@ -873,7 +1077,9 @@ CREATE TABLE public.vaultlocationstate (
     exploration_id uuid,
     cleared_at timestamp with time zone,
     reclear_available_at timestamp with time zone,
-    clear_count integer DEFAULT 0 NOT NULL
+    clear_count integer DEFAULT 0 NOT NULL,
+    searched_at timestamp with time zone,
+    shopping_available_at timestamp with time zone
 );
 CREATE TABLE public.vaultobjectiveprogresslink (
     vault_id uuid NOT NULL,
@@ -896,7 +1102,23 @@ CREATE TABLE public.vaultquestcompletionlink (
     return_started_at timestamp with time zone,
     return_completes_at timestamp with time zone,
     completed_at timestamp with time zone,
-    granted_rewards jsonb
+    granted_rewards jsonb,
+    encounter_snapshot jsonb
+);
+CREATE TABLE public.vaultrelation (
+    id uuid NOT NULL,
+    vault_a_id uuid NOT NULL,
+    vault_b_id uuid NOT NULL,
+    status character varying(16) NOT NULL,
+    standing integer NOT NULL,
+    met_at timestamp with time zone,
+    locked_until timestamp with time zone,
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    settled_at timestamp with time zone,
+    status_since timestamp with time zone,
+    ceasefire_until timestamp with time zone,
+    war_started_at timestamp with time zone
 );
 CREATE TABLE public.vaultslot (
     id uuid NOT NULL,
@@ -922,6 +1144,32 @@ CREATE TABLE public.weapon (
     storage_id uuid,
     exploration_id uuid,
     last_maintenance_trial_at timestamp with time zone
+);
+CREATE TABLE public.worldevent (
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    id uuid NOT NULL,
+    kind character varying(50) NOT NULL,
+    title character varying(120) NOT NULL,
+    description character varying(500) NOT NULL,
+    target_amount integer NOT NULL,
+    progress_amount integer NOT NULL,
+    personal_min integer NOT NULL,
+    reward jsonb NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    status public.worldeventstatus NOT NULL,
+    extended_at timestamp with time zone,
+    finished_at timestamp with time zone
+);
+CREATE TABLE public.worldeventparticipation (
+    created_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    id uuid NOT NULL,
+    world_event_id uuid NOT NULL,
+    vault_id uuid NOT NULL,
+    contribution integer NOT NULL,
+    reward_claimed_at timestamp with time zone
 );
 CREATE TABLE public.worldlocation (
     created_at timestamp with time zone,
@@ -963,10 +1211,18 @@ ALTER TABLE ONLY public.arena_match_event
     ADD CONSTRAINT arena_match_event_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.broadcast
     ADD CONSTRAINT broadcast_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.caravanvisit
+    ADD CONSTRAINT caravanvisit_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.chatmessage
     ADD CONSTRAINT chatmessage_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.conversation
+    ADD CONSTRAINT conversation_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.craftingorder
     ADD CONSTRAINT craftingorder_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.diplomaticfiling
+    ADD CONSTRAINT diplomaticfiling_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.dweller_memory
+    ADD CONSTRAINT dweller_memory_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.dweller
     ADD CONSTRAINT dweller_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.dwellerlocation
@@ -1001,16 +1257,26 @@ ALTER TABLE ONLY public.pet
     ADD CONSTRAINT pet_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.arena_state
     ADD CONSTRAINT pk_arena_state PRIMARY KEY (room_id);
+ALTER TABLE ONLY public.combat_zone_event
+    ADD CONSTRAINT pk_combat_zone_event PRIMARY KEY (id);
+ALTER TABLE ONLY public.combat_zone_match
+    ADD CONSTRAINT pk_combat_zone_match PRIMARY KEY (id);
+ALTER TABLE ONLY public.combat_zone_party
+    ADD CONSTRAINT pk_combat_zone_party PRIMARY KEY (id);
 ALTER TABLE ONLY public.pregnancy
     ADD CONSTRAINT pregnancy_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.prompt
     ADD CONSTRAINT prompt_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.pvpduel
+    ADD CONSTRAINT pvpduel_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.quest
     ADD CONSTRAINT quest_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.questrequirement
     ADD CONSTRAINT questrequirement_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.questreward
     ADD CONSTRAINT questreward_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.raid
+    ADD CONSTRAINT raid_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.relationship
     ADD CONSTRAINT relationship_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.room
@@ -1025,10 +1291,20 @@ ALTER TABLE ONLY public.training
     ADD CONSTRAINT training_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.account_merge
     ADD CONSTRAINT uq_account_merge_source_user_id UNIQUE (source_user_id);
+ALTER TABLE ONLY public.caravanvisit
+    ADD CONSTRAINT uq_caravan_visit_window UNIQUE (vault_id, window_start);
+ALTER TABLE ONLY public.combat_zone_event
+    ADD CONSTRAINT uq_combat_zone_event_match_sequence UNIQUE (match_id, sequence);
+ALTER TABLE ONLY public.combat_zone_party
+    ADD CONSTRAINT uq_combat_zone_party_vault UNIQUE (vault_id);
+ALTER TABLE ONLY public.conversation
+    ADD CONSTRAINT uq_conversation_user_dweller UNIQUE (user_id, dweller_id);
 ALTER TABLE ONLY public.dwellerlocation
     ADD CONSTRAINT uq_dweller_location_relation UNIQUE (dweller_id, location_id, relation);
 ALTER TABLE ONLY public.incident_participant
     ADD CONSTRAINT uq_incident_participant UNIQUE (incident_id, dweller_id);
+ALTER TABLE ONLY public.dweller_memory
+    ADD CONSTRAINT uq_memory_fact UNIQUE (dweller_id, fact_hash);
 ALTER TABLE ONLY public.oauth_account
     ADD CONSTRAINT uq_oauth_account_provider_provider_user_id UNIQUE (provider, provider_user_id);
 ALTER TABLE ONLY public.oauth_account
@@ -1047,12 +1323,18 @@ ALTER TABLE ONLY public.team
     ADD CONSTRAINT uq_team_vault_incident UNIQUE (vault_id, incident_id);
 ALTER TABLE ONLY public.team
     ADD CONSTRAINT uq_team_vault_quest UNIQUE (vault_id, quest_id);
+ALTER TABLE ONLY public.vaultcollectible
+    ADD CONSTRAINT uq_vault_collectible_key UNIQUE (vault_id, collectible_key);
 ALTER TABLE ONLY public.vaultlocationstate
     ADD CONSTRAINT uq_vault_location_state UNIQUE (vault_id, location_id);
+ALTER TABLE ONLY public.vaultrelation
+    ADD CONSTRAINT uq_vault_relation_pair UNIQUE (vault_a_id, vault_b_id);
 ALTER TABLE ONLY public.vaultslot
     ADD CONSTRAINT uq_vault_slot_index UNIQUE (slot_index);
 ALTER TABLE ONLY public.vaultslot
     ADD CONSTRAINT uq_vault_slot_vault UNIQUE (vault_id);
+ALTER TABLE ONLY public.worldeventparticipation
+    ADD CONSTRAINT uq_world_event_participation UNIQUE (world_event_id, vault_id);
 ALTER TABLE ONLY public.worldsnapshot
     ADD CONSTRAINT uq_worldsnapshot_world_version UNIQUE (world_id, generator_version);
 ALTER TABLE ONLY public."user"
@@ -1065,16 +1347,24 @@ ALTER TABLE ONLY public.vault_recipe_unlock
     ADD CONSTRAINT vault_recipe_unlock_pkey PRIMARY KEY (vault_id, item_type, recipe_name);
 ALTER TABLE ONLY public.vault_theme
     ADD CONSTRAINT vault_theme_pkey PRIMARY KEY (vault_id, style);
+ALTER TABLE ONLY public.vaultcollectible
+    ADD CONSTRAINT vaultcollectible_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.vaultlocationstate
     ADD CONSTRAINT vaultlocationstate_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.vaultobjectiveprogresslink
     ADD CONSTRAINT vaultobjectiveprogresslink_pkey PRIMARY KEY (vault_id, objective_id);
 ALTER TABLE ONLY public.vaultquestcompletionlink
     ADD CONSTRAINT vaultquestcompletionlink_pkey PRIMARY KEY (vault_id, quest_id);
+ALTER TABLE ONLY public.vaultrelation
+    ADD CONSTRAINT vaultrelation_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.vaultslot
     ADD CONSTRAINT vaultslot_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.weapon
     ADD CONSTRAINT weapon_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.worldevent
+    ADD CONSTRAINT worldevent_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.worldeventparticipation
+    ADD CONSTRAINT worldeventparticipation_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.worldlocation
     ADD CONSTRAINT worldlocation_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.worldsnapshot
@@ -1093,6 +1383,9 @@ CREATE INDEX ix_arena_state_fighter_d_id ON public.arena_state USING btree (figh
 CREATE INDEX ix_broadcast_id ON public.broadcast USING btree (id);
 CREATE INDEX ix_broadcast_vault_id ON public.broadcast USING btree (vault_id);
 CREATE INDEX ix_broadcast_vault_id_created_at ON public.broadcast USING btree (vault_id, created_at);
+CREATE INDEX ix_caravanvisit_id ON public.caravanvisit USING btree (id);
+CREATE INDEX ix_caravanvisit_vault_id ON public.caravanvisit USING btree (vault_id);
+CREATE INDEX ix_chatmessage_conversation_id ON public.chatmessage USING btree (conversation_id);
 CREATE INDEX ix_chatmessage_created_at ON public.chatmessage USING btree (created_at);
 CREATE INDEX ix_chatmessage_from_dweller_id ON public.chatmessage USING btree (from_dweller_id);
 CREATE INDEX ix_chatmessage_from_user_id ON public.chatmessage USING btree (from_user_id);
@@ -1100,14 +1393,39 @@ CREATE INDEX ix_chatmessage_id ON public.chatmessage USING btree (id);
 CREATE INDEX ix_chatmessage_to_dweller_id ON public.chatmessage USING btree (to_dweller_id);
 CREATE INDEX ix_chatmessage_to_user_id ON public.chatmessage USING btree (to_user_id);
 CREATE INDEX ix_chatmessage_vault_id ON public.chatmessage USING btree (vault_id);
+CREATE INDEX ix_combat_zone_event_id ON public.combat_zone_event USING btree (id);
+CREATE INDEX ix_combat_zone_event_kind ON public.combat_zone_event USING btree (kind);
+CREATE INDEX ix_combat_zone_event_match_id ON public.combat_zone_event USING btree (match_id);
+CREATE INDEX ix_combat_zone_match_id ON public.combat_zone_match USING btree (id);
+CREATE INDEX ix_combat_zone_match_party_a_dweller_id ON public.combat_zone_match USING btree (party_a_dweller_id);
+CREATE INDEX ix_combat_zone_match_party_a_id ON public.combat_zone_match USING btree (party_a_id);
+CREATE INDEX ix_combat_zone_match_party_b_dweller_id ON public.combat_zone_match USING btree (party_b_dweller_id);
+CREATE INDEX ix_combat_zone_match_party_b_id ON public.combat_zone_match USING btree (party_b_id);
+CREATE INDEX ix_combat_zone_match_status ON public.combat_zone_match USING btree (status);
+CREATE INDEX ix_combat_zone_party_dweller_id ON public.combat_zone_party USING btree (dweller_id);
+CREATE INDEX ix_combat_zone_party_id ON public.combat_zone_party USING btree (id);
+CREATE INDEX ix_combat_zone_party_status ON public.combat_zone_party USING btree (status);
+CREATE INDEX ix_combat_zone_party_vault_id ON public.combat_zone_party USING btree (vault_id);
+CREATE INDEX ix_conversation_dweller_id ON public.conversation USING btree (dweller_id);
+CREATE INDEX ix_conversation_id ON public.conversation USING btree (id);
+CREATE INDEX ix_conversation_last_message_at ON public.conversation USING btree (last_message_at);
+CREATE INDEX ix_conversation_user_id ON public.conversation USING btree (user_id);
+CREATE INDEX ix_conversation_vault_id ON public.conversation USING btree (vault_id);
 CREATE INDEX ix_craftingorder_id ON public.craftingorder USING btree (id);
 CREATE INDEX ix_craftingorder_room_id ON public.craftingorder USING btree (room_id);
 CREATE INDEX ix_craftingorder_status ON public.craftingorder USING btree (status);
 CREATE INDEX ix_craftingorder_vault_id ON public.craftingorder USING btree (vault_id);
+CREATE INDEX ix_diplomaticfiling_from_vault_id ON public.diplomaticfiling USING btree (from_vault_id);
+CREATE INDEX ix_diplomaticfiling_id ON public.diplomaticfiling USING btree (id);
+CREATE INDEX ix_diplomaticfiling_pair_kind_status ON public.diplomaticfiling USING btree (from_vault_id, to_vault_id, kind, status);
+CREATE INDEX ix_diplomaticfiling_status_expires_at ON public.diplomaticfiling USING btree (status, expires_at);
+CREATE INDEX ix_diplomaticfiling_to_vault_id ON public.diplomaticfiling USING btree (to_vault_id);
 CREATE INDEX ix_dweller_availability ON public.dweller USING btree (availability);
 CREATE INDEX ix_dweller_id ON public.dweller USING btree (id);
 CREATE INDEX ix_dweller_is_deleted ON public.dweller USING btree (is_deleted);
 CREATE INDEX ix_dweller_lifecycle ON public.dweller USING btree (lifecycle);
+CREATE INDEX ix_dweller_memory_dweller_id ON public.dweller_memory USING btree (dweller_id);
+CREATE INDEX ix_dweller_memory_id ON public.dweller_memory USING btree (id);
 CREATE INDEX ix_dweller_room_id ON public.dweller USING btree (room_id);
 CREATE INDEX ix_dweller_status ON public.dweller USING btree (status);
 CREATE INDEX ix_dweller_vault_id ON public.dweller USING btree (vault_id);
@@ -1181,6 +1499,9 @@ CREATE INDEX ix_prompt_entity_id ON public.prompt USING btree (entity_id);
 CREATE INDEX ix_prompt_id ON public.prompt USING btree (id);
 CREATE INDEX ix_prompt_is_active ON public.prompt USING btree (is_active);
 CREATE INDEX ix_prompt_prompt_name ON public.prompt USING btree (prompt_name);
+CREATE INDEX ix_pvpduel_challenger_vault_id ON public.pvpduel USING btree (challenger_vault_id);
+CREATE INDEX ix_pvpduel_id ON public.pvpduel USING btree (id);
+CREATE INDEX ix_pvpduel_status_expires_at ON public.pvpduel USING btree (status, expires_at);
 CREATE INDEX ix_quest_chain_id ON public.quest USING btree (chain_id);
 CREATE INDEX ix_quest_id ON public.quest USING btree (id);
 CREATE INDEX ix_quest_quest_category ON public.quest USING btree (quest_category);
@@ -1192,6 +1513,10 @@ CREATE INDEX ix_questrequirement_requirement_type ON public.questrequirement USI
 CREATE INDEX ix_questreward_id ON public.questreward USING btree (id);
 CREATE INDEX ix_questreward_quest_id ON public.questreward USING btree (quest_id);
 CREATE INDEX ix_questreward_reward_type ON public.questreward USING btree (reward_type);
+CREATE INDEX ix_raid_attacker_vault_id ON public.raid USING btree (attacker_vault_id);
+CREATE INDEX ix_raid_defender_vault_id ON public.raid USING btree (defender_vault_id);
+CREATE INDEX ix_raid_id ON public.raid USING btree (id);
+CREATE INDEX ix_raid_status_resolves_at ON public.raid USING btree (status, resolves_at);
 CREATE INDEX ix_relationship_dweller_1_id ON public.relationship USING btree (dweller_1_id);
 CREATE INDEX ix_relationship_dweller_2_id ON public.relationship USING btree (dweller_2_id);
 CREATE INDEX ix_relationship_id ON public.relationship USING btree (id);
@@ -1225,16 +1550,29 @@ CREATE UNIQUE INDEX ix_userprofile_user_id ON public.userprofile USING btree (us
 CREATE INDEX ix_vault_id ON public.vault USING btree (id);
 CREATE INDEX ix_vault_is_deleted ON public.vault USING btree (is_deleted);
 CREATE INDEX ix_vault_number ON public.vault USING btree (number);
+CREATE INDEX ix_vault_overseer_id ON public.vault USING btree (overseer_id);
 CREATE INDEX ix_vault_user_id ON public.vault USING btree (user_id);
+CREATE INDEX ix_vaultcollectible_collectible_key ON public.vaultcollectible USING btree (collectible_key);
+CREATE INDEX ix_vaultcollectible_id ON public.vaultcollectible USING btree (id);
+CREATE INDEX ix_vaultcollectible_vault_id ON public.vaultcollectible USING btree (vault_id);
 CREATE INDEX ix_vaultlocationstate_id ON public.vaultlocationstate USING btree (id);
 CREATE INDEX ix_vaultlocationstate_location_id ON public.vaultlocationstate USING btree (location_id);
 CREATE INDEX ix_vaultlocationstate_vault_id ON public.vaultlocationstate USING btree (vault_id);
+CREATE INDEX ix_vaultrelation_id ON public.vaultrelation USING btree (id);
+CREATE INDEX ix_vaultrelation_status_locked_until ON public.vaultrelation USING btree (status, locked_until);
+CREATE INDEX ix_vaultrelation_vault_a_id ON public.vaultrelation USING btree (vault_a_id);
+CREATE INDEX ix_vaultrelation_vault_b_id ON public.vaultrelation USING btree (vault_b_id);
 CREATE INDEX ix_vaultslot_id ON public.vaultslot USING btree (id);
 CREATE INDEX ix_weapon_dweller_id ON public.weapon USING btree (dweller_id);
 CREATE INDEX ix_weapon_exploration_id ON public.weapon USING btree (exploration_id);
 CREATE INDEX ix_weapon_id ON public.weapon USING btree (id);
 CREATE INDEX ix_weapon_name ON public.weapon USING btree (name);
 CREATE INDEX ix_weapon_storage_trial ON public.weapon USING btree (storage_id, last_maintenance_trial_at);
+CREATE INDEX ix_worldevent_id ON public.worldevent USING btree (id);
+CREATE INDEX ix_worldevent_kind ON public.worldevent USING btree (kind);
+CREATE INDEX ix_worldeventparticipation_id ON public.worldeventparticipation USING btree (id);
+CREATE INDEX ix_worldeventparticipation_vault_id ON public.worldeventparticipation USING btree (vault_id);
+CREATE INDEX ix_worldeventparticipation_world_event_id ON public.worldeventparticipation USING btree (world_event_id);
 CREATE INDEX ix_worldlocation_group_key ON public.worldlocation USING btree (group_key);
 CREATE INDEX ix_worldlocation_id ON public.worldlocation USING btree (id);
 CREATE UNIQUE INDEX ix_worldlocation_normalized_name ON public.worldlocation USING btree (normalized_name);
@@ -1244,7 +1582,9 @@ CREATE INDEX ix_worldsnapshot_world_id ON public.worldsnapshot USING btree (worl
 CREATE UNIQUE INDEX uq_dweller_active_apprentice_room ON public.dweller USING btree (room_id) WHERE ((apprentice_started_at IS NOT NULL) AND (is_deleted = false));
 CREATE UNIQUE INDEX uq_expeditionrun_open_exploration ON public.expeditionrun USING btree (exploration_id) WHERE (status = 'IN_ROOM'::public.expeditionrunstatus);
 CREATE UNIQUE INDEX uq_expeditionrun_open_vault_site ON public.expeditionrun USING btree (vault_id, site_id) WHERE (status = 'IN_ROOM'::public.expeditionrunstatus);
+CREATE UNIQUE INDEX uq_exploration_active_target ON public.exploration USING btree (vault_id, target_location_id) WHERE ((status = 'ACTIVE'::public.explorationstatus) AND (target_location_id IS NOT NULL));
 CREATE UNIQUE INDEX uq_user_first_superuser ON public."user" USING btree (is_first_superuser) WHERE is_first_superuser;
+CREATE UNIQUE INDEX uq_world_event_single_active ON public.worldevent USING btree (status) WHERE (status = 'ACTIVE'::public.worldeventstatus);
 CREATE UNIQUE INDEX uq_world_location_vault_number ON public.worldlocation USING btree (vault_number) WHERE (kind = 'VAULT'::public.placekind);
 ALTER TABLE ONLY public.account_merge
     ADD CONSTRAINT account_merge_actor_user_id_fkey FOREIGN KEY (actor_user_id) REFERENCES public."user"(id) ON DELETE RESTRICT;
@@ -1256,6 +1596,10 @@ ALTER TABLE ONLY public.arena_match_event
     ADD CONSTRAINT arena_match_event_room_id_fkey FOREIGN KEY (room_id) REFERENCES public.room(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.broadcast
     ADD CONSTRAINT broadcast_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.caravanvisit
+    ADD CONSTRAINT caravanvisit_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.chatmessage
+    ADD CONSTRAINT chatmessage_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversation(id);
 ALTER TABLE ONLY public.chatmessage
     ADD CONSTRAINT chatmessage_from_dweller_id_fkey FOREIGN KEY (from_dweller_id) REFERENCES public.dweller(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.chatmessage
@@ -1268,10 +1612,26 @@ ALTER TABLE ONLY public.chatmessage
     ADD CONSTRAINT chatmessage_to_user_id_fkey FOREIGN KEY (to_user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.chatmessage
     ADD CONSTRAINT chatmessage_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id);
+ALTER TABLE ONLY public.conversation
+    ADD CONSTRAINT conversation_dweller_id_fkey FOREIGN KEY (dweller_id) REFERENCES public.dweller(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.conversation
+    ADD CONSTRAINT conversation_summary_through_message_id_fkey FOREIGN KEY (summary_through_message_id) REFERENCES public.chatmessage(id);
+ALTER TABLE ONLY public.conversation
+    ADD CONSTRAINT conversation_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.conversation
+    ADD CONSTRAINT conversation_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id);
 ALTER TABLE ONLY public.craftingorder
     ADD CONSTRAINT craftingorder_room_id_fkey FOREIGN KEY (room_id) REFERENCES public.room(id);
 ALTER TABLE ONLY public.craftingorder
     ADD CONSTRAINT craftingorder_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id);
+ALTER TABLE ONLY public.diplomaticfiling
+    ADD CONSTRAINT diplomaticfiling_from_vault_id_fkey FOREIGN KEY (from_vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.diplomaticfiling
+    ADD CONSTRAINT diplomaticfiling_to_vault_id_fkey FOREIGN KEY (to_vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.dweller_memory
+    ADD CONSTRAINT dweller_memory_dweller_id_fkey FOREIGN KEY (dweller_id) REFERENCES public.dweller(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.dweller_memory
+    ADD CONSTRAINT dweller_memory_source_message_id_fkey FOREIGN KEY (source_message_id) REFERENCES public.chatmessage(id);
 ALTER TABLE ONLY public.dweller
     ADD CONSTRAINT dweller_parent_1_id_fkey FOREIGN KEY (parent_1_id) REFERENCES public.dweller(id) ON DELETE SET NULL;
 ALTER TABLE ONLY public.dweller
@@ -1304,6 +1664,24 @@ ALTER TABLE ONLY public.arena_state
     ADD CONSTRAINT fk_arena_state_fighter_d_id FOREIGN KEY (fighter_d_id) REFERENCES public.dweller(id) ON DELETE SET NULL;
 ALTER TABLE ONLY public.arena_state
     ADD CONSTRAINT fk_arena_state_room_id FOREIGN KEY (room_id) REFERENCES public.room(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.combat_zone_event
+    ADD CONSTRAINT fk_combat_zone_event_match_id FOREIGN KEY (match_id) REFERENCES public.combat_zone_match(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.combat_zone_match
+    ADD CONSTRAINT fk_combat_zone_match_party_a_dweller_id FOREIGN KEY (party_a_dweller_id) REFERENCES public.dweller(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.combat_zone_match
+    ADD CONSTRAINT fk_combat_zone_match_party_a_id FOREIGN KEY (party_a_id) REFERENCES public.combat_zone_party(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.combat_zone_match
+    ADD CONSTRAINT fk_combat_zone_match_party_b_dweller_id FOREIGN KEY (party_b_dweller_id) REFERENCES public.dweller(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.combat_zone_match
+    ADD CONSTRAINT fk_combat_zone_match_party_b_id FOREIGN KEY (party_b_id) REFERENCES public.combat_zone_party(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.combat_zone_match
+    ADD CONSTRAINT fk_combat_zone_match_winner_party_id FOREIGN KEY (winner_party_id) REFERENCES public.combat_zone_party(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.combat_zone_party
+    ADD CONSTRAINT fk_combat_zone_party_dweller_id FOREIGN KEY (dweller_id) REFERENCES public.dweller(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.combat_zone_party
+    ADD CONSTRAINT fk_combat_zone_party_origin_room_id FOREIGN KEY (origin_room_id) REFERENCES public.room(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.combat_zone_party
+    ADD CONSTRAINT fk_combat_zone_party_vault_id FOREIGN KEY (vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.dwellerlocation
     ADD CONSTRAINT fk_dwellerlocation_location_id_worldlocation FOREIGN KEY (location_id) REFERENCES public.worldlocation(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.exploration
@@ -1360,10 +1738,20 @@ ALTER TABLE ONLY public.pregnancy
     ADD CONSTRAINT pregnancy_father_id_fkey FOREIGN KEY (father_id) REFERENCES public.dweller(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.pregnancy
     ADD CONSTRAINT pregnancy_mother_id_fkey FOREIGN KEY (mother_id) REFERENCES public.dweller(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.pvpduel
+    ADD CONSTRAINT pvpduel_challenger_vault_id_fkey FOREIGN KEY (challenger_vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.pvpduel
+    ADD CONSTRAINT pvpduel_defender_vault_id_fkey FOREIGN KEY (defender_vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.questrequirement
     ADD CONSTRAINT questrequirement_quest_id_fkey FOREIGN KEY (quest_id) REFERENCES public.quest(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.questreward
     ADD CONSTRAINT questreward_quest_id_fkey FOREIGN KEY (quest_id) REFERENCES public.quest(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.raid
+    ADD CONSTRAINT raid_attacker_vault_id_fkey FOREIGN KEY (attacker_vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.raid
+    ADD CONSTRAINT raid_defender_room_id_fkey FOREIGN KEY (defender_room_id) REFERENCES public.room(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.raid
+    ADD CONSTRAINT raid_defender_vault_id_fkey FOREIGN KEY (defender_vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.relationship
     ADD CONSTRAINT relationship_dweller_1_id_fkey FOREIGN KEY (dweller_1_id) REFERENCES public.dweller(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.relationship
@@ -1390,12 +1778,20 @@ ALTER TABLE ONLY public.training
     ADD CONSTRAINT training_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id);
 ALTER TABLE ONLY public.userprofile
     ADD CONSTRAINT userprofile_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.vault
+    ADD CONSTRAINT vault_overseer_id_fkey FOREIGN KEY (overseer_id) REFERENCES public.dweller(id) ON DELETE SET NULL;
 ALTER TABLE ONLY public.vault_recipe_unlock
     ADD CONSTRAINT vault_recipe_unlock_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.vault_theme
     ADD CONSTRAINT vault_theme_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.vault
     ADD CONSTRAINT vault_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id);
+ALTER TABLE ONLY public.vaultcollectible
+    ADD CONSTRAINT vaultcollectible_finder_dweller_id_fkey FOREIGN KEY (finder_dweller_id) REFERENCES public.dweller(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.vaultcollectible
+    ADD CONSTRAINT vaultcollectible_location_id_fkey FOREIGN KEY (location_id) REFERENCES public.worldlocation(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.vaultcollectible
+    ADD CONSTRAINT vaultcollectible_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.vaultlocationstate
     ADD CONSTRAINT vaultlocationstate_exploration_id_fkey FOREIGN KEY (exploration_id) REFERENCES public.exploration(id) ON DELETE SET NULL;
 ALTER TABLE ONLY public.vaultlocationstate
@@ -1410,12 +1806,20 @@ ALTER TABLE ONLY public.vaultquestcompletionlink
     ADD CONSTRAINT vaultquestcompletionlink_quest_id_fkey FOREIGN KEY (quest_id) REFERENCES public.quest(id);
 ALTER TABLE ONLY public.vaultquestcompletionlink
     ADD CONSTRAINT vaultquestcompletionlink_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id);
+ALTER TABLE ONLY public.vaultrelation
+    ADD CONSTRAINT vaultrelation_vault_a_id_fkey FOREIGN KEY (vault_a_id) REFERENCES public.vault(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.vaultrelation
+    ADD CONSTRAINT vaultrelation_vault_b_id_fkey FOREIGN KEY (vault_b_id) REFERENCES public.vault(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.vaultslot
     ADD CONSTRAINT vaultslot_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.weapon
     ADD CONSTRAINT weapon_dweller_id_fkey FOREIGN KEY (dweller_id) REFERENCES public.dweller(id);
 ALTER TABLE ONLY public.weapon
     ADD CONSTRAINT weapon_storage_id_fkey FOREIGN KEY (storage_id) REFERENCES public.storage(id);
+ALTER TABLE ONLY public.worldeventparticipation
+    ADD CONSTRAINT worldeventparticipation_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES public.vault(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.worldeventparticipation
+    ADD CONSTRAINT worldeventparticipation_world_event_id_fkey FOREIGN KEY (world_event_id) REFERENCES public.worldevent(id) ON DELETE CASCADE;
 INSERT INTO public.objective VALUES ('Collect 2000 Caps', '200 caps', '5cfb48dc-1fb5-4009-8440-bca48069832b', 'collect', '{"resource_type": "caps"}', 2000, 'weekly', NULL, NULL, 'weekly:collect 2000 caps', true, NULL);
 INSERT INTO public.objective VALUES ('Collect 3000 Caps', '300 caps', '5c4815dd-aa28-4500-90c5-5f1bddaba359', 'collect', '{"resource_type": "caps"}', 3000, 'weekly', NULL, NULL, 'weekly:collect 3000 caps', true, NULL);
 INSERT INTO public.objective VALUES ('Collect 5000 Caps', '500 caps', '5bf1f241-0cb2-4fbe-8250-8368c75bd4e3', 'collect', '{"resource_type": "caps"}', 5000, 'weekly', NULL, NULL, 'weekly:collect 5000 caps', true, NULL);

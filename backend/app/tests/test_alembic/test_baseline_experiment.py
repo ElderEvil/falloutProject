@@ -1,8 +1,20 @@
+"""The frozen baseline is the only migration base; these tests guard it.
+
+The pre-baseline history is gone. One revision creates the whole schema and the
+migration-owned seeds, and everything written since chains onto it, so the tests
+that replayed the old chain, adopted a legacy marker or asserted a folded
+revision's data effect were retired with it. What remains pins the invariants
+that still protect live databases: a graph with no history before the baseline,
+a fresh upgrade that equals the frozen manifest, models that agree with the head,
+and operator commands that refuse anything else.
+"""
+
+from __future__ import annotations
+
 import asyncio
 import json
 import logging
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,33 +23,35 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 from typer.testing import CliRunner
 
 from app.alembic import baseline_tools
 from app.core.config import settings
 from app.core.security import verify_password
-from app.tests.test_alembic import test_data_migrations as legacy
-from app.tests.test_alembic.test_data_migrations import MigrationHarness
+from app.tests.test_alembic.harness import BACKEND, MigrationHarness, _seed_vault
 
-pytest_plugins = ["app.tests.test_alembic.test_data_migrations"]
+pytest_plugins = ["app.tests.test_alembic.harness"]
 
 pytestmark = pytest.mark.integration
 
-BACKEND = Path(__file__).resolve().parents[3]
-BASELINE = "squash_4b3cbd7b15ff"
-LEGACY_HEAD = "4b3cbd7b15ff"
-SEED_EXCLUSIONS = {
-    "objective": ("id",),
-    "prompt": (),
-    "user": ("id", "created_at", "updated_at", "hashed_password"),
-    "vault": ("id", "created_at", "updated_at", "user_id"),
-    "vaultslot": ("id", "created_at", "updated_at", "vault_id"),
-}
+BASELINE_VERSIONS = BACKEND / "app/alembic/baseline_versions"
 
 
 def _config() -> Config:
     return Config(str(BACKEND / "alembic.ini"))
+
+
+def _manifest() -> dict:
+    (path,) = BASELINE_VERSIONS.glob("baseline_*.json")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _database(harness: MigrationHarness) -> str:
+    database = make_url(harness.url).database
+    assert database is not None
+    return database
 
 
 def schema_state(db: MigrationHarness) -> dict:
@@ -52,11 +66,14 @@ def schema_state(db: MigrationHarness) -> dict:
     return asyncio.run(read())
 
 
-def _rows(db: MigrationHarness, table: str, *, exclude: tuple[str, ...] = ()) -> list[str]:
-    assert table.isidentifier()
-    # ruff: ignore[hardcoded-sql-expression] — identifier validated above; names are constants.
-    rows = db.fetch(f'SELECT to_jsonb(t) FROM public."{table}" t')
-    return sorted(json.dumps({k: v for k, v in row.items() if k not in exclude}, sort_keys=True) for (row,) in rows)
+def test_graph_starts_at_the_manifest_baseline_and_has_no_history_before_it() -> None:
+    script = ScriptDirectory.from_config(_config())
+    baseline = _manifest()["baseline_revision"]
+    assert script.get_bases() == [baseline]
+    assert len(script.get_heads()) == 1
+    assert _manifest()["replayed_head"] == baseline
+    for revision in script.walk_revisions():
+        assert baseline in {ancestor.revision for ancestor in script.iterate_revisions(revision.revision, "base")}
 
 
 def test_upgrade_keeps_application_loggers_enabled(harness: MigrationHarness) -> None:
@@ -71,7 +88,7 @@ def test_upgrade_keeps_application_loggers_enabled(harness: MigrationHarness) ->
     original_level, original_handlers = root.level, list(root.handlers)
     logger.disabled = False
     try:
-        command.upgrade(_config(), BASELINE)
+        command.upgrade(_config(), "head")
         assert logger.disabled is False
     finally:
         logger.disabled = False
@@ -84,17 +101,25 @@ def test_upgrade_keeps_application_loggers_enabled(harness: MigrationHarness) ->
                 root.addHandler(handler)
 
 
-def test_baseline_matches_full_history_and_bootstrap(harness: MigrationHarness) -> None:
-    harness.upgrade(LEGACY_HEAD)
-    expected_schema = schema_state(harness)
-    seeds = {table: _rows(harness, table, exclude=excluded) for table, excluded in SEED_EXCLUSIONS.items()}
-    harness.execute("DROP SCHEMA public CASCADE")
-    harness.execute("CREATE SCHEMA public")
-    command.upgrade(_config(), BASELINE)
-    assert schema_state(harness) == expected_schema
-    for table, expected in seeds.items():
-        assert _rows(harness, table, exclude=SEED_EXCLUSIONS[table]) == expected, table
-    assert harness.scalar("SELECT version_num FROM alembic_version") == BASELINE
+def test_fresh_upgrade_matches_the_frozen_manifest(harness: MigrationHarness) -> None:
+    manifest = _manifest()
+    command.upgrade(_config(), manifest["baseline_revision"])
+    produced = schema_state(harness)
+    for category, rows in manifest["schema"].items():
+        assert produced[category] == rows, f"{category} drifted from the manifest"
+    assert harness.scalar("SELECT version_num FROM alembic_version") == manifest["baseline_revision"]
+    # Later revisions chain onto the baseline, so a fresh database carries on past it.
+    command.upgrade(_config(), "head")
+    head = ScriptDirectory.from_config(_config()).get_current_head()
+    assert harness.scalar("SELECT version_num FROM alembic_version") == head
+
+
+def test_fresh_upgrade_seeds_migration_owned_content(harness: MigrationHarness) -> None:
+    command.upgrade(_config(), _manifest()["baseline_revision"])
+    assert harness.scalar("SELECT COUNT(*) FROM objective") > 0
+    assert harness.scalar("SELECT COUNT(*) FROM prompt") > 0
+    assert harness.scalar("SELECT COUNT(*) FROM vault WHERE number = 101") == 1
+    assert harness.scalar("SELECT COUNT(*) FROM vaultslot") == 1
     for email, password in (
         (settings.FIRST_SUPERUSER_EMAIL, settings.FIRST_SUPERUSER_PASSWORD),
         (settings.EMAIL_TEST_USER, "testpassword"),
@@ -103,48 +128,21 @@ def test_baseline_matches_full_history_and_bootstrap(harness: MigrationHarness) 
         assert verify_password(password, hashed)
 
 
-def test_stamping_completed_history_preserves_all_rows_and_schema(harness: MigrationHarness) -> None:
-    harness.upgrade(LEGACY_HEAD)
-    tables = harness.fetch(
-        "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename != 'alembic_version' "
-        "ORDER BY tablename"
-    )
-    expected_schema = schema_state(harness)
-    expected_rows = {table: _rows(harness, table) for (table,) in tables}
-    command.stamp(_config(), BASELINE, purge=True)
-    command.upgrade(_config(), BASELINE)
-    assert harness.scalar("SELECT version_num FROM alembic_version") == BASELINE
-    assert schema_state(harness) == expected_schema
-    assert {table: _rows(harness, table) for (table,) in tables} == expected_rows
-
-
-def test_scenario_opt_in_migration_preserves_numbered_vaults(harness: MigrationHarness) -> None:
-    config = _config()
-    command.upgrade(config, BASELINE)
-    vault_id = legacy._seed_vault(harness, number=69)
-    command.upgrade(config, "head")
+def test_scenario_opt_in_schema_is_present_after_a_fresh_upgrade(harness: MigrationHarness) -> None:
+    command.upgrade(_config(), _manifest()["baseline_revision"])
+    vault_id = _seed_vault(harness, number=69)
     assert harness.fetch(
         "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' "
         "AND table_name = 'vault' AND column_name = 'scenario_key'"
     ) == [("YES",)]
     assert harness.fetch("SELECT number, scenario_key FROM vault WHERE id = :id", id=vault_id) == [(69, None)]
-    database = baseline_tools.make_url(harness.url).database
-    head = ScriptDirectory.from_config(config).get_current_head()
-    assert asyncio.run(baseline_tools.prepare_database(database)) == {
-        "database": database,
-        "state": "migrated",
-        "revision": head,
-    }
-    assert harness.scalar("SELECT version_num FROM alembic_version") == head
-    command.downgrade(config, BASELINE)
-    assert harness.scalar("SELECT number FROM vault WHERE id = :id", id=vault_id) == 69
 
 
 def _config_with_probe_revision(tmp_path: Path) -> Config:
     config = _config()
     parent = ScriptDirectory.from_config(config).get_current_head()
     versions = tmp_path / "versions"
-    shutil.copytree(BACKEND / "app/alembic/baseline_versions", versions)
+    versions.mkdir()
     (versions / "followup.py").write_text(
         "from alembic import op\nimport sqlalchemy as sa\n"
         'revision = "squash_followup"\n'
@@ -152,104 +150,89 @@ def _config_with_probe_revision(tmp_path: Path) -> Config:
         'def upgrade():\n    op.create_table("squash_probe", sa.Column("id", sa.Integer(), primary_key=True))\n'
         'def downgrade():\n    op.drop_table("squash_probe")\n'
     )
-    config.set_main_option("version_locations", str(versions))
+    config.set_main_option("version_locations", os.pathsep.join((str(versions), str(BASELINE_VERSIONS))))
     return config
 
 
-def test_followup_revision_upgrades_and_downgrades(harness: MigrationHarness, tmp_path: Path) -> None:
+def test_followup_revision_upgrades_and_the_baseline_refuses_downgrade(
+    harness: MigrationHarness, tmp_path: Path
+) -> None:
     config = _config_with_probe_revision(tmp_path)
+    baseline = _manifest()["baseline_revision"]
     command.upgrade(config, "head")
     assert harness.scalar("SELECT to_regclass('public.squash_probe')::text") == "squash_probe"
-    command.downgrade(config, BASELINE)
+    command.downgrade(config, baseline)
     assert harness.scalar("SELECT to_regclass('public.squash_probe')::text") is None
-    assert harness.scalar("SELECT version_num FROM alembic_version") == BASELINE
+    assert harness.scalar("SELECT version_num FROM alembic_version") == baseline
     with pytest.raises(RuntimeError, match="baseline cannot be downgraded"):
         command.downgrade(config, "base")
     assert harness.scalar("SELECT count(*) FROM objective") > 0
 
 
-def test_guarded_adoption_preserves_rows_and_is_idempotent(harness: MigrationHarness) -> None:
-    harness.upgrade(LEGACY_HEAD)
-    expected = _rows(harness, "objective")
-    database = baseline_tools.make_url(harness.url).database
-    check = CliRunner().invoke(baseline_tools.app, ["adopt", "--database", database])
-    assert check.exit_code == 0
-    assert json.loads(check.output)["schema_matches"]
-    assert harness.scalar("SELECT version_num FROM alembic_version") == LEGACY_HEAD
-    for _ in range(2):
-        assert asyncio.run(baseline_tools.inspect_database(database, apply=True))["applied"]
-        assert harness.scalar("SELECT version_num FROM alembic_version") == BASELINE
-        assert _rows(harness, "objective") == expected
-
-
-def test_prepare_classifies_fresh_database(harness: MigrationHarness) -> None:
-    database = baseline_tools.make_url(harness.url).database
+def test_prepare_classifies_fresh_baseline_and_unknown(harness: MigrationHarness) -> None:
+    database = _database(harness)
     assert asyncio.run(baseline_tools.prepare_database(database))["state"] == "fresh"
 
+    command.upgrade(_config(), _manifest()["baseline_revision"])
+    result = asyncio.run(baseline_tools.prepare_database(database))
+    assert result["state"] == "baseline"
+    assert result["schema_matches"] is True
 
-def test_prepare_requires_maintenance_then_adopts_legacy_database(harness: MigrationHarness) -> None:
-    harness.upgrade(LEGACY_HEAD)
-    database = baseline_tools.make_url(harness.url).database
-    with pytest.raises(RuntimeError, match="requires --apply"):
-        asyncio.run(baseline_tools.prepare_database(database))
-    assert harness.scalar("SELECT version_num FROM alembic_version") == LEGACY_HEAD
-    assert asyncio.run(baseline_tools.prepare_database(database, apply=True))["state"] == "adopted"
-    assert harness.scalar("SELECT version_num FROM alembic_version") == BASELINE
-    assert asyncio.run(baseline_tools.prepare_database(database))["state"] == "baseline"
+    command.upgrade(_config(), "head")
+    result = asyncio.run(baseline_tools.prepare_database(database))
+    assert result["state"] == "migrated"
+    assert result["revision"] == ScriptDirectory.from_config(_config()).get_current_head()
 
-
-def test_prepare_refuses_unknown_revision_without_stamping(harness: MigrationHarness) -> None:
-    harness.upgrade(LEGACY_HEAD)
     harness.execute("UPDATE alembic_version SET version_num = 'unsupported_revision'")
-    database = baseline_tools.make_url(harness.url).database
-    with pytest.raises(RuntimeError, match="not at the frozen legacy head or baseline"):
-        asyncio.run(baseline_tools.prepare_database(database, apply=True))
+    with pytest.raises(RuntimeError, match="restore a supported release tag"):
+        asyncio.run(baseline_tools.prepare_database(database))
     assert harness.scalar("SELECT version_num FROM alembic_version") == "unsupported_revision"
 
 
-@pytest.mark.parametrize("failure", ["schema", "revision"])
-def test_guard_refuses_drift_without_stamping(harness: MigrationHarness, failure: str) -> None:
-    harness.upgrade(LEGACY_HEAD)
-    if failure == "schema":
-        harness.execute("ALTER TABLE exploration ALTER COLUMN unclaimed_loot DROP NOT NULL")
-        expected_revision = LEGACY_HEAD
-        message = "Schema drift"
-    else:
-        harness.execute("UPDATE alembic_version SET version_num = 'unsupported_revision'")
-        expected_revision = "unsupported_revision"
-        message = "frozen legacy head"
-    database = baseline_tools.make_url(harness.url).database
-    with pytest.raises(RuntimeError, match=message):
-        asyncio.run(baseline_tools.inspect_database(database, apply=True))
-    assert harness.scalar("SELECT version_num FROM alembic_version") == expected_revision
+def test_check_refuses_schema_drift_without_touching_the_marker(harness: MigrationHarness) -> None:
+    command.upgrade(_config(), _manifest()["baseline_revision"])
+    harness.execute("ALTER TABLE exploration ALTER COLUMN unclaimed_loot DROP NOT NULL")
+    database = _database(harness)
+    with pytest.raises(RuntimeError, match="Schema drift"):
+        asyncio.run(baseline_tools.inspect_database(database))
+    assert harness.scalar("SELECT version_num FROM alembic_version") == _manifest()["baseline_revision"]
 
 
 def test_cli_requires_matching_database_without_exposing_credentials() -> None:
-    result = CliRunner().invoke(baseline_tools.app, ["adopt", "--database", "wrong_database", "--apply"])
+    result = CliRunner().invoke(baseline_tools.app, ["check", "--database", "wrong_database"])
     assert result.exit_code == 1
     assert "does not match --database" in result.output
     assert settings.POSTGRES_PASSWORD not in result.output
 
 
-def test_freeze_records_reference_without_overwriting(harness: MigrationHarness, tmp_path: Path) -> None:
-    harness.upgrade(LEGACY_HEAD)
-    database = baseline_tools.make_url(harness.url).database
+def test_freeze_records_the_reference_and_refuses_to_overwrite(harness: MigrationHarness, tmp_path: Path) -> None:
+    command.upgrade(_config(), "head")
+    database = _database(harness)
     output = tmp_path / "reference.json"
     arguments = ["freeze", "--database", database, "--output", str(output)]
     runner = CliRunner()
     assert runner.invoke(baseline_tools.app, arguments).exit_code == 0
     frozen = json.loads(output.read_text())
-    assert frozen["legacy_revision"] == LEGACY_HEAD
-    assert frozen["baseline_revision"] == BASELINE
+    assert frozen["baseline_revision"] == _manifest()["baseline_revision"]
+    assert frozen["replayed_head"] == ScriptDirectory.from_config(_config()).get_current_head()
     assert frozen["schema"] == schema_state(harness)
     assert runner.invoke(baseline_tools.app, arguments).exit_code == 1
     assert json.loads(output.read_text()) == frozen
-    assert harness.scalar("SELECT version_num FROM alembic_version") == LEGACY_HEAD
+
+
+def test_freeze_refuses_a_database_that_is_not_at_head(harness: MigrationHarness, tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="No Alembic version table"):
+        asyncio.run(baseline_tools.inspect_database(_database(harness), freeze=True))
+
+    command.upgrade(_config(), "head")
+    harness.execute("UPDATE alembic_version SET version_num = 'squash_older'")
+    with pytest.raises(RuntimeError, match="single current head"):
+        asyncio.run(baseline_tools.inspect_database(_database(harness), freeze=True))
 
 
 def test_baseline_graph_matches_models(harness: MigrationHarness) -> None:
     command.upgrade(_config(), "head")
-    database = baseline_tools.make_url(harness.url).database
+    database = _database(harness)
     # Fresh interpreter: the session SQLite fixture rewrites JSONB to JSON in-process.
     result = subprocess.run(
         [sys.executable, "-m", "alembic", "-c", "alembic.ini", "check"],
@@ -260,12 +243,3 @@ def test_baseline_graph_matches_models(harness: MigrationHarness) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-
-
-def test_adoption_accepts_a_descendant_baseline_revision(harness: MigrationHarness, tmp_path: Path) -> None:
-    config = _config_with_probe_revision(tmp_path)
-    harness.upgrade(LEGACY_HEAD)
-    database = baseline_tools.make_url(harness.url).database
-    result = asyncio.run(baseline_tools.inspect_database(database, apply=True, baseline_config=config))
-    assert result["applied"] is True
-    assert harness.scalar("SELECT version_num FROM alembic_version") == BASELINE

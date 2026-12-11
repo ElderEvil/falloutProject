@@ -1,3 +1,12 @@
+"""Live-PostgreSQL concurrency check for storage maintenance.
+
+The trial enums and columns the old replay built are part of the frozen baseline now, so this
+runs against the current head instead of walking removed revisions. The guarantee it pins is
+unchanged: two sessions racing on the same due weapon must spend one trial, not two.
+"""
+
+from __future__ import annotations
+
 import asyncio
 from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
@@ -12,33 +21,31 @@ from app.models.storage import Storage
 from app.services.catalog_service import load_weapons
 from app.services.game_tick.storage_tick import process_storage_maintenance
 from app.services.notification_service import notification_service
-from app.tests.test_alembic import test_data_migrations as legacy
-from app.tests.test_alembic.test_data_migrations import _seed_vault
+from app.tests.test_alembic.harness import MigrationHarness, _seed_vault
 from app.utils.item_factory import build_weapon
 from app.utils.time import utcnow
 
+pytest_plugins = ["app.tests.test_alembic.harness"]
+
 pytestmark = pytest.mark.integration
-harness = legacy.harness
+
+_TRIAL_NOTIFICATIONS = (
+    "SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid "
+    "WHERE t.typname='notificationtype' "
+    "AND e.enumlabel IN ('STORAGE_ITEM_DEGRADED', 'STORAGE_ITEM_UPGRADED')"
+)
 
 
-def test_two_sessions_trial_one_weapon_once(harness, monkeypatch):
-    harness.upgrade("b7e3d9c1a5f2")
-    vault_id = _seed_vault(harness, number=926)
-    harness.upgrade("c8a4d6e2f901")
-    assert (
-        harness.scalar(
-            "SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='notificationtype' AND e.enumlabel IN ('STORAGE_ITEM_DEGRADED', 'STORAGE_ITEM_UPGRADED')"
-        )
-        == 2
-    )
-    # The runtime service reads today's Vault model; keep its later columns available.
-    harness.upgrade("head")
+def test_two_sessions_trial_one_weapon_once(harness: MigrationHarness, monkeypatch: pytest.MonkeyPatch) -> None:
     harness.upgrade_current()
+    vault_id = _seed_vault(harness, number=926)
+    assert harness.scalar(_TRIAL_NOTIFICATIONS) == 2
+
     monkeypatch.setattr(game_config.storage, "maintenance_enabled", True)
     monkeypatch.setattr(notification_service, "_deliver", AsyncMock())
     rng = Mock(return_value=0.0)
 
-    async def race():
+    async def race() -> None:
         engine = create_async_engine(harness.url)
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         try:
@@ -50,7 +57,7 @@ def test_two_sessions_trial_one_weapon_once(harness, monkeypatch):
                 db.add_all([storage, weapon, GameState(vault_id=UUID(vault_id))])
                 await db.commit()
 
-            async def run():
+            async def run() -> dict:
                 async with sessions() as db:
                     return await process_storage_maintenance(db, UUID(vault_id), rng)
 

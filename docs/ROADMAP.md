@@ -93,10 +93,11 @@ implementation record lives in the release history and git history.
 
 Remaining 3.0 follow-ups:
 
-- The Alembic baseline is live: `alembic.ini` runs the single revision `squash_4b3cbd7b15ff`;
-  production and the local development database are adopted. The legacy graph is frozen as
-  test/reference-only in `alembic-legacy.ini` and is scheduled for deletion after the next
-  release confidence check (see `backend/MIGRATION_BASELINE_V3.md`).
+- The Alembic baseline is live and folded: `alembic.ini` runs one revision, `a3f5c7d9e1b2`,
+  which creates the whole schema and its seeds. Production holds exactly that schema at that
+  revision, so no database needed a re-stamp. The legacy graph and `alembic-legacy.ini` are
+  deleted; a pre-squash dump is recovered with a release tag that still ships them (see
+  `backend/MIGRATION_BASELINE_V3.md`).
 - Keep the rollback pin (v2.295.1 images plus the pre-migration dump) current until post-release
   confidence is recorded through the runbook's operator checks.
 - Resolve the post-deploy edge findings in

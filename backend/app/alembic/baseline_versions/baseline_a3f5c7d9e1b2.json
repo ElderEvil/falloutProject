@@ -1,6 +1,6 @@
 {
-  "legacy_revision": "4b3cbd7b15ff",
-  "baseline_revision": "squash_4b3cbd7b15ff",
+  "baseline_revision": "a3f5c7d9e1b2",
+  "replayed_head": "a3f5c7d9e1b2",
   "postgres_major": 18,
   "schema": {
     "columns": [
@@ -369,6 +369,62 @@
         null
       ],
       [
+        "caravanvisit",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "caravanvisit",
+        "vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "caravanvisit",
+        "merchant_id",
+        "character varying(32)",
+        true,
+        null
+      ],
+      [
+        "caravanvisit",
+        "window_start",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "caravanvisit",
+        "window_end",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "caravanvisit",
+        "stock",
+        "json",
+        true,
+        null
+      ],
+      [
+        "caravanvisit",
+        "sold",
+        "json",
+        true,
+        null
+      ],
+      [
+        "caravanvisit",
+        "created_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
         "chatmessage",
         "vault_id",
         "uuid",
@@ -463,6 +519,489 @@
         "chatmessage",
         "happiness_reason",
         "character varying(255)",
+        false,
+        null
+      ],
+      [
+        "chatmessage",
+        "conversation_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "combat_zone_event",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "combat_zone_event",
+        "match_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "combat_zone_event",
+        "sequence",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "combat_zone_event",
+        "round_seq",
+        "integer",
+        true,
+        "1"
+      ],
+      [
+        "combat_zone_event",
+        "kind",
+        "character varying(16)",
+        true,
+        null
+      ],
+      [
+        "combat_zone_event",
+        "message",
+        "character varying(200)",
+        true,
+        null
+      ],
+      [
+        "combat_zone_event",
+        "action",
+        "json",
+        false,
+        null
+      ],
+      [
+        "combat_zone_event",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_event",
+        "updated_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_dweller_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_dweller_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_name",
+        "character varying(64)",
+        true,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_name",
+        "character varying(64)",
+        true,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_vault_number",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_vault_number",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_level",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_level",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_power",
+        "double precision",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_power",
+        "double precision",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_age_group",
+        "character varying(16)",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_age_group",
+        "character varying(16)",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_race",
+        "character varying(32)",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_race",
+        "character varying(32)",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "status",
+        "combatzonematchstatus",
+        true,
+        "'ACTIVE'::combatzonematchstatus"
+      ],
+      [
+        "combat_zone_match",
+        "next_attack_party",
+        "character varying(1)",
+        true,
+        "'A'::character varying"
+      ],
+      [
+        "combat_zone_match",
+        "round_seq",
+        "integer",
+        true,
+        "1"
+      ],
+      [
+        "combat_zone_match",
+        "pot_caps",
+        "integer",
+        true,
+        "0"
+      ],
+      [
+        "combat_zone_match",
+        "winner_party_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "finish_reason",
+        "character varying(32)",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_health",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_health",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_max_health",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_max_health",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_credited_caps",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_credited_caps",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "carry",
+        "json",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "started_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "finished_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "max_ends_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "updated_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_a_stance",
+        "character varying(16)",
+        false,
+        null
+      ],
+      [
+        "combat_zone_match",
+        "party_b_stance",
+        "character varying(16)",
+        false,
+        null
+      ],
+      [
+        "combat_zone_party",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "combat_zone_party",
+        "vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "combat_zone_party",
+        "dweller_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "combat_zone_party",
+        "origin_room_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "combat_zone_party",
+        "status",
+        "combatzonepartystatus",
+        true,
+        "'HOME'::combatzonepartystatus"
+      ],
+      [
+        "combat_zone_party",
+        "stance",
+        "combatzonestance",
+        true,
+        "'DEFENSIVE'::combatzonestance"
+      ],
+      [
+        "combat_zone_party",
+        "stance_updated_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "combat_zone_party",
+        "arrives_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_party",
+        "escrow_caps",
+        "integer",
+        true,
+        "0"
+      ],
+      [
+        "combat_zone_party",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "combat_zone_party",
+        "updated_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "conversation",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "conversation",
+        "vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "conversation",
+        "user_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "conversation",
+        "dweller_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "conversation",
+        "summary",
+        "text",
+        false,
+        null
+      ],
+      [
+        "conversation",
+        "summary_through_message_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "conversation",
+        "last_message_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "conversation",
+        "message_count",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "conversation",
+        "context",
+        "jsonb",
+        false,
+        null
+      ],
+      [
+        "conversation",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "conversation",
+        "updated_at",
+        "timestamp with time zone",
         false,
         null
       ],
@@ -605,6 +1144,76 @@
         "jsonb",
         true,
         "'[]'::jsonb"
+      ],
+      [
+        "diplomaticfiling",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "from_vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "to_vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "kind",
+        "character varying(16)",
+        true,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "terms",
+        "jsonb",
+        true,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "status",
+        "character varying(16)",
+        true,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "expires_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "responded_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "diplomaticfiling",
+        "updated_at",
+        "timestamp with time zone",
+        false,
+        null
       ],
       [
         "dweller",
@@ -987,6 +1596,76 @@
       [
         "dweller",
         "departure_eligible_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "dweller",
+        "collectible_bonus",
+        "jsonb",
+        false,
+        null
+      ],
+      [
+        "dweller",
+        "magazine_boon",
+        "jsonb",
+        false,
+        null
+      ],
+      [
+        "dweller",
+        "happiness_remainder",
+        "double precision",
+        true,
+        "0"
+      ],
+      [
+        "dweller_memory",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "dweller_memory",
+        "dweller_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "dweller_memory",
+        "fact",
+        "text",
+        true,
+        null
+      ],
+      [
+        "dweller_memory",
+        "fact_hash",
+        "character varying(64)",
+        true,
+        null
+      ],
+      [
+        "dweller_memory",
+        "source_message_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "dweller_memory",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "dweller_memory",
+        "updated_at",
         "timestamp with time zone",
         false,
         null
@@ -1384,6 +2063,27 @@
         null
       ],
       [
+        "exploration",
+        "location_xp",
+        "integer",
+        false,
+        null
+      ],
+      [
+        "exploration",
+        "purpose",
+        "character varying(16)",
+        true,
+        null
+      ],
+      [
+        "exploration",
+        "encounter_snapshot",
+        "jsonb",
+        false,
+        null
+      ],
+      [
         "gamestate",
         "created_at",
         "timestamp with time zone",
@@ -1505,6 +2205,41 @@
       [
         "gamestate",
         "recent_tick_ids",
+        "json",
+        true,
+        "'[]'::json"
+      ],
+      [
+        "gamestate",
+        "daily_quests_period",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "gamestate",
+        "weekly_quests_period",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "gamestate",
+        "food_deprived_ms",
+        "bigint",
+        true,
+        "'0'::bigint"
+      ],
+      [
+        "gamestate",
+        "water_deprived_ms",
+        "bigint",
+        true,
+        "'0'::bigint"
+      ],
+      [
+        "gamestate",
+        "vitals_samples",
         "json",
         true,
         "'[]'::json"
@@ -1634,6 +2369,13 @@
         "jsonb",
         true,
         "'[]'::jsonb"
+      ],
+      [
+        "incident",
+        "last_spread_time",
+        "timestamp with time zone",
+        false,
+        null
       ],
       [
         "incident_event",
@@ -2476,6 +3218,97 @@
         null
       ],
       [
+        "pvpduel",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "pvpduel",
+        "challenger_vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "pvpduel",
+        "defender_vault_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "pvpduel",
+        "status",
+        "character varying(20)",
+        true,
+        null
+      ],
+      [
+        "pvpduel",
+        "challenger_snapshot",
+        "jsonb",
+        true,
+        null
+      ],
+      [
+        "pvpduel",
+        "defender_snapshot",
+        "jsonb",
+        false,
+        null
+      ],
+      [
+        "pvpduel",
+        "outcome",
+        "character varying(20)",
+        false,
+        null
+      ],
+      [
+        "pvpduel",
+        "journal",
+        "jsonb",
+        false,
+        null
+      ],
+      [
+        "pvpduel",
+        "created_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "pvpduel",
+        "accepted_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "pvpduel",
+        "expires_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "pvpduel",
+        "stake_caps",
+        "integer",
+        true,
+        "0"
+      ],
+      [
+        "pvpduel",
+        "stake_settled_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
         "quest",
         "created_at",
         "timestamp with time zone",
@@ -2658,6 +3491,139 @@
         null
       ],
       [
+        "raid",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "raid",
+        "attacker_vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "raid",
+        "defender_vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "raid",
+        "status",
+        "character varying(20)",
+        true,
+        null
+      ],
+      [
+        "raid",
+        "attacker_snapshot",
+        "jsonb",
+        true,
+        null
+      ],
+      [
+        "raid",
+        "defender_snapshot",
+        "jsonb",
+        true,
+        null
+      ],
+      [
+        "raid",
+        "defender_room_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "raid",
+        "loot_quoted",
+        "integer",
+        true,
+        "0"
+      ],
+      [
+        "raid",
+        "loot_taken",
+        "integer",
+        true,
+        "0"
+      ],
+      [
+        "raid",
+        "loot_credited",
+        "integer",
+        true,
+        "0"
+      ],
+      [
+        "raid",
+        "loot_item_name",
+        "character varying(80)",
+        false,
+        null
+      ],
+      [
+        "raid",
+        "item_granted",
+        "boolean",
+        true,
+        "false"
+      ],
+      [
+        "raid",
+        "outcome",
+        "character varying(20)",
+        false,
+        null
+      ],
+      [
+        "raid",
+        "journal",
+        "jsonb",
+        false,
+        null
+      ],
+      [
+        "raid",
+        "casualties",
+        "jsonb",
+        false,
+        null
+      ],
+      [
+        "raid",
+        "rules_version",
+        "integer",
+        true,
+        "1"
+      ],
+      [
+        "raid",
+        "created_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "raid",
+        "resolves_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "raid",
+        "resolved_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
         "relationship",
         "created_at",
         "timestamp with time zone",
@@ -2703,6 +3669,27 @@
         "relationship",
         "id",
         "uuid",
+        true,
+        null
+      ],
+      [
+        "relationship",
+        "last_ruled_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "relationship",
+        "last_ruling",
+        "character varying(16)",
+        false,
+        null
+      ],
+      [
+        "relationship",
+        "neglected_ticks",
+        "integer",
         true,
         null
       ],
@@ -3297,7 +4284,7 @@
       [
         "userprofile",
         "avatar_url",
-        "character varying(255)",
+        "character varying(2048)",
         false,
         null
       ],
@@ -3575,6 +4562,27 @@
         "false"
       ],
       [
+        "vault",
+        "scenario_key",
+        "character varying(64)",
+        false,
+        null
+      ],
+      [
+        "vault",
+        "overseer_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "vault",
+        "shielded_until",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
         "vault_recipe_unlock",
         "vault_id",
         "uuid",
@@ -3643,6 +4651,69 @@
         "character varying(16)",
         true,
         null
+      ],
+      [
+        "vaultcollectible",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultcollectible",
+        "updated_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultcollectible",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "vaultcollectible",
+        "vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "vaultcollectible",
+        "collectible_key",
+        "character varying(32)",
+        true,
+        null
+      ],
+      [
+        "vaultcollectible",
+        "finder_dweller_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "vaultcollectible",
+        "location_id",
+        "uuid",
+        false,
+        null
+      ],
+      [
+        "vaultcollectible",
+        "found_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "vaultcollectible",
+        "bonus_live",
+        "boolean",
+        true,
+        "true"
       ],
       [
         "vaultlocationstate",
@@ -3720,6 +4791,20 @@
         "integer",
         true,
         "0"
+      ],
+      [
+        "vaultlocationstate",
+        "searched_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultlocationstate",
+        "shopping_available_at",
+        "timestamp with time zone",
+        false,
+        null
       ],
       [
         "vaultobjectiveprogresslink",
@@ -3851,6 +4936,104 @@
         "vaultquestcompletionlink",
         "granted_rewards",
         "jsonb",
+        false,
+        null
+      ],
+      [
+        "vaultquestcompletionlink",
+        "encounter_snapshot",
+        "jsonb",
+        false,
+        null
+      ],
+      [
+        "vaultrelation",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "vaultrelation",
+        "vault_a_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "vaultrelation",
+        "vault_b_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "vaultrelation",
+        "status",
+        "character varying(16)",
+        true,
+        null
+      ],
+      [
+        "vaultrelation",
+        "standing",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "vaultrelation",
+        "met_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultrelation",
+        "locked_until",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultrelation",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultrelation",
+        "updated_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultrelation",
+        "settled_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultrelation",
+        "status_since",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultrelation",
+        "ceasefire_until",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "vaultrelation",
+        "war_started_at",
+        "timestamp with time zone",
         false,
         null
       ],
@@ -3997,6 +5180,160 @@
       [
         "weapon",
         "last_maintenance_trial_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "worldevent",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "worldevent",
+        "updated_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "worldevent",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "kind",
+        "character varying(50)",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "title",
+        "character varying(120)",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "description",
+        "character varying(500)",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "target_amount",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "progress_amount",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "personal_min",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "reward",
+        "jsonb",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "starts_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "ends_at",
+        "timestamp with time zone",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "status",
+        "worldeventstatus",
+        true,
+        null
+      ],
+      [
+        "worldevent",
+        "extended_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "worldevent",
+        "finished_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "worldeventparticipation",
+        "created_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "worldeventparticipation",
+        "updated_at",
+        "timestamp with time zone",
+        false,
+        null
+      ],
+      [
+        "worldeventparticipation",
+        "id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "worldeventparticipation",
+        "world_event_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "worldeventparticipation",
+        "vault_id",
+        "uuid",
+        true,
+        null
+      ],
+      [
+        "worldeventparticipation",
+        "contribution",
+        "integer",
+        true,
+        null
+      ],
+      [
+        "worldeventparticipation",
+        "reward_claimed_at",
         "timestamp with time zone",
         false,
         null
@@ -4384,6 +5721,66 @@
         "NOT NULL vault_id"
       ],
       [
+        "caravanvisit",
+        "caravanvisit_created_at_not_null",
+        "NOT NULL created_at"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_merchant_id_not_null",
+        "NOT NULL merchant_id"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_sold_not_null",
+        "NOT NULL sold"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_stock_not_null",
+        "NOT NULL stock"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_vault_id_fkey",
+        "FOREIGN KEY (vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_vault_id_not_null",
+        "NOT NULL vault_id"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_window_end_not_null",
+        "NOT NULL window_end"
+      ],
+      [
+        "caravanvisit",
+        "caravanvisit_window_start_not_null",
+        "NOT NULL window_start"
+      ],
+      [
+        "caravanvisit",
+        "uq_caravan_visit_window",
+        "UNIQUE (vault_id, window_start)"
+      ],
+      [
+        "chatmessage",
+        "chatmessage_conversation_id_fkey",
+        "FOREIGN KEY (conversation_id) REFERENCES conversation(id)"
+      ],
+      [
         "chatmessage",
         "chatmessage_created_at_not_null",
         "NOT NULL created_at"
@@ -4437,6 +5834,271 @@
         "chatmessage",
         "chatmessage_vault_id_not_null",
         "NOT NULL vault_id"
+      ],
+      [
+        "combat_zone_event",
+        "combat_zone_event_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "combat_zone_event",
+        "combat_zone_event_kind_not_null",
+        "NOT NULL kind"
+      ],
+      [
+        "combat_zone_event",
+        "combat_zone_event_match_id_not_null",
+        "NOT NULL match_id"
+      ],
+      [
+        "combat_zone_event",
+        "combat_zone_event_message_not_null",
+        "NOT NULL message"
+      ],
+      [
+        "combat_zone_event",
+        "combat_zone_event_round_seq_not_null",
+        "NOT NULL round_seq"
+      ],
+      [
+        "combat_zone_event",
+        "combat_zone_event_sequence_not_null",
+        "NOT NULL sequence"
+      ],
+      [
+        "combat_zone_event",
+        "fk_combat_zone_event_match_id",
+        "FOREIGN KEY (match_id) REFERENCES combat_zone_match(id) ON DELETE CASCADE"
+      ],
+      [
+        "combat_zone_event",
+        "pk_combat_zone_event",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "combat_zone_event",
+        "uq_combat_zone_event_match_sequence",
+        "UNIQUE (match_id, sequence)"
+      ],
+      [
+        "combat_zone_match",
+        "ck_combat_zone_match_distinct_parties",
+        "CHECK ((party_a_id <> party_b_id))"
+      ],
+      [
+        "combat_zone_match",
+        "ck_combat_zone_match_pot_non_negative",
+        "CHECK ((pot_caps >= 0))"
+      ],
+      [
+        "combat_zone_match",
+        "ck_combat_zone_match_round_positive",
+        "CHECK ((round_seq >= 1))"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_next_attack_party_not_null",
+        "NOT NULL next_attack_party"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_party_a_id_not_null",
+        "NOT NULL party_a_id"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_party_a_name_not_null",
+        "NOT NULL party_a_name"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_party_a_vault_number_not_null",
+        "NOT NULL party_a_vault_number"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_party_b_id_not_null",
+        "NOT NULL party_b_id"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_party_b_name_not_null",
+        "NOT NULL party_b_name"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_party_b_vault_number_not_null",
+        "NOT NULL party_b_vault_number"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_pot_caps_not_null",
+        "NOT NULL pot_caps"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_round_seq_not_null",
+        "NOT NULL round_seq"
+      ],
+      [
+        "combat_zone_match",
+        "combat_zone_match_status_not_null",
+        "NOT NULL status"
+      ],
+      [
+        "combat_zone_match",
+        "fk_combat_zone_match_party_a_dweller_id",
+        "FOREIGN KEY (party_a_dweller_id) REFERENCES dweller(id) ON DELETE SET NULL"
+      ],
+      [
+        "combat_zone_match",
+        "fk_combat_zone_match_party_a_id",
+        "FOREIGN KEY (party_a_id) REFERENCES combat_zone_party(id) ON DELETE CASCADE"
+      ],
+      [
+        "combat_zone_match",
+        "fk_combat_zone_match_party_b_dweller_id",
+        "FOREIGN KEY (party_b_dweller_id) REFERENCES dweller(id) ON DELETE SET NULL"
+      ],
+      [
+        "combat_zone_match",
+        "fk_combat_zone_match_party_b_id",
+        "FOREIGN KEY (party_b_id) REFERENCES combat_zone_party(id) ON DELETE CASCADE"
+      ],
+      [
+        "combat_zone_match",
+        "fk_combat_zone_match_winner_party_id",
+        "FOREIGN KEY (winner_party_id) REFERENCES combat_zone_party(id) ON DELETE SET NULL"
+      ],
+      [
+        "combat_zone_match",
+        "pk_combat_zone_match",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "combat_zone_party",
+        "ck_combat_zone_party_escrow_non_negative",
+        "CHECK ((escrow_caps >= 0))"
+      ],
+      [
+        "combat_zone_party",
+        "combat_zone_party_dweller_id_not_null",
+        "NOT NULL dweller_id"
+      ],
+      [
+        "combat_zone_party",
+        "combat_zone_party_escrow_caps_not_null",
+        "NOT NULL escrow_caps"
+      ],
+      [
+        "combat_zone_party",
+        "combat_zone_party_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "combat_zone_party",
+        "combat_zone_party_stance_not_null",
+        "NOT NULL stance"
+      ],
+      [
+        "combat_zone_party",
+        "combat_zone_party_stance_updated_at_not_null",
+        "NOT NULL stance_updated_at"
+      ],
+      [
+        "combat_zone_party",
+        "combat_zone_party_status_not_null",
+        "NOT NULL status"
+      ],
+      [
+        "combat_zone_party",
+        "combat_zone_party_vault_id_not_null",
+        "NOT NULL vault_id"
+      ],
+      [
+        "combat_zone_party",
+        "fk_combat_zone_party_dweller_id",
+        "FOREIGN KEY (dweller_id) REFERENCES dweller(id) ON DELETE CASCADE"
+      ],
+      [
+        "combat_zone_party",
+        "fk_combat_zone_party_origin_room_id",
+        "FOREIGN KEY (origin_room_id) REFERENCES room(id) ON DELETE SET NULL"
+      ],
+      [
+        "combat_zone_party",
+        "fk_combat_zone_party_vault_id",
+        "FOREIGN KEY (vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "combat_zone_party",
+        "pk_combat_zone_party",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "combat_zone_party",
+        "uq_combat_zone_party_vault",
+        "UNIQUE (vault_id)"
+      ],
+      [
+        "conversation",
+        "conversation_dweller_id_fkey",
+        "FOREIGN KEY (dweller_id) REFERENCES dweller(id) ON DELETE CASCADE"
+      ],
+      [
+        "conversation",
+        "conversation_dweller_id_not_null",
+        "NOT NULL dweller_id"
+      ],
+      [
+        "conversation",
+        "conversation_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "conversation",
+        "conversation_message_count_not_null",
+        "NOT NULL message_count"
+      ],
+      [
+        "conversation",
+        "conversation_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "conversation",
+        "conversation_summary_through_message_id_fkey",
+        "FOREIGN KEY (summary_through_message_id) REFERENCES chatmessage(id)"
+      ],
+      [
+        "conversation",
+        "conversation_user_id_fkey",
+        "FOREIGN KEY (user_id) REFERENCES \"user\"(id) ON DELETE CASCADE"
+      ],
+      [
+        "conversation",
+        "conversation_user_id_not_null",
+        "NOT NULL user_id"
+      ],
+      [
+        "conversation",
+        "conversation_vault_id_fkey",
+        "FOREIGN KEY (vault_id) REFERENCES vault(id)"
+      ],
+      [
+        "conversation",
+        "conversation_vault_id_not_null",
+        "NOT NULL vault_id"
+      ],
+      [
+        "conversation",
+        "uq_conversation_user_dweller",
+        "UNIQUE (user_id, dweller_id)"
       ],
       [
         "craftingorder",
@@ -4534,6 +6196,56 @@
         "NOT NULL vault_id"
       ],
       [
+        "diplomaticfiling",
+        "diplomaticfiling_expires_at_not_null",
+        "NOT NULL expires_at"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_from_vault_id_fkey",
+        "FOREIGN KEY (from_vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_from_vault_id_not_null",
+        "NOT NULL from_vault_id"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_kind_not_null",
+        "NOT NULL kind"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_status_not_null",
+        "NOT NULL status"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_terms_not_null",
+        "NOT NULL terms"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_to_vault_id_fkey",
+        "FOREIGN KEY (to_vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_to_vault_id_not_null",
+        "NOT NULL to_vault_id"
+      ],
+      [
         "dweller",
         "dweller_age_group_not_null",
         "NOT NULL age_group"
@@ -4582,6 +6294,11 @@
         "dweller",
         "dweller_happiness_not_null",
         "NOT NULL happiness"
+      ],
+      [
+        "dweller",
+        "dweller_happiness_remainder_not_null",
+        "NOT NULL happiness_remainder"
       ],
       [
         "dweller",
@@ -4702,6 +6419,46 @@
         "dweller",
         "dweller_vault_id_fkey",
         "FOREIGN KEY (vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "dweller_memory",
+        "dweller_memory_dweller_id_fkey",
+        "FOREIGN KEY (dweller_id) REFERENCES dweller(id) ON DELETE CASCADE"
+      ],
+      [
+        "dweller_memory",
+        "dweller_memory_dweller_id_not_null",
+        "NOT NULL dweller_id"
+      ],
+      [
+        "dweller_memory",
+        "dweller_memory_fact_hash_not_null",
+        "NOT NULL fact_hash"
+      ],
+      [
+        "dweller_memory",
+        "dweller_memory_fact_not_null",
+        "NOT NULL fact"
+      ],
+      [
+        "dweller_memory",
+        "dweller_memory_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "dweller_memory",
+        "dweller_memory_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "dweller_memory",
+        "dweller_memory_source_message_id_fkey",
+        "FOREIGN KEY (source_message_id) REFERENCES chatmessage(id)"
+      ],
+      [
+        "dweller_memory",
+        "uq_memory_fact",
+        "UNIQUE (dweller_id, fact_hash)"
       ],
       [
         "dwellerlocation",
@@ -4860,6 +6617,11 @@
       ],
       [
         "exploration",
+        "exploration_purpose_not_null",
+        "NOT NULL purpose"
+      ],
+      [
+        "exploration",
         "exploration_radaways_not_null",
         "NOT NULL radaways"
       ],
@@ -4925,6 +6687,11 @@
       ],
       [
         "gamestate",
+        "gamestate_food_deprived_ms_not_null",
+        "NOT NULL food_deprived_ms"
+      ],
+      [
+        "gamestate",
         "gamestate_id_not_null",
         "NOT NULL id"
       ],
@@ -4977,6 +6744,16 @@
         "gamestate",
         "gamestate_vault_id_not_null",
         "NOT NULL vault_id"
+      ],
+      [
+        "gamestate",
+        "gamestate_vitals_samples_not_null",
+        "NOT NULL vitals_samples"
+      ],
+      [
+        "gamestate",
+        "gamestate_water_deprived_ms_not_null",
+        "NOT NULL water_deprived_ms"
       ],
       [
         "incident",
@@ -5539,6 +7316,56 @@
         "UNIQUE (prompt_name, version)"
       ],
       [
+        "pvpduel",
+        "pvpduel_challenger_snapshot_not_null",
+        "NOT NULL challenger_snapshot"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_challenger_vault_id_fkey",
+        "FOREIGN KEY (challenger_vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_challenger_vault_id_not_null",
+        "NOT NULL challenger_vault_id"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_created_at_not_null",
+        "NOT NULL created_at"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_defender_vault_id_fkey",
+        "FOREIGN KEY (defender_vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_expires_at_not_null",
+        "NOT NULL expires_at"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_stake_caps_not_null",
+        "NOT NULL stake_caps"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_status_not_null",
+        "NOT NULL status"
+      ],
+      [
         "quest",
         "fk_quest_next_quest_id",
         "FOREIGN KEY (next_quest_id) REFERENCES quest(id) ON DELETE SET NULL"
@@ -5669,6 +7496,91 @@
         "NOT NULL reward_type"
       ],
       [
+        "raid",
+        "raid_attacker_snapshot_not_null",
+        "NOT NULL attacker_snapshot"
+      ],
+      [
+        "raid",
+        "raid_attacker_vault_id_fkey",
+        "FOREIGN KEY (attacker_vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "raid",
+        "raid_attacker_vault_id_not_null",
+        "NOT NULL attacker_vault_id"
+      ],
+      [
+        "raid",
+        "raid_created_at_not_null",
+        "NOT NULL created_at"
+      ],
+      [
+        "raid",
+        "raid_defender_room_id_fkey",
+        "FOREIGN KEY (defender_room_id) REFERENCES room(id) ON DELETE SET NULL"
+      ],
+      [
+        "raid",
+        "raid_defender_snapshot_not_null",
+        "NOT NULL defender_snapshot"
+      ],
+      [
+        "raid",
+        "raid_defender_vault_id_fkey",
+        "FOREIGN KEY (defender_vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "raid",
+        "raid_defender_vault_id_not_null",
+        "NOT NULL defender_vault_id"
+      ],
+      [
+        "raid",
+        "raid_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "raid",
+        "raid_item_granted_not_null",
+        "NOT NULL item_granted"
+      ],
+      [
+        "raid",
+        "raid_loot_credited_not_null",
+        "NOT NULL loot_credited"
+      ],
+      [
+        "raid",
+        "raid_loot_quoted_not_null",
+        "NOT NULL loot_quoted"
+      ],
+      [
+        "raid",
+        "raid_loot_taken_not_null",
+        "NOT NULL loot_taken"
+      ],
+      [
+        "raid",
+        "raid_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "raid",
+        "raid_resolves_at_not_null",
+        "NOT NULL resolves_at"
+      ],
+      [
+        "raid",
+        "raid_rules_version_not_null",
+        "NOT NULL rules_version"
+      ],
+      [
+        "raid",
+        "raid_status_not_null",
+        "NOT NULL status"
+      ],
+      [
         "relationship",
         "relationship_affinity_not_null",
         "NOT NULL affinity"
@@ -5687,6 +7599,11 @@
         "relationship",
         "relationship_id_not_null",
         "NOT NULL id"
+      ],
+      [
+        "relationship",
+        "relationship_neglected_ticks_not_null",
+        "NOT NULL neglected_ticks"
       ],
       [
         "relationship",
@@ -6160,6 +8077,11 @@
       ],
       [
         "vault",
+        "vault_overseer_id_fkey",
+        "FOREIGN KEY (overseer_id) REFERENCES dweller(id) ON DELETE SET NULL"
+      ],
+      [
+        "vault",
         "vault_pkey",
         "PRIMARY KEY (id)"
       ],
@@ -6256,6 +8178,56 @@
       [
         "vault_theme",
         "vault_theme_vault_id_not_null",
+        "NOT NULL vault_id"
+      ],
+      [
+        "vaultcollectible",
+        "uq_vault_collectible_key",
+        "UNIQUE (vault_id, collectible_key)"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_bonus_live_not_null",
+        "NOT NULL bonus_live"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_collectible_key_not_null",
+        "NOT NULL collectible_key"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_finder_dweller_id_fkey",
+        "FOREIGN KEY (finder_dweller_id) REFERENCES dweller(id) ON DELETE SET NULL"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_found_at_not_null",
+        "NOT NULL found_at"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_location_id_fkey",
+        "FOREIGN KEY (location_id) REFERENCES worldlocation(id) ON DELETE SET NULL"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_vault_id_fkey",
+        "FOREIGN KEY (vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_vault_id_not_null",
         "NOT NULL vault_id"
       ],
       [
@@ -6399,6 +8371,51 @@
         "NOT NULL vault_id"
       ],
       [
+        "vaultrelation",
+        "uq_vault_relation_pair",
+        "UNIQUE (vault_a_id, vault_b_id)"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_standing_not_null",
+        "NOT NULL standing"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_status_not_null",
+        "NOT NULL status"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_vault_a_id_fkey",
+        "FOREIGN KEY (vault_a_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_vault_a_id_not_null",
+        "NOT NULL vault_a_id"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_vault_b_id_fkey",
+        "FOREIGN KEY (vault_b_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_vault_b_id_not_null",
+        "NOT NULL vault_b_id"
+      ],
+      [
         "vaultslot",
         "uq_vault_slot_index",
         "UNIQUE (slot_index)"
@@ -6492,6 +8509,106 @@
         "weapon",
         "weapon_weapon_type_not_null",
         "NOT NULL weapon_type"
+      ],
+      [
+        "worldevent",
+        "worldevent_description_not_null",
+        "NOT NULL description"
+      ],
+      [
+        "worldevent",
+        "worldevent_ends_at_not_null",
+        "NOT NULL ends_at"
+      ],
+      [
+        "worldevent",
+        "worldevent_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "worldevent",
+        "worldevent_kind_not_null",
+        "NOT NULL kind"
+      ],
+      [
+        "worldevent",
+        "worldevent_personal_min_not_null",
+        "NOT NULL personal_min"
+      ],
+      [
+        "worldevent",
+        "worldevent_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "worldevent",
+        "worldevent_progress_amount_not_null",
+        "NOT NULL progress_amount"
+      ],
+      [
+        "worldevent",
+        "worldevent_reward_not_null",
+        "NOT NULL reward"
+      ],
+      [
+        "worldevent",
+        "worldevent_starts_at_not_null",
+        "NOT NULL starts_at"
+      ],
+      [
+        "worldevent",
+        "worldevent_status_not_null",
+        "NOT NULL status"
+      ],
+      [
+        "worldevent",
+        "worldevent_target_amount_not_null",
+        "NOT NULL target_amount"
+      ],
+      [
+        "worldevent",
+        "worldevent_title_not_null",
+        "NOT NULL title"
+      ],
+      [
+        "worldeventparticipation",
+        "uq_world_event_participation",
+        "UNIQUE (world_event_id, vault_id)"
+      ],
+      [
+        "worldeventparticipation",
+        "worldeventparticipation_contribution_not_null",
+        "NOT NULL contribution"
+      ],
+      [
+        "worldeventparticipation",
+        "worldeventparticipation_id_not_null",
+        "NOT NULL id"
+      ],
+      [
+        "worldeventparticipation",
+        "worldeventparticipation_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "worldeventparticipation",
+        "worldeventparticipation_vault_id_fkey",
+        "FOREIGN KEY (vault_id) REFERENCES vault(id) ON DELETE CASCADE"
+      ],
+      [
+        "worldeventparticipation",
+        "worldeventparticipation_vault_id_not_null",
+        "NOT NULL vault_id"
+      ],
+      [
+        "worldeventparticipation",
+        "worldeventparticipation_world_event_id_fkey",
+        "FOREIGN KEY (world_event_id) REFERENCES worldevent(id) ON DELETE CASCADE"
+      ],
+      [
+        "worldeventparticipation",
+        "worldeventparticipation_world_event_id_not_null",
+        "NOT NULL world_event_id"
       ],
       [
         "worldlocation",
@@ -6716,9 +8833,34 @@
         "CREATE INDEX ix_broadcast_vault_id_created_at ON public.broadcast USING btree (vault_id, created_at)"
       ],
       [
+        "caravanvisit",
+        "caravanvisit_pkey",
+        "CREATE UNIQUE INDEX caravanvisit_pkey ON public.caravanvisit USING btree (id)"
+      ],
+      [
+        "caravanvisit",
+        "ix_caravanvisit_id",
+        "CREATE INDEX ix_caravanvisit_id ON public.caravanvisit USING btree (id)"
+      ],
+      [
+        "caravanvisit",
+        "ix_caravanvisit_vault_id",
+        "CREATE INDEX ix_caravanvisit_vault_id ON public.caravanvisit USING btree (vault_id)"
+      ],
+      [
+        "caravanvisit",
+        "uq_caravan_visit_window",
+        "CREATE UNIQUE INDEX uq_caravan_visit_window ON public.caravanvisit USING btree (vault_id, window_start)"
+      ],
+      [
         "chatmessage",
         "chatmessage_pkey",
         "CREATE UNIQUE INDEX chatmessage_pkey ON public.chatmessage USING btree (id)"
+      ],
+      [
+        "chatmessage",
+        "ix_chatmessage_conversation_id",
+        "CREATE INDEX ix_chatmessage_conversation_id ON public.chatmessage USING btree (conversation_id)"
       ],
       [
         "chatmessage",
@@ -6756,6 +8898,131 @@
         "CREATE INDEX ix_chatmessage_vault_id ON public.chatmessage USING btree (vault_id)"
       ],
       [
+        "combat_zone_event",
+        "ix_combat_zone_event_id",
+        "CREATE INDEX ix_combat_zone_event_id ON public.combat_zone_event USING btree (id)"
+      ],
+      [
+        "combat_zone_event",
+        "ix_combat_zone_event_kind",
+        "CREATE INDEX ix_combat_zone_event_kind ON public.combat_zone_event USING btree (kind)"
+      ],
+      [
+        "combat_zone_event",
+        "ix_combat_zone_event_match_id",
+        "CREATE INDEX ix_combat_zone_event_match_id ON public.combat_zone_event USING btree (match_id)"
+      ],
+      [
+        "combat_zone_event",
+        "pk_combat_zone_event",
+        "CREATE UNIQUE INDEX pk_combat_zone_event ON public.combat_zone_event USING btree (id)"
+      ],
+      [
+        "combat_zone_event",
+        "uq_combat_zone_event_match_sequence",
+        "CREATE UNIQUE INDEX uq_combat_zone_event_match_sequence ON public.combat_zone_event USING btree (match_id, sequence)"
+      ],
+      [
+        "combat_zone_match",
+        "ix_combat_zone_match_id",
+        "CREATE INDEX ix_combat_zone_match_id ON public.combat_zone_match USING btree (id)"
+      ],
+      [
+        "combat_zone_match",
+        "ix_combat_zone_match_party_a_dweller_id",
+        "CREATE INDEX ix_combat_zone_match_party_a_dweller_id ON public.combat_zone_match USING btree (party_a_dweller_id)"
+      ],
+      [
+        "combat_zone_match",
+        "ix_combat_zone_match_party_a_id",
+        "CREATE INDEX ix_combat_zone_match_party_a_id ON public.combat_zone_match USING btree (party_a_id)"
+      ],
+      [
+        "combat_zone_match",
+        "ix_combat_zone_match_party_b_dweller_id",
+        "CREATE INDEX ix_combat_zone_match_party_b_dweller_id ON public.combat_zone_match USING btree (party_b_dweller_id)"
+      ],
+      [
+        "combat_zone_match",
+        "ix_combat_zone_match_party_b_id",
+        "CREATE INDEX ix_combat_zone_match_party_b_id ON public.combat_zone_match USING btree (party_b_id)"
+      ],
+      [
+        "combat_zone_match",
+        "ix_combat_zone_match_status",
+        "CREATE INDEX ix_combat_zone_match_status ON public.combat_zone_match USING btree (status)"
+      ],
+      [
+        "combat_zone_match",
+        "pk_combat_zone_match",
+        "CREATE UNIQUE INDEX pk_combat_zone_match ON public.combat_zone_match USING btree (id)"
+      ],
+      [
+        "combat_zone_party",
+        "ix_combat_zone_party_dweller_id",
+        "CREATE INDEX ix_combat_zone_party_dweller_id ON public.combat_zone_party USING btree (dweller_id)"
+      ],
+      [
+        "combat_zone_party",
+        "ix_combat_zone_party_id",
+        "CREATE INDEX ix_combat_zone_party_id ON public.combat_zone_party USING btree (id)"
+      ],
+      [
+        "combat_zone_party",
+        "ix_combat_zone_party_status",
+        "CREATE INDEX ix_combat_zone_party_status ON public.combat_zone_party USING btree (status)"
+      ],
+      [
+        "combat_zone_party",
+        "ix_combat_zone_party_vault_id",
+        "CREATE INDEX ix_combat_zone_party_vault_id ON public.combat_zone_party USING btree (vault_id)"
+      ],
+      [
+        "combat_zone_party",
+        "pk_combat_zone_party",
+        "CREATE UNIQUE INDEX pk_combat_zone_party ON public.combat_zone_party USING btree (id)"
+      ],
+      [
+        "combat_zone_party",
+        "uq_combat_zone_party_vault",
+        "CREATE UNIQUE INDEX uq_combat_zone_party_vault ON public.combat_zone_party USING btree (vault_id)"
+      ],
+      [
+        "conversation",
+        "conversation_pkey",
+        "CREATE UNIQUE INDEX conversation_pkey ON public.conversation USING btree (id)"
+      ],
+      [
+        "conversation",
+        "ix_conversation_dweller_id",
+        "CREATE INDEX ix_conversation_dweller_id ON public.conversation USING btree (dweller_id)"
+      ],
+      [
+        "conversation",
+        "ix_conversation_id",
+        "CREATE INDEX ix_conversation_id ON public.conversation USING btree (id)"
+      ],
+      [
+        "conversation",
+        "ix_conversation_last_message_at",
+        "CREATE INDEX ix_conversation_last_message_at ON public.conversation USING btree (last_message_at)"
+      ],
+      [
+        "conversation",
+        "ix_conversation_user_id",
+        "CREATE INDEX ix_conversation_user_id ON public.conversation USING btree (user_id)"
+      ],
+      [
+        "conversation",
+        "ix_conversation_vault_id",
+        "CREATE INDEX ix_conversation_vault_id ON public.conversation USING btree (vault_id)"
+      ],
+      [
+        "conversation",
+        "uq_conversation_user_dweller",
+        "CREATE UNIQUE INDEX uq_conversation_user_dweller ON public.conversation USING btree (user_id, dweller_id)"
+      ],
+      [
         "craftingorder",
         "craftingorder_pkey",
         "CREATE UNIQUE INDEX craftingorder_pkey ON public.craftingorder USING btree (id)"
@@ -6779,6 +9046,36 @@
         "craftingorder",
         "ix_craftingorder_vault_id",
         "CREATE INDEX ix_craftingorder_vault_id ON public.craftingorder USING btree (vault_id)"
+      ],
+      [
+        "diplomaticfiling",
+        "diplomaticfiling_pkey",
+        "CREATE UNIQUE INDEX diplomaticfiling_pkey ON public.diplomaticfiling USING btree (id)"
+      ],
+      [
+        "diplomaticfiling",
+        "ix_diplomaticfiling_from_vault_id",
+        "CREATE INDEX ix_diplomaticfiling_from_vault_id ON public.diplomaticfiling USING btree (from_vault_id)"
+      ],
+      [
+        "diplomaticfiling",
+        "ix_diplomaticfiling_id",
+        "CREATE INDEX ix_diplomaticfiling_id ON public.diplomaticfiling USING btree (id)"
+      ],
+      [
+        "diplomaticfiling",
+        "ix_diplomaticfiling_pair_kind_status",
+        "CREATE INDEX ix_diplomaticfiling_pair_kind_status ON public.diplomaticfiling USING btree (from_vault_id, to_vault_id, kind, status)"
+      ],
+      [
+        "diplomaticfiling",
+        "ix_diplomaticfiling_status_expires_at",
+        "CREATE INDEX ix_diplomaticfiling_status_expires_at ON public.diplomaticfiling USING btree (status, expires_at)"
+      ],
+      [
+        "diplomaticfiling",
+        "ix_diplomaticfiling_to_vault_id",
+        "CREATE INDEX ix_diplomaticfiling_to_vault_id ON public.diplomaticfiling USING btree (to_vault_id)"
       ],
       [
         "dweller",
@@ -6824,6 +9121,26 @@
         "dweller",
         "uq_dweller_active_apprentice_room",
         "CREATE UNIQUE INDEX uq_dweller_active_apprentice_room ON public.dweller USING btree (room_id) WHERE ((apprentice_started_at IS NOT NULL) AND (is_deleted = false))"
+      ],
+      [
+        "dweller_memory",
+        "dweller_memory_pkey",
+        "CREATE UNIQUE INDEX dweller_memory_pkey ON public.dweller_memory USING btree (id)"
+      ],
+      [
+        "dweller_memory",
+        "ix_dweller_memory_dweller_id",
+        "CREATE INDEX ix_dweller_memory_dweller_id ON public.dweller_memory USING btree (dweller_id)"
+      ],
+      [
+        "dweller_memory",
+        "ix_dweller_memory_id",
+        "CREATE INDEX ix_dweller_memory_id ON public.dweller_memory USING btree (id)"
+      ],
+      [
+        "dweller_memory",
+        "uq_memory_fact",
+        "CREATE UNIQUE INDEX uq_memory_fact ON public.dweller_memory USING btree (dweller_id, fact_hash)"
       ],
       [
         "dwellerlocation",
@@ -6919,6 +9236,11 @@
         "exploration",
         "ix_exploration_vault_id",
         "CREATE INDEX ix_exploration_vault_id ON public.exploration USING btree (vault_id)"
+      ],
+      [
+        "exploration",
+        "uq_exploration_active_target",
+        "CREATE UNIQUE INDEX uq_exploration_active_target ON public.exploration USING btree (vault_id, target_location_id) WHERE ((status = 'ACTIVE'::explorationstatus) AND (target_location_id IS NOT NULL))"
       ],
       [
         "gamestate",
@@ -7296,6 +9618,26 @@
         "CREATE UNIQUE INDEX uq_prompt_name_version ON public.prompt USING btree (prompt_name, version)"
       ],
       [
+        "pvpduel",
+        "ix_pvpduel_challenger_vault_id",
+        "CREATE INDEX ix_pvpduel_challenger_vault_id ON public.pvpduel USING btree (challenger_vault_id)"
+      ],
+      [
+        "pvpduel",
+        "ix_pvpduel_id",
+        "CREATE INDEX ix_pvpduel_id ON public.pvpduel USING btree (id)"
+      ],
+      [
+        "pvpduel",
+        "ix_pvpduel_status_expires_at",
+        "CREATE INDEX ix_pvpduel_status_expires_at ON public.pvpduel USING btree (status, expires_at)"
+      ],
+      [
+        "pvpduel",
+        "pvpduel_pkey",
+        "CREATE UNIQUE INDEX pvpduel_pkey ON public.pvpduel USING btree (id)"
+      ],
+      [
         "quest",
         "ix_quest_chain_id",
         "CREATE INDEX ix_quest_chain_id ON public.quest USING btree (chain_id)"
@@ -7364,6 +9706,31 @@
         "questreward",
         "questreward_pkey",
         "CREATE UNIQUE INDEX questreward_pkey ON public.questreward USING btree (id)"
+      ],
+      [
+        "raid",
+        "ix_raid_attacker_vault_id",
+        "CREATE INDEX ix_raid_attacker_vault_id ON public.raid USING btree (attacker_vault_id)"
+      ],
+      [
+        "raid",
+        "ix_raid_defender_vault_id",
+        "CREATE INDEX ix_raid_defender_vault_id ON public.raid USING btree (defender_vault_id)"
+      ],
+      [
+        "raid",
+        "ix_raid_id",
+        "CREATE INDEX ix_raid_id ON public.raid USING btree (id)"
+      ],
+      [
+        "raid",
+        "ix_raid_status_resolves_at",
+        "CREATE INDEX ix_raid_status_resolves_at ON public.raid USING btree (status, resolves_at)"
+      ],
+      [
+        "raid",
+        "raid_pkey",
+        "CREATE UNIQUE INDEX raid_pkey ON public.raid USING btree (id)"
       ],
       [
         "relationship",
@@ -7607,6 +9974,11 @@
       ],
       [
         "vault",
+        "ix_vault_overseer_id",
+        "CREATE INDEX ix_vault_overseer_id ON public.vault USING btree (overseer_id)"
+      ],
+      [
+        "vault",
         "ix_vault_user_id",
         "CREATE INDEX ix_vault_user_id ON public.vault USING btree (user_id)"
       ],
@@ -7624,6 +9996,31 @@
         "vault_theme",
         "vault_theme_pkey",
         "CREATE UNIQUE INDEX vault_theme_pkey ON public.vault_theme USING btree (vault_id, style)"
+      ],
+      [
+        "vaultcollectible",
+        "ix_vaultcollectible_collectible_key",
+        "CREATE INDEX ix_vaultcollectible_collectible_key ON public.vaultcollectible USING btree (collectible_key)"
+      ],
+      [
+        "vaultcollectible",
+        "ix_vaultcollectible_id",
+        "CREATE INDEX ix_vaultcollectible_id ON public.vaultcollectible USING btree (id)"
+      ],
+      [
+        "vaultcollectible",
+        "ix_vaultcollectible_vault_id",
+        "CREATE INDEX ix_vaultcollectible_vault_id ON public.vaultcollectible USING btree (vault_id)"
+      ],
+      [
+        "vaultcollectible",
+        "uq_vault_collectible_key",
+        "CREATE UNIQUE INDEX uq_vault_collectible_key ON public.vaultcollectible USING btree (vault_id, collectible_key)"
+      ],
+      [
+        "vaultcollectible",
+        "vaultcollectible_pkey",
+        "CREATE UNIQUE INDEX vaultcollectible_pkey ON public.vaultcollectible USING btree (id)"
       ],
       [
         "vaultlocationstate",
@@ -7659,6 +10056,36 @@
         "vaultquestcompletionlink",
         "vaultquestcompletionlink_pkey",
         "CREATE UNIQUE INDEX vaultquestcompletionlink_pkey ON public.vaultquestcompletionlink USING btree (vault_id, quest_id)"
+      ],
+      [
+        "vaultrelation",
+        "ix_vaultrelation_id",
+        "CREATE INDEX ix_vaultrelation_id ON public.vaultrelation USING btree (id)"
+      ],
+      [
+        "vaultrelation",
+        "ix_vaultrelation_status_locked_until",
+        "CREATE INDEX ix_vaultrelation_status_locked_until ON public.vaultrelation USING btree (status, locked_until)"
+      ],
+      [
+        "vaultrelation",
+        "ix_vaultrelation_vault_a_id",
+        "CREATE INDEX ix_vaultrelation_vault_a_id ON public.vaultrelation USING btree (vault_a_id)"
+      ],
+      [
+        "vaultrelation",
+        "ix_vaultrelation_vault_b_id",
+        "CREATE INDEX ix_vaultrelation_vault_b_id ON public.vaultrelation USING btree (vault_b_id)"
+      ],
+      [
+        "vaultrelation",
+        "uq_vault_relation_pair",
+        "CREATE UNIQUE INDEX uq_vault_relation_pair ON public.vaultrelation USING btree (vault_a_id, vault_b_id)"
+      ],
+      [
+        "vaultrelation",
+        "vaultrelation_pkey",
+        "CREATE UNIQUE INDEX vaultrelation_pkey ON public.vaultrelation USING btree (id)"
       ],
       [
         "vaultslot",
@@ -7709,6 +10136,51 @@
         "weapon",
         "weapon_pkey",
         "CREATE UNIQUE INDEX weapon_pkey ON public.weapon USING btree (id)"
+      ],
+      [
+        "worldevent",
+        "ix_worldevent_id",
+        "CREATE INDEX ix_worldevent_id ON public.worldevent USING btree (id)"
+      ],
+      [
+        "worldevent",
+        "ix_worldevent_kind",
+        "CREATE INDEX ix_worldevent_kind ON public.worldevent USING btree (kind)"
+      ],
+      [
+        "worldevent",
+        "uq_world_event_single_active",
+        "CREATE UNIQUE INDEX uq_world_event_single_active ON public.worldevent USING btree (status) WHERE (status = 'ACTIVE'::worldeventstatus)"
+      ],
+      [
+        "worldevent",
+        "worldevent_pkey",
+        "CREATE UNIQUE INDEX worldevent_pkey ON public.worldevent USING btree (id)"
+      ],
+      [
+        "worldeventparticipation",
+        "ix_worldeventparticipation_id",
+        "CREATE INDEX ix_worldeventparticipation_id ON public.worldeventparticipation USING btree (id)"
+      ],
+      [
+        "worldeventparticipation",
+        "ix_worldeventparticipation_vault_id",
+        "CREATE INDEX ix_worldeventparticipation_vault_id ON public.worldeventparticipation USING btree (vault_id)"
+      ],
+      [
+        "worldeventparticipation",
+        "ix_worldeventparticipation_world_event_id",
+        "CREATE INDEX ix_worldeventparticipation_world_event_id ON public.worldeventparticipation USING btree (world_event_id)"
+      ],
+      [
+        "worldeventparticipation",
+        "uq_world_event_participation",
+        "CREATE UNIQUE INDEX uq_world_event_participation ON public.worldeventparticipation USING btree (world_event_id, vault_id)"
+      ],
+      [
+        "worldeventparticipation",
+        "worldeventparticipation_pkey",
+        "CREATE UNIQUE INDEX worldeventparticipation_pkey ON public.worldeventparticipation USING btree (id)"
       ],
       [
         "worldlocation",
@@ -7815,6 +10287,50 @@
         "ARCHIVE"
       ],
       [
+        "combatzonematchstatus",
+        "ACTIVE"
+      ],
+      [
+        "combatzonematchstatus",
+        "FINISHED"
+      ],
+      [
+        "combatzonepartystatus",
+        "TRAVELING"
+      ],
+      [
+        "combatzonepartystatus",
+        "QUEUED"
+      ],
+      [
+        "combatzonepartystatus",
+        "IN_MATCH"
+      ],
+      [
+        "combatzonepartystatus",
+        "RETURNING"
+      ],
+      [
+        "combatzonepartystatus",
+        "HOME"
+      ],
+      [
+        "combatzonestance",
+        "AGGRESSIVE"
+      ],
+      [
+        "combatzonestance",
+        "DEFENSIVE"
+      ],
+      [
+        "combatzonestance",
+        "FOCUS"
+      ],
+      [
+        "combatzonestance",
+        "RETREAT"
+      ],
+      [
         "craftingorderstatus",
         "ACTIVE"
       ],
@@ -7893,6 +10409,10 @@
       [
         "dwellerstatusenum",
         "FIGHTING"
+      ],
+      [
+        "dwellerstatusenum",
+        "RAIDING"
       ],
       [
         "expeditionrunstatus",
@@ -8207,6 +10727,18 @@
         "RUSH_FAILED"
       ],
       [
+        "notificationtype",
+        "WORLD_EVENT_COMPLETED"
+      ],
+      [
+        "notificationtype",
+        "COLLECTIBLE_FOUND"
+      ],
+      [
+        "notificationtype",
+        "PETITION_OPENED"
+      ],
+      [
         "outfittypeenum",
         "COMMON"
       ],
@@ -8493,6 +11025,22 @@
       [
         "weapontypeenum",
         "HEAVY"
+      ],
+      [
+        "worldeventstatus",
+        "SCHEDULED"
+      ],
+      [
+        "worldeventstatus",
+        "ACTIVE"
+      ],
+      [
+        "worldeventstatus",
+        "COMPLETED"
+      ],
+      [
+        "worldeventstatus",
+        "EXPIRED"
       ]
     ]
   }

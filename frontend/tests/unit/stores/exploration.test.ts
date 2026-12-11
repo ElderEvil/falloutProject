@@ -52,6 +52,9 @@ vi.mock('@/modules/dwellers/stores/dweller', () => ({
   useDwellerStore: vi.fn(() => ({ filter: mockDwellerFilter })),
 }))
 
+type Store = ReturnType<typeof useExplorationStore>
+const api = vi.mocked(explorationApi)
+
 /** A fresh base exploration; tests mutate store state, so it is rebuilt per test. */
 const baseExploration = () => ({
   id: 'exploration-1',
@@ -104,9 +107,14 @@ const mockRewardsSummary = {
 const run = (overrides: Record<string, unknown> = {}) =>
   ({ ...mockExploration, ...overrides }) as typeof mockExploration
 
-/** A live exploration whose event log the SSE handler can append to. */
-const liveRun = (overrides: Record<string, unknown> = {}) =>
-  ({ ...mockExploration, events: [], ...overrides }) as typeof mockExploration
+/** The body every send posts, plus supplies or a heading only when asked. */
+const sendPayload = (overrides: Record<string, unknown> = {}) => ({
+  dweller_id: 'dweller-1',
+  duration: 4,
+  stimpaks: 0,
+  radaways: 0,
+  ...overrides,
+})
 
 const explorationEvent = (type: string, description: string) => ({
   type,
@@ -124,25 +132,86 @@ async function emitSse(data: Record<string, unknown>) {
 const toastShownFor = (message: string) =>
   useToast().toasts.value.some((toast) => toast.message === message)
 
+/** Failing action, its API, the store call, the thrown text and the recorded error. */
+const actionFailures: [string, () => unknown, (s: Store) => Promise<unknown>, string, string][] = [
+  [
+    'sendDwellerToWasteland',
+    api.sendDwellerToWasteland,
+    (s) => s.sendDwellerToWasteland('vault-1', 'dweller-1', 4),
+    'Failed to send dweller',
+    'Failed to send dweller to wasteland',
+  ],
+  [
+    'dispatchToLocation',
+    api.dispatchToLocation,
+    (s) => s.dispatchToLocation('vault-1', ['dweller-1'], 'loc-1'),
+    'Dispatch failed',
+    'Failed to dispatch dweller',
+  ],
+  [
+    'recallDweller',
+    api.recallDweller,
+    (s) => s.recallDweller('exploration-1'),
+    'Recall failed',
+    'Failed to recall dweller',
+  ],
+  [
+    'completeExploration',
+    api.completeExploration,
+    (s) => s.completeExploration('exploration-1'),
+    'Complete failed',
+    'Failed to complete exploration',
+  ],
+  [
+    'fetchExplorationsByVault',
+    api.getExplorationsByVault,
+    (s) => s.fetchExplorationsByVault('vault-1'),
+    'Fetch failed',
+    'Failed to fetch explorations',
+  ],
+]
+
 describe('Exploration Store', () => {
-  let store: ReturnType<typeof useExplorationStore>
+  let store: Store
 
   beforeEach(() => {
     setActivePinia(createPinia())
+    useAuthStore().token = 'test-token'
     vi.clearAllMocks()
     mockExploration = baseExploration()
     useToast().toasts.value = []
     store = useExplorationStore()
   })
 
-  describe('State Initialization', () => {
-    it('should initialize with empty state', () => {
-      expect(store.explorations).toEqual([])
-      expect(store.activeExplorations).toEqual({})
-      expect(store.lastRewards).toBeNull()
-      expect(store.isLoading).toBe(false)
-      expect(store.error).toBeNull()
-    })
+  /** Put a run in both the list and the active map, as a fetch would. */
+  const seedActive = (overrides: Record<string, unknown> = {}) => {
+    const seeded = run(overrides)
+    store.explorations = [seeded]
+    store.activeExplorations = { [seeded.id]: seeded }
+    return seeded
+  }
+
+  /** Every successful action clears loading and asks dwellers to re-project. */
+  const expectMutationSettled = () => {
+    expect(store.isLoading).toBe(false)
+    expect(store.error).toBeNull()
+    expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
+  }
+
+  /** A recalled or completed run surfaces rewards, keeps its row and leaves the active map. */
+  const expectRunSettled = (status: string, rewards: unknown) => {
+    expect(store.lastRewards).toEqual(rewards)
+    expect(store.explorations[0].status).toBe(status)
+    expect(store.activeExplorations['exploration-1']).toBeUndefined()
+    expectMutationSettled()
+  }
+
+  it('should initialize with empty state', () => {
+    expect(store.explorations).toEqual([])
+    expect(store.activeExplorations).toEqual({})
+    expect(store.lastRewards).toBeNull()
+    expect(store.isLoading).toBe(false)
+    expect(store.error).toBeNull()
   })
 
   describe('Getters', () => {
@@ -165,8 +234,7 @@ describe('Exploration Store', () => {
         run({ id: 'exploration-4', dweller_id: 'dweller-4', status: 'completed' }),
       ]
 
-      const vaultExplorations = store.getActiveExplorationsForVault('vault-1')
-      expect(vaultExplorations.map((exploration) => exploration.id)).toEqual([
+      expect(store.getActiveExplorationsForVault('vault-1').map((entry) => entry.id)).toEqual([
         'exploration-1',
         'exploration-2',
       ])
@@ -194,28 +262,19 @@ describe('Exploration Store', () => {
 
   describe('sendDwellerToWasteland Action', () => {
     it('should send dweller successfully', async () => {
-      vi.mocked(explorationApi.sendDwellerToWasteland).mockResolvedValueOnce(mockExploration)
+      api.sendDwellerToWasteland.mockResolvedValueOnce(mockExploration)
 
-      const result = await store.sendDwellerToWasteland('vault-1', 'dweller-1', 4)
-      expect(explorationApi.sendDwellerToWasteland).toHaveBeenCalledWith('vault-1', {
-        dweller_id: 'dweller-1',
-        duration: 4,
-        stimpaks: 0,
-        radaways: 0,
-      })
-      expect(result).toEqual(mockExploration)
+      expect(await store.sendDwellerToWasteland('vault-1', 'dweller-1', 4)).toEqual(mockExploration)
+      expect(api.sendDwellerToWasteland).toHaveBeenCalledWith('vault-1', sendPayload())
       expect(store.explorations).toContainEqual(mockExploration)
       expect(store.activeExplorations['exploration-1']).toEqual(mockExploration)
       // The dweller left their room: both projections refresh before the caller moves on.
-      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
-      expect(store.isLoading).toBe(false)
-      expect(store.error).toBeNull()
+      expectMutationSettled()
     })
 
     it('should set loading state correctly', async () => {
       let loadingDuringRequest = false
-
-      vi.mocked(explorationApi.sendDwellerToWasteland).mockImplementation(async () => {
+      api.sendDwellerToWasteland.mockImplementation(async () => {
         loadingDuringRequest = store.isLoading
         return mockExploration
       })
@@ -225,33 +284,24 @@ describe('Exploration Store', () => {
     })
 
     it('sends heading_degrees with supplies and omits it for a free-roam send', async () => {
-      vi.mocked(explorationApi.sendDwellerToWasteland).mockResolvedValue(mockExploration)
-
+      api.sendDwellerToWasteland.mockResolvedValue(mockExploration)
       await store.sendDwellerToWasteland('vault-1', 'dweller-1', 4, 2, 1, 90)
-      expect(explorationApi.sendDwellerToWasteland).toHaveBeenCalledWith('vault-1', {
-        dweller_id: 'dweller-1',
-        duration: 4,
-        stimpaks: 2,
-        radaways: 1,
-        heading_degrees: 90,
-      })
+      expect(api.sendDwellerToWasteland).toHaveBeenCalledWith(
+        'vault-1',
+        sendPayload({ stimpaks: 2, radaways: 1, heading_degrees: 90 })
+      )
       await store.sendDwellerToWasteland('vault-1', 'dweller-1', 4)
-      expect(explorationApi.sendDwellerToWasteland).toHaveBeenLastCalledWith('vault-1', {
-        dweller_id: 'dweller-1',
-        duration: 4,
-        stimpaks: 0,
-        radaways: 0,
-      })
+      expect(api.sendDwellerToWasteland).toHaveBeenLastCalledWith('vault-1', sendPayload())
     })
   })
 
   describe('dispatchToLocation Action', () => {
     it('should dispatch a dweller to a location successfully', async () => {
-      useAuthStore().token = 'test-token'
-      vi.mocked(explorationApi.dispatchToLocation).mockResolvedValueOnce(mockExploration)
+      api.dispatchToLocation.mockResolvedValueOnce(mockExploration)
 
       const result = await store.dispatchToLocation('vault-1', ['dweller-1'], 'loc-1')
-      expect(explorationApi.dispatchToLocation).toHaveBeenCalledWith('vault-1', {
+
+      expect(api.dispatchToLocation).toHaveBeenCalledWith('vault-1', {
         dwellerIds: ['dweller-1'],
         locationId: 'loc-1',
         stimpaks: 0,
@@ -261,19 +311,12 @@ describe('Exploration Store', () => {
       expect(result).toEqual(mockExploration)
       expect(store.explorations).toContainEqual(mockExploration)
       expect(store.activeExplorations['exploration-1']).toEqual(mockExploration)
-      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
-      expect(store.isLoading).toBe(false)
-      expect(store.error).toBeNull()
+      expectMutationSettled()
     })
 
     it('should upsert an existing exploration instead of duplicating it', async () => {
-      useAuthStore().token = 'test-token'
-      store.explorations = [mockExploration]
-      store.activeExplorations = { 'exploration-1': mockExploration }
-      vi.mocked(explorationApi.dispatchToLocation).mockResolvedValueOnce(
-        run({ total_caps_found: 100 })
-      )
-
+      seedActive()
+      api.dispatchToLocation.mockResolvedValueOnce(run({ total_caps_found: 100 }))
       await store.dispatchToLocation('vault-1', ['dweller-1', 'dweller-2'], 'loc-1')
       expect(store.explorations).toHaveLength(1)
       expect(store.explorations[0].total_caps_found).toBe(100)
@@ -283,17 +326,15 @@ describe('Exploration Store', () => {
   describe('fetchExplorationsByVault Action', () => {
     it('should fetch active explorations successfully', async () => {
       const explorations = [mockExploration, run({ id: 'exploration-2' })]
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce(explorations)
-
-      const result = await store.fetchExplorationsByVault('vault-1', true)
-      expect(explorationApi.getExplorationsByVault).toHaveBeenCalledWith('vault-1', true)
-      expect(result).toEqual(explorations)
+      api.getExplorationsByVault.mockResolvedValueOnce(explorations)
+      expect(await store.fetchExplorationsByVault('vault-1', true)).toEqual(explorations)
+      expect(api.getExplorationsByVault).toHaveBeenCalledWith('vault-1', true)
       expect(store.explorations).toEqual(explorations)
       expect(Object.keys(store.activeExplorations)).toHaveLength(2)
     })
 
     it('keeps the pack figures and activity the list payload now carries', async () => {
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce([
+      api.getExplorationsByVault.mockResolvedValueOnce([
         run({
           events: [explorationEvent('loot', 'Found a desk fan')],
           loot_collected: mockRewardsSummary.items,
@@ -301,8 +342,8 @@ describe('Exploration Store', () => {
           pack_slots_used: 2,
         }),
       ])
-
       const [exploration] = await store.fetchExplorationsByVault('vault-1', true)
+
       expect(exploration).toMatchObject({ carry_capacity: 21, pack_slots_used: 2 })
       expect(exploration.loot_collected).toHaveLength(1)
       expect(exploration.events[0]?.description).toBe('Found a desk fan')
@@ -310,105 +351,52 @@ describe('Exploration Store', () => {
 
     it('should fetch all explorations and map only the active ones when activeOnly is false', async () => {
       const explorations = [mockExploration, run({ id: 'exploration-2', status: 'completed' })]
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce(explorations)
-
+      api.getExplorationsByVault.mockResolvedValueOnce(explorations)
       await store.fetchExplorationsByVault('vault-1', false)
-      expect(explorationApi.getExplorationsByVault).toHaveBeenCalledWith('vault-1', false)
+      expect(api.getExplorationsByVault).toHaveBeenCalledWith('vault-1', false)
       expect(store.explorations).toEqual(explorations)
       expect(Object.keys(store.activeExplorations)).toHaveLength(1)
     })
 
     it('should handle empty response', async () => {
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce([])
+      api.getExplorationsByVault.mockResolvedValueOnce([])
       await store.fetchExplorationsByVault('vault-1')
       expect(store.explorations).toEqual([])
       expect(store.activeExplorations).toEqual({})
     })
 
     it('does not toggle loading for a silent background refresh', () => {
-      vi.mocked(explorationApi.getExplorationsByVault).mockImplementationOnce(
-        () => new Promise(() => undefined)
-      )
-
+      api.getExplorationsByVault.mockImplementationOnce(() => new Promise(() => undefined))
       void store.fetchExplorationsByVault('vault-1', true, true)
       expect(store.isLoading).toBe(false)
     })
 
     it('keeps the previous error when a silent refresh fails and clears it on success', async () => {
       store.error = 'previous error'
-      vi.mocked(explorationApi.getExplorationsByVault).mockRejectedValueOnce(
-        new Error('Fetch failed')
-      )
-
+      api.getExplorationsByVault.mockRejectedValueOnce(new Error('Fetch failed'))
       await expect(store.fetchExplorationsByVault('vault-1', true, true)).rejects.toThrow(
         'Fetch failed'
       )
       expect(store.error).toBe('previous error')
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce([])
+      api.getExplorationsByVault.mockResolvedValueOnce([])
       await store.fetchExplorationsByVault('vault-1', true, true)
       expect(store.error).toBeNull()
     })
   })
 
   describe('action failures', () => {
-    it.each([
-      [
-        'sendDwellerToWasteland',
-        explorationApi.sendDwellerToWasteland,
-        (store: ReturnType<typeof useExplorationStore>) =>
-          store.sendDwellerToWasteland('vault-1', 'dweller-1', 4),
-        'Failed to send dweller',
-        'Failed to send dweller to wasteland',
-      ],
-      [
-        'dispatchToLocation',
-        explorationApi.dispatchToLocation,
-        (store: ReturnType<typeof useExplorationStore>) =>
-          store.dispatchToLocation('vault-1', ['dweller-1'], 'loc-1'),
-        'Dispatch failed',
-        'Failed to dispatch dweller',
-      ],
-      [
-        'recallDweller',
-        explorationApi.recallDweller,
-        (store: ReturnType<typeof useExplorationStore>) => store.recallDweller('exploration-1'),
-        'Recall failed',
-        'Failed to recall dweller',
-      ],
-      [
-        'completeExploration',
-        explorationApi.completeExploration,
-        (store: ReturnType<typeof useExplorationStore>) =>
-          store.completeExploration('exploration-1'),
-        'Complete failed',
-        'Failed to complete exploration',
-      ],
-      [
-        'fetchExplorationsByVault',
-        explorationApi.getExplorationsByVault,
-        (store: ReturnType<typeof useExplorationStore>) =>
-          store.fetchExplorationsByVault('vault-1'),
-        'Fetch failed',
-        'Failed to fetch explorations',
-      ],
-    ] as [string, () => unknown, (store: never) => Promise<unknown>, string, string][])(
+    it.each(actionFailures)(
       '%s rejects, records the store error and clears loading',
       async (_, api, invoke, thrown, recorded) => {
-        useAuthStore().token = 'test-token'
-        vi.mocked(api).mockRejectedValueOnce(new Error(thrown))
-
-        await expect(invoke(store as never)).rejects.toThrow(thrown)
-
+        api.mockRejectedValueOnce(new Error(thrown))
+        await expect(invoke(store)).rejects.toThrow(thrown)
         expect(store.error).toBe(recorded)
         expect(store.isLoading).toBe(false)
       }
     )
 
     it('propagates a progress failure without touching the shared error', async () => {
-      vi.mocked(explorationApi.getExplorationProgress).mockRejectedValueOnce(
-        new Error('Progress fetch failed')
-      )
-
+      api.getExplorationProgress.mockRejectedValueOnce(new Error('Progress fetch failed'))
       await expect(store.fetchExplorationProgress('exploration-1')).rejects.toThrow(
         'Progress fetch failed'
       )
@@ -418,108 +406,85 @@ describe('Exploration Store', () => {
 
   describe('fetchExplorationDetails Action', () => {
     it('should fetch and update exploration details', async () => {
-      store.explorations = [mockExploration]
-      store.activeExplorations = { 'exploration-1': mockExploration }
+      seedActive()
       const updatedExploration = run({ total_distance: 50 })
-      vi.mocked(explorationApi.getExploration).mockResolvedValueOnce(updatedExploration)
-
-      const result = await store.fetchExplorationDetails('exploration-1')
-      expect(explorationApi.getExploration).toHaveBeenCalledWith('exploration-1')
-      expect(result).toEqual(updatedExploration)
+      api.getExploration.mockResolvedValueOnce(updatedExploration)
+      expect(await store.fetchExplorationDetails('exploration-1')).toEqual(updatedExploration)
+      expect(api.getExploration).toHaveBeenCalledWith('exploration-1')
       expect(store.explorations[0]).toEqual(updatedExploration)
       expect(store.activeExplorations['exploration-1']).toEqual(updatedExploration)
     })
 
     it('drops a run from the active map once it completes but keeps it for the detail view', async () => {
       const completedExploration = run({ status: 'completed' })
-      store.explorations = [mockExploration]
-      store.activeExplorations = { 'exploration-1': mockExploration }
-      vi.mocked(explorationApi.getExploration).mockResolvedValueOnce(completedExploration)
+      seedActive()
+      api.getExploration.mockResolvedValueOnce(completedExploration)
 
       await store.fetchExplorationDetails('exploration-1')
       expect(store.activeExplorations['exploration-1']).toBeUndefined()
       expect(store.explorations[0].status).toBe('completed')
       // A directly loaded completed run is still retained when it was not cached.
-      const coldStore = useExplorationStore()
-      coldStore.explorations = []
-      vi.mocked(explorationApi.getExploration).mockResolvedValueOnce(completedExploration)
-      await coldStore.fetchExplorationDetails('exploration-1')
-      expect(coldStore.explorations).toEqual([completedExploration])
-      expect(coldStore.activeExplorations['exploration-1']).toBeUndefined()
+      store.explorations = []
+      api.getExploration.mockResolvedValueOnce(completedExploration)
+      await store.fetchExplorationDetails('exploration-1')
+      expect(store.explorations).toEqual([completedExploration])
+      expect(store.activeExplorations['exploration-1']).toBeUndefined()
     })
 
     it('surfaces the failure to the caller', async () => {
-      vi.mocked(explorationApi.getExploration).mockRejectedValueOnce(new Error('Fetch failed'))
+      api.getExploration.mockRejectedValueOnce(new Error('Fetch failed'))
       await expect(store.fetchExplorationDetails('exploration-1')).rejects.toThrow('Fetch failed')
     })
   })
 
   describe('fetchExplorationProgress Action', () => {
     it('should fetch progress successfully', async () => {
-      vi.mocked(explorationApi.getExplorationProgress).mockResolvedValueOnce(
-        mockExplorationProgress
-      )
-
-      const result = await store.fetchExplorationProgress('exploration-1')
-      expect(explorationApi.getExplorationProgress).toHaveBeenCalledWith('exploration-1')
-      expect(result).toEqual(mockExplorationProgress)
+      api.getExplorationProgress.mockResolvedValueOnce(mockExplorationProgress)
+      expect(await store.fetchExplorationProgress('exploration-1')).toEqual(mockExplorationProgress)
+      expect(api.getExplorationProgress).toHaveBeenCalledWith('exploration-1')
     })
   })
 
   describe('recallDweller Action', () => {
     it('should recall dweller successfully', async () => {
-      store.explorations = [mockExploration]
-      store.activeExplorations = { 'exploration-1': mockExploration }
+      seedActive()
       const response = {
         exploration: run({ status: 'recalled' }),
         rewards_summary: { ...mockRewardsSummary, recalled_early: true, progress_percentage: 50 },
       }
-      vi.mocked(explorationApi.recallDweller).mockResolvedValueOnce(response)
+      api.recallDweller.mockResolvedValueOnce(response)
 
-      const result = await store.recallDweller('exploration-1')
-      expect(explorationApi.recallDweller).toHaveBeenCalledWith('exploration-1')
-      expect(result).toEqual(response)
-      expect(store.lastRewards).toEqual(response.rewards_summary)
-      expect(store.explorations[0].status).toBe('recalled')
-      expect(store.activeExplorations['exploration-1']).toBeUndefined()
+      expect(await store.recallDweller('exploration-1')).toEqual(response)
+      expect(api.recallDweller).toHaveBeenCalledWith('exploration-1')
       // The vault comes from the settled run, not from an ambient store read.
-      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
-      expect(store.isLoading).toBe(false)
+      expectRunSettled('recalled', response.rewards_summary)
     })
   })
 
   describe('completeExploration Action', () => {
     it('should complete exploration successfully', async () => {
-      store.explorations = [mockExploration]
-      store.activeExplorations = { 'exploration-1': mockExploration }
+      seedActive()
       const response = {
         exploration: run({ status: 'completed' }),
         rewards_summary: mockRewardsSummary,
       }
-      vi.mocked(explorationApi.completeExploration).mockResolvedValueOnce(response)
+      api.completeExploration.mockResolvedValueOnce(response)
 
-      const result = await store.completeExploration('exploration-1')
-      expect(explorationApi.completeExploration).toHaveBeenCalledWith('exploration-1')
-      expect(result).toEqual(response)
-      expect(store.lastRewards).toEqual(response.rewards_summary)
-      expect(store.explorations[0].status).toBe('completed')
-      expect(store.activeExplorations['exploration-1']).toBeUndefined()
-      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
-      expect(store.isLoading).toBe(false)
+      expect(await store.completeExploration('exploration-1')).toEqual(response)
+      expect(api.completeExploration).toHaveBeenCalledWith('exploration-1')
+      expectRunSettled('completed', response.rewards_summary)
     })
   })
 
-  describe('clearError Action', () => {
-    it('should clear error', () => {
-      store.error = 'Some error'
-      store.clearError()
-      expect(store.error).toBeNull()
-    })
+  it('should clear error', () => {
+    store.error = 'Some error'
+    store.clearError()
+    expect(store.error).toBeNull()
   })
 
   describe('State Management', () => {
     it('keeps the explorations array and the active map in sync on fetch and detail update', async () => {
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce([
+      api.getExplorationsByVault.mockResolvedValueOnce([
         mockExploration,
         run({ id: 'exploration-2', dweller_id: 'dweller-2' }),
         run({ id: 'exploration-3', dweller_id: 'dweller-3', status: 'completed' }),
@@ -528,7 +493,7 @@ describe('Exploration Store', () => {
       await store.fetchExplorationsByVault('vault-1')
       expect(store.explorations).toHaveLength(3)
       expect(Object.keys(store.activeExplorations)).toEqual(['exploration-1', 'exploration-2'])
-      vi.mocked(explorationApi.getExploration).mockResolvedValueOnce(
+      api.getExploration.mockResolvedValueOnce(
         run({
           total_caps_found: 100,
           events: [{ type: 'loot_found', description: 'Found loot!' }],
@@ -541,66 +506,73 @@ describe('Exploration Store', () => {
     })
   })
 
-  describe('SSE Rewards Enqueuing', () => {
-    it('should enqueue rewards via addPendingReport on completion SSE', async () => {
+  describe('SSE updates', () => {
+    beforeEach(() => {
+      store.explorations = [run()]
+      store.activeExplorations = { 'exploration-1': run() }
       store.startSseSubscription('vault-1', 'test-token')
-
-      await emitSse({
-        type: 'exploration_complete',
-        exploration_id: 'exploration-1',
-        dweller_id: 'dweller-1',
-        rewards: mockRewardsSummary,
-      })
-      expect(addPendingReport).toHaveBeenCalledWith({
-        explorationId: 'exploration-1',
-        vaultId: 'vault-1',
-        dwellerId: 'dweller-1',
-        dwellerName: 'Amata Almodovar',
-        rewards: mockRewardsSummary,
-      })
-      // The tick finished the run server-side: no action ran, so the event must refresh.
-      expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
     })
 
-    it('should use fallback dweller name when dweller not found', async () => {
-      store.startSseSubscription('vault-1', 'test-token')
+    afterEach(() => {
+      store.stopSseSubscription()
+      mockSseEvent.value = null
+    })
 
-      await emitSse({
-        type: 'exploration_complete',
-        exploration_id: 'exploration-2',
-        dweller_id: 'unknown-dweller',
-        rewards: mockRewardsSummary,
+    describe('SSE Rewards Enqueuing', () => {
+      it('should enqueue rewards via addPendingReport on completion SSE', async () => {
+        await emitSse({
+          type: 'exploration_complete',
+          exploration_id: 'exploration-1',
+          dweller_id: 'dweller-1',
+          rewards: mockRewardsSummary,
+        })
+        expect(addPendingReport).toHaveBeenCalledWith({
+          explorationId: 'exploration-1',
+          vaultId: 'vault-1',
+          dwellerId: 'dweller-1',
+          dwellerName: 'Amata Almodovar',
+          rewards: mockRewardsSummary,
+        })
+
+        // The tick finished the run server-side: no action ran, so the event must refresh.
+        expect(mockDwellerFilter.refreshDwellerProjections).toHaveBeenCalledWith('vault-1')
       })
-      expect(addPendingReport).toHaveBeenCalledWith({
-        explorationId: 'exploration-2',
-        vaultId: 'vault-1',
-        dwellerId: 'unknown-dweller',
-        dwellerName: 'Dweller',
-        rewards: mockRewardsSummary,
+
+      it('should use fallback dweller name when dweller not found', async () => {
+        await emitSse({
+          type: 'exploration_complete',
+          exploration_id: 'exploration-2',
+          dweller_id: 'unknown-dweller',
+          rewards: mockRewardsSummary,
+        })
+        expect(addPendingReport).toHaveBeenCalledWith({
+          explorationId: 'exploration-2',
+          vaultId: 'vault-1',
+          dwellerId: 'unknown-dweller',
+          dwellerName: 'Dweller',
+          rewards: mockRewardsSummary,
+        })
+      })
+
+      it('should still set pendingSseRewards for live display', async () => {
+        await emitSse({
+          type: 'exploration_complete',
+          dweller_id: 'dweller-1',
+          rewards: mockRewardsSummary,
+        })
+        expect(store.pendingSseRewards).toEqual({
+          rewards: mockRewardsSummary,
+          dwellerId: 'dweller-1',
+        })
+        await emitSse({ type: 'exploration_complete' })
+        expect(store.pendingSseRewards).toMatchObject({ dwellerId: '', rewards: { caps: 0 } })
       })
     })
 
-    it('should still set pendingSseRewards for live display', async () => {
-      store.startSseSubscription('vault-1', 'test-token')
-
-      await emitSse({
-        type: 'exploration_complete',
-        dweller_id: 'dweller-1',
-        rewards: mockRewardsSummary,
-      })
-      expect(store.pendingSseRewards).toEqual({
-        rewards: mockRewardsSummary,
-        dwellerId: 'dweller-1',
-      })
-    })
-  })
-
-  describe('SSE Deleted Exploration', () => {
     it('closes the journey without queuing a reward report', async () => {
-      const closed = run()
-      store.explorations = [closed]
-      store.activeExplorations = { 'exploration-1': closed }
-      store.startSseSubscription('vault-1', 'test-token')
+      // The handler rewrites the shared row, so both collections alias one object.
+      seedActive()
+      store.activeExplorations = { 'exploration-1': store.explorations[0] }
 
       await emitSse({
         type: 'exploration_deleted',
@@ -613,122 +585,103 @@ describe('Exploration Store', () => {
       expect(store.pendingSseRewards).toBeNull()
       expect(addPendingReport).not.toHaveBeenCalled()
     })
-  })
 
-  describe('SSE Live Event Log', () => {
-    beforeEach(() => {
-      store.explorations = [liveRun()]
-      store.activeExplorations = { 'exploration-1': liveRun() }
-      store.startSseSubscription('vault-1', 'test-token')
-    })
-
-    afterEach(() => {
-      useExplorationStore().stopSseSubscription()
-      mockSseEvent.value = null
-    })
-
-    it('appends live event frames and updates counters and health', async () => {
-      await emitSse({
-        type: 'combat',
-        exploration_id: 'exploration-1',
-        event: explorationEvent('combat', 'Raider attacked'),
-        total_caps_found: 120,
-        enemies_encountered: 3,
-        stimpaks: 2,
-        radaways: 1,
-        health: 85,
-        radiation: 12,
+    describe('SSE Live Event Log', () => {
+      it('appends live event frames and updates counters and health', async () => {
+        await emitSse({
+          type: 'combat',
+          exploration_id: 'exploration-1',
+          event: explorationEvent('combat', 'Raider attacked'),
+          total_caps_found: 120,
+          enemies_encountered: 3,
+          stimpaks: 2,
+          radaways: 1,
+          health: 85,
+          radiation: 12,
+        })
+        const updated = store.activeExplorations['exploration-1']
+        expect(updated.events).toHaveLength(1)
+        expect(updated.events[0].description).toBe('Raider attacked')
+        expect(updated).toMatchObject({
+          total_caps_found: 120,
+          enemies_encountered: 3,
+          stimpaks: 2,
+          radaways: 1,
+          health: 85,
+          radiation: 12,
+        })
       })
 
-      const updated = useExplorationStore().activeExplorations['exploration-1']
-      expect(updated.events).toHaveLength(1)
-      expect(updated.events[0].description).toBe('Raider attacked')
-      expect(updated).toMatchObject({
-        total_caps_found: 120,
-        enemies_encountered: 3,
-        stimpaks: 2,
-        radaways: 1,
-        health: 85,
-        radiation: 12,
+      it('deduplicates repeated event frames while still updating counters', async () => {
+        const frame = {
+          type: 'loot',
+          exploration_id: 'exploration-1',
+          event: explorationEvent('loot', 'Found a stash'),
+        }
+
+        await emitSse(frame)
+        await emitSse({ ...frame, total_caps_found: 55 })
+        expect(store.activeExplorations['exploration-1'].events).toHaveLength(1)
+        expect(store.activeExplorations['exploration-1'].total_caps_found).toBe(55)
+      })
+
+      it('ignores foreign frames, frames without a type, and frames for unknown explorations', async () => {
+        mockSseEvent.value = { event: 'tick', data: { type: 'exploration_complete' } }
+        await nextTick()
+        mockSseEvent.value = null
+        await nextTick()
+        mockSseEvent.value = { event: 'exploration', data: null }
+        await nextTick()
+
+        await emitSse({
+          type: 'combat',
+          exploration_id: 'unknown-exploration',
+          event: explorationEvent('combat', 'Ghost'),
+        })
+        expect(store.pendingSseRewards).toBeNull()
+        expect(store.explorations[0].events).toHaveLength(0)
       })
     })
 
-    it('deduplicates repeated event frames while still updating counters', async () => {
-      const frame = {
-        type: 'loot',
-        exploration_id: 'exploration-1',
-        event: explorationEvent('loot', 'Found a stash'),
-      }
-      await emitSse(frame)
-      await emitSse({ ...frame, total_caps_found: 55 })
+    describe('SSE Equip Event', () => {
+      const profileWithNotifications = (disabledCategories: string[]): UserProfile =>
+        ({
+          preferences: { notifications: { version: 1, disabled_categories: disabledCategories } },
+        }) as UserProfile
 
-      const updated = useExplorationStore().activeExplorations['exploration-1']
-      expect(updated.events).toHaveLength(1)
-      expect(updated.total_caps_found).toBe(55)
-    })
-
-    it('ignores per-event frames for unknown explorations', async () => {
-      await emitSse({
-        type: 'combat',
-        exploration_id: 'unknown-exploration',
-        event: explorationEvent('combat', 'Ghost'),
-      })
-      expect(useExplorationStore().pendingSseRewards).toBeNull()
-    })
-  })
-
-  describe('SSE Equip Event', () => {
-    const profileWithNotifications = (disabledCategories: string[]): UserProfile =>
-      ({
-        preferences: { notifications: { version: 1, disabled_categories: disabledCategories } },
-      }) as UserProfile
-
-    const equipFrame = {
-      type: 'combat',
-      exploration_id: 'exploration-1',
-      dweller_id: 'dweller-1',
-      event: explorationEvent('equip', 'Equipped a Hunting Rifle'),
-    }
-
-    beforeEach(() => {
-      store.explorations = [liveRun()]
-      store.activeExplorations = { 'exploration-1': liveRun() }
-      store.startSseSubscription('vault-1', 'test-token')
-    })
-
-    afterEach(() => {
-      useExplorationStore().stopSseSubscription()
-      mockSseEvent.value = null
-    })
-
-    it.each([
-      ['shows', 'exploration_updates is enabled', [], true],
-      ['does not toast', 'exploration_updates is disabled', ['exploration_updates'], false],
-    ] as [string, string, string[], boolean][])(
-      '%s an equip toast when %s',
-      async (_, __, disabledCategories, expected) => {
-        useProfileStore().profile = profileWithNotifications(disabledCategories)
-
-        await emitSse(equipFrame)
-
-        expect(toastShownFor('Amata Almodovar equipped a Hunting Rifle')).toBe(expected)
-      }
-    )
-
-    it('refreshes dweller details on an equip event', async () => {
-      await emitSse(equipFrame)
-      expect(mockDwellerFilter.fetchDwellerDetails).toHaveBeenCalledWith('dweller-1', true)
-    })
-
-    it('does not refresh dweller details for a non-equip event', async () => {
-      await emitSse({
+      const equipFrame = {
         type: 'combat',
         exploration_id: 'exploration-1',
         dweller_id: 'dweller-1',
-        event: explorationEvent('combat', 'Raider attacked'),
+        event: explorationEvent('equip', 'Equipped a Hunting Rifle'),
+      }
+
+      it.each([
+        ['shows', 'exploration_updates is enabled', [], true],
+        ['does not toast', 'exploration_updates is disabled', ['exploration_updates'], false],
+      ] as [string, string, string[], boolean][])(
+        '%s an equip toast when %s',
+        async (_, __, disabledCategories, expected) => {
+          useProfileStore().profile = profileWithNotifications(disabledCategories)
+          await emitSse(equipFrame)
+          expect(toastShownFor('Amata Almodovar equipped a Hunting Rifle')).toBe(expected)
+        }
+      )
+
+      it('refreshes dweller details on an equip event', async () => {
+        await emitSse(equipFrame)
+        expect(mockDwellerFilter.fetchDwellerDetails).toHaveBeenCalledWith('dweller-1', true)
       })
 
-      expect(mockDwellerFilter.fetchDwellerDetails).not.toHaveBeenCalled()
+      it('does not refresh dweller details for a non-equip event', async () => {
+        await emitSse({
+          type: 'combat',
+          exploration_id: 'exploration-1',
+          dweller_id: 'dweller-1',
+          event: explorationEvent('combat', 'Raider attacked'),
+        })
+        expect(mockDwellerFilter.fetchDwellerDetails).not.toHaveBeenCalled()
+      })
     })
   })
 
@@ -743,57 +696,46 @@ describe('Exploration Store', () => {
         run({ id: 'exploration-2', dweller_id: 'dweller-2', status: 'returning' }),
         run({ id: 'exploration-3', dweller_id: 'dweller-3', status: 'completed' }),
       ]
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce(explorations)
+      api.getExplorationsByVault.mockResolvedValueOnce(explorations)
 
-      const result = await store.refreshActiveExplorations('vault-1')
-      expect(explorationApi.getExplorationsByVault).toHaveBeenCalledTimes(1)
-      expect(explorationApi.getExplorationsByVault).toHaveBeenCalledWith('vault-1', true)
-      expect(result).toEqual(explorations)
+      expect(await store.refreshActiveExplorations('vault-1')).toEqual(explorations)
+      expect(api.getExplorationsByVault).toHaveBeenCalledTimes(1)
+      expect(api.getExplorationsByVault).toHaveBeenCalledWith('vault-1', true)
       expect(Object.keys(store.activeExplorations)).toEqual(['exploration-1', 'exploration-2'])
-      expect(explorationApi.getExplorationParty).not.toHaveBeenCalled()
+      expect(api.getExplorationParty).not.toHaveBeenCalled()
     })
 
     it('fetches parties only when includeParties is requested', async () => {
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce([mockExploration])
-      vi.mocked(explorationApi.getExplorationParty).mockResolvedValueOnce([])
-
+      api.getExplorationsByVault.mockResolvedValueOnce([mockExploration])
+      api.getExplorationParty.mockResolvedValueOnce([])
       await store.refreshActiveExplorations('vault-1', { includeParties: true })
-      expect(explorationApi.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-1')
+      expect(api.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-1')
       expect(store.explorationPartyMap).toEqual({ 'exploration-1': [] })
     })
 
     it('refreshes parties from the newly fetched active map', async () => {
       store.activeExplorations = { 'stale-exploration': run({ id: 'stale-exploration' }) }
-      vi.mocked(explorationApi.getExplorationsByVault).mockResolvedValueOnce([
+      api.getExplorationsByVault.mockResolvedValueOnce([
         run(),
         run({ id: 'exploration-2', dweller_id: 'dweller-2' }),
       ])
-      vi.mocked(explorationApi.getExplorationParty).mockResolvedValue([])
+      api.getExplorationParty.mockResolvedValue([])
 
       await store.refreshActiveExplorations('vault-1', { includeParties: true })
-      expect(explorationApi.getExplorationParty).toHaveBeenCalledTimes(2)
-      expect(explorationApi.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-1')
-      expect(explorationApi.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-2')
-      expect(explorationApi.getExplorationParty).not.toHaveBeenCalledWith(
-        'vault-1',
-        'stale-exploration'
-      )
+      expect(api.getExplorationParty).toHaveBeenCalledTimes(2)
+      expect(api.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-1')
+      expect(api.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-2')
+      expect(api.getExplorationParty).not.toHaveBeenCalledWith('vault-1', 'stale-exploration')
     })
 
     it('surfaces loading and error state for an initial load', async () => {
-      vi.mocked(explorationApi.getExplorationsByVault).mockImplementationOnce(
-        () => new Promise(() => undefined)
-      )
-
+      api.getExplorationsByVault.mockImplementationOnce(() => new Promise(() => undefined))
       void store.refreshActiveExplorations('vault-1')
       expect(store.isLoading).toBe(true)
     })
 
     it('records the failure for an initial load and clears loading', async () => {
-      vi.mocked(explorationApi.getExplorationsByVault).mockRejectedValueOnce(
-        new Error('Fetch failed')
-      )
-
+      api.getExplorationsByVault.mockRejectedValueOnce(new Error('Fetch failed'))
       await expect(store.refreshActiveExplorations('vault-1')).rejects.toThrow('Fetch failed')
       expect(store.error).toBe('Failed to fetch explorations')
       expect(store.isLoading).toBe(false)
@@ -801,16 +743,13 @@ describe('Exploration Store', () => {
 
     it('stays silent for polling and skips parties on failure', async () => {
       store.error = 'previous error'
-      vi.mocked(explorationApi.getExplorationsByVault).mockRejectedValueOnce(
-        new Error('Fetch failed')
-      )
-
+      api.getExplorationsByVault.mockRejectedValueOnce(new Error('Fetch failed'))
       await expect(store.refreshActiveExplorations('vault-1', { silent: true })).rejects.toThrow(
         'Fetch failed'
       )
       expect(store.error).toBe('previous error')
       expect(store.isLoading).toBe(false)
-      expect(explorationApi.getExplorationParty).not.toHaveBeenCalled()
+      expect(api.getExplorationParty).not.toHaveBeenCalled()
     })
   })
 
@@ -820,7 +759,7 @@ describe('Exploration Store', () => {
         'exploration-1': run(),
         'exploration-2': run({ id: 'exploration-2' }),
       }
-      vi.mocked(explorationApi.getExplorationParty)
+      api.getExplorationParty
         .mockResolvedValueOnce([
           {
             id: 'member-1',
@@ -836,15 +775,16 @@ describe('Exploration Store', () => {
         .mockResolvedValueOnce([])
 
       await store.fetchPartiesForActiveExplorations('vault-1')
-      expect(explorationApi.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-1')
-      expect(explorationApi.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-2')
+
+      expect(api.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-1')
+      expect(api.getExplorationParty).toHaveBeenCalledWith('vault-1', 'exploration-2')
       expect(store.explorationPartyMap['exploration-1']).toHaveLength(1)
       expect(store.explorationPartyMap['exploration-2']).toEqual([])
     })
 
     it('falls back to an empty roster when a party fetch fails', async () => {
       store.activeExplorations = { 'exploration-1': run() }
-      vi.mocked(explorationApi.getExplorationParty).mockRejectedValueOnce(new Error('network'))
+      api.getExplorationParty.mockRejectedValueOnce(new Error('network'))
       await store.fetchPartiesForActiveExplorations('vault-1')
       expect(store.explorationPartyMap).toEqual({ 'exploration-1': [] })
     })

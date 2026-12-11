@@ -31,6 +31,9 @@ vi.mock('@/modules/dwellers/stores/dweller', () => ({
   useDwellerStore: () => ({ filter: dwellerRefresh }),
 }))
 
+type Store = ReturnType<typeof useRoomStore>
+const http = vi.mocked(axios)
+
 function makeRoom(overrides: Partial<Room> = {}): Room {
   return {
     id: 'room-1',
@@ -67,17 +70,28 @@ const detailError = (detail: string) => {
   return error
 }
 
+/** A promise whose settlement the test drives. */
+function deferred<T = unknown>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
 /** Answer the post with `response`, then the vault refresh and the rooms refetch. */
 const arrangeMutation = (response: unknown, rooms: unknown[] = [response]) => {
-  vi.mocked(axios.post).mockResolvedValueOnce({ data: response })
-  vi.mocked(axios.get)
+  http.post.mockResolvedValueOnce({ data: response })
+  http.get
     .mockResolvedValueOnce({ data: { id: 'vault-1', bottle_caps: 900 } })
     .mockResolvedValueOnce({ data: rooms })
 }
 
-const roomIds = () => useRoomStore().rooms.map((room) => room.id)
-
 describe('Room Store', () => {
+  let store: Store
+
   beforeEach(() => {
     setActivePinia(createPinia())
     useAuthStore().token = 'test-token'
@@ -86,11 +100,17 @@ describe('Room Store', () => {
     dwellerRefresh.dwellers = []
     dwellerRefresh.detailedDwellers = {}
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    store = useRoomStore()
   })
 
-  it('initializes with empty state', () => {
-    const store = useRoomStore()
+  const roomIds = () => store.rooms.map((room) => room.id)
 
+  /** Cache the vault header the mutations refresh against. */
+  const cacheVault = (bottleCaps = 1000) => {
+    useVaultStore().loadedVaults['vault-1'] = { id: 'vault-1', bottle_caps: bottleCaps } as never
+  }
+
+  it('initializes with empty state', () => {
     expect(store.rooms).toEqual([])
     expect(store.availableRooms).toEqual([])
     expect(store.selectedRoom).toBeNull()
@@ -100,47 +120,35 @@ describe('Room Store', () => {
   describe('fetchRooms', () => {
     it('rejects an off-vault rooms read before it requests or publishes anything', async () => {
       useVaultStore().activeVaultId = 'vault-2'
-
-      const result = await useRoomStore().fetchRooms('vault-1')
-
-      expect(result).toBe('superseded')
-      expect(vi.mocked(axios.get)).not.toHaveBeenCalled()
-      expect(useRoomStore().rooms).toEqual([])
+      expect(await store.fetchRooms('vault-1')).toBe('superseded')
+      expect(http.get).not.toHaveBeenCalled()
+      expect(store.rooms).toEqual([])
     })
 
     it('does not publish a rooms response that lands after a vault switch', async () => {
       useVaultStore().activeVaultId = 'vault-1'
-      const store = useRoomStore()
       store.rooms = [makeRoom({ id: 'kept' })]
-      let release!: (value: { data: Room[] }) => void
-      vi.mocked(axios.get).mockReturnValueOnce(
-        new Promise<{ data: Room[] }>((resolve) => (release = resolve))
-      )
-
+      const first = deferred<unknown>()
+      http.get.mockReturnValueOnce(first.promise as never)
       const pending = store.fetchRooms('vault-1')
       useVaultStore().activeVaultId = 'vault-2'
-      release({ data: [makeRoom({ id: 'stale' })] })
+      first.resolve({ data: [makeRoom({ id: 'stale' })] })
       expect(await pending).toBe('superseded')
       expect(roomIds()).toEqual(['kept'])
-
-      let releaseSecond!: (value: { data: Room[] }) => void
-      vi.mocked(axios.get).mockReturnValueOnce(
-        new Promise<{ data: Room[] }>((resolve) => (releaseSecond = resolve))
-      )
+      const afterLogout = deferred<unknown>()
+      http.get.mockReturnValueOnce(afterLogout.promise as never)
       const second = store.fetchRooms('vault-2')
       useAuthStore().sessionGeneration++
-      releaseSecond({ data: [makeRoom({ id: 'post-logout' })] })
+      afterLogout.resolve({ data: [makeRoom({ id: 'post-logout' })] })
       expect(await second).toBe('superseded')
       expect(roomIds()).toEqual(['kept'])
-
-      let rejectThird!: (error: unknown) => void
-      vi.mocked(axios.get).mockReturnValueOnce(
-        new Promise((_resolve, reject) => (rejectThird = reject)) as never
-      )
-      const third = store.fetchRooms('vault-2')
+      const third = deferred<unknown>()
+      http.get.mockReturnValueOnce(third.promise as never)
+      const failed = store.fetchRooms('vault-2')
       useAuthStore().sessionGeneration++
-      rejectThird(new Error('Network gone'))
-      await third
+      third.reject(new Error('Network gone'))
+      await failed
+
       expect(mockToast.error).not.toHaveBeenCalled()
       expect(roomIds()).toEqual(['kept'])
     })
@@ -150,16 +158,14 @@ describe('Room Store', () => {
         { id: 'room-1', name: 'Power Generator', type: 'power', vault_id: 'vault-1' },
         { id: 'room-2', name: 'Diner', type: 'food', vault_id: 'vault-1' },
       ]
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: mockRooms })
+      http.get.mockResolvedValueOnce({ data: mockRooms })
 
-      const result = await useRoomStore().fetchRooms('vault-1')
-
-      expect(axios.get).toHaveBeenCalledWith(
+      expect(await store.fetchRooms('vault-1')).toBe('loaded')
+      expect(http.get).toHaveBeenCalledWith(
         '/api/v1/rooms/vault/vault-1/',
         expect.objectContaining({ params: { limit: expect.any(Number) } })
       )
-      expect(useRoomStore().rooms).toEqual(mockRooms)
-      expect(result).toBe('loaded')
+      expect(store.rooms).toEqual(mockRooms)
     })
 
     it('loads beyond the API default page so build prices count the entire vault', async () => {
@@ -167,13 +173,11 @@ describe('Room Store', () => {
         id: `room-${index}`,
         name: 'Diner',
       }))
-      vi.mocked(axios.get).mockImplementationOnce(async (_url, config) => ({
+      http.get.mockImplementationOnce(async (_url, config) => ({
         data: rooms.slice(0, config?.params?.limit ?? 100),
       }))
 
-      const store = useRoomStore()
       await store.fetchRooms('vault-1')
-
       expect(store.rooms).toHaveLength(101)
       expect(store.roomsLoadedVaultId).toBe('vault-1')
     })
@@ -181,70 +185,57 @@ describe('Room Store', () => {
     it.each([false, true])(
       'invalidates a failed refresh cache (throwOnError=%s)',
       async (throwOnError) => {
-        const store = useRoomStore()
-        vi.mocked(axios.get).mockResolvedValueOnce({ data: [makeRoom()] })
+        http.get.mockResolvedValueOnce({ data: [makeRoom()] })
+
         await store.fetchRooms('vault-1')
         expect(store.roomsLoadedVaultId).toBe('vault-1')
-
-        vi.mocked(axios.get).mockRejectedValueOnce(new Error('Network error'))
+        http.get.mockRejectedValueOnce(new Error('Network error'))
         const refresh = store.fetchRooms('vault-1', throwOnError)
         if (throwOnError) await expect(refresh).rejects.toThrow('Network error')
         else expect(await refresh).toBe('failed')
         expect(store.rooms).toEqual([])
         expect(store.roomsLoadedVaultId).toBeNull()
-
-        vi.mocked(axios.get).mockResolvedValueOnce({ data: [makeRoom()] })
+        http.get.mockResolvedValueOnce({ data: [makeRoom()] })
         expect(await store.fetchRooms('vault-1')).toBe('loaded')
         expect(store.roomsLoadedVaultId).toBe('vault-1')
       }
     )
 
     it('should handle errors gracefully', async () => {
-      vi.mocked(axios.get).mockRejectedValueOnce(new Error('Network error'))
-
-      const store = useRoomStore()
-      const result = await store.fetchRooms('vault-1')
-
+      http.get.mockRejectedValueOnce(new Error('Network error'))
+      expect(await store.fetchRooms('vault-1')).toBe('failed')
       expect(store.rooms).toEqual([])
-      expect(result).toBe('failed')
       expect(mockToast.error).toHaveBeenCalledTimes(1)
       expect(mockToast.error).toHaveBeenCalledWith('Failed to fetch rooms: Network error')
     })
 
     it('should ignore a stale room response after a newer modal request', async () => {
-      let resolveFirst!: (value: unknown) => void
+      const first = deferred<unknown>()
       const freshRooms = [{ id: 'fresh', name: 'New Gym' }]
       const staleRooms = [{ id: 'stale', name: 'Old Gym' }]
-
-      vi.mocked(axios.get)
-        .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+      http.get
+        .mockReturnValueOnce(first.promise as never)
         .mockResolvedValueOnce({ data: freshRooms })
-
-      const store = useRoomStore()
       const firstRequest = store.fetchRooms('vault-1')
       const secondRequest = store.fetchRooms('vault-1')
 
       expect(await secondRequest).toBe('loaded')
       expect(store.rooms).toEqual(freshRooms)
-
-      resolveFirst({ data: staleRooms })
+      first.resolve({ data: staleRooms })
       expect(await firstRequest).toBe('superseded')
       expect(store.rooms).toEqual(freshRooms)
     })
 
     it('reports a superseded request as superseded even when it errored', async () => {
-      let rejectFirst!: (reason: unknown) => void
+      const first = deferred<unknown>()
       const freshRooms = [{ id: 'fresh', name: 'New Gym' }]
-
-      vi.mocked(axios.get)
-        .mockImplementationOnce(() => new Promise((_, reject) => (rejectFirst = reject)))
+      http.get
+        .mockReturnValueOnce(first.promise as never)
         .mockResolvedValueOnce({ data: freshRooms })
-
-      const store = useRoomStore()
       const firstRequest = store.fetchRooms('vault-1')
-      await store.fetchRooms('vault-1')
 
-      rejectFirst(new Error('Network error'))
+      await store.fetchRooms('vault-1')
+      first.reject(new Error('Network error'))
       expect(await firstRequest).toBe('superseded')
       expect(store.rooms).toEqual(freshRooms)
       expect(store.roomsLoadedVaultId).toBe('vault-1')
@@ -258,60 +249,49 @@ describe('Room Store', () => {
         { id: 'power-gen', name: 'Power Generator', type: 'power', cost: 100 },
         { id: 'diner', name: 'Diner', type: 'food', cost: 150 },
       ]
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: mockBuildableRooms })
+      http.get.mockResolvedValueOnce({ data: mockBuildableRooms })
 
-      const store = useRoomStore()
       await store.fetchBuildableRooms('vault-1')
-
-      expect(axios.get).toHaveBeenCalledWith('/api/v1/rooms/buildable/vault-1/')
+      expect(http.get).toHaveBeenCalledWith('/api/v1/rooms/buildable/vault-1/')
       expect(store.availableRooms).toEqual(mockBuildableRooms)
     })
 
     it('swallows a failure', async () => {
-      vi.mocked(axios.get).mockRejectedValueOnce(new Error('Failed'))
-
-      await expect(useRoomStore().fetchBuildableRooms('vault-1')).resolves.toBeUndefined()
+      http.get.mockRejectedValueOnce(new Error('Failed'))
+      await expect(store.fetchBuildableRooms('vault-1')).resolves.toBeUndefined()
     })
 
     it('should ignore stale responses and errors', async () => {
-      let resolveFirst!: (value: unknown) => void
-      let rejectThird!: (reason: unknown) => void
       const freshRooms = [{ id: 'fresh', name: 'New Gym' }]
-
-      vi.mocked(axios.get)
-        .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+      const staleRead = deferred<unknown>()
+      const staleError = deferred<unknown>()
+      http.get
+        .mockReturnValueOnce(staleRead.promise as never)
         .mockResolvedValueOnce({ data: freshRooms })
-        .mockImplementationOnce(() => new Promise((_, reject) => (rejectThird = reject)))
+        .mockReturnValueOnce(staleError.promise as never)
         .mockResolvedValueOnce({ data: freshRooms })
-
-      const store = useRoomStore()
-      const staleResponse = store.fetchBuildableRooms('vault-1')
+      const pendingResponse = store.fetchBuildableRooms('vault-1')
       await store.fetchBuildableRooms('vault-2')
-      resolveFirst({ data: [{ id: 'stale', name: 'Old Gym' }] })
-      await staleResponse
+      staleRead.resolve({ data: [{ id: 'stale', name: 'Old Gym' }] })
+      await pendingResponse
       expect(store.availableRooms).toEqual(freshRooms)
-
-      const staleError = store.fetchBuildableRooms('vault-1')
+      const pendingError = store.fetchBuildableRooms('vault-1')
       await store.fetchBuildableRooms('vault-2')
-      rejectThird(new Error('Failed'))
-      await staleError
+      staleError.reject(new Error('Failed'))
+      await pendingError
       expect(store.availableRooms).toEqual(freshRooms)
     })
 
     it('discards a successful buildable read for a vault that is no longer active', async () => {
       const vaultStore = useVaultStore()
       vaultStore.activeVaultId = 'vault-1'
-      let resolveStale!: (value: unknown) => void
-      vi.mocked(axios.get).mockImplementationOnce(
-        () => new Promise((resolve) => (resolveStale = resolve))
-      )
-
-      const store = useRoomStore()
+      const stale = deferred<unknown>()
+      http.get.mockReturnValueOnce(stale.promise as never)
       const pending = store.fetchBuildableRooms('vault-1')
       vaultStore.activeVaultId = 'vault-2'
-      resolveStale({ data: [{ id: 'stale', name: 'Old Gym' }] })
-      await pending
+      stale.resolve({ data: [{ id: 'stale', name: 'Old Gym' }] })
 
+      await pending
       expect(store.availableRooms).toEqual([])
       expect(store.buildableRoomsFailed).toBe(false)
     })
@@ -319,17 +299,13 @@ describe('Room Store', () => {
     it('does not flag a buildable failure from a vault that is no longer active', async () => {
       const vaultStore = useVaultStore()
       vaultStore.activeVaultId = 'vault-1'
-      let rejectStale!: (reason: unknown) => void
-      vi.mocked(axios.get).mockImplementationOnce(
-        () => new Promise((_, reject) => (rejectStale = reject))
-      )
-
-      const store = useRoomStore()
+      const stale = deferred<unknown>()
+      http.get.mockReturnValueOnce(stale.promise as never)
       const pending = store.fetchBuildableRooms('vault-1')
       vaultStore.activeVaultId = 'vault-2'
-      rejectStale(new Error('Network error'))
-      await pending
+      stale.reject(new Error('Network error'))
 
+      await pending
       expect(store.availableRooms).toEqual([])
       expect(store.buildableRoomsFailed).toBe(false)
       expect(mockToast.error).not.toHaveBeenCalled()
@@ -346,16 +322,14 @@ describe('Room Store', () => {
       })
       arrangeMutation(newRoom)
 
-      const result = await useRoomStore().buildRoom('Water Treatment', 2, 0, 'vault-1')
-
-      expect(result).toBe('built')
-      expect(axios.post).toHaveBeenCalledWith('/api/v1/rooms/build/', {
+      expect(await store.buildRoom('Water Treatment', 2, 0, 'vault-1')).toBe('built')
+      expect(http.post).toHaveBeenCalledWith('/api/v1/rooms/build/', {
         vault_id: 'vault-1',
         room_name: 'Water Treatment',
         coordinate_x: 2,
         coordinate_y: 0,
       })
-      expect(useRoomStore().rooms).toEqual([newRoom])
+      expect(store.rooms).toEqual([newRoom])
       expect(dwellerRefresh.fetchWithCurrentFilters).toHaveBeenCalledWith('vault-1')
       expect(audioManager.play).toHaveBeenCalledWith('vaultBuild', 'sfx')
     })
@@ -381,7 +355,6 @@ describe('Room Store', () => {
     ])(
       'repoints occupants absorbed by $label',
       async ({ rooms, absorbedId, buildAt, survivor }) => {
-        const store = useRoomStore()
         store.roomsLoadedVaultId = 'vault-1'
         const occupant = { id: 'd1', room_id: absorbedId, status: 'working' }
         store.rooms = rooms
@@ -397,27 +370,22 @@ describe('Room Store', () => {
     )
 
     it('skips the local publish when the build response lands on another vault', async () => {
-      const store = useRoomStore()
       store.roomsLoadedVaultId = 'vault-1'
       const occupant = { id: 'd1', room_id: 'absorbed', status: 'working' }
       store.rooms = [makeRoom({ id: 'absorbed', name: 'Water Treatment', coordinate_x: 3 })]
       dwellerRefresh.allDwellers = [occupant]
       dwellerRefresh.dwellers = [occupant]
       useVaultStore().activeVaultId = 'vault-1'
-
       const survivor = makeRoom({ id: 'survivor', name: 'Water Treatment', size: 6 })
-      let resolveBuild!: (value: unknown) => void
-      vi.mocked(axios.post).mockReturnValueOnce(
-        new Promise((resolve) => (resolveBuild = resolve)) as never
-      )
-
+      const build = deferred<unknown>()
+      http.post.mockReturnValueOnce(build.promise as never)
       const building = store.buildRoom('Water Treatment', 0, 0, 'vault-1')
-      await vi.waitFor(() => expect(vi.mocked(axios.post)).toHaveBeenCalled())
-      useVaultStore().activeVaultId = 'vault-2'
-      resolveBuild({ data: survivor })
-      await building
 
-      expect(vi.mocked(axios.get)).not.toHaveBeenCalled()
+      await vi.waitFor(() => expect(http.post).toHaveBeenCalled())
+      useVaultStore().activeVaultId = 'vault-2'
+      build.resolve({ data: survivor })
+      await building
+      expect(http.get).not.toHaveBeenCalled()
       expect(roomIds()).toEqual(['absorbed'])
       expect(dwellerRefresh.allDwellers[0]?.room_id).toBe('absorbed')
     })
@@ -426,8 +394,6 @@ describe('Room Store', () => {
       const existingRoom = makeRoom()
       const extendedRoom = makeRoom({ size: 6, capacity: 12, output: 20 })
       arrangeMutation(extendedRoom)
-
-      const store = useRoomStore()
       store.rooms = [existingRoom]
 
       expect(await store.buildRoom('Power Generator', 3, 0, 'vault-1')).toBe('extended')
@@ -439,8 +405,6 @@ describe('Room Store', () => {
       const absorbedA = makeRoom({ id: 'room-2', coordinate_x: 3 })
       const absorbedB = makeRoom({ id: 'room-3', coordinate_x: 6 })
       arrangeMutation(survivor)
-
-      const store = useRoomStore()
       store.rooms = [survivor, absorbedA, absorbedB]
 
       expect(await store.buildRoom('Power Generator', 3, 1, 'vault-1')).toBe('extended')
@@ -448,9 +412,8 @@ describe('Room Store', () => {
     })
 
     it('should throw error with detail message', async () => {
-      vi.mocked(axios.post).mockRejectedValueOnce(detailError('Insufficient caps'))
-
-      await expect(useRoomStore().buildRoom('Power Generator', 0, 0, 'vault-1')).rejects.toThrow(
+      http.post.mockRejectedValueOnce(detailError('Insufficient caps'))
+      await expect(store.buildRoom('Power Generator', 0, 0, 'vault-1')).rejects.toThrow(
         'Insufficient caps'
       )
       expect(audioManager.play).not.toHaveBeenCalled()
@@ -459,38 +422,31 @@ describe('Room Store', () => {
 
   describe('destroyRoom', () => {
     it('should destroy a room', async () => {
-      vi.mocked(axios.delete).mockResolvedValueOnce({ data: {} })
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: { id: 'vault-1', bottle_caps: 900 } })
-
-      const store = useRoomStore()
+      http.delete.mockResolvedValueOnce({ data: {} })
+      http.get.mockResolvedValueOnce({ data: { id: 'vault-1', bottle_caps: 900 } })
       store.rooms = [
-        { id: 'room-1', name: 'Power Gen' } as any,
-        { id: 'room-2', name: 'Diner' } as any,
+        makeRoom({ id: 'room-1', name: 'Power Gen' }),
+        makeRoom({ id: 'room-2', name: 'Diner' }),
       ]
-      useVaultStore().loadedVaults['vault-1'] = { id: 'vault-1', bottle_caps: 1000 } as any
+      cacheVault()
 
       await store.destroyRoom('room-1', 'vault-1')
-
-      expect(axios.delete).toHaveBeenCalledWith('/api/v1/rooms/destroy/room-1')
+      expect(http.delete).toHaveBeenCalledWith('/api/v1/rooms/destroy/room-1')
       expect(store.rooms).toEqual([expect.objectContaining({ id: 'room-2' })])
     })
 
     it('should handle errors', async () => {
-      vi.mocked(axios.delete).mockRejectedValueOnce(new Error('Failed'))
-
-      const store = useRoomStore()
+      http.delete.mockRejectedValueOnce(new Error('Failed'))
       store.rooms = [{ id: 'room-1' } as any]
-
       await expect(store.destroyRoom('room-1', 'vault-1')).rejects.toThrow('Failed')
-
       expect(store.rooms).toHaveLength(1) // Room not removed on error
     })
   })
 
   describe('upgradeRoom', () => {
     function mockUpgradeFlow(upgradedRoom: unknown, roomsList: unknown[]) {
-      vi.mocked(axios.post).mockResolvedValueOnce({ data: upgradedRoom })
-      vi.mocked(axios.get).mockImplementation((url: string) =>
+      http.post.mockResolvedValueOnce({ data: upgradedRoom })
+      http.get.mockImplementation((url: string) =>
         url.includes('/api/v1/rooms/vault/')
           ? Promise.resolve({ data: roomsList })
           : Promise.resolve({ data: { id: 'vault-1', bottle_caps: 500 } })
@@ -508,14 +464,11 @@ describe('Room Store', () => {
       }
       const upgradedRoom = { ...originalRoom, tier: 2, capacity: 12, output: 24 }
       mockUpgradeFlow(upgradedRoom, [upgradedRoom])
-
-      const store = useRoomStore()
       store.rooms = [originalRoom as any]
-      useVaultStore().loadedVaults['vault-1'] = { id: 'vault-1', bottle_caps: 1000 } as any
+      cacheVault()
 
       await store.upgradeRoom('room-1', 'vault-1')
-
-      expect(axios.post).toHaveBeenCalledWith('/api/v1/rooms/upgrade/room-1', {})
+      expect(http.post).toHaveBeenCalledWith('/api/v1/rooms/upgrade/room-1', {})
       expect(store.rooms[0]).toMatchObject({ tier: 2, capacity: 12, output: 24 })
       expect(store.mergedRoomId).toBeNull()
       expect(audioManager.play).toHaveBeenCalledWith('upgrade', 'sfx')
@@ -524,16 +477,14 @@ describe('Room Store', () => {
     it.each(['Insufficient caps for upgrade', 'Room is already at maximum tier 3'])(
       'surfaces the API detail "%s"',
       async (detail) => {
-        vi.mocked(axios.post).mockRejectedValueOnce(detailError(detail))
-
-        await expect(useRoomStore().upgradeRoom('room-1', 'vault-1')).rejects.toThrow(detail)
+        http.post.mockRejectedValueOnce(detailError(detail))
+        await expect(store.upgradeRoom('room-1', 'vault-1')).rejects.toThrow(detail)
       }
     )
 
     it('should handle generic errors', async () => {
-      vi.mocked(axios.post).mockRejectedValueOnce(new Error('Network error'))
-
-      await expect(useRoomStore().upgradeRoom('room-1', 'vault-1')).rejects.toThrow()
+      http.post.mockRejectedValueOnce(new Error('Network error'))
+      await expect(store.upgradeRoom('room-1', 'vault-1')).rejects.toThrow()
     })
 
     it('should update the correct room in the array', async () => {
@@ -541,13 +492,10 @@ describe('Room Store', () => {
       const room2 = { id: 'room-2', name: 'Diner', tier: 1 }
       const upgradedRoom1 = { ...room1, tier: 2 }
       mockUpgradeFlow(upgradedRoom1, [upgradedRoom1, room2])
-
-      const store = useRoomStore()
       store.rooms = [room1 as any, room2 as any]
-      useVaultStore().loadedVaults['vault-1'] = { id: 'vault-1' } as any
+      cacheVault()
 
       await store.upgradeRoom('room-1', 'vault-1')
-
       expect(store.rooms.map((room) => room.tier)).toEqual([2, 1])
     })
 
@@ -555,13 +503,10 @@ describe('Room Store', () => {
       const absorbed = { id: 'room-1', name: 'Power Gen', tier: 1, size: 3 }
       const survivor = { id: 'room-9', name: 'Power Gen', tier: 2, size: 6 }
       mockUpgradeFlow(survivor, [survivor])
-
-      const store = useRoomStore()
       store.rooms = [{ id: 'room-9', size: 3 } as any, absorbed as any]
-      useVaultStore().loadedVaults['vault-1'] = { id: 'vault-1' } as any
+      cacheVault()
 
       await store.upgradeRoom('room-1', 'vault-1')
-
       expect(store.rooms).toEqual([survivor])
       expect(store.mergedRoomId).toBe('room-9')
       expect(dwellerRefresh.fetchWithCurrentFilters).toHaveBeenCalledWith('vault-1')
@@ -571,28 +516,22 @@ describe('Room Store', () => {
       const absorbed = { id: 'room-1', name: 'Power Gen', tier: 1, size: 3 }
       const survivor = makeRoom({ id: 'room-9', name: 'Power Gen', tier: 2, size: 6 })
       mockUpgradeFlow(survivor, [survivor])
-
-      const store = useRoomStore()
       store.rooms = [absorbed as never]
-      useVaultStore().loadedVaults['vault-1'] = { id: 'vault-1' } as never
+      cacheVault()
       dwellerRefresh.allDwellers = [{ id: 'd1', room_id: 'room-9' }]
       dwellerRefresh.detailedDwellers = { d1: { id: 'd1', room: { id: 'room-1' } } }
 
       await store.upgradeRoom('room-1', 'vault-1')
-
       const detailed = dwellerRefresh.detailedDwellers.d1 as { room?: { id: string } | null }
       expect(detailed.room?.id).toBe('room-9')
     })
   })
 
   it('selects a room for placement and deselects it', () => {
-    const store = useRoomStore()
     const room = { id: 'power-gen', name: 'Power Generator' } as any
-
     store.selectRoom(room)
     expect(store.selectedRoom).toEqual(room)
     expect(store.isPlacingRoom).toBe(true)
-
     store.deselectRoom()
     expect(store.selectedRoom).toBeNull()
     expect(store.isPlacingRoom).toBe(false)
@@ -600,27 +539,23 @@ describe('Room Store', () => {
 
   describe('room remodeling', () => {
     it('replaces a split footprint locally and preserves unrelated rooms', async () => {
-      const store = useRoomStore()
       const source = makeRoom({ size: 6 })
       const pieces = [makeRoom(), makeRoom({ id: 'piece-2', coordinate_x: 3 })]
       store.rooms = [source, makeRoom({ id: 'other' })]
-      vi.mocked(axios.post).mockResolvedValueOnce({ data: pieces })
+      http.post.mockResolvedValueOnce({ data: pieces })
 
       await store.remodelRoom(source.id)
-
-      expect(axios.post).toHaveBeenCalledWith(`/api/v1/rooms/split/${source.id}`, {})
+      expect(http.post).toHaveBeenCalledWith(`/api/v1/rooms/split/${source.id}`, {})
       expect(store.rooms.map((room) => room.id)).toEqual(['other', 'room-1', 'piece-2'])
     })
 
     it('removes both merge inputs, accepts the survivor id, and keeps state on failure', async () => {
-      const store = useRoomStore()
       store.rooms = [makeRoom(), makeRoom({ id: 'right' })]
-      vi.mocked(axios.post).mockRejectedValueOnce(new Error('Incident active'))
+      http.post.mockRejectedValueOnce(new Error('Incident active'))
 
       await expect(store.remodelRoom('room-1', 'right')).rejects.toThrow('Incident active')
       expect(store.rooms).toHaveLength(2)
-
-      vi.mocked(axios.post).mockResolvedValueOnce({ data: makeRoom({ size: 6 }) })
+      http.post.mockResolvedValueOnce({ data: makeRoom({ size: 6 }) })
       await store.remodelRoom('right', 'room-1')
       expect(store.rooms).toHaveLength(1)
       expect(store.rooms[0]?.size).toBe(6)
@@ -658,25 +593,20 @@ describe('Room Store', () => {
     }
 
     it('fetches a rush quote through the shared HTTP boundary', async () => {
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: quote })
-
-      await expect(useRoomStore().fetchRushQuote('room-1')).resolves.toEqual(quote)
-      expect(axios.get).toHaveBeenCalledWith('/api/v1/rooms/room-1/rush')
+      http.get.mockResolvedValueOnce({ data: quote })
+      await expect(store.fetchRushQuote('room-1')).resolves.toEqual(quote)
+      expect(http.get).toHaveBeenCalledWith('/api/v1/rooms/room-1/rush')
     })
 
     it('rushes a room, flashes the outcome after the feedback delay, and returns the result', async () => {
       vi.useFakeTimers()
       try {
-        vi.mocked(axios.post).mockResolvedValueOnce({ data: result })
-        vi.mocked(axios.get).mockResolvedValue({ data: { id: 'vault-1' } })
-        const store = useRoomStore()
-
+        http.post.mockResolvedValueOnce({ data: result })
+        http.get.mockResolvedValue({ data: { id: 'vault-1' } })
         await expect(store.rushRoom('room-1', 'vault-1')).resolves.toEqual(result)
-        expect(axios.post).toHaveBeenCalledWith('/api/v1/rooms/room-1/rush', {})
+        expect(http.post).toHaveBeenCalledWith('/api/v1/rooms/room-1/rush', {})
         expect(store.rushedRoomId).toBeNull()
-
         await vi.advanceTimersByTimeAsync(FEEDBACK_TIMING_MS.rushDelay)
-
         expect(store.rushedRoomId).toBe('room-1')
         expect(store.rushOutcome).toBe('success')
       } finally {
@@ -685,24 +615,16 @@ describe('Room Store', () => {
     })
 
     it('returns the confirmed outcome without waiting for background refreshes', async () => {
-      vi.mocked(axios.post).mockResolvedValueOnce({ data: result })
-      vi.mocked(axios.get).mockImplementation(() => new Promise(() => {}))
+      http.post.mockResolvedValueOnce({ data: result })
+      http.get.mockImplementation(() => new Promise(() => {}))
       let returned = false
-
-      void useRoomStore()
-        .rushRoom('room-1', 'vault-1')
-        .then(() => (returned = true))
+      void store.rushRoom('room-1', 'vault-1').then(() => (returned = true))
       await flushPromises()
-
       expect(returned).toBe(true)
     })
 
     it('surfaces a rush conflict detail', async () => {
-      vi.mocked(axios.post).mockRejectedValueOnce(
-        detailError('Resolve the active incident before rushing.')
-      )
-      const store = useRoomStore()
-
+      http.post.mockRejectedValueOnce(detailError('Resolve the active incident before rushing.'))
       await expect(store.rushRoom('room-1', 'vault-1')).rejects.toThrow(
         'Resolve the active incident before rushing.'
       )

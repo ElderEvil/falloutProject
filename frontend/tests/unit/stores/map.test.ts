@@ -16,6 +16,8 @@ vi.mock('@/modules/map/services/mapService', () => ({
 import * as mapService from '@/modules/map/services/mapService'
 
 const mockToast = createToastMock()
+const mapApi = vi.mocked(mapService)
+type Store = ReturnType<typeof useMapStore>
 
 vi.mock('@/core/composables/useToast', () => ({
   useToast: () => mockToast,
@@ -32,85 +34,84 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
+/** A vault location row; tests name only the fields they assert on. */
+const location = (overrides: Record<string, unknown> = {}) => ({
+  id: 'loc-1',
+  name: 'Rusty Depot',
+  normalized_name: 'rusty depot',
+  type: 'discovery',
+  coord_x: 25.5,
+  coord_y: 30.2,
+  description: 'An old storage facility',
+  vault_id: 'vault-1',
+  exploration_id: 'expl-1',
+  created_at: '2025-01-01T00:00:00Z',
+  dwellers: [],
+  ...overrides,
+})
+
+const mockLocation = location()
+const mockLocation2 = location({
+  id: 'loc-2',
+  name: 'Glowing Cave',
+  normalized_name: 'glowing cave',
+  type: 'visited',
+  coord_x: 75.3,
+  coord_y: 45.8,
+  description: 'Eerie green glow emanates',
+  exploration_id: null,
+})
+
+const mockVaultMarker = {
+  name: 'Vault 42',
+  coord_x: 12.3,
+  coord_y: 88.7,
+  type: 'vault',
+  description: 'Vault 42 - 22 dwellers',
+}
+
+const mockMapResponse = {
+  locations: [mockLocation, mockLocation2],
+  vault_markers: [mockVaultMarker],
+}
+
 describe('Map Store', () => {
-  const mockLocation = {
-    id: 'loc-1',
-    name: 'Rusty Depot',
-    normalized_name: 'rusty depot',
-    type: 'discovery' as const,
-    coord_x: 25.5,
-    coord_y: 30.2,
-    description: 'An old storage facility',
-    vault_id: 'vault-1',
-    exploration_id: 'expl-1',
-    created_at: '2025-01-01T00:00:00Z',
-    dwellers: [],
-  }
-
-  const mockLocation2 = {
-    id: 'loc-2',
-    name: 'Glowing Cave',
-    normalized_name: 'glowing cave',
-    type: 'visited' as const,
-    coord_x: 75.3,
-    coord_y: 45.8,
-    description: 'Eerie green glow emanates',
-    vault_id: 'vault-1',
-    exploration_id: null,
-    created_at: '2025-01-01T00:00:00Z',
-    dwellers: [],
-  }
-
-  const mockVaultMarker = {
-    name: 'Vault 42',
-    coord_x: 12.3,
-    coord_y: 88.7,
-    type: 'vault' as const,
-    description: 'Vault 42 - 22 dwellers',
-  }
-
-  const mockMapResponse = {
-    locations: [mockLocation, mockLocation2],
-    vault_markers: [mockVaultMarker],
-  }
-
-  const mockEmptyResponse = {
-    locations: [],
-    vault_markers: [],
-  }
+  let store: Store
 
   beforeEach(() => {
     localStorage.setItem('token', 'test-token')
     setActivePinia(createPinia())
     localStorage.removeItem(VIEWED_LOCATIONS_STORAGE_KEY)
     vi.clearAllMocks()
+    store = useMapStore()
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  describe('State initialization', () => {
-    it('should start empty with no viewed locations or unseen discoveries', () => {
-      const store = useMapStore()
-      expect(store.locations).toEqual([])
-      expect(store.vaultMarkers).toEqual([])
-      expect(store.isLoading).toBe(false)
-      expect(store.error).toBeNull()
-      expect(store.viewedLocationKeys.size).toBe(0)
-      expect(store.hasUnseenDiscoveries).toBe(false)
-    })
+  /** Fake timers plus a live poll against vault-1, before its first interval fires. */
+  const beginPolling = (response: unknown = mockMapResponse) => {
+    vi.useFakeTimers()
+    mapApi.getVaultMap.mockResolvedValue(response as never)
+    store.startPolling('vault-1')
+  }
+
+  it('should start empty with no viewed locations or unseen discoveries', () => {
+    expect(store.locations).toEqual([])
+    expect(store.vaultMarkers).toEqual([])
+    expect(store.isLoading).toBe(false)
+    expect(store.error).toBeNull()
+    expect(store.viewedLocationKeys.size).toBe(0)
+    expect(store.hasUnseenDiscoveries).toBe(false)
   })
 
   describe('fetchMap Action', () => {
     it('should fetch map data, populate state and clear a previous error', async () => {
-      const store = useMapStore()
       store.error = 'Previous error'
-      vi.mocked(mapService.getVaultMap).mockResolvedValueOnce(mockMapResponse)
-
+      mapApi.getVaultMap.mockResolvedValueOnce(mockMapResponse)
       await store.fetchMap('vault-1')
-
-      expect(mapService.getVaultMap).toHaveBeenCalledWith('vault-1')
+      expect(mapApi.getVaultMap).toHaveBeenCalledWith('vault-1')
       expect(store.locations).toEqual(mockMapResponse.locations)
       expect(store.vaultMarkers).toEqual(mockMapResponse.vault_markers)
       expect(store.isLoading).toBe(false)
@@ -118,33 +119,21 @@ describe('Map Store', () => {
     })
 
     it('keeps the vault collectible set progress from the map payload', async () => {
-      const store = useMapStore()
       const sets = [
         { set: 'magazines', name: 'Magazines', held: 2, required: 3, active: false },
         { set: 'comics', name: 'Comics', held: 4, required: 4, active: true },
       ]
-      vi.mocked(mapService.getVaultMap).mockResolvedValueOnce({
-        ...mockMapResponse,
-        collectible_sets: sets,
-      })
-
+      mapApi.getVaultMap.mockResolvedValueOnce({ ...mockMapResponse, collectible_sets: sets })
       await store.fetchMap('vault-1')
-
       expect(store.collectibleSets).toEqual(sets)
     })
 
     it('clears the previous vault map data when a switch fails part-way', async () => {
-      const store = useMapStore()
       const sets = [{ set: 'comics', name: 'Comics', held: 4, required: 4, active: true }]
-      vi.mocked(mapService.getVaultMap).mockResolvedValueOnce({
-        ...mockMapResponse,
-        collectible_sets: sets,
-      })
+      mapApi.getVaultMap.mockResolvedValueOnce({ ...mockMapResponse, collectible_sets: sets })
       await store.fetchMap('vault-1')
-
-      vi.mocked(mapService.getVaultMap).mockRejectedValueOnce(new Error('offline'))
+      mapApi.getVaultMap.mockRejectedValueOnce(new Error('offline'))
       await store.fetchMap('vault-2')
-
       expect(store.error).toBe('Failed to load map')
       expect(store.locations).toEqual([])
       expect(store.collectibleSets).toEqual([])
@@ -160,39 +149,26 @@ describe('Map Store', () => {
           description: 'A roadside fuel stop.',
         },
       ]
-      vi.mocked(mapService.getVaultMap).mockResolvedValueOnce({
-        ...mockMapResponse,
-        place_groups: groups,
-      })
-
-      const store = useMapStore()
+      mapApi.getVaultMap.mockResolvedValueOnce({ ...mockMapResponse, place_groups: groups })
       await store.fetchMap('vault-1')
-
       expect(store.placeGroups).toEqual(groups)
       expect(store.placeGroupByKey.get('gas_station')?.label).toBe('Gas Station')
     })
 
     it('should set loading state correctly during fetch', async () => {
-      const store = useMapStore()
       let loadingDuringRequest = false
-
-      vi.mocked(mapService.getVaultMap).mockImplementation(async () => {
+      mapApi.getVaultMap.mockImplementation(async () => {
         loadingDuringRequest = store.isLoading
         return mockMapResponse
       })
-
       await store.fetchMap('vault-1')
-
       expect(loadingDuringRequest).toBe(true)
       expect(store.isLoading).toBe(false)
     })
 
     it('should handle error and set error message', async () => {
-      const store = useMapStore()
-      vi.mocked(mapService.getVaultMap).mockRejectedValueOnce(new Error('Network Error'))
-
+      mapApi.getVaultMap.mockRejectedValueOnce(new Error('Network Error'))
       await store.fetchMap('vault-1')
-
       expect(store.error).toBe('Failed to load map')
       expect(store.isLoading).toBe(false)
       // State should remain empty on failure
@@ -201,11 +177,8 @@ describe('Map Store', () => {
     })
 
     it('should handle empty map response without throwing', async () => {
-      const store = useMapStore()
-      vi.mocked(mapService.getVaultMap).mockResolvedValueOnce(mockEmptyResponse)
-
+      mapApi.getVaultMap.mockResolvedValueOnce({ locations: [], vault_markers: [] })
       await store.fetchMap('vault-1')
-
       expect(store.locations).toEqual([])
       expect(store.vaultMarkers).toEqual([])
       expect(store.error).toBeNull()
@@ -215,87 +188,50 @@ describe('Map Store', () => {
 
   describe('Polling', () => {
     it('startPolling should trigger periodic fetches', async () => {
-      vi.useFakeTimers()
-      const store = useMapStore()
-      vi.mocked(mapService.getVaultMap).mockResolvedValue(mockMapResponse)
-
-      store.startPolling('vault-1')
-
+      beginPolling()
       // First fetch shouldn't happen immediately (immediate: false)
-      expect(mapService.getVaultMap).not.toHaveBeenCalled()
-
+      expect(mapApi.getVaultMap).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(30000)
-
-      expect(mapService.getVaultMap).toHaveBeenCalledTimes(1)
+      expect(mapApi.getVaultMap).toHaveBeenCalledTimes(1)
       expect(store.locations).toEqual(mockMapResponse.locations)
     })
 
     it('stopPolling should halt periodic fetches', async () => {
-      vi.useFakeTimers()
-      const store = useMapStore()
-      vi.mocked(mapService.getVaultMap).mockResolvedValue(mockMapResponse)
-
-      store.startPolling('vault-1')
-
+      beginPolling()
       // Stop before first interval fires
       store.stopPolling()
-
       await vi.advanceTimersByTimeAsync(30000)
-
-      expect(mapService.getVaultMap).not.toHaveBeenCalled()
+      expect(mapApi.getVaultMap).not.toHaveBeenCalled()
     })
 
     it('poll should update state on each interval', async () => {
       vi.useFakeTimers()
-      const store = useMapStore()
-      const response1 = { locations: [mockLocation], vault_markers: [mockVaultMarker] }
-      const response2 = {
-        locations: [mockLocation, mockLocation2],
-        vault_markers: [mockVaultMarker],
-      }
-
-      vi.mocked(mapService.getVaultMap)
-        .mockResolvedValueOnce(response1)
-        .mockResolvedValueOnce(response2)
+      mapApi.getVaultMap
+        .mockResolvedValueOnce({ locations: [mockLocation], vault_markers: [mockVaultMarker] })
+        .mockResolvedValueOnce(mockMapResponse)
       store.startPolling('vault-1')
-
       await vi.advanceTimersByTimeAsync(30000)
       expect(store.locations).toHaveLength(1)
-
       await vi.advanceTimersByTimeAsync(30000)
       expect(store.locations).toHaveLength(2)
     })
 
     it('stopPolling after one cycle should prevent further fetches', async () => {
-      vi.useFakeTimers()
-      const store = useMapStore()
-      vi.mocked(mapService.getVaultMap).mockResolvedValue(mockMapResponse)
-
-      store.startPolling('vault-1')
+      beginPolling()
       await vi.advanceTimersByTimeAsync(30000)
-      expect(mapService.getVaultMap).toHaveBeenCalledTimes(1)
-
+      expect(mapApi.getVaultMap).toHaveBeenCalledTimes(1)
       store.stopPolling()
       await vi.advanceTimersByTimeAsync(30000)
-      expect(mapService.getVaultMap).toHaveBeenCalledTimes(1) // Still 1
+      expect(mapApi.getVaultMap).toHaveBeenCalledTimes(1) // Still 1
     })
 
     it('fetchMap should work independently from polling', async () => {
-      const store = useMapStore()
-      const fetchResponse = { locations: [mockLocation], vault_markers: [] }
-      const pollResponse = {
-        locations: [mockLocation, mockLocation2],
-        vault_markers: [mockVaultMarker],
-      }
-
-      vi.mocked(mapService.getVaultMap)
-        .mockResolvedValueOnce(fetchResponse)
-        .mockResolvedValueOnce(pollResponse)
-
+      mapApi.getVaultMap
+        .mockResolvedValueOnce({ locations: [mockLocation], vault_markers: [] })
+        .mockResolvedValueOnce(mockMapResponse)
       await store.fetchMap('vault-1')
       expect(store.locations).toHaveLength(1)
       expect(store.vaultMarkers).toHaveLength(0)
-
       await store.fetchMap('vault-1')
       expect(store.locations).toHaveLength(2)
       expect(store.vaultMarkers).toHaveLength(1)
@@ -304,54 +240,39 @@ describe('Map Store', () => {
 
   describe('Viewed location state', () => {
     it('should report unseen discoveries until each is marked viewed', () => {
-      const store = useMapStore()
       store.locations = [mockLocation, mockLocation2]
-
       expect(store.hasUnseenDiscoveries).toBe(true)
-
       store.markLocationViewed('vault-1', 'loc-1')
-
       expect(store.isLocationViewed('vault-1', 'loc-1')).toBe(true)
       expect(store.hasUnseenDiscoveries).toBe(false)
     })
 
     it('should ignore locked discoveries when deriving unseen state', () => {
-      const store = useMapStore()
-      store.locations = [{ ...mockLocation, is_unlocked: false }]
-
+      store.locations = [location({ is_unlocked: false })]
       expect(store.hasUnseenDiscoveries).toBe(false)
     })
 
     it('should keep viewed ids across map refreshes and scope them per vault', async () => {
-      const store = useMapStore()
       store.markLocationViewed('vault-1', 'loc-1')
-
-      vi.mocked(mapService.getVaultMap).mockResolvedValueOnce(mockMapResponse)
+      mapApi.getVaultMap.mockResolvedValueOnce(mockMapResponse)
       await store.fetchMap('vault-1')
-
       expect(store.isLocationViewed('vault-1', 'loc-1')).toBe(true)
       expect(store.isLocationViewed('vault-2', 'loc-1')).toBe(false)
     })
 
     it('should keep a discovery unseen in another vault with the same location id', () => {
-      const store = useMapStore()
       store.markLocationViewed('vault-1', 'loc-1')
-
-      store.locations = [{ ...mockLocation, vault_id: 'vault-1' }]
+      store.locations = [location({ vault_id: 'vault-1' })]
       expect(store.hasUnseenDiscoveries).toBe(false)
-
-      store.locations = [{ ...mockLocation, vault_id: 'vault-2' }]
+      store.locations = [location({ vault_id: 'vault-2' })]
       expect(store.hasUnseenDiscoveries).toBe(true)
     })
 
     it('should persist viewed state across a page reload (new store instance)', async () => {
-      const store = useMapStore()
       store.markLocationViewed('vault-1', 'loc-1')
       await nextTick()
-
       setActivePinia(createPinia())
       const reloaded = useMapStore()
-
       expect(reloaded.isLocationViewed('vault-1', 'loc-1')).toBe(true)
       reloaded.locations = [mockLocation]
       expect(reloaded.hasUnseenDiscoveries).toBe(false)
@@ -360,75 +281,55 @@ describe('Map Store', () => {
 
   describe('Stale-response guard', () => {
     it.each([
-      ['stopPolling', (store: ReturnType<typeof useMapStore>) => store.stopPolling()],
-      [
-        'switching vaults',
-        (store: ReturnType<typeof useMapStore>) => store.startPolling('vault-2'),
-      ],
+      ['stopPolling', (s: Store) => s.stopPolling()],
+      ['switching vaults', (s: Store) => s.startPolling('vault-2')],
     ])('should drop the in-flight poll after %s invalidates context', async (_, invalidate) => {
       vi.useFakeTimers()
-      const store = useMapStore()
       const controlled = deferred<unknown>()
-      vi.mocked(mapService.getVaultMap).mockReturnValueOnce(controlled.promise as never)
-
+      mapApi.getVaultMap.mockReturnValueOnce(controlled.promise as never)
       store.startPolling('vault-1')
       await vi.advanceTimersByTimeAsync(30000)
       invalidate(store)
-
       controlled.resolve(mockMapResponse)
       await flushPromises()
-
       expect(store.locations).toEqual([])
       expect(store.vaultMarkers).toEqual([])
     })
 
     it('should drop fetchMap response after stopPolling invalidates context', async () => {
-      const store = useMapStore()
       const controlled = deferred<unknown>()
-      vi.mocked(mapService.getVaultMap).mockReturnValueOnce(controlled.promise as never)
-
+      mapApi.getVaultMap.mockReturnValueOnce(controlled.promise as never)
       const fetchPromise = store.fetchMap('vault-1')
       store.stopPolling()
-
       controlled.resolve(mockMapResponse)
       await fetchPromise
-
       expect(store.locations).toEqual([])
       expect(store.vaultMarkers).toEqual([])
     })
 
     it('should drop fetchMap response when a newer fetchMap is called', async () => {
-      const store = useMapStore()
       const old = deferred<unknown>()
       const newData = { locations: [mockLocation2], vault_markers: [] }
-
-      vi.mocked(mapService.getVaultMap)
-        .mockReturnValueOnce(old.promise as never)
-        .mockResolvedValueOnce(newData)
-
+      mapApi.getVaultMap.mockReturnValueOnce(old.promise as never).mockResolvedValueOnce(newData)
       const oldFetch = store.fetchMap('vault-1')
       const newFetch = store.fetchMap('vault-2')
-
       old.resolve(mockMapResponse)
+
       await oldFetch
       await newFetch
-
       expect(store.locations).toEqual([mockLocation2])
       expect(store.vaultMarkers).toEqual([])
       expect(store.isLoading).toBe(false)
     })
 
     it('drops a delayed fetch response after the session changes', async () => {
-      const store = useMapStore()
       const auth = useAuthStore()
       const pending = deferred<unknown>()
-      vi.mocked(mapService.getVaultMap).mockReturnValueOnce(pending.promise as never)
-
+      mapApi.getVaultMap.mockReturnValueOnce(pending.promise as never)
       const fetch = store.fetchMap('vault-1')
       auth.sessionGeneration += 1
       pending.resolve(mockMapResponse)
       await fetch
-
       expect(store.locations).toEqual([])
       expect(store.vaultMarkers).toEqual([])
       expect(store.error).toBeNull()
@@ -438,16 +339,14 @@ describe('Map Store', () => {
     })
 
     it('drops a delayed fetch failure after the session changes', async () => {
-      const store = useMapStore()
       const auth = useAuthStore()
       const pending = deferred<unknown>()
-      vi.mocked(mapService.getVaultMap).mockReturnValueOnce(pending.promise as never)
-
+      mapApi.getVaultMap.mockReturnValueOnce(pending.promise as never)
       const fetch = store.fetchMap('vault-1')
       auth.sessionGeneration += 1
       pending.reject(new Error('stale session failure'))
-      await fetch
 
+      await fetch
       expect(store.error).toBeNull()
       expect(store.locations).toEqual([])
       expect(mockToast.error).not.toHaveBeenCalled()
@@ -455,17 +354,14 @@ describe('Map Store', () => {
 
     it('drops a delayed poll response after the session changes', async () => {
       vi.useFakeTimers()
-      const store = useMapStore()
       const auth = useAuthStore()
       const pending = deferred<unknown>()
-      vi.mocked(mapService.getVaultMap).mockReturnValueOnce(pending.promise as never)
-
+      mapApi.getVaultMap.mockReturnValueOnce(pending.promise as never)
       store.startPolling('vault-1')
       await vi.advanceTimersByTimeAsync(30000)
       auth.sessionGeneration += 1
       pending.resolve(mockMapResponse)
       await flushPromises()
-
       expect(store.locations).toEqual([])
       expect(store.vaultMarkers).toEqual([])
       expect(mockToast.success).not.toHaveBeenCalled()
@@ -474,77 +370,70 @@ describe('Map Store', () => {
 })
 
 describe('Map Store unlock toasts', () => {
+  let store: Store
+
   beforeEach(() => {
     localStorage.setItem('token', 'test-token')
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    store = useMapStore()
   })
 
   const loc = (id: string, name: string, unlocked: boolean) => ({ id, name, is_unlocked: unlocked })
 
-  async function load(store: ReturnType<typeof useMapStore>, vaultId: string, locs: unknown[]) {
-    vi.mocked(mapService.getVaultMap).mockResolvedValueOnce({ locations: locs, vault_markers: [] })
+  async function load(vaultId: string, locs: unknown[]) {
+    mapApi.getVaultMap.mockResolvedValueOnce({ locations: locs, vault_markers: [] })
     await store.fetchMap(vaultId)
   }
 
-  async function refresh(store: ReturnType<typeof useMapStore>, vaultId: string, locs: unknown[]) {
-    vi.mocked(mapService.getVaultMap).mockResolvedValueOnce({ locations: locs, vault_markers: [] })
+  async function refresh(vaultId: string, locs: unknown[]) {
+    mapApi.getVaultMap.mockResolvedValueOnce({ locations: locs, vault_markers: [] })
     await store.refreshMap(vaultId)
   }
 
   it('stays silent on baseline initial load', async () => {
-    const store = useMapStore()
-    await load(store, 'vault-1', [loc('a', 'Alpha', true)])
+    await load('vault-1', [loc('a', 'Alpha', true)])
     expect(mockToast.success).not.toHaveBeenCalled()
   })
 
   it('names a single newly unlocked location on refresh', async () => {
-    const store = useMapStore()
     const a = loc('a', 'Alpha', true)
-    await load(store, 'vault-1', [a])
-    await refresh(store, 'vault-1', [a, loc('b', 'Beta', true)])
+    await load('vault-1', [a])
+    await refresh('vault-1', [a, loc('b', 'Beta', true)])
     expect(mockToast.success).toHaveBeenCalledTimes(1)
     expect(mockToast.success).toHaveBeenCalledWith('New discovery: Beta')
   })
 
   it('counts multiple newly unlocked locations in one toast', async () => {
-    const store = useMapStore()
     const a = loc('a', 'Alpha', true)
-    await load(store, 'vault-1', [a])
-    await refresh(store, 'vault-1', [a, loc('b', 'Beta', true), loc('c', 'Gamma', true)])
+    await load('vault-1', [a])
+    await refresh('vault-1', [a, loc('b', 'Beta', true), loc('c', 'Gamma', true)])
     expect(mockToast.success).toHaveBeenCalledTimes(1)
     expect(mockToast.success).toHaveBeenCalledWith('2 new discoveries on the map')
   })
 
   it('does not re-toast on unchanged refresh', async () => {
-    const store = useMapStore()
     const locs = [loc('a', 'Alpha', true), loc('b', 'Beta', true)]
-    await load(store, 'vault-1', locs)
-    await refresh(store, 'vault-1', locs)
+    await load('vault-1', locs)
+    await refresh('vault-1', locs)
     expect(mockToast.success).not.toHaveBeenCalled()
   })
 
   it('toasts locked-to-unlocked transitions', async () => {
-    const store = useMapStore()
-    await load(store, 'vault-1', [loc('c', 'Gamma', false)])
-    await refresh(store, 'vault-1', [loc('c', 'Gamma', true)])
+    await load('vault-1', [loc('c', 'Gamma', false)])
+    await refresh('vault-1', [loc('c', 'Gamma', true)])
     expect(mockToast.success).toHaveBeenCalledTimes(1)
     expect(mockToast.success).toHaveBeenCalledWith('New discovery: Gamma')
   })
 
   it('isolates snapshots per vault', async () => {
-    const store = useMapStore()
-    await load(store, 'vault-1', [loc('a', 'Alpha', true)])
-    await load(store, 'vault-2', [loc('x', 'Xi', true), loc('y', 'Psi', true)])
+    await load('vault-1', [loc('a', 'Alpha', true)])
+    await load('vault-2', [loc('x', 'Xi', true), loc('y', 'Psi', true)])
     expect(mockToast.success).not.toHaveBeenCalled()
-    await refresh(store, 'vault-2', [
-      loc('x', 'Xi', true),
-      loc('y', 'Psi', true),
-      loc('z', 'Zed', true),
-    ])
+    await refresh('vault-2', [loc('x', 'Xi', true), loc('y', 'Psi', true), loc('z', 'Zed', true)])
     expect(mockToast.success).toHaveBeenCalledTimes(1)
     expect(mockToast.success).toHaveBeenCalledWith('New discovery: Zed')
-    await refresh(store, 'vault-1', [loc('a', 'Alpha', true)])
+    await refresh('vault-1', [loc('a', 'Alpha', true)])
     expect(mockToast.success).toHaveBeenCalledTimes(1)
   })
 
@@ -561,14 +450,11 @@ describe('Map Store unlock toasts', () => {
     })
 
     it('stores a well-formed snapshot', async () => {
-      vi.mocked(mapService.getWorldSnapshot).mockResolvedValueOnce(
+      mapApi.getWorldSnapshot.mockResolvedValueOnce(
         snapshot(new Array(80 * 80).fill('wasteland')) as never
       )
-      const store = useMapStore()
-
       await store.fetchWorldSnapshot()
-
-      expect(mapService.getWorldSnapshot).toHaveBeenCalled()
+      expect(mapApi.getWorldSnapshot).toHaveBeenCalled()
       expect(store.worldSnapshot?.width).toBe(80)
       expect(store.snapshotError).toBeNull()
     })
@@ -577,21 +463,15 @@ describe('Map Store unlock toasts', () => {
       ['whose terrain does not match its grid', snapshot(new Array(10).fill('wasteland'))],
       ['with a non-square grid', snapshot(new Array(80 * 60).fill('wasteland'), 80, 60)],
     ])('rejects a snapshot %s', async (_, payload) => {
-      vi.mocked(mapService.getWorldSnapshot).mockResolvedValueOnce(payload as never)
-      const store = useMapStore()
-
+      mapApi.getWorldSnapshot.mockResolvedValueOnce(payload as never)
       await store.fetchWorldSnapshot()
-
       expect(store.worldSnapshot).toBeNull()
       expect(store.snapshotError).not.toBeNull()
     })
 
     it('clears the snapshot on fetch failure instead of keeping stale terrain', async () => {
-      vi.mocked(mapService.getWorldSnapshot).mockRejectedValueOnce(new Error('offline'))
-      const store = useMapStore()
-
+      mapApi.getWorldSnapshot.mockRejectedValueOnce(new Error('offline'))
       await store.fetchWorldSnapshot()
-
       expect(store.worldSnapshot).toBeNull()
       expect(store.snapshotError).not.toBeNull()
       expect(mockToast.error).toHaveBeenCalledTimes(1)

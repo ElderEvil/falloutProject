@@ -12,7 +12,6 @@ from app.core.enums import DiplomaticFilingKind, DiplomaticFilingStatus, VaultRe
 from app.core.game_config import game_config
 from app.crud import diplomatic_filing as filing_crud
 from app.crud import dweller as dweller_crud
-from app.services.diplomacy_upkeep_service import settle_upkeep
 from app.crud import vault as vault_crud
 from app.crud import vault_relation as relation_crud
 from app.crud import world_location as world_location_crud
@@ -21,6 +20,7 @@ from app.models.diplomatic_filing import DiplomaticFiling
 from app.models.vault_relation import VaultRelation
 from app.schemas.envoy import EnvoyConfigRead, EnvoyFilingRead, EnvoyRelationRead, EnvoySignalRead
 from app.schemas.pvp_duel import PvpDuelRead
+from app.services.diplomacy_upkeep_service import settle_upkeep
 from app.services.pvp_duel_service import pvp_duel_service
 from app.utils.diplomacy import trade_locked, upkeep_per_day, war_fatigued
 from app.utils.exceptions import NotFoundException, ResourceConflictException, ValidationException
@@ -472,9 +472,7 @@ class EnvoyService:
         return any(hypot(coord_x - target[0], coord_y - target[1]) <= radius for coord_x, coord_y in visited)
 
     @staticmethod
-    async def _settle_pair(
-        db_session: AsyncSession, vault_id: UUID, counterparty_id: UUID, now: datetime
-    ) -> None:
+    async def _settle_pair(db_session: AsyncSession, vault_id: UUID, counterparty_id: UUID, now: datetime) -> None:
         """Bill the days already owed at the rate they were earned at, before standing moves.
 
         Upkeep settles lazily on a resource read, so a rung's last days would otherwise be priced

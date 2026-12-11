@@ -27,6 +27,7 @@ from app.services.rewards.starter_residents import starter_reward_overrides
 from app.services.vault import economy, reads, seeding
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.exceptions import ResourceConflictException
+from app.utils.place_seed import get_seeded_vault_numbers
 
 
 class VaultService:
@@ -37,6 +38,14 @@ class VaultService:
 
     async def list_vaults(self, db_session: AsyncSession, *, skip: int = 0, limit: int = 100) -> Sequence[Vault]:
         return await vault_crud.get_multi(db_session, skip=skip, limit=limit)
+
+    def reserved_vault_numbers(self) -> list[int]:
+        """Vault numbers a seeded wasteland signal already owns.
+
+        Creation rejects them so the NPC marker keeps its coordinates and description;
+        the picker needs the same list to refuse them before the player submits.
+        """
+        return sorted(get_seeded_vault_numbers())
 
     async def update_vault(self, db_session: AsyncSession, vault_id: UUID, vault_data: VaultUpdateRequest) -> Vault:
         """Update a vault; the service owns the commit."""

@@ -31,6 +31,35 @@ describe('VaultNumberField', () => {
     expect(vm.isValid()).toBe(true)
   })
 
+  it('refuses a number a wasteland signal already owns', async () => {
+    const wrapper = mount(VaultNumberField, {
+      props: { modelValue: '', reserved: [77, 274] },
+    })
+    const vm = wrapper.vm as unknown as { isValid: () => boolean }
+
+    await wrapper.find('input').setValue('274')
+
+    expect(wrapper.text()).toContain('Vault 274 is a wasteland signal')
+    expect(vm.isValid()).toBe(false)
+
+    await wrapper.find('input').setValue('275')
+    expect(vm.isValid()).toBe(true)
+  })
+
+  it('never randomizes onto a reserved number', async () => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.99999)
+    const wrapper = mount(VaultNumberField, {
+      props: { modelValue: '', reserved: [1, 999] },
+    })
+    const random = wrapper.get('button[aria-label="Random vault number"]')
+
+    await random.trigger('click')
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('2')
+
+    await random.trigger('click')
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('998')
+  })
+
   it('generates valid vault numbers across the random range and clears validation errors', async () => {
     vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.99999)
     const wrapper = mount(VaultNumberField, { props: { modelValue: '' } })

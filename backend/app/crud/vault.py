@@ -30,7 +30,9 @@ def _validate_vault_number(number: int) -> None:
     coordinates, signal description) instead of its own (50, 50) home.
     """
     if number in get_seeded_vault_numbers():
-        raise ValidationException(f"Vault number {number} is reserved for a seeded wasteland vault signal.")
+        raise ValidationException(
+            f"Vault number {number} is reserved by a wasteland signal on the atlas. Choose another number."
+        )
 
 
 class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):

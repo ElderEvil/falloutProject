@@ -374,6 +374,16 @@ async def test_vault_initiate_validates_payload(
         assert read.json()["vault_mode"] == mode
 
 
+async def test_vault_reserved_numbers_are_the_seeded_signals(async_client, superuser_token_headers) -> None:
+    """The picker gets the same reservation the create path enforces."""
+    from app.utils.place_seed import get_seeded_vault_numbers
+
+    response = await async_client.get("/vaults/reserved-numbers", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    assert response.json() == sorted(get_seeded_vault_numbers())
+
+
 async def test_vault_scenarios_list_vault_1(async_client, superuser_token_headers) -> None:
     response = await async_client.get("/vaults/scenarios", headers=superuser_token_headers)
     assert response.status_code == 200

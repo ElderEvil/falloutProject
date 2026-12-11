@@ -140,7 +140,8 @@ const loadVault = async (id: string) => {
 onMounted(async () => {
   if (!authStore.isAuthenticated) return
   await refreshVaults()
-  if (authStore.token) await vaultStore.fetchScenarioOptions()
+  if (authStore.token)
+    await Promise.all([vaultStore.fetchScenarioOptions(), vaultStore.fetchReservedNumbers()])
 })
 </script>
 
@@ -182,6 +183,7 @@ onMounted(async () => {
           :key="creationKey"
           :creating="creatingVault"
           :scenarios="vaultStore.scenarioOptions"
+          :reserved-numbers="vaultStore.reservedNumbers"
           class="order-3 mt-6"
           @create="createVault"
         />

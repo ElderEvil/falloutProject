@@ -2,25 +2,36 @@
 import { ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
-import { parseVaultNumber } from '../schemas/vault'
+import { MAX_VAULT_NUMBER, MIN_VAULT_NUMBER, parseVaultNumber } from '../schemas/vault'
 import { Input } from '@/core/components/ui/input'
 import { Label } from '@/core/components/ui/label'
 
 /**
  * VaultNumberField - Terminal-themed vault number input with validation
  *
- * Validates vault numbers (1-999) using the shared Zod schema.
+ * Validates vault numbers (1-999) using the shared Zod schema, and refuses the numbers a
+ * seeded wasteland signal already owns: the create path rejects those, so catching them
+ * here keeps the player from filling out the wizard only to be turned away at submit.
  * Exposes isValid() for parent validation before vault creation.
  */
 
 const modelValue = defineModel<string>({ required: true })
+const props = withDefaults(defineProps<{ reserved?: readonly number[] }>(), { reserved: () => [] })
 const error = ref<string | null>(null)
 const numberInput = ref<InstanceType<typeof Input> | null>(null)
 
 watch(modelValue, validate)
 
+function allowedNumbers(): number[] {
+  return Array.from(
+    { length: MAX_VAULT_NUMBER - MIN_VAULT_NUMBER + 1 },
+    (_, index) => MIN_VAULT_NUMBER + index
+  ).filter((number) => !props.reserved.includes(number))
+}
+
 function randomize(): void {
-  modelValue.value = String(Math.floor(Math.random() * 999) + 1)
+  const allowed = allowedNumbers()
+  modelValue.value = String(allowed[Math.floor(Math.random() * allowed.length)] ?? MIN_VAULT_NUMBER)
 }
 
 function validate(): boolean {
@@ -29,13 +40,18 @@ function validate(): boolean {
     error.value = 'Vault number is required'
     return false
   }
+  let parsed: number
   try {
-    parseVaultNumber(String(modelValue.value))
-    return true
+    parsed = parseVaultNumber(String(modelValue.value))
   } catch {
     error.value = 'Invalid vault number'
     return false
   }
+  if (props.reserved.includes(parsed)) {
+    error.value = `Vault ${parsed} is a wasteland signal on the atlas — choose another number.`
+    return false
+  }
+  return true
 }
 
 // Parent-driven autofocus: bring the field into view, then move the caret

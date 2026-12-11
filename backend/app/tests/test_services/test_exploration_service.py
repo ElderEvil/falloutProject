@@ -278,14 +278,14 @@ async def test_complete_exploration_transfers_caps(async_session: AsyncSession, 
 
 
 @pytest.mark.parametrize(
-    ("capacity", "stored", "storage_left", "collect_events"),
+    ("capacity", "stored", "storage_left", "collect_events", "hand"),
     [
-        (10, 2, 5, [{"item_type": "stimpak", "amount": 2}]),
-        (4, 1, None, [{"item_type": "stimpak", "amount": 1}]),
-        (None, 0, 3, []),
+        (10, 2, 5, [{"item_type": "stimpak", "amount": 2}], 15),
+        (4, 1, None, [{"item_type": "stimpak", "amount": 1}], 15),  # 1 stored, the rest sold: hands full
+        (None, 0, 3, [{"item_type": "stimpak", "amount": 2}], 0),  # no Medbay: the party carries both
     ],
 )
-async def test_return_reports_and_credits_only_stored_stimpaks(
+async def test_return_credits_every_kept_stimpak(
     async_session: AsyncSession,
     vault: Vault,
     dweller: Dweller,
@@ -293,13 +293,16 @@ async def test_return_reports_and_credits_only_stored_stimpaks(
     stored: int,
     storage_left: int | None,
     collect_events: list[dict],
+    hand: int,
 ) -> None:
-    # Supplies a return cannot deposit must not count as collected, and a vault with no Medbay
-    # keeps the three it already had instead of losing them to a cap of 0.
+    # Kept means stored or carried: a vault with no Medbay keeps what the party walks in with, and only
+    # a chem that was sold (nobody could keep it) counts for nothing.
     if capacity is not None:
         await _add_medbay(async_session, vault, capacity=capacity)
     storage = Storage(vault_id=vault.id, stimpack=5, radaway=0)
-    async_session.add(storage)
+    # The ladder reads the hand, so pin it: a seeded dweller's own supply would decide the outcome.
+    dweller.stimpack = hand
+    async_session.add_all([storage, dweller])
     await async_session.commit()
     exploration = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4, stimpaks=2)
     with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
@@ -319,13 +322,14 @@ async def test_return_to_a_shrunken_medical_cap_keeps_stock_above_it(
     """A demolished Medbay lowers the cap; handing back supplies must not trim what is already in storage."""
     await _add_medbay(async_session, vault, capacity=4)
     storage = Storage(vault_id=vault.id, stimpack=8, radaway=0)
-    async_session.add(storage)
+    dweller.stimpack = 0  # room for the two, so they are carried rather than sold
+    async_session.add_all([storage, dweller])
     await async_session.commit()
     exploration = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4, stimpaks=2)
     with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
         rewards = await _complete_exploration(async_session, exploration)
     assert rewards.stimpaks_stored == 0  # cap is already exceeded: nothing lands
-    assert _stimpak_collect_events(emit) == []
+    assert _stimpak_collect_events(emit) == [{"item_type": "stimpak", "amount": 2}], "carried, so kept"
     await async_session.refresh(storage)
     assert storage.stimpack == 6  # 8 minus the two carried out, not trimmed down to the cap of 4
 

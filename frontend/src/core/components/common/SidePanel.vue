@@ -144,7 +144,7 @@ const navItems = computed((): NavItem[] => {
   if (featureFlags.vaultDiplomacy) {
     navItems.push({
       id: 'envoy',
-      label: 'Envoy Terminal',
+      label: 'Radio Relay',
       icon: 'mdi:radio-tower',
       path: `/vault/${vaultId.value}/envoy`,
     })

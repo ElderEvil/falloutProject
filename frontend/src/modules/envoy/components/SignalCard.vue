@@ -20,7 +20,8 @@ import {
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { formatDateTime } from '@/core/utils/format'
 import { canDeclareWar, proposedTreaty } from '../models/envoy'
-import type { EnvoySignal, Raid, TreatyKind } from '../models/envoy'
+import type { EnvoySignal, Raid, TreatyKind, VaultRelationStatus } from '../models/envoy'
+import { STATUS_LABEL, TREATY_LABEL } from '../models/labels'
 import StandingMeter from './StandingMeter.vue'
 
 const props = withDefaults(
@@ -74,7 +75,7 @@ const lockedUntil = computed(() => {
 const lineState = computed(() => {
   if (props.signal.incoming_hail) return null
   if (lockedUntil.value) return 'LINE LOCKED'
-  return props.signal.status === 'UNMET' ? 'NO LINE' : 'LINE OPEN'
+  return STATUS_LABEL[props.signal.status]
 })
 
 /** At WAR the server has already ramped the drain; name it so it reads as a war bill. */
@@ -98,7 +99,7 @@ const ceasefireLabel = computed(() => {
   if (hours <= 0) return null
   const days = Math.floor(hours / 24)
   const rest = hours % 24
-  return days > 0 ? `CEASEFIRE ${days}D${rest ? ` ${rest}H` : ''}` : `CEASEFIRE ${hours}H`
+  return days > 0 ? `TRUCE ${days}D${rest ? ` ${rest}H` : ''}` : `TRUCE ${hours}H`
 })
 </script>
 
@@ -219,7 +220,7 @@ const ceasefireLabel = computed(() => {
             @click="emit('propose', treatyKind)"
           >
             <Icon icon="mdi:handshake-outline" :ariaHidden="true" />
-            PROPOSE {{ treatyKind }}
+            PROPOSE {{ TREATY_LABEL[treatyKind] }}
           </Button>
 
           <Button

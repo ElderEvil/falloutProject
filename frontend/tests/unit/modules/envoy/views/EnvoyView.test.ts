@@ -195,7 +195,7 @@ describe('EnvoyView', () => {
     const { wrapper } = await mountView()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('ENVOY TERMINAL')
+    expect(wrapper.text()).toContain('RADIO RELAY')
     expect(wrapper.text()).toContain('Inter-vault relations · emergency band 47.2')
     const tabs = wrapper.findAll('button').map((button) => button.text())
     for (const label of ['SIGNALS', 'RAIDS', 'INBOX', 'LOG']) {
@@ -205,6 +205,40 @@ describe('EnvoyView', () => {
     expect(wrapper.findAll('[data-slot="badge"]').map((badge) => badge.text())).toContain('1')
     expect(api.config).toHaveBeenCalledWith('vault-1')
     expect(flags.fetchFlags).not.toHaveBeenCalled()
+  })
+
+  it('counts what the terminal is holding and opens the section that owns the number', async () => {
+    api.signals.mockResolvedValue([
+      { ...reachable, vault_id: 'vault-2', status: 'WAR', standing: -25 },
+      { ...reachable, vault_id: 'vault-3', number: 9, status: 'ACCORD', standing: 30 },
+    ])
+    api.raids.mockResolvedValue([postedRaid])
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    const counters = wrapper.findAll('[aria-label*="open"]')
+    expect(counters.map((counter) => counter.text())).toEqual([
+      'INBOX1',
+      'RAIDS1',
+      'WAR1',
+      'PACTS1',
+    ])
+
+    await counters[1]!.trigger('click')
+    await flushPromises()
+    const selected = wrapper
+      .findAll('[role="tab"]')
+      .find((tab) => tab.attributes('aria-selected') === 'true')
+    expect(selected?.text()).toContain('RAIDS')
+  })
+
+  it('has no refresh button: the page polls, so the counters carry the state', async () => {
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    expect(wrapper.findAll('button').some((button) => button.text().includes('Refresh'))).toBe(
+      false
+    )
   })
 
   it('renders TERMINAL OFFLINE with the reason when diplomacy is off', async () => {
@@ -232,7 +266,7 @@ describe('EnvoyView', () => {
       flags.loaded = true
       flags.vaultDiplomacy = true
     })
-    const retry = wrapper.findAll('button').find((button) => button.text().includes('Refresh'))
+    const retry = wrapper.findAll('button').find((button) => button.text().includes('Retry sweep'))
     await retry!.trigger('click')
     await flushPromises()
 

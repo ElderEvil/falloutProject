@@ -6,11 +6,19 @@ import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { EnvoySignal, TreatyKind } from '../models/envoy'
+import { TREATY_LABEL } from '../models/labels'
 
 /** What the caller knows and the dialog cannot: which offer, and its numbers. */
 export type DispatchOffer =
   | { variant: 'hail'; ttlHours: number }
-  | { variant: 'treaty'; kind: TreatyKind; upkeepPerDay: number; ceasefireDays: number }
+  | {
+      variant: 'treaty'
+      kind: TreatyKind
+      upkeepPerDay: number
+      ceasefireDays: number
+      /** Percent the pair's standing moves the quoted upkeep; 0 when the line is neutral. */
+      standingPct?: number
+    }
 
 const props = withDefaults(
   defineProps<{
@@ -27,17 +35,17 @@ const emit = defineEmits<{ 'update:open': [open: boolean]; confirm: [] }>()
 
 const TREATY_TERMS: Record<TreatyKind, string> = {
   ACCORD:
-    'An accord opens the trade gate between both vaults. Each side pays its daily upkeep while the accord holds, and either side can offer the next rung.',
+    'A trade pact opens the trade gate between both vaults. Each side pays its daily upkeep while the pact holds, and either side can offer the next rung.',
   COMPACT:
-    'A compact is the top of the ladder: the trade gate stays open and the daily upkeep is the higher compact rate. It holds until it is refused or voided.',
+    'An alliance is the top of the ladder: the trade gate stays open and the daily upkeep is the higher alliance rate. It holds until it is refused or voided.',
   CEASEFIRE:
-    'A truce stops the war drain and freezes the pair at CEASEFIRE. It lapses back to CONTACT when the clock runs out, unless another filing lands first.',
+    'A truce stops the war drain and freezes the pair at TRUCE. It lapses back to an open line when the clock runs out, unless another filing lands first.',
 }
 
 const HAIL_NOTE =
   'A hail is one canned dispatch — the band carries no free text. The answer opens the line or locks it; the log keeps the receipt either way.'
 const TREATY_NOTE =
-  'Nothing moves until the recipient answers. Refusing costs 5 standing and locks the band for this pair; the log keeps the receipt either way.'
+  'Nothing moves until the recipient answers. A refusal costs 5 standing and locks the band for this pair — and an unanswered filing counts as a refusal. The log keeps the receipt either way.'
 
 const content = computed(() => {
   const offer = props.offer
@@ -61,14 +69,16 @@ const content = computed(() => {
 
   const ceasefire = offer.kind === 'CEASEFIRE'
   return {
-    title: `PROPOSE ${offer.kind}`,
+    title: `PROPOSE ${TREATY_LABEL[offer.kind]}`,
     icon: 'mdi:handshake-outline',
     copyLabel: 'TERMS',
     copy: TREATY_TERMS[offer.kind],
     metrics: [
       {
         label: ceasefire ? 'WAR DRAIN' : 'UPKEEP',
-        value: `${offer.upkeepPerDay} CAPS/DAY`,
+        value: offer.standingPct
+          ? `${offer.upkeepPerDay} CAPS/DAY (${offer.standingPct > 0 ? '+' : ''}${offer.standingPct}% STANDING)`
+          : `${offer.upkeepPerDay} CAPS/DAY`,
         icon: 'mdi:coins',
         tone: 'caps' as const,
       },
@@ -79,7 +89,7 @@ const content = computed(() => {
       },
     ],
     note: TREATY_NOTE,
-    confirmLabel: `FILE ${offer.kind}`,
+    confirmLabel: `FILE ${TREATY_LABEL[offer.kind]}`,
     confirmIcon: 'mdi:file-document-outline',
     errorTitle: 'FILING REFUSED',
   }

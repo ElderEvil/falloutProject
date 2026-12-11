@@ -47,23 +47,23 @@ const COPY: Record<string, FilingCopy> = {
   },
   ACCORD: {
     icon: 'mdi:handshake-outline',
-    title: 'ACCORD TREATY',
+    title: 'TRADE PACT',
     blurb:
-      'Accepting signs the accord: the trade gate opens and both vaults begin paying daily upkeep. Refusing costs 5 standing and locks the band.',
+      'Accepting signs the pact: the trade gate opens and both vaults begin paying daily upkeep. Refusing costs 5 standing and locks the band.',
     badge: 'TREATY',
   },
   COMPACT: {
     icon: 'mdi:file-sign',
-    title: 'COMPACT TREATY',
+    title: 'ALLIANCE',
     blurb:
-      'Accepting signs the compact at the higher daily upkeep. Refusing leaves the accord standing, costs 5 standing and locks the band.',
+      'Accepting raises the pair to an alliance at the higher daily upkeep. Refusing leaves the trade pact standing, costs 5 standing and locks the band.',
     badge: 'TREATY',
   },
   CEASEFIRE: {
     icon: 'mdi:peace',
-    title: 'CEASEFIRE OFFER',
+    title: 'TRUCE',
     blurb:
-      'Accepting stops the war drain for the truce window, then lapses back to contact. Refusing keeps the war running and locks the band.',
+      'Accepting stops the war drain for the truce window, then lapses back to an open line. Refusing keeps the war running and locks the band.',
     badge: 'TREATY',
   },
 }

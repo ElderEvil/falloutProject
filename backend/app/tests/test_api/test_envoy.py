@@ -326,12 +326,46 @@ async def test_refusing_locks_the_line_for_the_configured_hours(
 
     signal = _signal((await async_client.get(f"/vaults/{other.id}/envoy/signals")).json(), vault)
     assert signal["status"] == "UNMET"
+    assert signal["standing"] == -5
     assert signal["locked_until"] is not None
     assert _instant(signal["locked_until"]) > utcnow()
 
     app.dependency_overrides[get_current_active_user] = lambda: owner
     blocked = await _hail(async_client, vault, other)
     assert blocked.status_code == 409, blocked.text
+
+
+async def test_a_lapsed_offer_charges_the_pair_whichever_side_notices_first(
+    async_client, owner, vault, user_with_vault, async_session
+) -> None:
+    """The pair pays for the silence; who happens to look first must not change that.
+
+    The sender's own sweep expires the row, which is the only chance anyone gets to bill it — a
+    skipped charge there would pay the pair for ignoring an offer.
+    """
+    _other_user, other = user_with_vault
+    _mine, theirs = await _claim(async_session, vault, other)
+    await _visit(async_session, vault.id, slot_coords(theirs))
+    filing_id = (await _hail(async_client, vault, other)).json()["filing_id"]
+
+    filing = (
+        await async_session.execute(select(DiplomaticFiling).where(DiplomaticFiling.id == UUID(filing_id)))
+    ).scalar_one()
+    filing.expires_at = utcnow() - timedelta(hours=1)
+    async_session.add(filing)
+    await async_session.commit()
+
+    # The sender reads first: the pair is charged there, not owed to the recipient's later sweep.
+    resp = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    assert resp.status_code == 200, resp.text
+    mine = _signal(resp.json(), other)
+    assert mine["standing"] == -5
+    assert mine["locked_until"] is not None
+
+    # A later sweep finds the row already EXPIRED, so the pair is not billed twice.
+    await async_client.get(f"/vaults/{vault.id}/envoy/log")
+    again = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert again["standing"] == -5
 
 
 async def test_an_overdue_filing_expires_on_read_and_cannot_be_answered(
@@ -355,6 +389,11 @@ async def test_an_overdue_filing_expires_on_read_and_cannot_be_answered(
     assert late.json()["detail"] == "This filing has expired."
     log = await async_client.get(f"/vaults/{other.id}/envoy/log")
     assert log.json()[0]["status"] == "EXPIRED"
+
+    # Silence is a refusal that writes itself: same standing, same lock, no cheaper than a no.
+    signal = _signal((await async_client.get(f"/vaults/{other.id}/envoy/signals")).json(), vault)
+    assert signal["standing"] == -5
+    assert signal["locked_until"] is not None
 
 
 async def test_the_insert_race_recovery_reads_the_winner_under_the_same_lock(
@@ -548,7 +587,8 @@ async def test_accepting_a_treaty_moves_the_ladder_and_starts_its_clock(
 
     signal = _signal((await async_client.get(f"/vaults/{other.id}/envoy/signals")).json(), vault)
     assert signal["status"] == "ACCORD"
-    assert signal["standing"] == 5
+    # Kept word: the pair was at 5 and an answered accord is worth 5 more.
+    assert signal["standing"] == 10
     assert signal["upkeep_per_day"] == game_config.diplomacy.accord_upkeep
     assert signal["trade_locked"] is False  # standoff gate closes nothing
     assert _instant(signal["status_since"]) >= started - timedelta(seconds=5)

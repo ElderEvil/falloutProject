@@ -40,7 +40,7 @@ describe('FilingInbox', () => {
       filing({ filing_id: 'filing-hail', kind: 'HAIL' }),
     ])
 
-    expect(wrapper.text()).toContain('ACCORD TREATY FROM VAULT 2')
+    expect(wrapper.text()).toContain('TRADE PACT FROM VAULT 2')
     expect(wrapper.text()).toContain('TREATY')
     expect(wrapper.text()).toContain('HAIL FROM VAULT 2')
     expect(wrapper.text()).toContain('the trade gate opens')
@@ -49,7 +49,7 @@ describe('FilingInbox', () => {
   it('labels a ceasefire offer as the truce that stops the war drain', () => {
     const wrapper = mountInbox([filing({ kind: 'CEASEFIRE' })])
 
-    expect(wrapper.text()).toContain('CEASEFIRE OFFER')
+    expect(wrapper.text()).toContain('TRUCE')
     expect(wrapper.text()).toContain('stops the war drain')
   })
 

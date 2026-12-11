@@ -109,19 +109,19 @@ describe('SignalCard ladder actions', () => {
   it('proposes an ACCORD from CONTACT and files it on click', async () => {
     const wrapper = mount(SignalCard, { props: { signal: signal({ status: 'CONTACT' }) } })
 
-    await button(wrapper, 'PROPOSE ACCORD').trigger('click')
+    await button(wrapper, 'PROPOSE TRADE PACT').trigger('click')
 
     expect(wrapper.emitted('propose')).toEqual([['ACCORD']])
-    expect(hasButton(wrapper, 'PROPOSE COMPACT')).toBe(false)
+    expect(hasButton(wrapper, 'PROPOSE ALLIANCE')).toBe(false)
   })
 
   it('proposes a COMPACT from ACCORD', async () => {
     const wrapper = mount(SignalCard, { props: { signal: signal({ status: 'ACCORD' }) } })
 
-    await button(wrapper, 'PROPOSE COMPACT').trigger('click')
+    await button(wrapper, 'PROPOSE ALLIANCE').trigger('click')
 
     expect(wrapper.emitted('propose')).toEqual([['COMPACT']])
-    expect(hasButton(wrapper, 'PROPOSE ACCORD')).toBe(false)
+    expect(hasButton(wrapper, 'PROPOSE TRADE PACT')).toBe(false)
   })
 
   it('offers a CEASEFIRE as the only way out of an existing war', async () => {
@@ -129,7 +129,7 @@ describe('SignalCard ladder actions', () => {
       props: { signal: signal({ status: 'WAR', standing: -25, war_days: 4 }) },
     })
 
-    await button(wrapper, 'PROPOSE CEASEFIRE').trigger('click')
+    await button(wrapper, 'PROPOSE TRUCE').trigger('click')
 
     expect(wrapper.emitted('propose')).toEqual([['CEASEFIRE']])
     // The pair is already at war: there is nothing left to declare.
@@ -141,7 +141,7 @@ describe('SignalCard ladder actions', () => {
       props: { signal: signal({ status: 'CEASEFIRE', ceasefire_until: inDays(3) }) },
     })
 
-    expect(hasButton(wrapper, 'PROPOSE ACCORD')).toBe(true)
+    expect(hasButton(wrapper, 'PROPOSE TRADE PACT')).toBe(true)
     expect(hasButton(wrapper, 'DECLARE WAR')).toBe(true)
   })
 
@@ -186,7 +186,7 @@ describe('SignalCard ladder actions', () => {
       props: { signal: signal({ status: 'ACCORD' }), busy: true },
     })
 
-    expect(button(wrapper, 'PROPOSE COMPACT').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'PROPOSE ALLIANCE').attributes('disabled')).toBeDefined()
     expect(button(wrapper, 'DECLARE WAR').attributes('disabled')).toBeDefined()
   })
 })
@@ -220,7 +220,7 @@ describe('SignalCard status readouts', () => {
       props: { signal: signal({ status: 'CEASEFIRE', ceasefire_until: inDays(7) }) },
     })
 
-    expect(wrapper.text()).toContain('CEASEFIRE 7D')
+    expect(wrapper.text()).toContain('TRUCE 7D')
   })
 
   it('drops a ceasefire readout whose deadline has already passed', () => {
@@ -229,7 +229,7 @@ describe('SignalCard status readouts', () => {
     })
 
     // The status badge still reads CEASEFIRE; only the countdown must be gone.
-    expect(wrapper.text()).not.toMatch(/CEASEFIRE \d/)
+    expect(wrapper.text()).not.toMatch(/TRUCE \d/)
   })
 
   it('marks a pair the trade gate has closed', () => {
@@ -281,7 +281,7 @@ describe('SignalCard war fatigue and raids', () => {
 
     expect(wrapper.emitted('raid')).toHaveLength(1)
     // The raid is armed on the same card as the truce.
-    expect(hasButton(wrapper, 'PROPOSE CEASEFIRE')).toBe(true)
+    expect(hasButton(wrapper, 'PROPOSE TRUCE')).toBe(true)
     expect(wrapper.text()).not.toContain('STAKES')
   })
 

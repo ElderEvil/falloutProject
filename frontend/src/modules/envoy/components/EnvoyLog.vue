@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/core/components/ui/c
 import { Skeleton } from '@/core/components/ui/skeleton'
 import { formatDateTime } from '@/core/utils/format'
 import type { DiplomaticFilingStatus, EnvoyFiling } from '../models/envoy'
+import { FILING_LABEL } from '../models/labels'
 
 withDefaults(
   defineProps<{
@@ -61,7 +62,7 @@ const STAMP: Record<DiplomaticFilingStatus, string> = {
                 {{ STAMP[filing.status] }}
               </Badge>
               <span class="text-xs font-bold tracking-[0.12em] text-theme-primary">
-                {{ filing.kind }}
+                {{ FILING_LABEL[filing.kind] }}
               </span>
               <span class="text-xs tracking-[0.08em] text-theme-primary/60">
                 {{ filing.incoming ? 'INBOUND' : 'OUTBOUND' }} ·

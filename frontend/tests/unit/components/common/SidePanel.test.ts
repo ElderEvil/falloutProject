@@ -144,7 +144,7 @@ describe('SidePanel', () => {
       for (const link of links) expect(link.attributes('aria-label')).toBeUndefined()
       expect(linkByLabel(links, 'Overview').attributes('href')).toBe('/vault/vault-1')
       expect(linkByLabel(links, 'Dwellers').attributes('href')).toBe('/vault/vault-1/dwellers')
-      expect(linkByLabel(links, 'Envoy Terminal').attributes('href')).toBe('/vault/vault-1/envoy')
+      expect(linkByLabel(links, 'Radio Relay').attributes('href')).toBe('/vault/vault-1/envoy')
     })
 
     it('grows a temporary Caravan entry only while a trader is parked', () => {

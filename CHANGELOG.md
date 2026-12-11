@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.102.3 (2026-12-11)
+
+### Bug Fixes
+
+* **quests:** put caps rewards on a progression band ([#1802](https://github.com/ElderEvil/falloutProject/issues/1802)) b9b1c22
+
 ## 3.102.2 (2026-12-11)
 
 ### Bug Fixes

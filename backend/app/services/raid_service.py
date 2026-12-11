@@ -145,13 +145,19 @@ class RaidService:
         if reason is not None:
             raise ResourceConflictException(reason)
 
-        cooldown = game_config.diplomacy.raid_cooldown_hours
-        last_launch = await raid_crud.last_launched_at(db_session, vault_id)
-        if cooldown and last_launch is not None and now - last_launch < timedelta(hours=cooldown):
-            raise ResourceConflictException(f"Your vault raided {cooldown} hours ago; wait before raiding again.")
-
+        # Same precedence as raid_block_reason: a raid in the field is the fact the player
+        # must act on first, so the cooldown cannot mask it.
         if await raid_crud.has_active_for_attacker(db_session, vault_id):
             raise ResourceConflictException("Your vault already has a raid in the field.")
+
+        cooldown = game_config.diplomacy.raid_cooldown_hours
+        last_launch = await raid_crud.last_launched_at(db_session, vault_id)
+        if cooldown and last_launch is not None:
+            elapsed = now - last_launch
+            if elapsed < timedelta(hours=cooldown):
+                remaining = timedelta(hours=cooldown) - elapsed
+                minutes = max(1, int(remaining.total_seconds() // 60) + 1)
+                raise ResourceConflictException(f"Cooling down: raid again in {minutes} min.")
         return attacker, defender
 
     async def _open_war(
@@ -680,6 +686,7 @@ class RaidService:
             loot_caps=raid.loot_taken if incoming else raid.loot_credited,
             loot_item=raid.loot_item_name if (not incoming and raid.item_granted) else None,
             casualties=(raid.casualties or {}).get("defender" if incoming else "attacker", []),
+            journal=raid.journal,
             created_at=raid.created_at,
             resolved_at=raid.resolved_at,
         )

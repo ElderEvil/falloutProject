@@ -97,6 +97,18 @@ async def test_a_shielded_vault_is_refused(
         await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
 
 
+async def test_an_active_raid_is_refused_before_the_cooldown(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple, dweller_in_vault: Dweller
+) -> None:
+    """The field raid is the fact the player must act on; the cooldown must not mask it."""
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+    await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
+
+    with pytest.raises(ResourceConflictException, match="already has a raid in the field"):
+        await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
+
+
 async def test_one_raid_per_cooldown(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple, dweller_in_vault: Dweller
 ) -> None:
@@ -113,7 +125,7 @@ async def test_one_raid_per_cooldown(
     async_session.add(raid)
     await async_session.commit()
 
-    with pytest.raises(ResourceConflictException, match="hours ago"):
+    with pytest.raises(ResourceConflictException, match="raid again in"):
         await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
 
 

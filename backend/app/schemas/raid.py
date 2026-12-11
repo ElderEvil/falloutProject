@@ -1,5 +1,6 @@
 """Wire models for war raids."""
 
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -31,5 +32,6 @@ class RaidRead(BaseModel):
     loot_caps: int = 0
     loot_item: str | None = None
     casualties: list[str] = []
+    journal: list[dict[str, Any]] | None = None
     created_at: OptionalUTCDateTimeJSON = None
     resolved_at: OptionalUTCDateTimeJSON = None

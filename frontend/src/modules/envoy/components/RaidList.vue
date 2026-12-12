@@ -5,7 +5,7 @@ import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import { formatRemaining } from '@/core/utils/time'
-import type { Raid } from '../models/envoy'
+import { raidLootLabel, type Raid } from '../models/envoy'
 
 const props = withDefaults(defineProps<{ raids: Raid[]; loading?: boolean }>(), {
   loading: false,
@@ -79,11 +79,11 @@ function detail(raid: Raid): string {
           {{ raid.target_name }} sent the party.
         </p>
         <Button
-          v-if="raid.status === 'RESOLVED'"
+          v-if="raid.status === 'RESOLVED' && raid.journal?.length"
           variant="outline"
           size="xs"
           class="w-fit border-theme-primary/40 text-[11px] font-bold tracking-[0.12em] text-theme-primary"
-          :aria-label="`Watch the fight for Vault ${raid.target_number}`"
+          aria-label="Watch the fight"
           @click="emit('watch', raid)"
         >
           <Icon icon="mdi:movie-open-outline" class="mr-1 h-3.5 w-3.5" />

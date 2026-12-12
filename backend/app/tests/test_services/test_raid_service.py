@@ -117,7 +117,7 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     assert resolved.loot_caps == 500
     # The list is the replay door: a fought raid carries its journal entries.
     assert resolved.journal, "a settled fight exposes its journal"
-    assert all("message" in entry for entry in resolved.journal)
+    assert all(entry.message for entry in resolved.journal)
 
     await async_session.refresh(vault)
     await async_session.refresh(defender)
@@ -443,10 +443,10 @@ async def test_a_survival_win_pays_one_junk_with_the_caps(
 
     # The party hauls the salvage home: a surviving raider carries it, and the replay says so.
     assert resolved.loot_carrier == f"{dweller.first_name} {dweller.last_name or ''}".strip()
-    loot_line = [entry for entry in resolved.journal or [] if entry.get("kind") == "loot"]
+    loot_line = [entry for entry in resolved.journal or [] if entry.kind == "loot"]
     assert len(loot_line) == 1
-    assert loot_line[0]["carrier"] == resolved.loot_carrier
-    assert "carries Scrap Metal home" in loot_line[0]["message"]
+    assert loot_line[0].carrier == resolved.loot_carrier
+    assert "carries Scrap Metal home" in loot_line[0].message
 
     told = await async_session.execute(
         select(Notification).where(
@@ -455,6 +455,48 @@ async def test_a_survival_win_pays_one_junk_with_the_caps(
         )
     )
     assert any("carried home by" in notice.message for notice in told.scalars().all())
+
+
+async def test_the_defender_read_keeps_the_attacker_loot_private(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    dweller_in_vault: Dweller,
+) -> None:
+    """Both sides watch one fight; only the attacker's copy says what the salvage was."""
+    _, defender = user_with_vault
+    for settlement in (vault, defender):
+        settlement.vault_mode = VaultModeEnum.SURVIVAL.value
+        settlement.bottle_caps = 5_000
+        async_session.add(settlement)
+    await _at_war(async_session, vault, defender)
+    door = await _door(async_session, defender)
+    dweller_in_vault.room_id = door.id
+    dweller_in_vault.status = DwellerStatusEnum.WORKING
+    async_session.add(dweller_in_vault)
+    await async_session.commit()
+    storage = Storage(vault_id=vault.id, max_space=50)
+    async_session.add(storage)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await _resolve_now(async_session, launched.raid_id)
+
+    attacker_read = (await raid_service.list_raids(async_session, vault.id))[0]
+    defender_read = (await raid_service.list_raids(async_session, defender.id))[0]
+
+    assert attacker_read.loot_item == "Scrap Metal"
+    assert attacker_read.loot_carrier
+    assert any(entry.kind == "loot" for entry in attacker_read.journal or [])
+
+    assert defender_read.loot_item is None
+    assert defender_read.loot_carrier is None
+    assert all(entry.kind != "loot" for entry in defender_read.journal or [])
+    # The fight itself is still shared: the defender sees every hit.
+    assert any(entry.kind == "hit" for entry in defender_read.journal or [])
 
 
 async def test_hard_delete_is_refused_while_a_raid_is_in_the_field(

@@ -34,6 +34,7 @@ import MarkerDetailModal from '../components/MarkerDetailModal.vue'
 import CombatZonePanel from '@/modules/combat-zone/components/CombatZonePanel.vue'
 import VaultInfoModal from '../components/VaultInfoModal.vue'
 import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
+import { raidLootTerms, type RaidLootTerms } from '@/modules/envoy/models/envoy'
 import { envoyService } from '@/modules/envoy/services/envoyService'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
@@ -244,7 +245,7 @@ const raidRoster = computed(() => dwellerStore.allDwellers.filter(canDepartToWas
 const raidLimits = ref<{
   maxParty: number
   durationMinutes: number
-  loot: { pct: number; min: number; max: number; itemName: string }
+  loot: RaidLootTerms | null
 } | null>(null)
 
 async function loadRaidLimits(id: string): Promise<void> {
@@ -254,12 +255,7 @@ async function loadRaidLimits(id: string): Promise<void> {
     raidLimits.value = {
       maxParty: config.raid_party_max,
       durationMinutes: config.raid_duration_minutes,
-      loot: {
-        pct: config.raid_loot_pct,
-        min: config.raid_loot_min,
-        max: config.raid_loot_max,
-        itemName: config.raid_item_name,
-      },
+      loot: raidLootTerms(config),
     }
   } catch {
     // The sheet keeps its documented defaults; the launch is still judged by the server.

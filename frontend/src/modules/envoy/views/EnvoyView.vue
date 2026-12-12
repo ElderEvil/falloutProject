@@ -22,7 +22,13 @@ import SignalList from '../components/SignalList.vue'
 import RaidDialog from '../components/RaidDialog.vue'
 import RaidFightViewer from '../components/RaidFightViewer.vue'
 import RaidList from '../components/RaidList.vue'
-import type { EnvoyFiling, EnvoySignal, Raid, TreatyKind } from '../models/envoy'
+import {
+  raidLootTerms,
+  type EnvoyFiling,
+  type EnvoySignal,
+  type Raid,
+  type TreatyKind,
+} from '../models/envoy'
 import { FILING_LABEL } from '../models/labels'
 import { ACCEPT_STANDING, standingUpkeepPct, upkeepAtStanding } from '../models/standing'
 import { useEnvoyStore } from '../stores/envoy'
@@ -520,16 +526,7 @@ watch(vaultId, async () => {
       :busy="envoyStore.acting"
       :error="envoyStore.actionError"
       :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
-      :loot="
-        envoyStore.config
-          ? {
-              pct: envoyStore.config.raid_loot_pct,
-              min: envoyStore.config.raid_loot_min,
-              max: envoyStore.config.raid_loot_max,
-              itemName: envoyStore.config.raid_item_name,
-            }
-          : null
-      "
+      :loot="raidLootTerms(envoyStore.config)"
       @update:open="closeRaid"
       @confirm="confirmRaid"
     />

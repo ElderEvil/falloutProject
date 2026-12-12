@@ -63,7 +63,8 @@ const mountViewer = (props: Record<string, unknown> = {}) =>
       stubs: {
         TerminalModal: {
           name: 'TerminalModal',
-          template: '<section><slot /><slot name="footer" /></section>',
+          props: ['title'],
+          template: '<section :data-title="title"><slot /><slot name="footer" /></section>',
         },
       },
     },
@@ -124,16 +125,55 @@ describe('RaidFightViewer', () => {
   it('fogs the opponent vault instead of showing its interior', () => {
     const wrapper = mountViewer()
 
-    expect(wrapper.text()).toContain('VAULT 942 · INTERIOR UNKNOWN')
-    expect(wrapper.text()).toContain('SEEING THE DOOR ONLY')
+    expect(wrapper.text()).toContain('VAULT 942 · DOOR')
+    expect(wrapper.text()).toContain('INTERIOR UNKNOWN')
+    // The fog is the vault, never the dwellers: both rosters stay readable.
+    expect(wrapper.text()).toContain('Ada')
+    expect(wrapper.text()).toContain('Bo')
+  })
+
+  it('keeps two dwellers who share a name apart', async () => {
+    const wrapper = mountViewer({
+      raid: raid({
+        journal: [
+          {
+            kind: 'hit',
+            side: 'challenger',
+            actor: 'Ada',
+            actor_id: 'd1',
+            target: 'Sam',
+            target_id: 'd2',
+            damage: 10,
+            message: 'Ada hits Sam for 10.',
+          },
+          {
+            kind: 'hit',
+            side: 'challenger',
+            actor: 'Ada',
+            actor_id: 'd1',
+            target: 'Sam',
+            target_id: 'd3',
+            damage: 4,
+            message: 'Ada hits Sam for 4.',
+          },
+        ],
+      }),
+    })
+    await button(wrapper, 'SKIP').trigger('click')
+
+    // Two Sam bars, not one merged bar: the key is the dweller id, not the name.
+    expect(wrapper.findAll('li').filter((row) => row.text().startsWith('Sam'))).toHaveLength(2)
   })
 
   it('reads the same fight from either side of it', () => {
     const attacker = mountViewer()
     expect(attacker.text()).toContain('YOUR RAID PARTY')
+    expect(attacker.get('section').attributes('data-title')).toBe('RAID ON VAULT 942')
 
     const defender = mountViewer({ raid: raid({ incoming: true, outcome: 'attacker' }) })
     expect(defender.text()).toContain('YOUR DOOR GUARDS')
+    // `target_number` is the counterparty, so the defender reads a raid *from* that vault.
+    expect(defender.get('section').attributes('data-title')).toBe('RAID FROM VAULT 942')
   })
 
   it('marks a lost dweller as out and names the other side', () => {

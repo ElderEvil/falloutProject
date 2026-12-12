@@ -6,45 +6,38 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
-import type { Raid } from '../models/envoy'
+import { raidLootLabel, type Raid, type RaidJournalEntry } from '../models/envoy'
 
 /**
  * Watches one settled raid. The server resolves the whole fight in a single
  * transaction, so the journal is the fight: this steps through it, never writing
  * anything back. Both participants open the same recording; the opponent's vault
- * stays fogged because its interior is not theirs to see.
+ * interior stays closed, the dwellers who came to the door do not.
  */
 const props = defineProps<{ open: boolean; raid: Raid | null }>()
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 
-interface JournalEntry {
-  kind?: string
-  side?: string
-  actor?: string
-  target?: string
-  damage?: number
-  message?: string
-}
-
-const entries = computed<JournalEntry[]>(() => (props.raid?.journal ?? []) as JournalEntry[])
+const entries = computed<RaidJournalEntry[]>(() => props.raid?.journal ?? [])
 /** How much of the recording has been shown so far. */
 const revealed = ref(0)
 const playing = ref(false)
 
 const finished = computed(() => revealed.value >= entries.value.length)
-const yourSide = computed<'challenger' | 'defender'>(() =>
-  props.raid?.incoming ? 'defender' : 'challenger'
-)
-const opponentSide = computed(() => (yourSide.value === 'challenger' ? 'defender' : 'challenger'))
-
-const sideTitle = computed(() =>
-  yourSide.value === 'challenger' ? 'YOUR RAID PARTY' : 'YOUR DOOR GUARDS'
+const incoming = computed(() => props.raid?.incoming === true)
+const yourSide = computed(() => (incoming.value ? 'defender' : 'challenger'))
+const opponentSide = computed(() => (incoming.value ? 'challenger' : 'defender'))
+const yourTitle = computed(() => (incoming.value ? 'YOUR DOOR GUARDS' : 'YOUR RAID PARTY'))
+const opponentTitle = computed(() => `VAULT ${props.raid?.target_number ?? ''} · DOOR`)
+const title = computed(() =>
+  incoming.value
+    ? `RAID FROM VAULT ${props.raid?.target_number ?? ''}`
+    : `RAID ON VAULT ${props.raid?.target_number ?? ''}`
 )
 
 interface Fighter {
+  key: string
   name: string
   side: string
-  taken: number
 }
 
 /** Names are already in the journal, so the roster is stable before playback starts. */
@@ -53,10 +46,12 @@ const fighters = computed<Fighter[]>(() => {
   for (const entry of entries.value) {
     if (entry.kind !== 'hit') continue
     const targetSide = entry.side === 'challenger' ? 'defender' : 'challenger'
-    if (entry.target && !map.has(entry.target))
-      map.set(entry.target, { name: entry.target, side: targetSide, taken: 0 })
-    if (entry.actor && !map.has(entry.actor))
-      map.set(entry.actor, { name: entry.actor, side: entry.side ?? 'challenger', taken: 0 })
+    const targetKey = entry.target_id ?? entry.target
+    if (targetKey && entry.target && !map.has(targetKey))
+      map.set(targetKey, { key: targetKey, name: entry.target, side: targetSide })
+    const actorKey = entry.actor_id ?? entry.actor
+    if (actorKey && entry.actor && !map.has(actorKey))
+      map.set(actorKey, { key: actorKey, name: entry.actor, side: entry.side ?? 'challenger' })
   }
   return [...map.values()]
 })
@@ -65,47 +60,42 @@ const fighters = computed<Fighter[]>(() => {
 const damageShown = computed(() => {
   const totals: Record<string, number> = {}
   for (const entry of entries.value.slice(0, revealed.value)) {
-    if (entry.kind !== 'hit' || !entry.target) continue
-    totals[entry.target] = (totals[entry.target] ?? 0) + Number(entry.damage ?? 0)
+    if (entry.kind !== 'hit') continue
+    const key = entry.target_id ?? entry.target
+    if (!key) continue
+    totals[key] = (totals[key] ?? 0) + Number(entry.damage ?? 0)
   }
   return totals
 })
 
 const heaviest = computed(() =>
-  Math.max(1, ...fighters.value.map((fighter) => damageShown.value[fighter.name] ?? 0))
+  Math.max(1, ...fighters.value.map((fighter) => damageShown.value[fighter.key] ?? 0))
 )
 
 const casualties = computed(() => new Set(props.raid?.casualties ?? []))
 
-const lineup = computed(() =>
-  fighters.value
-    .filter((fighter) => fighter.side === yourSide.value)
-    .map((fighter) => ({ ...fighter, taken: damageShown.value[fighter.name] ?? 0 }))
-)
+function lineup(side: string) {
+  return fighters.value
+    .filter((fighter) => fighter.side === side)
+    .map((fighter) => ({ ...fighter, taken: damageShown.value[fighter.key] ?? 0 }))
+}
 
-const opposition = computed(() =>
-  fighters.value
-    .filter((fighter) => fighter.side === opponentSide.value)
-    .map((fighter) => ({ ...fighter, taken: damageShown.value[fighter.name] ?? 0 }))
-)
+const sides = computed(() => [
+  { key: 'yours', title: yourTitle.value, fog: false, roster: lineup(yourSide.value) },
+  { key: 'theirs', title: opponentTitle.value, fog: true, roster: lineup(opponentSide.value) },
+])
 
 const visibleLog = computed(() => entries.value.slice(0, revealed.value))
 const outcome = computed(() =>
-  finished.value ? entries.value.find((entry) => entry.kind === 'outcome') : undefined
+  finished.value ? entries.value.find((e) => e.kind === 'outcome') : undefined
 )
 
 const result = computed(() => {
   if (!props.raid || !finished.value) return null
-  const won = props.raid.outcome === (props.raid.incoming ? 'defender' : 'attacker')
-  const loot: string[] = []
-  if (props.raid.loot_caps > 0) loot.push(`${props.raid.loot_caps} caps`)
-  if (props.raid.loot_item)
-    loot.push(
-      props.raid.loot_carrier
-        ? `${props.raid.loot_item} (${props.raid.loot_carrier})`
-        : props.raid.loot_item
-    )
-  return { won, loot: loot.join(' · ') }
+  return {
+    won: props.raid.outcome === (incoming.value ? 'defender' : 'attacker'),
+    loot: raidLootLabel(props.raid),
+  }
 })
 
 function step(): void {
@@ -122,19 +112,13 @@ const { pause: pauseTicker, resume: resumeTicker } = useIntervalFn(step, 700, { 
 watch(playing, (on) => (on ? resumeTicker() : pauseTicker()))
 
 function togglePlay(): void {
-  if (finished.value) {
-    revealed.value = 0
-  }
+  if (finished.value) revealed.value = 0
   playing.value = !playing.value
 }
 
 function skip(): void {
   playing.value = false
   revealed.value = entries.value.length
-}
-
-function close(): void {
-  emit('update:open', false)
 }
 
 watch(
@@ -150,20 +134,38 @@ watch(
 <template>
   <TerminalModal
     :open="open"
-    :title="raid ? `RAID ON VAULT ${raid.target_number}` : 'RAID'"
+    :title="title"
     icon="mdi:sword-cross"
     size="xl"
     @update:open="emit('update:open', $event)"
-    @close="close"
+    @close="emit('update:open', false)"
   >
     <div class="flex flex-col gap-4">
       <div class="grid gap-3 sm:grid-cols-2">
-        <section class="rounded border border-theme-primary/30 bg-surface-sunken p-3">
+        <section
+          v-for="side in sides"
+          :key="side.key"
+          class="flex flex-col rounded border border-theme-primary/30 bg-surface-sunken p-3"
+        >
           <p class="text-[0.65rem] font-bold tracking-[0.12em] text-theme-primary/60">
-            {{ sideTitle }}
+            {{ side.title }}
           </p>
-          <ul v-if="lineup.length" class="mt-2 flex flex-col gap-2">
-            <li v-for="fighter in lineup" :key="fighter.name" class="flex flex-col gap-1">
+
+          <!-- Fog: the door answers; the rooms behind it stay closed. The fighters do not. -->
+          <div
+            v-if="side.fog"
+            class="relative mt-2 flex h-12 items-center justify-center overflow-hidden rounded border border-theme-primary/20 bg-surface text-[0.6rem] font-bold tracking-[0.12em] text-theme-primary/40"
+          >
+            <div
+              class="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(45deg,transparent_0,transparent_6px,currentColor_6px,currentColor_12px)] text-theme-primary/10"
+              aria-hidden="true"
+            />
+            <Icon icon="mdi:door-closed-lock" class="mr-1.5 h-3.5 w-3.5" />
+            INTERIOR UNKNOWN
+          </div>
+
+          <ul v-if="side.roster.length" class="mt-2 flex flex-col gap-2">
+            <li v-for="fighter in side.roster" :key="fighter.key" class="flex flex-col gap-1">
               <span class="flex items-center justify-between text-xs text-theme-primary">
                 <span>{{ fighter.name }}</span>
                 <Badge
@@ -178,40 +180,6 @@ watch(
             </li>
           </ul>
           <p v-else class="mt-2 text-xs text-theme-primary/50">No one engaged yet.</p>
-        </section>
-
-        <section
-          class="relative overflow-hidden rounded border border-theme-primary/30 bg-surface p-3"
-        >
-          <p class="text-[0.65rem] font-bold tracking-[0.12em] text-theme-primary/60">
-            VAULT {{ raid?.target_number }} · INTERIOR UNKNOWN
-          </p>
-          <ul class="mt-2 flex flex-col gap-2">
-            <li v-for="fighter in opposition" :key="fighter.name" class="flex flex-col gap-1">
-              <span class="flex items-center justify-between text-xs text-theme-primary">
-                <span>{{ fighter.name }}</span>
-                <Badge
-                  v-if="casualties.has(fighter.name)"
-                  variant="outline"
-                  class="border-danger/60 text-danger"
-                >
-                  OUT
-                </Badge>
-              </span>
-              <Progress :model-value="(fighter.taken / heaviest) * 100" class="h-1.5" />
-            </li>
-          </ul>
-          <!-- Fog: the door answers, the layout behind it never does. -->
-          <div
-            class="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(45deg,transparent_0,transparent_6px,currentColor_6px,currentColor_12px)] text-theme-primary/10"
-            aria-hidden="true"
-          />
-          <div
-            class="mt-3 flex items-center gap-1.5 text-[0.65rem] tracking-[0.12em] text-theme-primary/40"
-          >
-            <Icon icon="mdi:eye-off-outline" />
-            SEEING THE DOOR ONLY
-          </div>
         </section>
       </div>
 

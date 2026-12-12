@@ -28,10 +28,12 @@
    prepare: swap the door guards, heal, recall a raid of their own.
 5. Settlement in the game tick: loot, wounds, journal, `COMBAT_VICTORY` / `COMBAT_DEFEAT` to both.
    The scrap is salvage the party hauls home — never a transfer out of the defender's stores — so
-   the surviving raider who carried it is named in the result and in the replay.
+   the surviving raider who carried it is named in the attacker's result and replay, and only there:
+   the defender's copy of the fight drops the loot line. The relay also announces a settlement as a
+   toast, so the result is not notification-only.
 6. Both sides watch the recording from the raid list. The journal plays back with step, skip and
-   play controls; the opponent's vault is a fogged door — its interior is never shown, and nor is
-   anything the defender did not do at that door.
+   play controls. The fight itself is shared — every hit, both rosters — while the opponent's
+   **vault interior stays closed**: the door is all either side sees of the other's layout.
 
 ## Vault modes
 
@@ -40,7 +42,7 @@
 | **Can raid** | STANDARD only | SURVIVAL only |
 | **Wounds** | Floored at 25 % of max HP | Real; **death is permanent** |
 | **Loot** | Caps only | Caps **plus** one scrap item (skipped when storage is full) |
-| **Loot rule** | 10 % of the defender's caps, floor 100, cap 500 | same |
+| **Loot rule** | 10 % of the defender's caps, floor 100, cap 500 — never more than they hold | same |
 
 Mode is chosen at vault creation and cannot change, so this rule is stable: a survival vault never
 meets a standard vault in a raid.

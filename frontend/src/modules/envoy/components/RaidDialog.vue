@@ -6,6 +6,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import DwellerPartyPicker from '@/modules/envoy/components/DwellerPartyPicker.vue'
+import type { RaidLootTerms } from '../models/envoy'
 import { Switch } from '@/core/components/ui/switch'
 
 const props = withDefaults(
@@ -22,7 +23,7 @@ const props = withDefaults(
     /** Survival vaults can kill raiders; standard vaults only wound them. */
     lethal?: boolean
     /** The server's loot terms, so the sheet never invents numbers or an item name. */
-    loot?: { pct: number; min: number; max: number; itemName: string } | null
+    loot?: RaidLootTerms | null
   }>(),
   { partyLoading: false, busy: false, error: null, maxParty: 3, durationMinutes: 30, lethal: true }
 )

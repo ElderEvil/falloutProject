@@ -101,7 +101,7 @@ describe('RaidList', () => {
 
     expect(wrapper.text()).not.toContain('Ada hits Bo for 10.')
 
-    const watchButton = wrapper.get('button[aria-label="Watch the fight for Vault 7"]')
+    const watchButton = wrapper.get('button[aria-label="Watch the fight"]')
     expect(watchButton.text()).toContain('WATCH FIGHT')
     await watchButton.trigger('click')
 
@@ -110,6 +110,6 @@ describe('RaidList', () => {
 
   it('offers no recording while the raid is still in the field', () => {
     const wrapper = mount(RaidList, { props: { raids: [raid()] } })
-    expect(wrapper.find('button[aria-label^="Watch the fight"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Watch the fight"]').exists()).toBe(false)
   })
 })

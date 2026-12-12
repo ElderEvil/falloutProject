@@ -64,6 +64,34 @@ def loot_carrier(raid: Raid) -> str | None:
     return None
 
 
+def choose_carrier(alive: list[dict[str, Any]], locked: dict[str, Dweller]) -> str | None:
+    """The most hurt survivor hauls the salvage home; the fit ones keep their guard up.
+
+    Health is compared as a share of each dweller's own pool, so a 50/50 guard counts as
+    worse off than a 900/1000 one.
+    """
+    candidates = [
+        (
+            locked[member["dweller_id"]].health / max(1, locked[member["dweller_id"]].max_health),
+            order,
+            member["name"],
+        )
+        for order, member in enumerate(alive)
+        if member["dweller_id"] in locked
+    ]
+    return min(candidates)[2] if candidates else None
+
+
+def journal_for_viewer(journal: list[dict[str, Any]] | None, *, incoming: bool) -> list[dict[str, Any]] | None:
+    """The defender's copy of the fight drops the loot line: the attacker's salvage is not theirs.
+
+    The recording is otherwise shared verbatim, so the fight both sides watched stays the same.
+    """
+    if not incoming or not journal:
+        return journal
+    return [entry for entry in journal if entry.get("kind") != "loot"]
+
+
 class RaidService:
     """Launch, settle and read war raids."""
 
@@ -396,7 +424,7 @@ class RaidService:
         loot_taken, loot_credited, item_granted = await self._award_loot(
             db_session, raid, attacker, defender, storage, won=won
         )
-        if item_granted and (carrier := self._pick_carrier(attacker_alive, locked)):
+        if item_granted and (carrier := choose_carrier(attacker_alive, locked)):
             # The scrap is salvage the party hauls home, never a transfer out of the defender's
             # stores: name the raider who carried it and put that in the replay.
             journal.append(
@@ -404,7 +432,7 @@ class RaidService:
                     "kind": "loot",
                     "side": "challenger",
                     "carrier": carrier,
-                    "message": f"{carrier} carries {raid.loot_item_name} home from Vault {defender.number}.",
+                    "message": f"{carrier} carries {raid.loot_item_name} home from the raid.",
                 }
             )
         await self._restore_survivors(db_session, attacker_alive, locked, attacker.id)
@@ -501,15 +529,6 @@ class RaidService:
             if member["dweller_id"] in valid["defender"] and member["dweller_id"] not in dead["defender"]
         ]
         return attacker_alive, defender_alive, casualties
-
-    def _pick_carrier(self, alive: list[dict[str, Any]], locked: dict[str, Dweller]) -> str | None:
-        """The least healthy survivor hauls the salvage; the fit ones keep their guard up."""
-        candidates = [
-            (locked[member["dweller_id"]].health, order, member["name"])
-            for order, member in enumerate(alive)
-            if member["dweller_id"] in locked
-        ]
-        return min(candidates)[2] if candidates else None
 
     async def _award_loot(
         self,
@@ -719,9 +738,9 @@ class RaidService:
             outcome=raid.outcome,
             loot_caps=raid.loot_taken if incoming else raid.loot_credited,
             loot_item=raid.loot_item_name if (not incoming and raid.item_granted) else None,
-            loot_carrier=loot_carrier(raid),
+            loot_carrier=None if incoming else loot_carrier(raid),
             casualties=(raid.casualties or {}).get("defender" if incoming else "attacker", []),
-            journal=raid.journal,
+            journal=journal_for_viewer(raid.journal, incoming=incoming),
             created_at=raid.created_at,
             resolved_at=raid.resolved_at,
         )

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.109.0 (2026-12-12)
+
+### Features
+
+* **envoy:** exchange voice holotapes through the radio relay ([#1831](https://github.com/ElderEvil/falloutProject/issues/1831)) 7a4d794
+
 ## 3.108.0 (2026-12-12)
 
 ### Features

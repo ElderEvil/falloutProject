@@ -151,6 +151,31 @@ SECURITY_TRUSTED_PROXY_DEPTH=1
 chain itself. Normal frontend polling stays well below the global limit; the stricter auth limits
 apply independently.
 
+### Why the entrypoint block renders no CLI flag
+
+`forwardedHeaders.trustedIPs: []` is an empty list, and the Traefik chart skips empty values when it
+builds container arguments, so the running Deployment carries no
+`--entrypoints.websecure.forwardedHeaders.trustedIPs` flag at all. That absence is the intended
+state, not a failed render: Traefik's zero value for an entrypoint is `forwardedHeaders: {}` — no
+trusted IPs, `insecure` off — which is exactly the policy described above. Do not "fix" this by
+adding a placeholder CIDR; a non-empty list would start trusting forwarded headers from that range,
+and `proxyProtocol` is likewise absent because it is never enabled.
+
+Confirm the live behaviour from the cluster rather than by reading Deployment arguments:
+
+```bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+pod=$(kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik \
+  -o jsonpath='{.items[0].status.podIP}')
+curl -s "http://$pod:9000/api/entrypoints" | jq '.[] | {name, forwardedHeaders}'
+kubectl -n kube-system get svc traefik -o jsonpath='{.spec.externalTrafficPolicy}'
+```
+
+Every entrypoint must report `forwardedHeaders: {}` (the API omits the field when it is empty), and
+the Service must report `Local`. To prove the edge discards a forged header, send ten
+`/api/v1/auth/login` attempts with ten different `X-Forwarded-For` values: the eleventh must still
+return `429`. Verified on 2026-12-12 against Traefik 2.10.7: ten `422`s, then `429`.
+
 Verify a running release (including its reported version and environment) with:
 
 ```bash

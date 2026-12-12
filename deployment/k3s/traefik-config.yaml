@@ -10,6 +10,10 @@ spec:
         # Traefik is the public edge here; no upstream proxy is allowed to
         # supply a client address. Empty trustedIPs makes Traefik discard
         # client-supplied X-Forwarded-* values and write the observed peer.
+        # An empty list renders NO --entrypoints.* flag on the Traefik
+        # Deployment: the chart skips empty values and Traefik's zero value is
+        # already "trust nobody". Verify live (never by the absent flag), see
+        # docs/DEPLOYMENT.md, "Why the entrypoint block renders no CLI flag".
         forwardedHeaders:
           trustedIPs: []
     service:

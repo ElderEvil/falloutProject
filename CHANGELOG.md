@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.102.7 (2026-12-12)
+
+### Bug Fixes
+
+* **icon:** centre the app icon artwork in its canvas ([#1815](https://github.com/ElderEvil/falloutProject/issues/1815)) 753bb7c
+
 ## 3.102.6 (2026-12-11)
 
 ## 3.102.5 (2026-12-11)

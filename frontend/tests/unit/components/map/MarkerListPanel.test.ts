@@ -53,7 +53,9 @@ describe('MarkerListPanel', () => {
     await search.setValue('BOB')
     expect(wrapper.text()).toContain('Shielded')
     expect(wrapper.text()).not.toContain('Vault 88')
-    await wrapper.get('input[type="checkbox"]').setValue(true)
+    const filter = wrapper.findAll('button').find((button) => button.text() === 'Raidable only')!
+    await filter.trigger('click')
+    expect(filter.attributes('aria-pressed')).toBe('true')
     expect(wrapper.text()).toContain('No matching vaults')
     await search.setValue('88')
     await wrapper.get('button.grid').trigger('click')

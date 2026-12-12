@@ -264,19 +264,25 @@ function onListKeydown(event: KeyboardEvent) {
               ><span class="sr-only">Search discovered vaults</span
               ><Input v-model="vaultSearch" type="search" placeholder="Number or overseer"
             /></label>
-            <label class="flex cursor-pointer items-center gap-2 py-2 text-xs">
-              <input v-model="raidableOnly" type="checkbox" class="accent-theme-primary" />
-              Raidable only
+            <div class="flex items-center gap-2 py-2 text-xs">
+              <Button
+                size="xs"
+                :variant="raidableOnly ? 'default' : 'outline'"
+                :aria-pressed="raidableOnly"
+                @click="raidableOnly = !raidableOnly"
+                >Raidable only</Button
+              >
               <span class="ml-auto tabular-nums"
                 >{{ matches.length }} / {{ playerVaults.length }}</span
               >
-            </label>
+            </div>
             <p v-if="!matches.length" class="py-2 text-xs">No matching vaults.</p>
-            <button
+            <Button
+              variant="ghost"
               v-for="vault in matches"
               :key="vault.vault_id"
               type="button"
-              class="grid w-full gap-1 border-t border-theme-primary/20 p-2 text-left text-xs hover:bg-theme-primary/10 focus-visible:outline"
+              class="grid h-auto w-full justify-stretch gap-1 whitespace-normal border-0 border-t border-theme-primary/20 p-2 text-left text-xs hover:bg-theme-primary/10 focus-visible:outline"
               :class="{ 'bg-theme-primary/10': selectedMarkerId === `pv-${vault.vault_id}` }"
               @click="emit('vault-select', vault)"
             >
@@ -295,7 +301,7 @@ function onListKeydown(event: KeyboardEvent) {
                 />
                 {{ vault.raidable ? 'Raid available' : vault.raid_blocked_reason }}
               </span>
-            </button>
+            </Button>
           </template>
         </TabsContent>
         <div

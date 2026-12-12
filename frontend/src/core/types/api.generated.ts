@@ -8012,6 +8012,23 @@ export interface components {
             name: string;
         };
         /**
+         * DwellerHealthRead
+         * @description Current health for a link to this vault's medical controls.
+         */
+        DwellerHealthRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Health */
+            health: number;
+            /** Effective Max Health */
+            effective_max_health: number;
+        };
+        /**
          * DwellerIdentityOptions
          * @description Canonical identity choices used by dweller creation and editing clients.
          */
@@ -12200,6 +12217,8 @@ export interface components {
              * @default []
              */
             casualties: string[];
+            /** Injured */
+            injured?: components["schemas"]["DwellerHealthRead"][];
             /** Journal */
             journal?: components["schemas"]["RaidJournalEntry"][] | null;
             /** Created At */

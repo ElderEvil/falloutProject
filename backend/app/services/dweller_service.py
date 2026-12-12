@@ -44,6 +44,7 @@ from app.schemas.dweller import (
     DwellerAppearanceOptions,
     DwellerCreate,
     DwellerCreateCommonOverride,
+    DwellerHealthRead,
     DwellerIdentityOptions,
     DwellerReadFull,
     DwellerReadWithRoomID,
@@ -196,6 +197,19 @@ class DwellerService:
     async def get_dweller(self, db_session: AsyncSession, dweller_id: UUID) -> Dweller:
         """Dweller by id; missing rows raise ResourceNotFoundException."""
         return await crud.dweller.get(db_session, dweller_id)
+
+    async def injured_in_vault(
+        self, db_session: AsyncSession, vault_id: UUID, ids: set[UUID]
+    ) -> dict[UUID, DwellerHealthRead]:
+        """Current health for living residents below their radiation- and pet-adjusted ceiling."""
+        if not ids:
+            return {}
+        roster = await crud.dweller.get_by_ids_in_vault(db_session, list(ids), vault_id)
+        return {
+            dweller.id: DwellerHealthRead.model_validate(dweller, from_attributes=True)
+            for dweller in roster
+            if not dweller.is_dead and 0 < dweller.health < dweller.effective_max_health
+        }
 
     async def get_including_deleted(self, db_session: AsyncSession, dweller_id: UUID) -> Dweller:
         """Load a dweller even when soft-deleted; restore and exit decisions act on those."""

@@ -252,6 +252,15 @@ class BioAddendumRequest(SQLModel):
     text: str = Field(min_length=8, max_length=240)
 
 
+class DwellerHealthRead(BaseModel):
+    """Current health for a link to this vault's medical controls."""
+
+    id: UUID
+    display_name: str
+    health: int
+    effective_max_health: int
+
+
 class DwellerReadLess(SQLModel):
     id: UUID
     first_name: str

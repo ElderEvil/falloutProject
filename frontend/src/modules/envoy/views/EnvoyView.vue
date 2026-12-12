@@ -16,6 +16,8 @@ import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import EnvoyDispatchDialog, { type DispatchOffer } from '../components/EnvoyDispatchDialog.vue'
+import { useAuthStore } from '@/modules/auth/stores/auth'
+import HolotapeDeck from '../components/HolotapeDeck.vue'
 import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
 import SignalList from '../components/SignalList.vue'
@@ -36,6 +38,7 @@ import { useEnvoyStore } from '../stores/envoy'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 
 const route = useRoute()
+const auth = useAuthStore()
 const featureFlags = useFeatureFlagsStore()
 const envoyStore = useEnvoyStore()
 const vaultStore = useVaultStore()
@@ -418,6 +421,9 @@ watch(vaultId, async () => {
               <TabsTrigger value="signals" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
                 SIGNALS
               </TabsTrigger>
+              <TabsTrigger value="holotapes" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
+                HOLOTAPES
+              </TabsTrigger>
               <TabsTrigger value="raids" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
                 RAIDS
                 <Badge
@@ -443,6 +449,15 @@ watch(vaultId, async () => {
               </TabsTrigger>
             </TabsList>
           </div>
+
+          <TabsContent value="holotapes" class="pt-4">
+            <HolotapeDeck
+              v-if="activeTab === 'holotapes' && envoyStore.stateVaultId === vaultId"
+              :key="`${vaultId}-${auth.sessionGeneration}`"
+              :vault-id="vaultId"
+              :signals="envoyStore.sortedSignals"
+            />
+          </TabsContent>
 
           <TabsContent value="signals" class="pt-4">
             <SignalList

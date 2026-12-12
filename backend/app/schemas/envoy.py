@@ -1,9 +1,10 @@
 """Wire models for the Envoy Terminal: signals, filings and the effective knobs."""
 
+import base64
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.enums import DiplomaticFilingKind, DiplomaticFilingStatus, VaultRelationStatus
 from app.utils.serialize_types import OptionalUTCDateTimeJSON, UTCDateTimeJSON
@@ -116,3 +117,28 @@ class EnvoyConfigRead(BaseModel):
     raid_item_name: str
     raid_base_xp: int
     raid_win_xp: int
+
+
+class HolotapeAudio(BaseModel):
+    """Unsigned 8-bit mono samples at 12 kHz. No uploaded file headers or codecs."""
+
+    pcm: str = Field(min_length=4000, max_length=240000)
+
+    @field_validator("pcm")
+    @classmethod
+    def validate_samples(cls, value: str) -> str:
+        if not 3000 <= len(base64.b64decode(value, validate=True)) <= 180000:
+            raise ValueError("Record between a quarter second and 15 seconds.")
+        return value
+
+
+class HolotapeCreate(HolotapeAudio):
+    target_vault_id: UUID
+
+
+class HolotapeRead(HolotapeAudio):
+    id: UUID
+    sender: str
+    from_vault_id: UUID
+    from_number: int
+    recorded_at: UTCDateTimeJSON

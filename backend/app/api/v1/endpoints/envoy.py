@@ -1,10 +1,12 @@
 """Envoy Terminal endpoints: signals, hails, filings and the effective knobs."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from redis.asyncio import Redis
 
-from app.api.deps import CurrentActiveUser, DBSession, get_user_vault_or_403
+from app.api.deps import CurrentActiveUser, DBSession, get_redis_client, get_user_vault_or_403
 from app.core.game_config import game_config
 from app.schemas.envoy import (
     EnvoyConfigRead,
@@ -15,8 +17,11 @@ from app.schemas.envoy import (
     EnvoyRelationRead,
     EnvoySignalRead,
     EnvoyTreatyCreate,
+    HolotapeCreate,
+    HolotapeRead,
 )
 from app.schemas.raid import RaidCreate, RaidDefenceRead, RaidRead
+from app.services import holotape_service as holotapes
 from app.services.envoy_service import envoy_service
 from app.services.raid_service import raid_service
 
@@ -150,3 +155,43 @@ async def get_envoy_config(
     """Read the effective diplomacy knobs."""
     await get_user_vault_or_403(vault_id, user, db_session)
     return envoy_service.config()
+
+
+@router.post("/holotapes", status_code=204)
+async def leave_holotape(
+    vault_id: UUID,
+    body: HolotapeCreate,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+    redis: Annotated[Redis, Depends(get_redis_client)],
+) -> None:
+    """Leave a voice message on an open radio line."""
+    source = await get_user_vault_or_403(vault_id, user, db_session)
+    await holotapes.deliver(db_session, redis, source, body)
+
+
+@router.get("/holotapes", response_model=list[HolotapeRead])
+async def read_holotapes(
+    response: Response,
+    vault_id: UUID,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+    redis: Annotated[Redis, Depends(get_redis_client)],
+) -> list[HolotapeRead]:
+    """List the vault's private voice messages."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await holotapes.inbox(redis, vault_id)
+
+
+@router.delete("/holotapes/{tape_id}", status_code=204)
+async def erase_holotape(
+    vault_id: UUID,
+    tape_id: UUID,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+    redis: Annotated[Redis, Depends(get_redis_client)],
+) -> None:
+    """Erase one voice message."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    await holotapes.erase(redis, vault_id, tape_id)

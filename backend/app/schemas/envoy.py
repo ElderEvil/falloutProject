@@ -114,3 +114,4 @@ class EnvoyConfigRead(BaseModel):
     raid_loot_min: int
     raid_loot_max: int
     raid_item_name: str
+    raid_base_xp: int

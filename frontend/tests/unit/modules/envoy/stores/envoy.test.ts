@@ -67,6 +67,7 @@ const CONFIG: EnvoyConfig = {
   raid_loot_min: 25,
   raid_loot_max: 500,
   raid_item_name: 'Scrap Metal',
+  raid_base_xp: 30,
 }
 
 function signal(overrides: Partial<EnvoySignal>): EnvoySignal {
@@ -110,6 +111,7 @@ function raid(overrides: Partial<Raid> = {}): Raid {
     resolves_at: '2026-01-05T00:00:00Z',
     outcome: null,
     loot_caps: 0,
+    xp_per_survivor: 0,
     loot_item: null,
     loot_carrier: null,
     casualties: [],
@@ -251,6 +253,7 @@ describe('envoy store', () => {
       status: 'RESOLVED',
       outcome: 'attacker',
       loot_caps: 100,
+      xp_per_survivor: 60,
       loot_item: 'Scrap Metal',
       loot_carrier: 'Ada',
       resolved_at: '2026-01-05T00:30:00Z',
@@ -259,7 +262,7 @@ describe('envoy store', () => {
     await store.refresh()
 
     expect(toast.toasts.value.map((entry) => entry.message)).toEqual([
-      'Raid on Vault 3 won — 100 caps · Scrap Metal (Ada)',
+      'Raid on Vault 3 won — 100 caps · Scrap Metal (Ada) · +60 XP per survivor',
     ])
 
     // The next sweep finds the same result already known: no second announcement.

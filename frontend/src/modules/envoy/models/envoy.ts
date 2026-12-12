@@ -44,6 +44,7 @@ export interface RaidLootTerms {
   min: number
   max: number
   itemName: string
+  baseXp: number
 }
 
 export function raidLootTerms(config: EnvoyConfig | null | undefined): RaidLootTerms | null {
@@ -53,7 +54,12 @@ export function raidLootTerms(config: EnvoyConfig | null | undefined): RaidLootT
     min: config.raid_loot_min,
     max: config.raid_loot_max,
     itemName: config.raid_item_name,
+    baseXp: config.raid_base_xp,
   }
+}
+
+export function raidXpTerms(baseXp: number): string {
+  return `In a fight, each survivor earns ${baseXp} XP on a loss or ${baseXp * 2} XP on a win.`
 }
 
 export function raidCountdown(raid: Raid, now: number): string {
@@ -68,6 +74,7 @@ export function raidLootLabel(raid: Raid): string {
   if (raid.loot_caps > 0) parts.push(`${raid.loot_caps} caps${raid.incoming ? ' taken' : ''}`)
   if (raid.loot_item)
     parts.push(raid.loot_carrier ? `${raid.loot_item} (${raid.loot_carrier})` : raid.loot_item)
+  if (raid.xp_per_survivor > 0) parts.push(`+${raid.xp_per_survivor} XP per survivor`)
   return parts.join(' · ')
 }
 

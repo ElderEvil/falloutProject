@@ -63,6 +63,7 @@ class RaidRead(BaseModel):
     resolves_at: UTCDateTimeJSON
     outcome: str | None = None
     loot_caps: int = 0
+    xp_per_survivor: int = 0
     loot_item: str | None = None
     # Who carried the item home; only a survival win has one.
     loot_carrier: str | None = None

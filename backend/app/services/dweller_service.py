@@ -362,11 +362,17 @@ class DwellerService:
             )
         return dweller
 
-    async def add_experience(self, db_session: AsyncSession, dweller_obj: Dweller, amount: int) -> Dweller:
+    async def add_experience(
+        self, db_session: AsyncSession, dweller_obj: Dweller, amount: int, *, commit: bool = True
+    ) -> Dweller:
         old_level = dweller_obj.level
         dweller_obj.experience += amount
         await leveling_service.check_level_up(db_session, dweller_obj, commit=False)
-        await persist_reward_change(db_session, dweller_obj, refresh=True)
+        if commit:
+            await persist_reward_change(db_session, dweller_obj, refresh=True)
+        else:
+            db_session.add(dweller_obj)
+            await db_session.flush()
 
         if dweller_obj.level > old_level:
             await leveling_service.settle_level_up(
@@ -374,6 +380,7 @@ class DwellerService:
                 dweller_obj,
                 old_level=old_level,
                 levels_gained=dweller_obj.level - old_level,
+                commit=commit,
             )
 
         return dweller_obj

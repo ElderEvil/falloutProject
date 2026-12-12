@@ -46,6 +46,7 @@ function raid(overrides: Partial<Raid> = {}): Raid {
     resolves_at: '2026-01-04T00:30:00Z',
     outcome: 'attacker',
     loot_caps: 100,
+    xp_per_survivor: 60,
     loot_item: 'Scrap Metal',
     loot_carrier: 'Ada',
     casualties: ['Bo'],
@@ -100,6 +101,7 @@ describe('RaidFightViewer', () => {
 
     expect(wrapper.text()).toContain('Vault 941 wins.')
     expect(wrapper.text()).toContain('100 caps')
+    expect(wrapper.text()).toContain('+60 XP per survivor')
     expect(wrapper.text()).toContain('Scrap Metal (Ada)')
   })
 

@@ -401,6 +401,7 @@ class EnvoyService:
             raid_loot_min=diplomacy.raid_loot_min,
             raid_loot_max=diplomacy.raid_loot_max,
             raid_item_name=diplomacy.raid_item_name,
+            raid_base_xp=game_config.combat.xp_per_difficulty,
         )
 
     async def _in_hail_range(self, db_session: AsyncSession, vault_id: UUID, other_vault_id: UUID) -> bool:

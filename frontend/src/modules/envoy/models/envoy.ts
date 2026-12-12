@@ -71,6 +71,16 @@ export function raidLootLabel(raid: Raid): string {
   return parts.join(' · ')
 }
 
+// Reports contain names for the viewer's side only, without IDs to match them to combatants.
+export function raidResultLabel(raid: Raid, lethal: boolean | null = null): string {
+  const parts = [raidLootLabel(raid)].filter(Boolean)
+  if (raid.casualties.length) {
+    const label = lethal === null ? 'Casualties' : lethal ? 'Lost' : 'Wounded'
+    parts.push(`${label}: ${raid.casualties.join(', ')}`)
+  }
+  return parts.length ? parts.join(' · ') : 'No losses'
+}
+
 export type RaidRecon = components['schemas']['RaidReconRead']
 
 export type GuardReport =

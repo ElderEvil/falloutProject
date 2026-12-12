@@ -185,9 +185,36 @@ describe('RaidFightViewer', () => {
     expect(defender.get('section').attributes('data-title')).toBe('RAID FROM VAULT 942')
   })
 
-  it('marks a lost dweller as out and names the other side', () => {
-    const wrapper = mountViewer()
+  it('keeps wounds hidden until the result and hides them again on replay', async () => {
+    const wrapper = mountViewer({ raid: raid({ incoming: true }), lethal: false })
     expect(wrapper.text()).toContain('Bo')
-    expect(wrapper.text()).toContain('OUT')
+    expect(wrapper.text()).not.toMatch(/OUT|Wounded|Lost/)
+
+    await button(wrapper, 'STEP').trigger('click')
+    expect(wrapper.text()).not.toMatch(/OUT|Wounded|Lost/)
+
+    await button(wrapper, 'SKIP').trigger('click')
+    expect(wrapper.text()).toContain('Wounded: Bo')
+    expect(wrapper.text()).toContain('DEFEAT')
+    expect(wrapper.text().match(/Vault 941 wins\./g)).toHaveLength(1)
+
+    await button(wrapper, 'REPLAY').trigger('click')
+    expect(wrapper.text()).not.toMatch(/OUT|Wounded|Lost|DEFEAT/)
+    wrapper.unmount()
+  })
+
+  it('reports a single loss by name without marking a same-named rival', async () => {
+    const hit = {
+      ...journal[0],
+      actor: 'Bo',
+      actor_id: 'a',
+      target_id: 'b',
+      message: 'Bo hits Bo.',
+    }
+    const wrapper = mountViewer({ raid: raid({ journal: [hit, journal[2]] }), lethal: true })
+    await button(wrapper, 'SKIP').trigger('click')
+    expect(wrapper.get('ul').text()).toBe('Bo')
+    expect(wrapper.findAll('ul')[1].text()).toBe('Bo')
+    expect(wrapper.text()).toContain('Lost: Bo')
   })
 })

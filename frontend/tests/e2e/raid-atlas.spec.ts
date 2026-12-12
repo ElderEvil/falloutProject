@@ -145,3 +145,40 @@ for (const [width, mode] of [
     await expect(page.getByText(/Arrives in/)).toBeVisible()
   })
 }
+
+test('a long raid recording keeps the replay controls in view on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 })
+  await seedSessionBeforeLoad(page)
+  const raid = {
+    raid_id: 'settled',
+    target_name: 'Vault 88',
+    target_number: 88,
+    incoming: true,
+    status: 'RESOLVED',
+    outcome: 'attacker',
+    resolved_at: new Date().toISOString(),
+    casualties: ['Bo'],
+    journal: Array.from({ length: 12 }, (_, i) => ({
+      kind: 'hit',
+      side: 'challenger',
+      actor: 'Ada',
+      target: i % 2 ? 'Bo' : 'Jo',
+      damage: 10,
+      message: 'A hit for 10.',
+    })),
+  }
+  await mockApi(
+    page,
+    standardApi({
+      extra: [
+        { path: '/api/v1/system/features', reply: json({ vault_diplomacy: true }) },
+        { pattern: /\/raids$/, reply: json([raid]) },
+      ],
+    }),
+    { fallback: 'array' }
+  )
+  await page.goto('/vault/vault-1/envoy?tab=raids')
+  await page.getByRole('button', { name: 'Watch the fight' }).click()
+  await page.getByRole('button', { name: 'SKIP' }).click()
+  await expect(page.getByRole('button', { name: 'REPLAY' })).toBeInViewport({ ratio: 1 })
+})

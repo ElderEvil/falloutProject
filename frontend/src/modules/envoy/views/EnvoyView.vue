@@ -507,6 +507,15 @@ watch(vaultId, async () => {
       :busy="envoyStore.acting"
       :error="envoyStore.actionError"
       :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
+      :loot="
+        envoyStore.config
+          ? {
+              pct: envoyStore.config.raid_loot_pct,
+              max: envoyStore.config.raid_loot_max,
+              itemName: envoyStore.config.raid_item_name,
+            }
+          : null
+      "
       @update:open="closeRaid"
       @confirm="confirmRaid"
     />

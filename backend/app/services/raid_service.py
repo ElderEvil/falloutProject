@@ -508,9 +508,13 @@ class RaidService:
                 emit_event=False,
             )
 
+        # Caps are a transfer, the junk is the only value a raid creates. Only survival
+        # pays it, because only survival can cost a dweller (docs/features/PVP_RAIDS.md).
         item_granted = False
+        survival = attacker.vault_mode == VaultModeEnum.SURVIVAL.value
         if (
-            storage is not None
+            survival
+            and storage is not None
             and raid.loot_item_name
             and await storage_crud.get_available_space(db_session, storage.id) > 0
         ):

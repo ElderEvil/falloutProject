@@ -241,7 +241,11 @@ const raidError = ref<string | null>(null)
 const raidRoster = computed(() => dwellerStore.allDwellers.filter(canDepartToWasteland))
 // The server owns the party cap and the travel time; ask it once instead of
 // letting the sheet invent numbers that the launch would then contradict.
-const raidLimits = ref<{ maxParty: number; durationMinutes: number } | null>(null)
+const raidLimits = ref<{
+  maxParty: number
+  durationMinutes: number
+  loot: { pct: number; max: number; itemName: string }
+} | null>(null)
 
 async function loadRaidLimits(id: string): Promise<void> {
   if (raidLimits.value) return
@@ -250,6 +254,11 @@ async function loadRaidLimits(id: string): Promise<void> {
     raidLimits.value = {
       maxParty: config.raid_party_max,
       durationMinutes: config.raid_duration_minutes,
+      loot: {
+        pct: config.raid_loot_pct,
+        max: config.raid_loot_max,
+        itemName: config.raid_item_name,
+      },
     }
   } catch {
     // The sheet keeps its documented defaults; the launch is still judged by the server.
@@ -899,6 +908,7 @@ const hasNoData = computed(
             :max-party="raidLimits?.maxParty ?? 3"
             :duration-minutes="raidLimits?.durationMinutes ?? 30"
             :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
+            :loot="raidLimits?.loot ?? null"
             @confirm="confirmRaid"
           />
         </PageContentRail>

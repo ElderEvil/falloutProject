@@ -6,6 +6,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import DwellerPartyPicker from '@/modules/envoy/components/DwellerPartyPicker.vue'
+import { Switch } from '@/core/components/ui/switch'
 
 const props = withDefaults(
   defineProps<{
@@ -20,6 +21,8 @@ const props = withDefaults(
     maxParty?: number
     /** Survival vaults can kill raiders; standard vaults only wound them. */
     lethal?: boolean
+    /** The server's loot terms, so the sheet never invents numbers or an item name. */
+    loot?: { pct: number; max: number; itemName: string } | null
   }>(),
   { partyLoading: false, busy: false, error: null, maxParty: 3, durationMinutes: 30, lethal: true }
 )
@@ -27,6 +30,8 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:open': [open: boolean]; confirm: [dwellerIds: string[]] }>()
 
 const selectedIds = ref<string[]>([])
+/** Survival raids stay one click from launch only until the player says they understand. */
+const lethalAcknowledged = ref(false)
 let touched = false
 
 function seed(): void {
@@ -38,6 +43,7 @@ watch(
   (open) => {
     touched = false
     selectedIds.value = []
+    lethalAcknowledged.value = false
     if (open) seed()
   }
 )
@@ -67,6 +73,16 @@ const target = computed(() =>
   props.signal ? `VAULT ${props.signal.number} · OVERSEER ${props.signal.owner_username}` : ''
 )
 
+/** Caps are a transfer in both modes; the junk is survival's payment for real death. */
+const payout = computed(() => {
+  const caps = props.loot
+    ? `${props.loot.pct}% of their caps, up to ${props.loot.max}`
+    : 'a share of their caps'
+  if (!props.lethal) return `Caps only — ${caps}.`
+  const item = props.loot?.itemName ?? 'one salvage item'
+  return `Caps plus ${item} — ${caps}.`
+})
+
 function close(): void {
   emit('update:open', false)
 }
@@ -88,19 +104,40 @@ function close(): void {
         <span class="text-sm font-bold text-theme-primary">{{ target }}</span>
       </div>
 
-      <div class="rounded border border-warning/40 bg-warning/5 p-4">
-        <p class="text-xs font-bold tracking-[0.12em] text-warning">TERMS</p>
+      <div class="flex flex-col gap-1">
+        <span class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">PAYOUT</span>
+        <span class="text-sm text-theme-primary/80">{{ payout }}</span>
+      </div>
+
+      <div
+        class="rounded border p-4"
+        :class="lethal ? 'border-danger/60 bg-danger/10' : 'border-warning/40 bg-warning/5'"
+      >
+        <p
+          class="text-xs font-bold tracking-[0.12em]"
+          :class="lethal ? 'text-danger' : 'text-warning'"
+        >
+          {{ lethal ? 'LETHAL RAID' : 'TERMS' }}
+        </p>
         <p class="mt-2 text-sm leading-6 text-theme-primary/80">
           Your raiders leave their posts for {{ durationMinutes }} minutes. The defenders at the
           door take the hit first.
           <template v-if="lethal">
-            Raiders from this vault can die, and defenders die if theirs is set to survival.
+            This vault runs survival rules: anything at 0 HP is lost permanently, the raiders you
+            send included. The party cannot be recalled once it is away.
           </template>
           <template v-else>
-            Raiders from this vault come home wounded, never killed; defenders die only if their
-            vault is set to survival.
+            Standard raid: raiders and defenders come home wounded, never killed.
           </template>
         </p>
+        <div v-if="lethal" class="mt-3 flex items-center gap-3">
+          <Switch
+            :checked="lethalAcknowledged"
+            aria-label="I understand this raid can kill dwellers permanently"
+            @update:checked="lethalAcknowledged = $event"
+          />
+          <span class="text-sm text-theme-primary">I understand dwellers can die permanently.</span>
+        </div>
       </div>
 
       <div class="flex flex-col gap-2">
@@ -127,7 +164,7 @@ function close(): void {
         cancel-label="CANCEL"
         confirm-label="SEND RAID"
         confirm-icon="mdi:sword-cross"
-        :confirm-disabled="busy || partyLoading || !party.length"
+        :confirm-disabled="busy || partyLoading || !party.length || (lethal && !lethalAcknowledged)"
         @cancel="close"
         @confirm="emit('confirm', [...party])"
       />

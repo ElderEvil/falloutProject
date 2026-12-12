@@ -5363,6 +5363,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/guest-pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Invite Guest */
+        post: operations["invite_guest_api_v1_vaults__vault_id__guest_pass_post"];
+        /** Revoke Guest Pass */
+        delete: operations["revoke_guest_pass_api_v1_vaults__vault_id__guest_pass_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Visit Vault
+         * @description Read a room-only snapshot. The pass travels in the body to keep it out of request URLs.
+         */
+        post: operations["visit_vault_api_v1_vaults__vault_id__visit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/weapons/": {
         parameters: {
             query?: never;
@@ -13575,6 +13613,11 @@ export interface components {
             /** Reward Snapshot */
             reward_snapshot?: string | null;
         };
+        /** VaultPass */
+        VaultPass: {
+            /** Token */
+            token: string;
+        };
         /** VaultQuestCompletionLink */
         VaultQuestCompletionLink: {
             /**
@@ -14037,6 +14080,13 @@ export interface components {
             /** Continuous Training */
             continuous_training?: boolean | null;
         };
+        /** VaultVisitRead */
+        VaultVisitRead: {
+            /** Number */
+            number: number;
+            /** Rooms */
+            rooms: components["schemas"]["VisitRoomRead"][];
+        };
         /**
          * VaultVitalsHistoryResponse
          * @description Bounded vitals series for one vault, oldest sample first.
@@ -14074,6 +14124,27 @@ export interface components {
             happiness: number;
             /** Caps */
             caps: number;
+        };
+        /**
+         * VisitRoomRead
+         * @description Only the visible floor plan. Never include room IDs, assignments or production.
+         */
+        VisitRoomRead: {
+            /** Name */
+            name: string;
+            category: components["schemas"]["RoomTypeEnum"];
+            /** Tier */
+            tier: number;
+            /** Size */
+            size: number;
+            /** Coordinate X */
+            coordinate_x: number;
+            /** Coordinate Y */
+            coordinate_y: number;
+            /** Room Style */
+            room_style: string;
+            /** Image Url */
+            image_url: string | null;
         };
         /**
          * WastelandLocationWithDwellers
@@ -22580,6 +22651,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AutoAssignResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_guest_api_v1_vaults__vault_id__guest_pass_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultPass"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_guest_pass_api_v1_vaults__vault_id__guest_pass_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visit_vault_api_v1_vaults__vault_id__visit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultPass"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultVisitRead"];
                 };
             };
             /** @description Validation Error */

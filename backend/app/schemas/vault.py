@@ -5,10 +5,32 @@ from pydantic import BaseModel, Field, model_validator
 from sqlmodel import SQLModel
 from sqlmodel._compat import SQLModelConfig
 
-from app.core.enums import VaultModeEnum
+from app.core.enums import RoomTypeEnum, VaultModeEnum
 from app.models.vault import VaultBase
 from app.utils.partial import optional
 from app.utils.serialize_types import UTCDateTimeJSON
+
+
+class VaultPass(BaseModel):
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+
+
+class VisitRoomRead(BaseModel):
+    """Only the visible floor plan. Never include room IDs, assignments or production."""
+
+    name: str
+    category: RoomTypeEnum
+    tier: int
+    size: int
+    coordinate_x: int
+    coordinate_y: int
+    room_style: str
+    image_url: str | None
+
+
+class VaultVisitRead(BaseModel):
+    number: int
+    rooms: list[VisitRoomRead]
 
 
 class VaultCreate(VaultBase):

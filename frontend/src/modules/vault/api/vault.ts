@@ -79,3 +79,21 @@ export function resumeVault(vaultId: string): Promise<GameState> {
 export function pingPresence(vaultId: string): Promise<unknown> {
   return apiPost(`/api/v1/game/vaults/${vaultId}/presence`, {})
 }
+
+export type VaultVisit = components['schemas']['VaultVisitRead']
+
+export function createGuestPass(id: string) {
+  return apiPost<components['schemas']['VaultPass']>(`/api/v1/vaults/${id}/guest-pass`, {})
+}
+
+export function revokeGuestPass(id: string) {
+  return api.delete(`/api/v1/vaults/${id}/guest-pass`)
+}
+
+export function visitVault(id: string, token: string) {
+  return apiPost<VaultVisit>(
+    `/api/v1/vaults/${id}/visit`,
+    { token },
+    { skipErrorNotification: true }
+  )
+}

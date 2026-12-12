@@ -8,6 +8,12 @@ const HappinessView = () => import('../views/HappinessView.vue')
 
 export const vaultRoutes: RouteRecordRaw[] = [
   {
+    path: '/visit/:host',
+    name: 'vaultVisit',
+    component: () => import('../views/VaultVisitView.vue'),
+    meta: { hideFromNav: true },
+  },
+  {
     path: '/notifications',
     name: 'notifications',
     component: () => import('../views/NotificationsView.vue'),

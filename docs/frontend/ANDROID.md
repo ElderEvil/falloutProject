@@ -179,6 +179,28 @@ cosmetic; `applicationId`, the signing key and the release asset name
 (`fallout-shelter-android-arm64.apk`) stay put, because Android's in-place upgrade,
 Obtainium's tracked entry and every documented install command hang on them.
 
+### App icon
+
+`frontend/src-tauri/app-icon.png` is the 1024 source and the only file to edit; every
+desktop and Android size is generated from it:
+
+```bash
+cd frontend
+pnpm tauri icon src-tauri/app-icon.png -o /tmp/icons   # every size, including android/
+```
+
+The desktop set (`*.png`, `icon.icns`, `icon.ico`) goes to `src-tauri/icons/`, and
+`/tmp/icons/android/mipmap-*/` mirrors
+`src-tauri/gen/android/app/src/main/res/mipmap-*/`. Two rules the generator does not
+enforce:
+
+- **Keep the artwork centred in the canvas.** The Android launcher masks the foreground
+  through a shape while the background stays put, so art drawn left of centre shows up as
+  a gear pushed out of the circle — the source shipped 32 px off at 1024 for months.
+- **`android/values/ic_launcher_background.xml` must stay `#000000`.** The CLI regenerates
+  it as `#FFFFFF`; copying the whole `android/` tree over the project flips the adaptive
+  background to white.
+
 ### One-time keystore setup
 
 ```bash

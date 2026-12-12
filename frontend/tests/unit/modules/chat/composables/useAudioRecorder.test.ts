@@ -110,6 +110,28 @@ describe('useAudioRecorder scope disposal', () => {
     expect(recorder.recordingState.value).toBe('idle')
   })
 
+  it('recovers if the microphone disconnects before Stop', async () => {
+    const { scope, recorder } = setup()
+    let device!: MediaRecorderStub
+    class Disconnectable extends MediaRecorderStub {
+      constructor(input: typeof stream) {
+        super(input)
+        device = this
+      }
+    }
+    vi.stubGlobal('MediaRecorder', Disconnectable)
+    await recorder.startRecording()
+    device.state = 'inactive'
+    device.stop.mockImplementation(() => {})
+    const stopped = recorder.stopRecording()
+    expect(recorder.isIdle.value).toBe(true)
+    await expect(stopped).rejects.toThrow('Recording interrupted')
+    expect(trackStop).toHaveBeenCalledOnce()
+    await recorder.startRecording()
+    await expect(recorder.stopRecording()).resolves.toBeInstanceOf(Blob)
+    scope.stop()
+  })
+
   it('cancelRecording still releases the stream and resets the clock', async () => {
     const { scope, recorder } = setup()
 

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.105.1 (2026-12-12)
+
+### Bug Fixes
+
+* **raids:** keep replay controls visible and reveal casualties at the end 0de6708
+* **raids:** keep replay controls visible and reveal casualties at the end ([#1827](https://github.com/ElderEvil/falloutProject/issues/1827)) c5c6c75
+
 ## 3.105.0 (2026-12-12)
 
 ### Features

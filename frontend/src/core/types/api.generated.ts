@@ -12046,6 +12046,44 @@ export interface components {
             dweller_ids: string[];
         };
         /**
+         * RaidJournalEntry
+         * @description One line of the stored fight: a hit, the loot hand-off, or the outcome.
+         *
+         *     Every line shares one shape so the wire type is declared once; `kind` says which
+         *     fields carry meaning. Ids stay strings because snapshots froze them as strings.
+         */
+        RaidJournalEntry: {
+            /** Kind */
+            kind: string;
+            /**
+             * Round Seq
+             * @default 1
+             */
+            round_seq: number;
+            /** Side */
+            side?: string | null;
+            /**
+             * Damage
+             * @default 0
+             */
+            damage: number;
+            /** Actor */
+            actor?: string | null;
+            /** Actor Id */
+            actor_id?: string | null;
+            /** Target */
+            target?: string | null;
+            /** Target Id */
+            target_id?: string | null;
+            /** Carrier */
+            carrier?: string | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+        };
+        /**
          * RaidRead
          * @description One raid as one participant sees it; the other side's roster is never exposed.
          */
@@ -12091,15 +12129,15 @@ export interface components {
             loot_caps: number;
             /** Loot Item */
             loot_item?: string | null;
+            /** Loot Carrier */
+            loot_carrier?: string | null;
             /**
              * Casualties
              * @default []
              */
             casualties: string[];
             /** Journal */
-            journal?: {
-                [key: string]: unknown;
-            }[] | null;
+            journal?: components["schemas"]["RaidJournalEntry"][] | null;
             /** Created At */
             created_at?: string | null;
             /** Resolved At */

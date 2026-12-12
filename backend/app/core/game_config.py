@@ -1501,7 +1501,7 @@ class DiplomacyConfig(BaseSettings):
         default=3, ge=1, le=3, description="Defenders drawn from the first occupied room when the door is empty"
     )
     raid_loot_pct: int = Field(default=10, ge=0, le=100, description="Share of the defender's caps quoted as loot")
-    raid_loot_min: int = Field(default=25, ge=0, description="Loot quote floor when the defender holds caps")
+    raid_loot_min: int = Field(default=100, ge=0, description="Loot quote floor when the defender holds caps")
     raid_loot_max: int = Field(default=500, ge=0, description="Loot quote ceiling")
     raid_item_name: str = Field(default="Scrap Metal", min_length=3, max_length=80, description="Junk granted on a win")
     raid_shield_hours: int = Field(

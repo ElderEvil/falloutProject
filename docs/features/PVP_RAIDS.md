@@ -20,12 +20,20 @@
 
 1. Atlas → another player's vault → **Raid this vault** (disabled, with the server's reason, when
    the vault is shielded, mismatched, too weak, too new, or a scenario vault).
-2. Pick 1–3 adult dwellers in the raid sheet. It shows the defender's guard band and the loot range.
+2. Pick 1–3 adult dwellers in the raid sheet. It says what the raid pays out — caps only, or caps
+   and the survival item — and on a survival vault it makes you acknowledge that dwellers can die
+   permanently before the launch button unlocks.
 3. Launch. **The raid is the declaration of war** — one transaction, no separate filing.
 4. 30 minutes of travel. The defender gets a `COMBAT_STARTED` notice the moment it launches and can
    prepare: swap the door guards, heal, recall a raid of their own.
 5. Settlement in the game tick: loot, wounds, journal, `COMBAT_VICTORY` / `COMBAT_DEFEAT` to both.
-6. Replay from the raid list.
+   The scrap is salvage the party hauls home — never a transfer out of the defender's stores — so
+   the surviving raider who carried it is named in the attacker's result and replay, and only there:
+   the defender's copy of the fight drops the loot line. The relay also announces a settlement as a
+   toast, so the result is not notification-only.
+6. Both sides watch the recording from the raid list. The journal plays back with step, skip and
+   play controls. The fight itself is shared — every hit, both rosters — while the opponent's
+   **vault interior stays closed**: the door is all either side sees of the other's layout.
 
 ## Vault modes
 
@@ -33,8 +41,8 @@
 |---|---|---|
 | **Can raid** | STANDARD only | SURVIVAL only |
 | **Wounds** | Floored at 25 % of max HP | Real; **death is permanent** |
-| **Loot** | Caps only | Caps **plus** the scrap item |
-| **Loot rule** | 10 % of the defender's caps, floor 25, cap 500, never below 100 total | same |
+| **Loot** | Caps only | Caps **plus** one scrap item (skipped when storage is full) |
+| **Loot rule** | 10 % of the defender's caps, floor 100, cap 500 — never more than they hold | same |
 
 Mode is chosen at vault creation and cannot change, so this rule is stable: a survival vault never
 meets a standard vault in a raid.
@@ -76,16 +84,18 @@ No new notification enum, no new table, no second service.
 
 - **Map vault panel**: "Raid this vault", disabled with the reason.
 - **Raid sheet**: party picker (existing `RaidDialog`), guard band, loot range, 30-minute warning.
-- **Raid list**: reuse the Envoy list on the vault page; both sides see it.
+- **Raid list**: reuse the Envoy list on the vault page; both sides see it and can open the same
+  recording in `RaidFightViewer` (the attacker sees a fogged door, not the defender's layout).
 
 ## Test matrix
 
 Eligibility predicate (map and launch agree), mode mismatch rejected both ways, shield, attacker
 cooldown, power gap, new-vault protection, standard wounds floored and never fatal, survival deaths
 preserved, loot floor/cap, raid-is-declaration creates the relation from UNMET, double launch
-blocked, non-participant list is empty, scenario vault rejection.
+blocked, non-participant list is empty, scenario vault rejection, a standard win granting no junk,
+a survival win granting one, a survival raid killing a beaten defender with a `DWELLER_DIED` notice,
+the survival launch unlocking only after the acknowledgement.
 
 ## Out of scope
 
-Home Guard preset, spectating, public leaderboards, alliances, M2 presence or live combat. Item
-loot in standard mode and the survival-death warning are open decisions tracked separately.
+Home Guard preset, spectating, public leaderboards, alliances, M2 presence or live combat.

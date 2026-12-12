@@ -32,3 +32,33 @@ export function proposedTreaty(status: VaultRelationStatus): TreatyKind | null {
 export function canDeclareWar(status: VaultRelationStatus): boolean {
   return status !== 'UNMET' && status !== 'WAR'
 }
+
+/** One line of a stored raid fight: a hit, the loot hand-off, or the outcome. */
+export type RaidJournalEntry = components['schemas']['RaidJournalEntry']
+
+/** The server's loot terms, so no sheet or list invents a number or an item name. */
+export interface RaidLootTerms {
+  pct: number
+  min: number
+  max: number
+  itemName: string
+}
+
+export function raidLootTerms(config: EnvoyConfig | null | undefined): RaidLootTerms | null {
+  if (!config) return null
+  return {
+    pct: config.raid_loot_pct,
+    min: config.raid_loot_min,
+    max: config.raid_loot_max,
+    itemName: config.raid_item_name,
+  }
+}
+
+/** "100 caps · Scrap Metal (Ada)" — what a settled raid brought back, whichever side reads it. */
+export function raidLootLabel(raid: Raid): string {
+  const parts: string[] = []
+  if (raid.loot_caps > 0) parts.push(`${raid.loot_caps} caps`)
+  if (raid.loot_item)
+    parts.push(raid.loot_carrier ? `${raid.loot_item} (${raid.loot_carrier})` : raid.loot_item)
+  return parts.join(' · ')
+}

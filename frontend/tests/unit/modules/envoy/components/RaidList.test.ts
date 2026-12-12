@@ -17,6 +17,7 @@ function raid(overrides: Partial<Raid> = {}): Raid {
     outcome: null,
     loot_caps: 0,
     loot_item: null,
+    loot_carrier: null,
     casualties: [],
     journal: null,
     created_at: '2026-01-04T00:00:00Z',
@@ -59,6 +60,24 @@ describe('RaidList', () => {
     expect(text).toContain('Lost: Ada')
   })
 
+  it('names the raider who carried the salvage home', () => {
+    const wrapper = mount(RaidList, {
+      props: {
+        raids: [
+          raid({
+            status: 'RESOLVED',
+            outcome: 'attacker',
+            loot_caps: 100,
+            loot_item: 'Scrap Metal',
+            loot_carrier: 'Ada',
+          }),
+        ],
+      },
+    })
+
+    expect(wrapper.text()).toContain('Scrap Metal (Ada)')
+  })
+
   it('reads a lost outgoing raid and calls out no losses', () => {
     const wrapper = mount(RaidList, {
       props: { raids: [raid({ status: 'RESOLVED', outcome: 'defender' })] },
@@ -68,31 +87,29 @@ describe('RaidList', () => {
     expect(text).toContain('No losses')
   })
 
-  it('replays a settled fight from its journal', async () => {
-    const wrapper = mount(RaidList, {
-      props: {
-        raids: [
-          raid({
-            status: 'RESOLVED',
-            outcome: 'attacker',
-            resolved_at: '2026-01-04T01:00:00Z',
-            journal: [
-              { kind: 'hit', side: 'challenger', message: 'Ada hits Bo for 10.' },
-              { kind: 'outcome', side: 'challenger', message: 'Vault 1 wins.' },
-            ],
-          }),
-        ],
-      },
+  it('hands a settled fight to the viewer instead of printing the log inline', async () => {
+    const resolved = raid({
+      status: 'RESOLVED',
+      outcome: 'attacker',
+      resolved_at: '2026-01-04T01:00:00Z',
+      journal: [
+        { kind: 'hit', side: 'challenger', message: 'Ada hits Bo for 10.' },
+        { kind: 'outcome', side: 'challenger', message: 'Vault 1 wins.' },
+      ],
     })
+    const wrapper = mount(RaidList, { props: { raids: [resolved] } })
 
-    const toggle = wrapper.get('button')
-    expect(toggle.attributes('aria-expanded')).toBe('false')
-    await toggle.trigger('click')
-
-    expect(wrapper.text()).toContain('Ada hits Bo for 10.')
-    expect(wrapper.text()).toContain('Vault 1 wins.')
-    expect(toggle.attributes('aria-expanded')).toBe('true')
-    await toggle.trigger('click')
     expect(wrapper.text()).not.toContain('Ada hits Bo for 10.')
+
+    const watchButton = wrapper.get('button[aria-label="Watch the fight"]')
+    expect(watchButton.text()).toContain('WATCH FIGHT')
+    await watchButton.trigger('click')
+
+    expect(wrapper.emitted('watch')).toEqual([[resolved]])
+  })
+
+  it('offers no recording while the raid is still in the field', () => {
+    const wrapper = mount(RaidList, { props: { raids: [raid()] } })
+    expect(wrapper.find('button[aria-label="Watch the fight"]').exists()).toBe(false)
   })
 })

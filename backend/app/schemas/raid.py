@@ -1,6 +1,5 @@
 """Wire models for war raids."""
 
-from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -14,6 +13,25 @@ class RaidCreate(BaseModel):
 
     target_vault_id: UUID
     dweller_ids: list[UUID] = Field(min_length=1, max_length=3, description="1-3 adult raiders")
+
+
+class RaidJournalEntry(BaseModel):
+    """One line of the stored fight: a hit, the loot hand-off, or the outcome.
+
+    Every line shares one shape so the wire type is declared once; `kind` says which
+    fields carry meaning. Ids stay strings because snapshots froze them as strings.
+    """
+
+    kind: str
+    round_seq: int = 1
+    side: str | None = None
+    damage: int = 0
+    actor: str | None = None
+    actor_id: str | None = None
+    target: str | None = None
+    target_id: str | None = None
+    carrier: str | None = None
+    message: str = ""
 
 
 class RaidRead(BaseModel):
@@ -31,7 +49,9 @@ class RaidRead(BaseModel):
     outcome: str | None = None
     loot_caps: int = 0
     loot_item: str | None = None
+    # Who carried the item home; only a survival win has one.
+    loot_carrier: str | None = None
     casualties: list[str] = []
-    journal: list[dict[str, Any]] | None = None
+    journal: list[RaidJournalEntry] | None = None
     created_at: OptionalUTCDateTimeJSON = None
     resolved_at: OptionalUTCDateTimeJSON = None

@@ -9,6 +9,7 @@ import type {
   Raid,
 } from '@/modules/envoy/models/envoy'
 import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
+import { useToast } from '@/core/composables/useToast'
 
 const api = vi.hoisted(() => ({
   signals: vi.fn(),
@@ -107,6 +108,7 @@ function raid(overrides: Partial<Raid> = {}): Raid {
     outcome: null,
     loot_caps: 0,
     loot_item: null,
+    loot_carrier: null,
     casualties: [],
     created_at: '2026-01-04T00:00:00Z',
     resolved_at: null,
@@ -165,6 +167,36 @@ describe('envoy store', () => {
       'vault-3',
     ])
     expect(polling.resume).toHaveBeenCalledTimes(1)
+  })
+
+  it('announces a raid that settled between sweeps, once', async () => {
+    const store = useEnvoyStore()
+    const toast = useToast()
+    toast.toasts.value = []
+
+    api.raids.mockResolvedValueOnce([raid()])
+    await store.start('vault-1')
+    expect(toast.toasts.value).toHaveLength(0)
+
+    const settled = raid({
+      status: 'RESOLVED',
+      outcome: 'attacker',
+      loot_caps: 100,
+      loot_item: 'Scrap Metal',
+      loot_carrier: 'Ada',
+      resolved_at: '2026-01-05T00:30:00Z',
+    })
+    api.raids.mockResolvedValueOnce([settled])
+    await store.refresh()
+
+    expect(toast.toasts.value.map((entry) => entry.message)).toEqual([
+      'Raid on Vault 3 won — 100 caps · Scrap Metal (Ada)',
+    ])
+
+    // The next sweep finds the same result already known: no second announcement.
+    api.raids.mockResolvedValueOnce([settled])
+    await store.refresh()
+    expect(toast.toasts.value).toHaveLength(1)
   })
 
   it('puts the most recently active pair above a merely closer stranger', async () => {

@@ -10,6 +10,7 @@ from app.core.enums import (
     RaidStatus,
     RoomTypeEnum,
     SPECIALEnum,
+    VaultModeEnum,
     VaultRelationStatus,
 )
 from app.core.game_config import game_config
@@ -116,7 +117,7 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     assert resolved.loot_caps == 500
     # The list is the replay door: a fought raid carries its journal entries.
     assert resolved.journal, "a settled fight exposes its journal"
-    assert all("message" in entry for entry in resolved.journal)
+    assert all(entry.message for entry in resolved.journal)
 
     await async_session.refresh(vault)
     await async_session.refresh(defender)
@@ -134,6 +135,53 @@ async def test_door_guards_defend_and_the_win_pays_caps(
         )
     )
     assert result.scalars().all()
+
+
+async def test_a_survival_raid_kills_the_beaten_defender(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    dweller_in_vault: Dweller,
+) -> None:
+    """Survival is the only lethal mode, and the owner is told the dweller was lost."""
+    _, defender = user_with_vault
+    for settlement in (vault, defender):
+        settlement.vault_mode = VaultModeEnum.SURVIVAL.value
+        settlement.bottle_caps = 5_000
+        async_session.add(settlement)
+    await _at_war(async_session, vault, defender)
+    door = await _door(async_session, defender)
+    dweller.level = 50
+    dweller.strength = dweller.perception = dweller.endurance = 10
+    dweller.charisma = dweller.intelligence = dweller.agility = dweller.luck = 10
+    dweller.health = 1_000
+    dweller.max_health = 1_000
+    dweller_in_vault.room_id = door.id
+    dweller_in_vault.status = DwellerStatusEnum.WORKING
+    dweller_in_vault.health = 1
+    dweller_in_vault.max_health = 100
+    async_session.add(dweller)
+    async_session.add(dweller_in_vault)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await _resolve_now(async_session, launched.raid_id)
+    resolved = (await raid_service.list_raids(async_session, vault.id))[0]
+
+    assert resolved.outcome == "attacker"
+    await async_session.refresh(dweller_in_vault)
+    assert dweller_in_vault.is_dead, "survival marks a beaten defender as lost, not wounded"
+
+    delivered = await async_session.execute(
+        select(Notification).where(
+            Notification.user_id == defender.user_id,
+            Notification.notification_type == NotificationType.DWELLER_DIED,
+        )
+    )
+    assert delivered.scalars().all(), "the defender's owner gets the death notice"
 
 
 async def test_a_second_raid_is_refused_while_one_is_in_the_field(
@@ -303,12 +351,40 @@ async def test_a_wiped_raiding_party_loses_and_takes_no_loot(
     assert defender.bottle_caps == 5_000
 
 
-async def test_a_win_grants_one_junk_when_storage_has_space(
+async def test_the_loot_quote_floors_at_a_hundred_caps(
     async_session: AsyncSession,
     vault: Vault,
     dweller: Dweller,
     user_with_vault: tuple,
 ) -> None:
+    """Ten percent of a small vault would be a sad handful; the floor is the point of a raid."""
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+    vault.bottle_caps = 5_000
+    defender.bottle_caps = 300
+    async_session.add(vault)
+    async_session.add(defender)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    raid = await raid_crud.get(async_session, launched.raid_id)
+    assert raid is not None
+    assert raid.loot_quoted == 100
+
+    await _resolve_now(async_session, launched.raid_id)
+    resolved = (await raid_service.list_raids(async_session, vault.id))[0]
+    assert resolved.loot_caps == 100
+
+
+async def test_a_standard_win_pays_caps_and_no_junk(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+) -> None:
+    """Caps are a transfer, the junk is created value: standard pays only the transfer."""
     _, defender = user_with_vault
     await _at_war(async_session, vault, defender)
     vault.bottle_caps = 5_000
@@ -328,9 +404,144 @@ async def test_a_win_grants_one_junk_when_storage_has_space(
     resolved = (await raid_service.list_raids(async_session, vault.id))[0]
 
     assert resolved.outcome == "attacker"
+    assert resolved.loot_caps == 500
+    assert resolved.loot_item is None
+    result = await async_session.execute(select(Junk).where(Junk.storage_id == storage.id))
+    assert result.scalars().all() == []
+
+
+async def test_a_survival_win_pays_one_junk_with_the_caps(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+) -> None:
+    """Survival is the mode that can cost a dweller, so it is the mode that pays the item."""
+    _, defender = user_with_vault
+    for settlement in (vault, defender):
+        settlement.vault_mode = VaultModeEnum.SURVIVAL.value
+        settlement.bottle_caps = 5_000
+        async_session.add(settlement)
+    await _at_war(async_session, vault, defender)
+    await async_session.commit()
+    storage = Storage(vault_id=vault.id, max_space=50)
+    async_session.add(storage)
+    await async_session.commit()
+    await async_session.refresh(storage)
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await _resolve_now(async_session, launched.raid_id)
+    resolved = (await raid_service.list_raids(async_session, vault.id))[0]
+
+    assert resolved.outcome == "attacker"
+    assert resolved.loot_caps == 500
     assert resolved.loot_item == "Scrap Metal"
     result = await async_session.execute(select(Junk).where(Junk.storage_id == storage.id))
     assert len(result.scalars().all()) == 1
+
+    # The party hauls the salvage home: a surviving raider carries it, and the replay says so.
+    assert resolved.loot_carrier == f"{dweller.first_name} {dweller.last_name or ''}".strip()
+    loot_line = [entry for entry in resolved.journal or [] if entry.kind == "loot"]
+    assert len(loot_line) == 1
+    assert loot_line[0].carrier == resolved.loot_carrier
+    assert "carries Scrap Metal home" in loot_line[0].message
+
+    told = await async_session.execute(
+        select(Notification).where(
+            Notification.user_id == vault.user_id,
+            Notification.notification_type == NotificationType.COMBAT_VICTORY,
+        )
+    )
+    assert any("carried home by" in notice.message for notice in told.scalars().all())
+
+
+async def test_the_defender_read_keeps_the_attacker_loot_private(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    dweller_in_vault: Dweller,
+) -> None:
+    """Both sides watch one fight; only the attacker's copy says what the salvage was."""
+    _, defender = user_with_vault
+    for settlement in (vault, defender):
+        settlement.vault_mode = VaultModeEnum.SURVIVAL.value
+        settlement.bottle_caps = 5_000
+        async_session.add(settlement)
+    await _at_war(async_session, vault, defender)
+    door = await _door(async_session, defender)
+    dweller_in_vault.room_id = door.id
+    dweller_in_vault.status = DwellerStatusEnum.WORKING
+    async_session.add(dweller_in_vault)
+    await async_session.commit()
+    storage = Storage(vault_id=vault.id, max_space=50)
+    async_session.add(storage)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await _resolve_now(async_session, launched.raid_id)
+
+    attacker_read = (await raid_service.list_raids(async_session, vault.id))[0]
+    defender_read = (await raid_service.list_raids(async_session, defender.id))[0]
+
+    assert attacker_read.loot_item == "Scrap Metal"
+    assert attacker_read.loot_carrier
+    assert any(entry.kind == "loot" for entry in attacker_read.journal or [])
+
+    assert defender_read.loot_item is None
+    assert defender_read.loot_carrier is None
+    assert all(entry.kind != "loot" for entry in defender_read.journal or [])
+    # The fight itself is still shared: the defender sees every hit.
+    assert any(entry.kind == "hit" for entry in defender_read.journal or [])
+
+
+async def test_a_survival_settlement_rolls_back_the_scrap_and_its_carrier(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The junk and the journal line land with the caps: one failure must undo the lot."""
+    _, defender = user_with_vault
+    for settlement in (vault, defender):
+        settlement.vault_mode = VaultModeEnum.SURVIVAL.value
+        settlement.bottle_caps = 5_000
+        async_session.add(settlement)
+    await _at_war(async_session, vault, defender)
+    await async_session.commit()
+    storage = Storage(vault_id=vault.id, max_space=50)
+    async_session.add(storage)
+    await async_session.commit()
+    await async_session.refresh(storage)
+    storage_id = storage.id
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await _resolve_now(async_session, launched.raid_id)
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("late result notification failed")
+
+    monkeypatch.setattr(NotificationService, "create_and_send", boom)
+    await raid_service.list_raids(async_session, vault.id)
+
+    junk = await async_session.execute(select(Junk).where(Junk.storage_id == storage_id))
+    assert junk.scalars().all() == [], "the salvage must not survive a rolled-back settlement"
+    raid = await raid_crud.get(async_session, launched.raid_id)
+    assert raid is not None
+    assert RaidStatus(raid.status) == RaidStatus.TRAVELLING
+    assert raid.journal is None
+    assert raid.item_granted is False
+    await async_session.refresh(vault)
+    await async_session.refresh(defender)
+    assert vault.bottle_caps == 5_000
+    assert defender.bottle_caps == 5_000
 
 
 async def test_hard_delete_is_refused_while_a_raid_is_in_the_field(

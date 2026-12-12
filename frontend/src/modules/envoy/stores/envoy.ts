@@ -1,8 +1,16 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { usePolling } from '@/core/composables/usePolling'
+import { useToast } from '@/core/composables/useToast'
 import { handleStoreError } from '@/core/utils/errorHandler'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal, Raid, TreatyKind } from '../models/envoy'
+import {
+  raidLootLabel,
+  type EnvoyConfig,
+  type EnvoyFiling,
+  type EnvoySignal,
+  type Raid,
+  type TreatyKind,
+} from '../models/envoy'
 import { envoyService } from '../services/envoyService'
 
 /** One band sweep every 30 s; the store is the only poll owner for the terminal. */
@@ -172,6 +180,30 @@ export const useEnvoyStore = defineStore('envoy', () => {
     }
   }
 
+  /**
+   * A raid that settled between sweeps is a progression event: the bell carries it, but a
+   * player watching the relay must also be told without opening the bell.
+   */
+  function announceSettled(previous: Raid[], next: Raid[]): void {
+    const wasInField = new Set(
+      previous.filter((raid) => raid.status === 'TRAVELLING').map((raid) => raid.raid_id)
+    )
+    const toast = useToast()
+    for (const raid of next) {
+      if (raid.status !== 'RESOLVED' || !wasInField.has(raid.raid_id)) continue
+      const won = raid.outcome === (raid.incoming ? 'defender' : 'attacker')
+      const loot = raidLootLabel(raid)
+      const headline = raid.incoming
+        ? won
+          ? `Defence held against Vault ${raid.target_number}`
+          : `Vault ${raid.target_number} raided you`
+        : won
+          ? `Raid on Vault ${raid.target_number} won`
+          : `Raid on Vault ${raid.target_number} lost`
+      toast.info(loot ? `${headline} — ${loot}` : headline)
+    }
+  }
+
   /** Poll sweep: roster and log only; the knobs do not move between deploys. */
   async function refresh(): Promise<void> {
     const vaultId = stateVaultId.value
@@ -191,6 +223,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
         envoyService.raids(vaultId),
       ])
       if (version !== loadVersion || revision !== logRevision) return
+      announceSettled(raids.value, nextRaids)
       signals.value = nextSignals
       filings.value = nextFilings
       raids.value = nextRaids

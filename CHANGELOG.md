@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.108.0 (2026-12-12)
+
+### Features
+
+* **vault:** invite signed-in guests on a read-only vault tour cede8d0
+* **vault:** invite signed-in guests on a read-only vault tour ([#1830](https://github.com/ElderEvil/falloutProject/issues/1830)) 5435faa
+
+### Bug Fixes
+
+* **vault:** share the public visit URL from installed clients d9b0b5f
+
+### Performance Improvements
+
+* **vault:** load the deletion dialog only when requested 00d084f
+
 ## 3.107.0 (2026-12-12)
 
 ### Features

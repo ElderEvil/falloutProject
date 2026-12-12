@@ -5,11 +5,13 @@ from sqlalchemy import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import (
+    DeathCauseEnum,
     DwellerStatusEnum,
     NotificationType,
     RaidStatus,
     RoomTypeEnum,
     SPECIALEnum,
+    VaultModeEnum,
     VaultRelationStatus,
 )
 from app.core.game_config import game_config
@@ -134,6 +136,71 @@ async def test_door_guards_defend_and_the_win_pays_caps(
         )
     )
     assert result.scalars().all()
+
+
+@pytest.mark.parametrize("vault_mode", [VaultModeEnum.STANDARD.value, VaultModeEnum.SURVIVAL.value])
+async def test_casualties_follow_the_vault_mode(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    dweller_in_vault: Dweller,
+    vault_mode: str,
+) -> None:
+    """Survival kills a beaten guard for good; standard stops at the 25 % floor."""
+    defender_owner, defender = user_with_vault
+    lethal = vault_mode == VaultModeEnum.SURVIVAL.value
+    await _at_war(async_session, vault, defender)
+    door = await _door(async_session, defender)
+    # Modes are paired by the launch path, so a survival target is only reachable from survival.
+    vault.vault_mode = vault_mode
+    defender.vault_mode = vault_mode
+    dweller.level = 50
+    dweller.strength = dweller.perception = dweller.endurance = 10
+    dweller.charisma = dweller.intelligence = dweller.agility = dweller.luck = 10
+    dweller.health = 1_000
+    dweller.max_health = 1_000
+    dweller_in_vault.room_id = door.id
+    dweller_in_vault.status = DwellerStatusEnum.WORKING
+    # The playtest's guard at 5 HP: any landed hit is more than what is left.
+    dweller_in_vault.health = 5
+    dweller_in_vault.max_health = 100
+    async_session.add(vault)
+    async_session.add(defender)
+    async_session.add(dweller)
+    async_session.add(dweller_in_vault)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await _resolve_now(async_session, launched.raid_id)
+    await raid_service.list_raids(async_session, vault.id)
+
+    raid = await raid_crud.get(async_session, launched.raid_id)
+    assert raid is not None
+    assert raid.casualties == {"attacker": [], "defender": [dweller_in_vault.display_name]}
+
+    await async_session.refresh(dweller_in_vault)
+    assert dweller_in_vault.is_dead == lethal
+    assert dweller_in_vault.health == (0 if lethal else 25)
+
+    notices = (
+        (
+            await async_session.execute(
+                select(Notification).where(
+                    Notification.user_id == defender_owner.id,
+                    Notification.notification_type == NotificationType.DWELLER_DIED,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(notices) == (1 if lethal else 0)
+    if lethal:
+        assert dweller_in_vault.death_cause == DeathCauseEnum.COMBAT
+        assert notices[0].from_dweller_id == dweller_in_vault.id
 
 
 async def test_a_second_raid_is_refused_while_one_is_in_the_field(

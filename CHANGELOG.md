@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.103.0 (2026-12-12)
+
+### Features
+
+* **raids:** settle the loot rules, gate the lethal launch, and let both sides watch the fight ([#1817](https://github.com/ElderEvil/falloutProject/issues/1817)) 03ff31e, closes #1809
+
+### Documentation
+
+* **deploy:** explain why the traefik forwarded-header block renders no flag ([#1818](https://github.com/ElderEvil/falloutProject/issues/1818)) be98eb8
+
 ## 3.102.7 (2026-12-12)
 
 ### Bug Fixes

@@ -802,6 +802,12 @@ describe('MapView', () => {
         .find((b) => b.text() === 'Ready to clear')!
         .trigger('click')
       expect(map(wrapper).props('matchingLocationIds')).toEqual(['mill'])
+      const chip = wrapper.get('[aria-label="Clear loot filter"]')
+      expect(chip.element.parentElement?.textContent).toContain('Steel')
+      await chip.trigger('click')
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['mill', 'other'])
+      wrapper.findComponent({ name: 'Select' }).vm.$emit('update:modelValue', 'Steel')
+      await flushPromises()
       mapStore.locations = mapStore.locations.slice(2)
       await flushPromises()
       expect(wrapper.find('[aria-label="Filter by possible loot"]').exists()).toBe(false)

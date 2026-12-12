@@ -395,16 +395,37 @@ function toggleReadyPlaces() {
   readyOnly.value = !readyOnly.value
 }
 
-const activeMapFilterCount = computed(
-  () =>
-    Number(activeSiteType.value !== null) +
-    Number(readyOnly.value) +
-    Number(lootFilter.value !== 'all')
-)
-
-function clearSiteTypeFilter() {
-  siteTypeFilter.value = null
-}
+const activeFilters = computed(() => {
+  const chips = []
+  if (activeSiteType.value)
+    chips.push({
+      label: activeSiteGroup.value?.label ?? activeSiteType.value,
+      icon: activeSiteGroup.value?.icon ?? 'mdi:filter-outline',
+      action: 'Clear site type filter',
+      clear: () => {
+        siteTypeFilter.value = null
+      },
+    })
+  if (lootFilter.value !== 'all')
+    chips.push({
+      label: lootFilter.value,
+      icon: 'mdi:package-variant-closed-check',
+      action: 'Clear loot filter',
+      clear: () => {
+        lootFilter.value = 'all'
+      },
+    })
+  if (readyOnly.value)
+    chips.push({
+      label: 'Ready to clear',
+      icon: 'mdi:flag-checkered',
+      action: 'Clear ready-to-clear filter',
+      clear: () => {
+        readyOnly.value = false
+      },
+    })
+  return chips
+})
 
 function clearMapFilters() {
   siteTypeFilter.value = null
@@ -766,7 +787,7 @@ const hasNoData = computed(
               :fog-disabled="fogDisabled"
               :site-type-filter="activeSiteType"
               :matching-location-ids="matchingLocationIds"
-              :active-filter-count="activeMapFilterCount"
+              :active-filter-count="activeFilters.length"
               :selected-marker-id="selectedMarkerId"
               @update:selected-marker-id="selectedMarkerId = $event"
               @marker-click="handleMarkerClick"
@@ -833,46 +854,25 @@ const hasNoData = computed(
                     Ready to clear
                   </Button>
                   <div
-                    v-if="activeMapFilterCount"
+                    v-if="activeFilters.length"
                     class="flex flex-wrap items-center gap-1.5 sm:ml-auto"
                     aria-live="polite"
                   >
                     <span
-                      v-if="activeSiteType"
+                      v-for="chip in activeFilters"
+                      :key="chip.action"
                       class="inline-flex h-6 items-center gap-1 rounded-full border border-theme-primary/40 bg-surface-sunken pl-2 pr-1 text-xs text-theme-primary"
                     >
-                      <Icon
-                        :icon="activeSiteGroup?.icon ?? 'mdi:filter-outline'"
-                        class="size-3.5"
-                        :ariaHidden="true"
-                      />
-                      {{ activeSiteGroup?.label ?? activeSiteType }}
+                      <Icon :icon="chip.icon" class="size-3.5" :ariaHidden="true" />
+                      {{ chip.label }}
                       <Button
                         variant="ghost"
                         size="icon-xs"
                         type="button"
                         class="inline-flex size-4 items-center justify-center rounded-full text-theme-primary/70 transition-colors hover:bg-theme-primary/20 hover:text-theme-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-theme-primary"
-                        aria-label="Clear site type filter"
-                        title="Clear site type filter"
-                        @click="clearSiteTypeFilter"
-                      >
-                        <Icon icon="mdi:close" class="size-3" :ariaHidden="true" />
-                      </Button>
-                    </span>
-                    <span
-                      v-if="readyOnly"
-                      class="inline-flex h-6 items-center gap-1 rounded-full border border-theme-primary/40 bg-surface-sunken pl-2 pr-1 text-xs text-theme-primary"
-                    >
-                      <Icon icon="mdi:flag-checkered" class="size-3.5" :ariaHidden="true" />
-                      Ready to clear
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        type="button"
-                        class="inline-flex size-4 items-center justify-center rounded-full text-theme-primary/70 transition-colors hover:bg-theme-primary/20 hover:text-theme-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-theme-primary"
-                        aria-label="Clear ready-to-clear filter"
-                        title="Clear ready-to-clear filter"
-                        @click="readyOnly = false"
+                        :aria-label="chip.action"
+                        :title="chip.action"
+                        @click="chip.clear"
                       >
                         <Icon icon="mdi:close" class="size-3" :ariaHidden="true" />
                       </Button>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
+import { createCabinet, createLocation } from '../../helpers/mapFixtures'
 import { Progress } from '@/core/components/ui/progress'
 import CollectibleSetsPanel from '@/modules/map/components/CollectibleSetsPanel.vue'
 
@@ -25,6 +26,21 @@ const sets = [
 ]
 
 describe('CollectibleSetsPanel', () => {
+  it('links only discovered missing pieces to their corresponding sites', async () => {
+    const site = createLocation({ name: 'Poseidon Energy' })
+    const locations = [
+      site,
+      createLocation({ id: 'claimed' }),
+      createLocation({ id: 'hidden', name: 'Secret', is_unlocked: false }),
+    ]
+    const wrapper = mount(CollectibleSetsPanel, { props: { sets: [createCabinet()], locations } })
+    expect(wrapper.text()).not.toContain('Secret')
+    expect(wrapper.findAll('button')).toHaveLength(1)
+    expect(wrapper.get('button').text()).toContain(site.name)
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('locate')).toEqual([[site]])
+  })
+
   it('shows each set progress and marks a completed set as active', () => {
     const wrapper = mount(CollectibleSetsPanel, { props: { sets, locations: [] } })
 

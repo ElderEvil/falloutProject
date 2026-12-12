@@ -1,4 +1,5 @@
 import type {
+  CollectibleSetProgressRead,
   ExpeditionSiteMarkerRead,
   VaultMarkerRead,
   WastelandLocationWithDwellers,
@@ -50,5 +51,46 @@ export function createSite(
     cooldown_remaining_seconds: 0,
     block_reason: null,
     ...overrides,
+  }
+}
+
+export function createCabinet(): CollectibleSetProgressRead {
+  return {
+    set: 'bobbleheads',
+    name: 'Full Cabinet',
+    held: 1,
+    required: 7,
+    active: false,
+    bonus_label: '+5% production',
+    items: [
+      {
+        key: 'strength',
+        name: 'Strength Bobblehead',
+        image: 'strength.png',
+        found: false,
+        location_id: 'loc-1',
+      },
+      {
+        key: 'luck',
+        name: 'Luck Bobblehead',
+        image: 'luck.png',
+        found: true,
+        location_id: 'claimed',
+      },
+      {
+        key: 'agility',
+        name: 'Agility Bobblehead',
+        image: 'agility.png',
+        found: false,
+        location_id: 'hidden',
+      },
+      {
+        key: 'perception',
+        name: 'Perception Bobblehead',
+        image: 'perception.png',
+        found: false,
+        location_id: null,
+      },
+    ],
   }
 }

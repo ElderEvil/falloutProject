@@ -22,7 +22,7 @@ const props = withDefaults(
     /** Survival vaults can kill raiders; standard vaults only wound them. */
     lethal?: boolean
     /** The server's loot terms, so the sheet never invents numbers or an item name. */
-    loot?: { pct: number; max: number; itemName: string } | null
+    loot?: { pct: number; min: number; max: number; itemName: string } | null
   }>(),
   { partyLoading: false, busy: false, error: null, maxParty: 3, durationMinutes: 30, lethal: true }
 )
@@ -76,7 +76,7 @@ const target = computed(() =>
 /** Caps are a transfer in both modes; the junk is survival's payment for real death. */
 const payout = computed(() => {
   const caps = props.loot
-    ? `${props.loot.pct}% of their caps, up to ${props.loot.max}`
+    ? `${props.loot.pct}% of their caps, ${props.loot.min}–${props.loot.max}`
     : 'a share of their caps'
   if (!props.lethal) return `Caps only — ${caps}.`
   const item = props.loot?.itemName ?? 'one salvage item'

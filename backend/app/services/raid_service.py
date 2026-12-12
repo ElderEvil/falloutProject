@@ -56,6 +56,14 @@ logger = logging.getLogger(__name__)
 _RAID_UNAVAILABLE = AWAY_STATUSES | {DwellerStatusEnum.FIGHTING}
 
 
+def loot_carrier(raid: Raid) -> str | None:
+    """Name on the journal's loot entry, so the read and the notice agree without a column."""
+    for entry in reversed(raid.journal or []):
+        if entry.get("kind") == "loot":
+            return str(entry.get("carrier") or "") or None
+    return None
+
+
 class RaidService:
     """Launch, settle and read war raids."""
 
@@ -388,6 +396,17 @@ class RaidService:
         loot_taken, loot_credited, item_granted = await self._award_loot(
             db_session, raid, attacker, defender, storage, won=won
         )
+        if item_granted and (carrier := self._pick_carrier(attacker_alive, locked)):
+            # The scrap is salvage the party hauls home, never a transfer out of the defender's
+            # stores: name the raider who carried it and put that in the replay.
+            journal.append(
+                {
+                    "kind": "loot",
+                    "side": "challenger",
+                    "carrier": carrier,
+                    "message": f"{carrier} carries {raid.loot_item_name} home from Vault {defender.number}.",
+                }
+            )
         await self._restore_survivors(db_session, attacker_alive, locked, attacker.id)
         # The shield starts when the raid lands, not when it is announced: a vault gets one beating
         # and then six hours of quiet, whatever the result.
@@ -482,6 +501,15 @@ class RaidService:
             if member["dweller_id"] in valid["defender"] and member["dweller_id"] not in dead["defender"]
         ]
         return attacker_alive, defender_alive, casualties
+
+    def _pick_carrier(self, alive: list[dict[str, Any]], locked: dict[str, Dweller]) -> str | None:
+        """The least healthy survivor hauls the salvage; the fit ones keep their guard up."""
+        candidates = [
+            (locked[member["dweller_id"]].health, order, member["name"])
+            for order, member in enumerate(alive)
+            if member["dweller_id"] in locked
+        ]
+        return min(candidates)[2] if candidates else None
 
     async def _award_loot(
         self,
@@ -633,10 +661,12 @@ class RaidService:
         won = raid.outcome == "attacker"
         losses = len((raid.casualties or {}).get("attacker", []))
         fate = "lost" if attacker.vault_mode == VaultModeEnum.SURVIVAL.value else "wounded"
+        carrier = loot_carrier(raid)
         if won:
             message = (
                 f"Your raid on Vault {defender.number} returned {raid.loot_credited} caps"
                 + (f" and one {raid.loot_item_name}" if raid.item_granted else "")
+                + (f", carried home by {carrier}" if carrier else "")
                 + f"; {losses} raider(s) {fate}."
             )
         else:
@@ -689,6 +719,7 @@ class RaidService:
             outcome=raid.outcome,
             loot_caps=raid.loot_taken if incoming else raid.loot_credited,
             loot_item=raid.loot_item_name if (not incoming and raid.item_granted) else None,
+            loot_carrier=loot_carrier(raid),
             casualties=(raid.casualties or {}).get("defender" if incoming else "attacker", []),
             journal=raid.journal,
             created_at=raid.created_at,

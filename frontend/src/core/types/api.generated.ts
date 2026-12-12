@@ -12091,6 +12091,8 @@ export interface components {
             loot_caps: number;
             /** Loot Item */
             loot_item?: string | null;
+            /** Loot Carrier */
+            loot_carrier?: string | null;
             /**
              * Casualties
              * @default []

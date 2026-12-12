@@ -511,6 +511,7 @@ watch(vaultId, async () => {
         envoyStore.config
           ? {
               pct: envoyStore.config.raid_loot_pct,
+              min: envoyStore.config.raid_loot_min,
               max: envoyStore.config.raid_loot_max,
               itemName: envoyStore.config.raid_item_name,
             }

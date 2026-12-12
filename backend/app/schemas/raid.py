@@ -31,6 +31,8 @@ class RaidRead(BaseModel):
     outcome: str | None = None
     loot_caps: int = 0
     loot_item: str | None = None
+    # Who carried the item home; only a survival win has one.
+    loot_carrier: str | None = None
     casualties: list[str] = []
     journal: list[dict[str, Any]] | None = None
     created_at: OptionalUTCDateTimeJSON = None

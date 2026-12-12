@@ -52,7 +52,9 @@ function detail(raid: Raid): string {
   }
   const parts: string[] = []
   if (raid.loot_caps > 0) parts.push(`${raid.loot_caps} caps`)
-  if (raid.loot_item) parts.push(raid.loot_item)
+  // The salvage is carried home by a raider, not conjured into storage: say who.
+  if (raid.loot_item)
+    parts.push(raid.loot_carrier ? `${raid.loot_item} (${raid.loot_carrier})` : raid.loot_item)
   if (raid.casualties.length) parts.push(`Lost: ${raid.casualties.join(', ')}`)
   return parts.length ? parts.join(' · ') : 'No losses'
 }

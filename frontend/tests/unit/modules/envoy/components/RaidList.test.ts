@@ -17,6 +17,7 @@ function raid(overrides: Partial<Raid> = {}): Raid {
     outcome: null,
     loot_caps: 0,
     loot_item: null,
+    loot_carrier: null,
     casualties: [],
     journal: null,
     created_at: '2026-01-04T00:00:00Z',
@@ -57,6 +58,24 @@ describe('RaidList', () => {
     expect(text).toContain('YOUR VAULT WAS RAIDED')
     expect(text).toContain('120 caps')
     expect(text).toContain('Lost: Ada')
+  })
+
+  it('names the raider who carried the salvage home', () => {
+    const wrapper = mount(RaidList, {
+      props: {
+        raids: [
+          raid({
+            status: 'RESOLVED',
+            outcome: 'attacker',
+            loot_caps: 100,
+            loot_item: 'Scrap Metal',
+            loot_carrier: 'Ada',
+          }),
+        ],
+      },
+    })
+
+    expect(wrapper.text()).toContain('Scrap Metal (Ada)')
   })
 
   it('reads a lost outgoing raid and calls out no losses', () => {

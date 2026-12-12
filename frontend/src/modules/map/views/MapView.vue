@@ -244,7 +244,7 @@ const raidRoster = computed(() => dwellerStore.allDwellers.filter(canDepartToWas
 const raidLimits = ref<{
   maxParty: number
   durationMinutes: number
-  loot: { pct: number; max: number; itemName: string }
+  loot: { pct: number; min: number; max: number; itemName: string }
 } | null>(null)
 
 async function loadRaidLimits(id: string): Promise<void> {
@@ -256,6 +256,7 @@ async function loadRaidLimits(id: string): Promise<void> {
       durationMinutes: config.raid_duration_minutes,
       loot: {
         pct: config.raid_loot_pct,
+        min: config.raid_loot_min,
         max: config.raid_loot_max,
         itemName: config.raid_item_name,
       },

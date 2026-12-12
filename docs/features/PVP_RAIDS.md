@@ -27,6 +27,8 @@
 4. 30 minutes of travel. The defender gets a `COMBAT_STARTED` notice the moment it launches and can
    prepare: swap the door guards, heal, recall a raid of their own.
 5. Settlement in the game tick: loot, wounds, journal, `COMBAT_VICTORY` / `COMBAT_DEFEAT` to both.
+   The scrap is salvage the party hauls home — never a transfer out of the defender's stores — so
+   the surviving raider who carried it is named in the result and in the replay.
 6. Replay from the raid list.
 
 ## Vault modes
@@ -36,7 +38,7 @@
 | **Can raid** | STANDARD only | SURVIVAL only |
 | **Wounds** | Floored at 25 % of max HP | Real; **death is permanent** |
 | **Loot** | Caps only | Caps **plus** one scrap item (skipped when storage is full) |
-| **Loot rule** | 10 % of the defender's caps, floor 25, cap 500 | same |
+| **Loot rule** | 10 % of the defender's caps, floor 100, cap 500 | same |
 
 Mode is chosen at vault creation and cannot change, so this rule is stable: a survival vault never
 meets a standard vault in a raid.

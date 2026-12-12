@@ -351,6 +351,33 @@ async def test_a_wiped_raiding_party_loses_and_takes_no_loot(
     assert defender.bottle_caps == 5_000
 
 
+async def test_the_loot_quote_floors_at_a_hundred_caps(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+) -> None:
+    """Ten percent of a small vault would be a sad handful; the floor is the point of a raid."""
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+    vault.bottle_caps = 5_000
+    defender.bottle_caps = 300
+    async_session.add(vault)
+    async_session.add(defender)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    raid = await raid_crud.get(async_session, launched.raid_id)
+    assert raid is not None
+    assert raid.loot_quoted == 100
+
+    await _resolve_now(async_session, launched.raid_id)
+    resolved = (await raid_service.list_raids(async_session, vault.id))[0]
+    assert resolved.loot_caps == 100
+
+
 async def test_a_standard_win_pays_caps_and_no_junk(
     async_session: AsyncSession,
     vault: Vault,
@@ -413,6 +440,21 @@ async def test_a_survival_win_pays_one_junk_with_the_caps(
     assert resolved.loot_item == "Scrap Metal"
     result = await async_session.execute(select(Junk).where(Junk.storage_id == storage.id))
     assert len(result.scalars().all()) == 1
+
+    # The party hauls the salvage home: a surviving raider carries it, and the replay says so.
+    assert resolved.loot_carrier == f"{dweller.first_name} {dweller.last_name or ''}".strip()
+    loot_line = [entry for entry in resolved.journal or [] if entry.get("kind") == "loot"]
+    assert len(loot_line) == 1
+    assert loot_line[0]["carrier"] == resolved.loot_carrier
+    assert "carries Scrap Metal home" in loot_line[0]["message"]
+
+    told = await async_session.execute(
+        select(Notification).where(
+            Notification.user_id == vault.user_id,
+            Notification.notification_type == NotificationType.COMBAT_VICTORY,
+        )
+    )
+    assert any("carried home by" in notice.message for notice in told.scalars().all())
 
 
 async def test_hard_delete_is_refused_while_a_raid_is_in_the_field(

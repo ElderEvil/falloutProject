@@ -19,7 +19,7 @@ function dweller(id: string, name: string): DwellerShort {
 
 const roster = ['Ada', 'Bram', 'Cora', 'Dax'].map((name, index) => dweller(`d${index + 1}`, name))
 const signal = { number: 42, owner_username: 'bravo' }
-const loot = { pct: 10, max: 500, itemName: 'Scrap Metal' }
+const loot = { pct: 10, min: 100, max: 500, itemName: 'Scrap Metal' }
 const ACK = 'I understand this raid can kill dwellers permanently'
 
 // The sheet seeds its party when it opens, so mount it closed and open it in the test.
@@ -50,7 +50,7 @@ describe('RaidDialog', () => {
     const wrapper = await mountDialog({ lethal: true, loot })
 
     expect(wrapper.text()).toContain('LETHAL RAID')
-    expect(wrapper.text()).toContain('Caps plus Scrap Metal — 10% of their caps, up to 500.')
+    expect(wrapper.text()).toContain('Caps plus Scrap Metal — 10% of their caps, 100–500.')
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeDefined()
 
     await wrapper.get(`[role="switch"]`).trigger('click')
@@ -74,7 +74,7 @@ describe('RaidDialog', () => {
   it('launches a standard raid straight away and quotes caps only', async () => {
     const wrapper = await mountDialog({ lethal: false, loot })
 
-    expect(wrapper.text()).toContain('Caps only — 10% of their caps, up to 500.')
+    expect(wrapper.text()).toContain('Caps only — 10% of their caps, 100–500.')
     expect(wrapper.text()).not.toContain('LETHAL RAID')
     expect(wrapper.find('[role="switch"]').exists()).toBe(false)
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeUndefined()

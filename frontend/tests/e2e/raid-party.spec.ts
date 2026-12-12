@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { json, mockApi } from './support/api'
-import { standardApi } from './support/data'
+import { standardApi, VAULT } from './support/data'
 import { seedSessionBeforeLoad } from './support/session'
 
 test('a large raid party roster stays usable on a phone', async ({ page }) => {
@@ -20,6 +20,7 @@ test('a large raid party roster stays usable on a phone', async ({ page }) => {
     page,
     standardApi({
       extra: [
+        { path: '/api/v1/vaults/vault-1', reply: json({ ...VAULT, vault_mode: 'survival' }) },
         { path: '/api/v1/system/features', reply: json({ vault_diplomacy: true }) },
         { path: '/api/v1/dwellers/vault/vault-1/', reply: json(roster) },
         {
@@ -45,6 +46,8 @@ test('a large raid party roster stays usable on a phone', async ({ page }) => {
   const send = sheet.getByRole('button', { name: 'SEND RAID' })
   await expect(sheet).toContainText('3 / 3 selected')
   await expect(send).toBeInViewport({ ratio: 1 })
+  await expect(send).toBeDisabled()
+  await sheet.getByRole('switch', { name: /kill dwellers permanently/ }).click()
   await send.click({ trial: true, timeout: 3000 })
   await sheet.getByRole('searchbox', { name: 'Search raid roster' }).fill('scout 29')
   await sheet.getByRole('button', { name: 'Remove Scout 1 from party' }).click()

@@ -3,7 +3,7 @@
 import logging
 import math
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -34,12 +34,12 @@ from app.models.room import Room
 from app.models.storage import Storage
 from app.models.vault import Vault
 from app.models.vault_relation import VaultRelation
-from app.schemas.raid import RaidRead, RaidReconRead
+from app.schemas.raid import RaidRead
 from app.services.dweller_service import dweller_service
 from app.services.family.death_service import death_service
 from app.services.notification_service import NotificationService
 from app.services.pvp.resolver import resolve_fight
-from app.services.pvp.snapshots import POWER_BANDS, build_snapshot, select_party
+from app.services.pvp.snapshots import build_snapshot, guard_report, select_party
 from app.services.room_assignment_policy import calculate_room_capacity
 from app.services.vault.economy import deposit_caps, withdraw_caps
 from app.utils.exceptions import (
@@ -52,6 +52,9 @@ from app.utils.item_factory import build_junk
 from app.utils.pvp_targets import raid_block_reason
 from app.utils.time import utcnow
 from app.utils.vault_slots import discovered_slot, slot_coords
+
+if TYPE_CHECKING:
+    from app.schemas.raid import RaidReconRead
 
 logger = logging.getLogger(__name__)
 
@@ -182,15 +185,7 @@ class RaidService:
 
         await self._check_eligibility(db_session, attacker, defender)
         guards, _ = await self._select_defenders(db_session, defender)
-        if not guards:
-            return RaidReconRead(band="unguarded", min_power=None, max_power_exclusive=None)
-        band = build_snapshot(defender, guards)["power_band"]
-        ceiling = None
-        for floor, name in POWER_BANDS:
-            if name == band:
-                return RaidReconRead(band=band, min_power=floor, max_power_exclusive=ceiling)
-            ceiling = floor
-        return RaidReconRead(band=band, min_power=None, max_power_exclusive=ceiling)
+        return guard_report(defender, guards)
 
     @staticmethod
     async def _check_eligibility(db_session: AsyncSession, attacker: Vault, defender: Vault) -> None:

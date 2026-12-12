@@ -12,6 +12,9 @@ const props = defineProps<{
   ariaLabel?: string
   /** Kebab alias so `:aria-label` template usage typechecks; Vue camelizes it onto ariaLabel. */
   'aria-label'?: string
+  ariaDescribedby?: string
+  /** Kebab alias for the same reason as aria-label. */
+  'aria-describedby'?: string
 }>()
 
 const emit = defineEmits<{
@@ -34,19 +37,24 @@ function switchElement(): HTMLElement | undefined {
   return next instanceof HTMLElement ? next : undefined
 }
 
-function applyAriaLabel() {
-  const label = props.ariaLabel
+function applyAria(name: 'aria-label' | 'aria-describedby', value: string | undefined) {
   if (switchEl === undefined) return
-  if (label === undefined) switchEl.removeAttribute('aria-label')
-  else switchEl.setAttribute('aria-label', label)
+  if (value === undefined) switchEl.removeAttribute(name)
+  else switchEl.setAttribute(name, value)
+}
+
+/** Both ARIA props are applied imperatively: Reka only forwards its own $attrs. */
+function applyAriaAttributes() {
+  applyAria('aria-label', props.ariaLabel ?? props['aria-label'])
+  applyAria('aria-describedby', props.ariaDescribedby ?? props['aria-describedby'])
 }
 
 let switchEl: HTMLElement | undefined
 onMounted(() => {
   switchEl = switchElement()
-  applyAriaLabel()
+  applyAriaAttributes()
 })
-watch(() => props.ariaLabel, applyAriaLabel)
+watch(() => [props.ariaLabel, props.ariaDescribedby], applyAriaAttributes)
 </script>
 
 <template>

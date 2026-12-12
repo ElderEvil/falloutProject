@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -41,11 +41,16 @@ function seed(): void {
 
 watch(
   () => props.open,
-  (open) => {
+  async (open) => {
     touched = false
     selectedIds.value = []
     lethalAcknowledged.value = false
-    if (open) seed()
+    if (!open) return
+    seed()
+    if (!props.lethal) return
+    // Focus the gate, not SEND RAID: the raid would otherwise be one Enter away.
+    await nextTick()
+    document.getElementById('raid-lethal-ack')?.focus()
   }
 )
 
@@ -84,6 +89,20 @@ const payout = computed(() => {
   return `Caps plus one ${item} if storage has room — ${caps}.`
 })
 
+const sendDisabled = computed(
+  () =>
+    props.busy ||
+    props.partyLoading ||
+    !party.value.length ||
+    (props.lethal && !lethalAcknowledged.value)
+)
+
+/** The acknowledgement is a decision, not decoration: no confirm path may skip it. */
+function send(): void {
+  if (sendDisabled.value) return
+  emit('confirm', [...party.value])
+}
+
 function close(): void {
   emit('update:open', false)
 }
@@ -120,7 +139,11 @@ function close(): void {
         >
           {{ lethal ? 'LETHAL RAID' : 'TERMS' }}
         </p>
-        <p class="mt-2 text-sm leading-6 text-theme-primary/80">
+        <p
+          :id="lethal ? 'raid-lethal-terms' : undefined"
+          :role="lethal ? 'alert' : undefined"
+          class="mt-2 text-sm leading-6 text-theme-primary/80"
+        >
           Your raiders leave their posts for {{ durationMinutes }} minutes. The defenders at the
           door take the hit first.
           <template v-if="lethal">
@@ -133,8 +156,10 @@ function close(): void {
         </p>
         <div v-if="lethal" class="mt-3 flex items-center gap-3">
           <Switch
+            id="raid-lethal-ack"
             :checked="lethalAcknowledged"
             aria-label="I understand this raid can kill dwellers permanently"
+            aria-describedby="raid-lethal-terms"
             @update:checked="lethalAcknowledged = $event"
           />
           <span class="text-sm text-theme-primary">I understand dwellers can die permanently.</span>
@@ -165,9 +190,9 @@ function close(): void {
         cancel-label="CANCEL"
         confirm-label="SEND RAID"
         confirm-icon="mdi:sword-cross"
-        :confirm-disabled="busy || partyLoading || !party.length || (lethal && !lethalAcknowledged)"
+        :confirm-disabled="sendDisabled"
         @cancel="close"
-        @confirm="emit('confirm', [...party])"
+        @confirm="send"
       />
     </template>
   </TerminalModal>

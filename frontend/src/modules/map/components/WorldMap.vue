@@ -67,7 +67,8 @@ interface Props {
   groupColors?: boolean
   fogDisabled?: boolean
   siteTypeFilter?: string | null
-  readyLocationIds?: string[] | null
+  activeFilterCount?: number
+  matchingLocationIds?: string[] | null
   selectedMarkerId: string | null
 }
 
@@ -81,7 +82,7 @@ const props = withDefaults(defineProps<Props>(), {
   groupColors: true,
   fogDisabled: false,
   siteTypeFilter: null,
-  readyLocationIds: null,
+  matchingLocationIds: null,
 })
 
 const emit = defineEmits<{
@@ -103,15 +104,15 @@ const emit = defineEmits<{
 // The index stays known-only. The SVG shows known markers plus dimmed "?" hint
 // pins, but only where the derived fog of war has been explored — fogged tiles
 // reveal nothing. The home vault is always revealed.
-const readyIds = computed(() =>
-  props.readyLocationIds === null ? null : new Set(props.readyLocationIds)
+const matchingIds = computed(() =>
+  props.matchingLocationIds === null ? null : new Set(props.matchingLocationIds)
 )
-const matchesReadyFilter = (loc: WastelandLocationWithDwellers) =>
-  readyIds.value === null ||
+const matchesLocationFilter = (loc: WastelandLocationWithDwellers) =>
+  matchingIds.value === null ||
   loc.type === 'home_vault' ||
-  (isKnownLocation(loc) && readyIds.value.has(loc.id))
+  (isKnownLocation(loc) && matchingIds.value.has(loc.id))
 const knownLocations = computed(() =>
-  props.locations.filter((loc) => isKnownLocation(loc) && matchesReadyFilter(loc))
+  props.locations.filter((loc) => isKnownLocation(loc) && matchesLocationFilter(loc))
 )
 // Home is never hidden by either filter, so an empty site-filtered list means
 // every other place is filtered out. The map keeps showing home; tell the
@@ -120,7 +121,7 @@ const siteFilteredKnownLocations = computed(() =>
   knownLocations.value.filter((loc) => matchesSiteTypeFilter(loc, props.siteTypeFilter))
 )
 const filtersHideOtherPlaces = computed(() => {
-  if (props.siteTypeFilter === null && props.readyLocationIds === null) return false
+  if (props.siteTypeFilter === null && props.matchingLocationIds === null) return false
   return siteFilteredKnownLocations.value.every((loc) => loc.type === 'home_vault')
 })
 
@@ -163,9 +164,9 @@ function isExploredCoord(coord: { coord_x: number; coord_y: number }): boolean {
 // downstream stay unchanged.
 const visibleLocations = computed(() => {
   const filtered = props.locations.filter(
-    (loc) => matchesSiteTypeFilter(loc, props.siteTypeFilter) && matchesReadyFilter(loc)
+    (loc) => matchesSiteTypeFilter(loc, props.siteTypeFilter) && matchesLocationFilter(loc)
   )
-  return props.fogDisabled || readyIds.value !== null
+  return props.fogDisabled || matchingIds.value !== null
     ? filtered
     : filtered.filter(
         (loc) => !(loc.type === 'visited' && loc.dwellers.length < 2) && isExploredCoord(loc)
@@ -419,7 +420,7 @@ const markerScale = computed(() => 1 / Math.sqrt(zoom.value))
 const renderedLocations = computed(() =>
   visibleLocations.value.filter(
     (loc) =>
-      readyIds.value !== null ||
+      matchingIds.value !== null ||
       isMarkerVisible(
         {
           type: loc.type,
@@ -447,6 +448,11 @@ const selectedMarkerId = computed<string | null>({
 const { hasDragMoved, onLocationClick, onVaultClick, onSiteClick, onPanelMarkerSelect } =
   useMarkerSelection(selectedMarkerId, focusOnMarker, emit)
 
+function openCollectibleSite(location: WastelandLocationWithDwellers) {
+  if (!siteFilteredKnownLocations.value.includes(location)) emit('clear-filters')
+  onPanelMarkerSelect({ kind: 'location', data: location })
+}
+
 // Build the jump list from map-visible data before zoom decluttering and clustering.
 const jumpGroups = computed(() =>
   [
@@ -467,17 +473,21 @@ const jumpGroups = computed(() =>
       })),
     },
     {
-      label: 'Uncleared',
-      items: [
-        ...visibleLocations.value
-          .filter(
-            (loc) => isKnownLocation(loc) && loc.clear_state?.clearable && !loc.clear_state.cleared
-          )
-          .map((loc) => ({ id: `loc-${loc.id}`, name: loc.name, point: loc })),
-        ...props.expeditionSites
-          .filter((site) => !site.cleared)
-          .map((site) => ({ id: `site-${site.id}`, name: site.name, point: site })),
-      ],
+      label: matchingIds.value ? 'Matching places' : 'Uncleared places',
+      items: visibleLocations.value
+        .filter(
+          (loc) =>
+            loc.type !== 'home_vault' &&
+            isKnownLocation(loc) &&
+            (matchingIds.value || (loc.clear_state?.clearable && !loc.clear_state.cleared))
+        )
+        .map((loc) => ({ id: `loc-${loc.id}`, name: loc.name, point: loc })),
+    },
+    {
+      label: 'Uncleared expeditions',
+      items: props.expeditionSites
+        .filter((site) => !site.cleared)
+        .map((site) => ({ id: `site-${site.id}`, name: site.name, point: site })),
     },
   ].filter((group) => group.items.length)
 )
@@ -1010,7 +1020,7 @@ function handleTouchEnd(event: TouchEvent) {
       :expedition-sites="expeditionSites"
       :place-groups="mapStore.placeGroups"
       :site-type-filter="siteTypeFilter"
-      :active-filter-count="Number(siteTypeFilter !== null) + Number(readyLocationIds !== null)"
+      :active-filter-count="activeFilterCount"
       :selected-marker-id="selectedMarkerId"
       :has-sets="mapStore.collectibleSets.length > 0"
       @marker-select="onPanelMarkerSelect"
@@ -1021,7 +1031,11 @@ function handleTouchEnd(event: TouchEvent) {
       >
       <template #legend><MapLegend /></template>
       <template v-if="mapStore.collectibleSets.length > 0" #sets>
-        <CollectibleSetsPanel :sets="mapStore.collectibleSets" />
+        <CollectibleSetsPanel
+          :sets="mapStore.collectibleSets"
+          :locations="locations"
+          @locate="openCollectibleSite"
+        />
       </template>
     </MarkerListPanel>
   </div>

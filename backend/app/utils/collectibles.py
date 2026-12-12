@@ -14,6 +14,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from app.core.enums import SPECIAL_STATS
 from app.utils.place_groups import get_place_group, group_for_place_name, trade_entry
@@ -271,15 +272,36 @@ def set_bonus_multiplier(bonus_type: str, held_keys: Iterable[str]) -> float:
     return multiplier
 
 
-def set_progress(held_keys: Iterable[str], *, enabled: bool) -> list[dict[str, Any]]:
+def set_progress(
+    held_keys: Iterable[str], *, enabled: bool, discovered: Mapping[str, UUID] | None = None
+) -> list[dict[str, Any]]:
     """Per-set progress rows for the wire; a bonus is active only while the feature is enabled."""
-    held = set_held_counts(held_keys)
+    keys = set(held_keys)
+    held = set_held_counts(keys)
+    sites = discovered or {}
+    rewards = {
+        PRODUCTION_PCT: "+{}% production",
+        EXPEDITION_LOOT_PCT: "+{}% expedition caps",
+        MAGAZINE_BOON_INCREMENT: "+{} SPECIAL per magazine",
+    }
     return [
         {
             "set": definition["set"],
             "name": definition["name"],
             "held": held[definition["set"]],
             "required": definition["required"],
+            "bonus_label": rewards[definition["bonus"]["type"]].format(definition["bonus"]["value"]),
+            "items": [
+                {
+                    "key": entry["key"],
+                    "name": entry["name"],
+                    "image": entry["image"],
+                    "found": entry["key"] in keys,
+                    "location_id": None if entry["key"] in keys else sites.get(normalize_place_name(entry["location"])),
+                }
+                for entry in load_collectibles()
+                if entry["set"] == definition["set"]
+            ],
             "active": enabled and held[definition["set"]] >= definition["required"],
         }
         for definition in load_sets()

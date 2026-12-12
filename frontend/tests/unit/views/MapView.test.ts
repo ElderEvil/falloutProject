@@ -168,7 +168,7 @@ describe('MapView', () => {
               'siteTypeFilter',
               'selectedMarkerId',
               'fogDisabled',
-              'readyLocationIds',
+              'matchingLocationIds',
             ],
             emits: [
               'marker-click',
@@ -642,6 +642,22 @@ describe('MapView', () => {
       expect(detail(wrapper).props('dwellers')).toHaveLength(1)
     })
 
+    it.each(['salvage', 'trade'])(
+      'loads an uncached roster for a %s destination',
+      async (action) => {
+        const site = { ...mockLocation, action }
+        seed([site])
+        vi.spyOn(useVaultStore(), 'ensureVaultLoaded').mockResolvedValue(undefined)
+        const roster = vi
+          .spyOn(useDwellerStore().filter, 'fetchDwellersByVault')
+          .mockResolvedValue(undefined)
+        const wrapper = await mountReady()
+        map(wrapper).vm.$emit('marker-click', { kind: 'location', data: site })
+        await flushPromises()
+        expect(roster).toHaveBeenCalledWith('vault-1')
+      }
+    )
+
     it('refreshes the dweller roster even when cached candidates already exist', async () => {
       const clearable = mountWithClearable()
       const { filter } = useDwellerStore()
@@ -768,6 +784,30 @@ describe('MapView', () => {
   })
 
   describe('map opportunity counters', () => {
+    it('intersects possible loot with ready sites and resets stale loot on refresh', async () => {
+      const roll = { item_type: 'junk', junk_types: ['steel'], weapon_types: [], rarity: 'common' }
+      const steel = { ...readyState, loot_preview: [roll, roll] }
+      seed([
+        { ...mockLocation, id: 'mill', clear_state: steel },
+        { ...mockLocation, id: 'busy', dispatch_in_progress: true, clear_state: steel },
+        { ...mockLocation, id: 'hidden', is_unlocked: false, clear_state: steel },
+        { ...mockLocation, id: 'other', clear_state: readyState },
+      ])
+      const wrapper = await mountReady()
+      wrapper.findComponent({ name: 'Select' }).vm.$emit('update:modelValue', 'Steel')
+      await flushPromises()
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['mill', 'busy'])
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'Ready to clear')!
+        .trigger('click')
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['mill'])
+      mapStore.locations = mapStore.locations.slice(2)
+      await flushPromises()
+      expect(wrapper.find('[aria-label="Filter by possible loot"]').exists()).toBe(false)
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['other'])
+    })
+
     it('counts dispatched parties once and excludes unavailable places from ready sites', async () => {
       seed([
         { ...mockLocation, id: 'ready', clear_state: readyState },
@@ -798,10 +838,10 @@ describe('MapView', () => {
       expect(wrapper.find('.world-map-stub').text()).not.toContain('Parties out')
       expect(parties.text()).toContain('2')
       await ready.trigger('click')
-      expect(map(wrapper).props('readyLocationIds')).toEqual(['ready', 'reset'])
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['ready', 'reset'])
       expect(ready.attributes('aria-pressed')).toBe('true')
       await ready.trigger('click')
-      expect(map(wrapper).props('readyLocationIds')).toBeNull()
+      expect(map(wrapper).props('matchingLocationIds')).toBeNull()
     })
 
     it('makes the header counters actionable', async () => {
@@ -814,11 +854,11 @@ describe('MapView', () => {
 
       await wrapper.get('[aria-label="Filter ready places: 1"]').trigger('click')
       await flushPromises()
-      expect(map(wrapper).props('readyLocationIds')).toEqual(['ready'])
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['ready'])
 
       await wrapper.get('[aria-label="Clear ready filter: 1"]').trigger('click')
       await flushPromises()
-      expect(map(wrapper).props('readyLocationIds')).toBeNull()
+      expect(map(wrapper).props('matchingLocationIds')).toBeNull()
       wrapper.unmount()
     })
   })
@@ -889,11 +929,11 @@ describe('MapView', () => {
 
     it('combines the ready filter with a site type and shows removable chips', async () => {
       const wrapper = await mountWithReadyFilter()
-      expect(worldMapProps(wrapper).readyLocationIds).not.toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).not.toBeNull()
       wrapper.findComponent({ name: 'Select' }).vm.$emit('update:modelValue', 'gas_station')
       await flushPromises()
       expect(worldMapProps(wrapper).siteTypeFilter).toBe('gas_station')
-      expect(worldMapProps(wrapper).readyLocationIds).not.toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).not.toBeNull()
       expect(
         wrapper
           .findAll('button')
@@ -907,11 +947,11 @@ describe('MapView', () => {
       await wrapper.get('[aria-label="Clear site type filter"]').trigger('click')
       await flushPromises()
       expect(worldMapProps(wrapper).siteTypeFilter).toBeNull()
-      expect(worldMapProps(wrapper).readyLocationIds).not.toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).not.toBeNull()
 
       await wrapper.get('[aria-label="Clear ready-to-clear filter"]').trigger('click')
       await flushPromises()
-      expect(worldMapProps(wrapper).readyLocationIds).toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).toBeNull()
       expect(wrapper.find('[aria-label="Clear site type filter"]').exists()).toBe(false)
     })
 
@@ -922,7 +962,7 @@ describe('MapView', () => {
       localStorage.setItem('map:site-type-filter', 'gas_station')
       const wrapper = await mountWithReadyFilter()
       expect(worldMapProps(wrapper).siteTypeFilter).toBe('gas_station')
-      expect(worldMapProps(wrapper).readyLocationIds).not.toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).not.toBeNull()
 
       if (source === 'clearAllButton') {
         await wrapper
@@ -935,7 +975,7 @@ describe('MapView', () => {
       await flushPromises()
 
       expect(worldMapProps(wrapper).siteTypeFilter).toBeNull()
-      expect(worldMapProps(wrapper).readyLocationIds).toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).toBeNull()
     })
 
     it('passes a stored site-type filter down and renders the control', async () => {

@@ -52,7 +52,7 @@ import type {
 } from '../models/map'
 import { buildExplorerTracks } from '../utils/explorerTracks'
 import { sortDepartureCandidates } from '../utils/departureOrder'
-import { isReadyToClear } from '../utils/visibility'
+import { isReadyToClear, lootDestinations } from '../utils/visibility'
 
 const authStore = useAuthStore()
 const mapStore = useMapStore()
@@ -380,12 +380,26 @@ const readyLocationIds = computed(() => {
     .map((loc) => loc.id)
 })
 
+const lootFilter = ref('all')
+const lootOptions = computed(() => lootDestinations(mapStore.locations, mapStore.collectibleSets))
+watch(lootOptions, (options) => {
+  if (!options.has(lootFilter.value)) lootFilter.value = 'all'
+})
+const matchingLocationIds = computed(() => {
+  const loot = lootOptions.value.get(lootFilter.value)
+  if (!readyOnly.value) return loot ? [...loot] : null
+  return loot ? readyLocationIds.value.filter((id) => loot.has(id)) : readyLocationIds.value
+})
+
 function toggleReadyPlaces() {
   readyOnly.value = !readyOnly.value
 }
 
 const activeMapFilterCount = computed(
-  () => Number(activeSiteType.value !== null) + Number(readyOnly.value)
+  () =>
+    Number(activeSiteType.value !== null) +
+    Number(readyOnly.value) +
+    Number(lootFilter.value !== 'all')
 )
 
 function clearSiteTypeFilter() {
@@ -394,6 +408,7 @@ function clearSiteTypeFilter() {
 
 function clearMapFilters() {
   siteTypeFilter.value = null
+  lootFilter.value = 'all'
   readyOnly.value = false
 }
 
@@ -409,6 +424,7 @@ watch(vaultId, () => {
   showVaultInfo.value = raidOpen.value = raidPartyLoading.value = false
   raidTarget.value = null
   vaultInfoId.value = null
+  lootFilter.value = 'all'
   readyOnly.value = false
 })
 
@@ -553,7 +569,10 @@ function handleMarkerClick(
     }
     // Team dispatch now lives in the details modal; preload the vault supplies
     // and roster so its Send-team section is usable when it opens.
-    if (isReadyToClear(payload.data)) void ensureDispatchData()
+    const { action } = payload.data
+    if (isReadyToClear(payload.data) || action === 'salvage' || action === 'trade') {
+      void ensureDispatchData()
+    }
   } else if (payload.kind === 'site') {
     selectedMarkerId.value = `site-${payload.data.id}`
     clearPlaceQuery()
@@ -746,7 +765,8 @@ const hasNoData = computed(
               :group-colors="groupColors"
               :fog-disabled="fogDisabled"
               :site-type-filter="activeSiteType"
-              :ready-location-ids="readyOnly ? readyLocationIds : null"
+              :matching-location-ids="matchingLocationIds"
+              :active-filter-count="activeMapFilterCount"
               :selected-marker-id="selectedMarkerId"
               @update:selected-marker-id="selectedMarkerId = $event"
               @marker-click="handleMarkerClick"
@@ -776,6 +796,27 @@ const hasNoData = computed(
                         >
                           <Icon :icon="group.icon" />
                           <span>{{ group.label }}</span>
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    v-if="lootOptions.size"
+                    :model-value="lootFilter"
+                    @update:model-value="lootFilter = String($event ?? 'all')"
+                  >
+                    <SelectTrigger
+                      aria-label="Filter by possible loot"
+                      size="sm"
+                      class="w-52 max-w-full text-xs"
+                    >
+                      <SelectValue placeholder="All loot" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="all">All loot</SelectItem>
+                        <SelectItem v-for="[label, ids] in lootOptions" :key="label" :value="label">
+                          {{ label }} ({{ ids.size }})
                         </SelectItem>
                       </SelectGroup>
                     </SelectContent>

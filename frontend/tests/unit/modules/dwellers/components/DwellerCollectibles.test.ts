@@ -47,7 +47,9 @@ describe('DwellerCollectibles', () => {
     expect(wrapper.text()).toContain('Strength Bobblehead')
     expect(wrapper.text()).toContain('PERMANENT +1 STRENGTH')
     expect(wrapper.text()).toContain('Poseidon Energy')
-    expect(wrapper.find('img').attributes('src')).toContain('bobblehead_images/strength.png')
+    expect(wrapper.find('img').attributes('src')).toContain(
+      '/static/bobblehead_images/strength.png'
+    )
   })
 
   it('shows a cleared magazine boon as removed rather than a zero bonus', async () => {

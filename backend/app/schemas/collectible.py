@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import Field
 from sqlmodel import SQLModel
@@ -20,6 +21,16 @@ class DwellerCollectibleRead(SQLModel):
     found_at: datetime
 
 
+class CollectiblePieceRead(SQLModel):
+    """A catalog piece with a destination only for a discovered, unclaimed find."""
+
+    key: str
+    name: str
+    image: str
+    found: bool
+    location_id: UUID | None = None
+
+
 class CollectibleSetProgressRead(SQLModel):
     """One defined set and this vault's progress toward its bonus."""
 
@@ -28,3 +39,5 @@ class CollectibleSetProgressRead(SQLModel):
     held: int
     required: int
     active: bool
+    bonus_label: str
+    items: list[CollectiblePieceRead]

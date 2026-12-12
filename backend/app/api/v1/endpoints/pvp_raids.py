@@ -50,7 +50,8 @@ async def list_raids(
     vault_id: UUID,
     user: CurrentActiveUser,
     db_session: DBSession,
+    active_only: bool = False,
 ) -> list[RaidRead]:
-    """This vault's raids in both directions; due raids settle before the list is read."""
+    """Settle due raids and list both directions, optionally limited to travelling parties."""
     await get_user_vault_or_403(vault_id, user, db_session)
-    return await raid_service.list_raids(db_session, vault_id)
+    return await raid_service.list_raids(db_session, vault_id, active_only=active_only)

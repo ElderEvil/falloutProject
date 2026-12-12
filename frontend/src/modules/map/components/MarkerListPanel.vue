@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
+import { Input } from '@/core/components/ui/input'
 import { Button } from '@/core/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/core/components/ui/tabs'
 import { Icon } from '@iconify/vue/offline'
@@ -7,6 +8,7 @@ import type {
   ExpeditionSiteMarkerRead,
   MarkerClickPayload,
   PlaceGroup,
+  PlayerVaultMarkerRead,
   WastelandLocationWithDwellers,
   VaultMarkerRead,
 } from '../models/map'
@@ -18,6 +20,7 @@ import { matchesSiteTypeFilter } from '../utils/siteFilter'
 interface Props {
   locations: WastelandLocationWithDwellers[]
   vaultMarkers: VaultMarkerRead[]
+  playerVaults?: PlayerVaultMarkerRead[]
   expeditionSites?: ExpeditionSiteMarkerRead[]
   placeGroups?: PlaceGroup[]
   siteTypeFilter?: string | null
@@ -39,6 +42,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<{
+  (e: 'vault-select', vault: PlayerVaultMarkerRead): void
   (e: 'marker-select', payload: MarkerClickPayload): void
 }>()
 
@@ -46,12 +50,25 @@ const emit = defineEmits<{
 const isOpen = defineModel<boolean>('open', { default: false })
 const panelId = useId()
 const activePanel = ref('places')
-// A tab can disappear when its data does (a vault switch, or the feature flag turning off):
-// fall back to Places instead of leaving the panel on a removed tab.
-const effectivePanel = computed(() =>
-  activePanel.value === 'sets' && !props.hasSets ? 'places' : activePanel.value
-)
+const vaultSearch = ref('')
+const raidableOnly = ref(false)
+const matches = computed(() => {
+  const query = vaultSearch.value.trim().toLowerCase()
+  return (props.playerVaults ?? [])
+    .filter(
+      (v) =>
+        (!raidableOnly.value || v.raidable) &&
+        `vault ${v.number} ${v.owner_username}`.toLowerCase().includes(query)
+    )
+    .sort((a, b) => Number(b.raidable) - Number(a.raidable) || a.number - b.number)
+})
+const effectivePanel = computed(() => {
+  if (activePanel.value === 'sets' && !props.hasSets) return 'places'
+  if (activePanel.value === 'vaults' && !props.playerVaults) return 'places'
+  return activePanel.value
+})
 const panelTitle = computed(() => {
+  if (effectivePanel.value === 'vaults') return 'DISCOVERED VAULTS'
   if (effectivePanel.value === 'legend') return 'MAP LEGEND'
   if (effectivePanel.value === 'sets') return 'SETS'
   return 'PLACES AND SITES'
@@ -230,18 +247,63 @@ function onListKeydown(event: KeyboardEvent) {
         class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden"
       >
         <TabsList
-          v-if="$slots.legend || hasSets"
-          class="mx-2 mt-2 grid"
-          :class="$slots.legend && hasSets ? 'grid-cols-3' : 'grid-cols-2'"
+          v-if="$slots.legend || hasSets || playerVaults"
+          class="mx-1 mt-1 w-auto [&_button]:px-1 [&_button]:text-xs"
         >
-          <TabsTrigger value="places"><Icon icon="mdi:filter-outline" />Places</TabsTrigger>
-          <TabsTrigger v-if="$slots.legend" value="legend">
-            <Icon icon="mdi:map-legend" />Legend
-          </TabsTrigger>
-          <TabsTrigger v-if="hasSets" value="sets">
-            <Icon icon="mdi:book-open-variant" />Sets
-          </TabsTrigger>
+          <TabsTrigger value="places">Places</TabsTrigger>
+          <TabsTrigger v-if="playerVaults" value="vaults">Vaults</TabsTrigger>
+          <TabsTrigger v-if="$slots.legend" value="legend">Legend</TabsTrigger>
+          <TabsTrigger v-if="hasSets" value="sets">Sets</TabsTrigger>
         </TabsList>
+        <TabsContent v-if="playerVaults" value="vaults" class="min-h-0 flex-1 overflow-y-auto p-2">
+          <p v-if="!playerVaults.length" class="p-2 text-xs leading-5">
+            Explore the wasteland to find other overseers.
+          </p>
+          <template v-else>
+            <label
+              ><span class="sr-only">Search discovered vaults</span
+              ><Input v-model="vaultSearch" type="search" placeholder="Number or overseer"
+            /></label>
+            <div class="flex items-center gap-2 py-2 text-xs">
+              <Button
+                size="xs"
+                :variant="raidableOnly ? 'default' : 'outline'"
+                :aria-pressed="raidableOnly"
+                @click="raidableOnly = !raidableOnly"
+                >Raidable only</Button
+              >
+              <span class="ml-auto tabular-nums"
+                >{{ matches.length }} / {{ playerVaults.length }}</span
+              >
+            </div>
+            <p v-if="!matches.length" class="py-2 text-xs">No matching vaults.</p>
+            <Button
+              variant="ghost"
+              v-for="vault in matches"
+              :key="vault.vault_id"
+              type="button"
+              class="grid h-auto w-full justify-stretch gap-1 whitespace-normal border-0 border-t border-theme-primary/20 p-2 text-left text-xs hover:bg-theme-primary/10 focus-visible:outline"
+              :class="{ 'bg-theme-primary/10': selectedMarkerId === `pv-${vault.vault_id}` }"
+              @click="emit('vault-select', vault)"
+            >
+              <span class="flex items-center justify-between gap-2">
+                <strong class="text-sm">Vault {{ vault.number }}</strong>
+                <span class="uppercase tracking-wider">{{ vault.vault_mode }}</span>
+              </span>
+              <span class="truncate">{{ vault.owner_username }}</span>
+              <span
+                class="flex items-center gap-1"
+                :class="{ 'text-theme-primary/75': !vault.raidable }"
+              >
+                <Icon
+                  :icon="vault.raidable ? 'mdi:sword-cross' : 'mdi:shield-check'"
+                  class="size-4 shrink-0"
+                />
+                {{ vault.raidable ? 'Raid available' : vault.raid_blocked_reason }}
+              </span>
+            </Button>
+          </template>
+        </TabsContent>
         <div
           v-show="effectivePanel === 'places'"
           class="flex min-h-0 flex-1 flex-col overflow-hidden"

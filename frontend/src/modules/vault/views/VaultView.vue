@@ -17,6 +17,8 @@ import { Button } from '@/core/components/ui/button'
 import BuildModeButton from '@/core/components/common/BuildModeButton.vue'
 import RoomMenu from '@/modules/rooms/components/RoomMenu.vue'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
+import RaidTravelBanner from '@/modules/envoy/components/RaidTravelBanner.vue'
+import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import WorldEventBanner from '@/modules/world-event/components/WorldEventBanner.vue'
 import { getOverseerAttentionCount } from '@/modules/vault/models/overseerBriefing'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
@@ -37,6 +39,7 @@ interface Position {
 }
 
 const route = useRoute()
+const featureFlags = useFeatureFlagsStore()
 const authStore = useAuthStore()
 const roomStore = useRoomStore()
 const vaultStore = useVaultStore()
@@ -380,6 +383,7 @@ const retryLoad = () => {
             </template>
           </GameControlPanel>
 
+          <RaidTravelBanner v-if="vaultId && featureFlags.vaultDiplomacy" :vault-id="vaultId" />
           <WorldEventBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
 
           <!-- Incident surfaces fold into the build dock while building, so the

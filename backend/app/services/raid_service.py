@@ -154,10 +154,7 @@ class RaidService:
             db_session, vault_id=vault_id, other_vault_id=target_vault_id, for_update=True
         )
         at_war = relation is not None and VaultRelationStatus(relation.status) == VaultRelationStatus.WAR
-        if declare_war and not at_war:
-            relation = await self._open_war(db_session, vault_id, target_vault_id, relation)
-            at_war = True
-        if not at_war:
+        if not at_war and not declare_war:
             raise ResourceConflictException("Raids are only legal at war.")
 
         # One predicate with the atlas: a marker that offers the raid must be launchable, and a
@@ -174,6 +171,10 @@ class RaidService:
             target_incidents_disabled=defender.incidents_disabled,
             target_created_at=defender.created_at,
             target_dweller_count=await raid_crud.count_living_dwellers(db_session, defender.id),
+            viewer_has_active_raid=await raid_crud.has_active_for_attacker(db_session, vault_id),
+            viewer_last_raid_at=await raid_crud.last_launched_at(db_session, vault_id),
+            raid_cooldown_hours=game_config.diplomacy.raid_cooldown_hours,
+            target_has_incoming_raid=bool(await raid_crud.active_defenders(db_session, defender.id)),
             target_shielded_until=defender.shielded_until,
             new_vault_hours=game_config.diplomacy.raid_new_vault_hours,
             min_dwellers=game_config.diplomacy.raid_min_dwellers,
@@ -181,19 +182,8 @@ class RaidService:
         if reason is not None:
             raise ResourceConflictException(reason)
 
-        # Same precedence as raid_block_reason: a raid in the field is the fact the player
-        # must act on first, so the cooldown cannot mask it.
-        if await raid_crud.has_active_for_attacker(db_session, vault_id):
-            raise ResourceConflictException("Your vault already has a raid in the field.")
-
-        cooldown = game_config.diplomacy.raid_cooldown_hours
-        last_launch = await raid_crud.last_launched_at(db_session, vault_id)
-        if cooldown and last_launch is not None:
-            elapsed = now - last_launch
-            if elapsed < timedelta(hours=cooldown):
-                remaining = timedelta(hours=cooldown) - elapsed
-                minutes = max(1, int(remaining.total_seconds() // 60) + 1)
-                raise ResourceConflictException(f"Cooling down: raid again in {minutes} min.")
+        if not at_war:
+            await self._open_war(db_session, vault_id, target_vault_id, relation)
         return attacker, defender
 
     async def _open_war(
@@ -255,8 +245,6 @@ class RaidService:
             resolves_at=now + timedelta(minutes=game_config.diplomacy.raid_duration_minutes),
         )
         db_session.add(raid)
-        # The defender can still prepare during the travel window; the notice is the whole point of
-        # the thirty-minute delay.
         if defender.user_id is not None:
             minutes = game_config.diplomacy.raid_duration_minutes
             await NotificationService.create_and_send(
@@ -269,14 +257,15 @@ class RaidService:
                 meta_data={"raid_id": str(raid.id), "attacker_vault_id": str(attacker.id)},
                 commit=False,
             )
-        await db_session.commit()
+        await NotificationService.commit_and_deliver_transaction(db_session)
         await db_session.refresh(raid)
-        await NotificationService.deliver_deferred_notifications(db_session)
         return raid
 
-    async def list_raids(self, db_session: AsyncSession, vault_id: UUID) -> list[RaidRead]:
+    async def list_raids(
+        self, db_session: AsyncSession, vault_id: UUID, *, active_only: bool = False
+    ) -> list[RaidRead]:
         await self.resolve_due_for_vault(db_session, vault_id)
-        rows = await raid_crud.list_for_vault(db_session, vault_id)
+        rows = await raid_crud.list_for_vault(db_session, vault_id, active_only=active_only)
         return [await self._read(db_session, raid, vault_id) for raid in rows]
 
     async def resolve_due_for_vault(self, db_session: AsyncSession, vault_id: UUID) -> int:
@@ -506,10 +495,11 @@ class RaidService:
                 if dealt <= 0:
                     continue
                 remaining = max(0, dweller.health - dealt)
-                if remaining <= 0 and not lethal:
-                    # A floored guard counts as a casualty of the fight: wounded, not lost.
-                    remaining = max(1, math.ceil(dweller.max_health * 0.25))
-                    casualties[side].append(member["name"])
+                if not lethal:
+                    floor = max(1, math.ceil(dweller.max_health * 0.25))
+                    if remaining < floor:
+                        remaining = floor
+                        casualties[side].append(member["name"])
                 if remaining <= 0:
                     await death_service.mark_as_dead(db_session, dweller, DeathCauseEnum.COMBAT, commit=False)
                     casualties[side].append(member["name"])

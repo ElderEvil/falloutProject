@@ -393,6 +393,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
     # Viewer-side rails are per-vault, not per-marker: read them once.
     viewer_has_active_raid = await raid_crud.has_active_for_attacker(db_session, vault.id)
     viewer_last_raid_at = await raid_crud.last_launched_at(db_session, vault.id)
+    active_defenders = await raid_crud.active_defenders(db_session)
     player_vaults = []
     for row in slot_rows:
         reason = raid_block_reason(
@@ -406,6 +407,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
             target_incidents_disabled=row["incidents_disabled"],
             target_created_at=row["created_at"],
             target_dweller_count=row["dweller_count"] or 0,
+            target_has_incoming_raid=row["vault_id"] in active_defenders,
             target_shielded_until=row["shielded_until"],
             new_vault_hours=game_config.diplomacy.raid_new_vault_hours,
             min_dwellers=game_config.diplomacy.raid_min_dwellers,

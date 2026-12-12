@@ -33,6 +33,8 @@ import WorldMap from '../components/WorldMap.vue'
 import MarkerDetailModal from '../components/MarkerDetailModal.vue'
 import CombatZonePanel from '@/modules/combat-zone/components/CombatZonePanel.vue'
 import VaultInfoModal from '../components/VaultInfoModal.vue'
+import RaidTravelBanner from '@/modules/envoy/components/RaidTravelBanner.vue'
+import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
 import { raidLootTerms, type RaidLootTerms } from '@/modules/envoy/models/envoy'
 import { envoyService } from '@/modules/envoy/services/envoyService'
@@ -181,7 +183,9 @@ function openExplorerDetails() {
 // vault adopts it and moves live polling/SSE off the vault being played.
 const showVaultInfo = ref(false)
 const vaultInfoId = ref<string | null>(null)
-const vaultInfoMarker = ref<PlayerVaultMarkerRead | null>(null)
+const vaultInfoMarker = computed(
+  () => mapStore.playerVaults.find((marker) => marker.vault_id === vaultInfoId.value) ?? null
+)
 const vaultInfoLoading = ref(false)
 // Monotonic id for in-flight summary lookups: a slow older request must not
 // clear the loading state of a newer one when it settles.
@@ -200,8 +204,6 @@ async function handleVaultInfo(infoVaultId: string) {
   if (!token || !infoVaultId) return
   const requestId = ++vaultInfoRequest
   vaultInfoId.value = infoVaultId
-  vaultInfoMarker.value =
-    mapStore.playerVaults.find((marker) => marker.vault_id === infoVaultId) ?? null
   showVaultInfo.value = true
   if (findVaultSummary(infoVaultId)) {
     vaultInfoLoading.value = false
@@ -222,7 +224,6 @@ async function handleVaultInfo(infoVaultId: string) {
 function handlePlayerVaultInfo(marker: PlayerVaultMarkerRead) {
   vaultInfoRequest++
   vaultInfoId.value = marker.vault_id
-  vaultInfoMarker.value = marker
   vaultInfoLoading.value = false
   showVaultInfo.value = true
 }
@@ -233,7 +234,7 @@ function handlePlayerVaultInfo(marker: PlayerVaultMarkerRead) {
 const featureFlags = useFeatureFlagsStore()
 const raidTarget = ref<PlayerVaultMarkerRead | null>(null)
 const raidOpen = ref(false)
-const raidBusy = ref(false)
+const relay = useEnvoyStore()
 const raidPartyLoading = ref(false)
 const raidError = ref<string | null>(null)
 // The filtered roster page is not the raid roster: a search, a status filter or a
@@ -277,42 +278,37 @@ async function openRaidFromPanel(): Promise<void> {
   try {
     await dwellerStore.fetchAllDwellers(id)
   } finally {
-    raidPartyLoading.value = false
+    if (vaultId.value === id) raidPartyLoading.value = false
   }
   // fetchAllDwellers reports failures through the cache, not by throwing, so a
   // dead request would otherwise leave the sheet empty with nothing said.
-  if (dwellerStore.allDwellersLoadedVaultId !== id)
+  if (vaultId.value === id && dwellerStore.allDwellersLoadedVaultId !== id)
     raidError.value = 'Could not load your roster. Close this and try again.'
 }
 
 async function confirmRaid(dwellerIds: string[]): Promise<void> {
   const target = raidTarget.value
   const sourceVaultId = vaultId.value
-  if (!target || !sourceVaultId || raidBusy.value) return
-  raidBusy.value = true
+  if (!target || !sourceVaultId || relay.stateVaultId !== sourceVaultId || relay.acting) return
   raidError.value = null
-  try {
-    const raid = await envoyService.launchRaid(sourceVaultId, target.vault_id, dwellerIds)
-    raidOpen.value = false
-    raidTarget.value = null
-    // A vault switch during the launch would make every one of these a lie on the
-    // vault now on screen, so the outcome only applies to the vault that sent it.
-    if (vaultId.value !== sourceVaultId) return
-    // The panel behind the sheet still offers the raid it just sent: close it and
-    // re-read the atlas so every marker carries the new field state.
-    showVaultInfo.value = false
-    selectedMarkerId.value = null
-    void mapStore.refreshMap(sourceVaultId).catch(() => {})
-    const eta = formatDuration(computeRemainingSeconds(raid.resolves_at, Date.now()), {
-      omitZeroHours: true,
-      rounding: 'round',
-    })
-    toast.success(`Raid sent to VAULT ${target.number} — the party is back in ${eta}`)
-  } catch (error) {
-    if (vaultId.value === sourceVaultId) raidError.value = getErrorMessage(error)
-  } finally {
-    raidBusy.value = false
+  const raid = await relay.postRaid(target.vault_id, dwellerIds)
+  if (vaultId.value !== sourceVaultId || raidTarget.value !== target) return
+  if (!raid) {
+    raidError.value = relay.actionError
+    return
   }
+  raidOpen.value = false
+  raidTarget.value = null
+  showVaultInfo.value = false
+  selectedMarkerId.value = null
+  void mapStore
+    .refreshMap(sourceVaultId)
+    .catch((error) => notifyErrorOnce(error, getErrorMessage(error)))
+  const eta = formatDuration(computeRemainingSeconds(raid.resolves_at, Date.now()), {
+    omitZeroHours: true,
+    rounding: 'round',
+  })
+  toast.success(`Raid sent to VAULT ${target.number} — the party is back in ${eta}`)
 }
 
 // Explorer tracking: active runs projected onto the map. Dispatched runs mark
@@ -409,6 +405,9 @@ function openExploration(explorationId?: string) {
 }
 
 watch(vaultId, () => {
+  showVaultInfo.value = raidOpen.value = raidPartyLoading.value = false
+  raidTarget.value = null
+  vaultInfoId.value = null
   readyOnly.value = false
 })
 
@@ -697,6 +696,7 @@ const hasNoData = computed(
             </template>
           </PageHeader>
 
+          <RaidTravelBanner v-if="vaultId && featureFlags.vaultDiplomacy" :vault-id="vaultId" />
           <!-- Loading skeleton -->
           <div v-if="mapStore.isLoading" class="map-skeleton">
             <Skeleton class="h-(--map-pane-size) w-full rounded-lg" />
@@ -736,6 +736,8 @@ const hasNoData = computed(
               :locations="mapStore.locations"
               :vault-markers="mapStore.vaultMarkers"
               :player-vaults="mapStore.playerVaults"
+              :raids-enabled="featureFlags.vaultDiplomacy"
+              :travelling="relay.stateVaultId === vaultId ? relay.travelling : []"
               :discovery-routes="mapStore.discoveryRoutes"
               :expedition-sites="mapStore.expeditionSites"
               :combat-zone="mapStore.combatZone"
@@ -900,11 +902,11 @@ const hasNoData = computed(
             :signal="raidTarget"
             :roster="raidRoster"
             :party-loading="raidPartyLoading"
-            :busy="raidBusy"
+            :busy="relay.acting"
             :error="raidError"
             :max-party="raidLimits?.maxParty ?? 3"
             :duration-minutes="raidLimits?.durationMinutes ?? 30"
-            :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
+            :lethal="raidTarget?.vault_mode === 'survival'"
             :loot="raidLimits?.loot ?? null"
             @confirm="confirmRaid"
           />

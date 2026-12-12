@@ -168,7 +168,7 @@ class NotificationService:
             logger.exception(f"Failed to send SSE notification {payload['notification']['id']} to user {user_id}")
 
     @staticmethod
-    async def _commit_and_deliver_transaction(db: AsyncSession) -> None:
+    async def commit_and_deliver_transaction(db: AsyncSession) -> None:
         """Commit the staged notification rows once, then push every parked delivery."""
         try:
             await db.commit()
@@ -382,7 +382,7 @@ class NotificationService:
             commit=False,
         )
         if commit:
-            await NotificationService._commit_and_deliver_transaction(db)
+            await NotificationService.commit_and_deliver_transaction(db)
 
     @staticmethod
     async def notify_baby_born(
@@ -457,7 +457,7 @@ class NotificationService:
             )
             await NotificationService.notify_room_unlocks(db, user_id, vault_id, commit=False)
             if commit:
-                await NotificationService._commit_and_deliver_transaction(db)
+                await NotificationService.commit_and_deliver_transaction(db)
         except BaseException:
             NotificationService.discard_deferred_notifications(db)
             if commit:

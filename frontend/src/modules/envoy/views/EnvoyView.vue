@@ -19,6 +19,7 @@ import EnvoyDispatchDialog, { type DispatchOffer } from '../components/EnvoyDisp
 import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
 import SignalList from '../components/SignalList.vue'
+import RaidDefencePreview from '../components/RaidDefencePreview.vue'
 import RaidDialog from '../components/RaidDialog.vue'
 import RaidFightViewer from '../components/RaidFightViewer.vue'
 import RaidList from '../components/RaidList.vue'
@@ -460,6 +461,7 @@ watch(vaultId, async () => {
           </TabsContent>
 
           <TabsContent value="raids" class="pt-4">
+            <RaidDefencePreview v-if="envoyStore.stateVaultId === vaultId" :key="vaultId" />
             <RaidList
               :lethal="raidLethal"
               :raids="envoyStore.raids"

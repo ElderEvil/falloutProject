@@ -4,6 +4,7 @@ import type { components } from '@/core/types/api.generated'
 export type EnvoySignal = components['schemas']['EnvoySignalRead']
 export type EnvoyFiling = components['schemas']['EnvoyFilingRead']
 export type EnvoyRelation = components['schemas']['EnvoyRelationRead']
+export type RaidDefence = components['schemas']['RaidDefenceRead']
 export type EnvoyConfig = components['schemas']['EnvoyConfigRead']
 /** One war raid as this vault sees it. */
 export type Raid = components['schemas']['RaidRead']

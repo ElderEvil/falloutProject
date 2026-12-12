@@ -15,6 +15,7 @@ from app.api.deps import get_current_active_user
 from app.core.enums import (
     DiplomaticFilingKind,
     DwellerLocationRelationEnum,
+    DwellerStatusEnum,
     LocationTypeEnum,
     PlaceKindEnum,
     VaultRelationStatus,
@@ -107,7 +108,7 @@ def _signal(payload: list[dict], other) -> dict:
     return next(row for row in payload if row["vault_id"] == str(other.id))
 
 
-async def test_flag_off_returns_404_on_all_six_routes(async_client, owner, vault, monkeypatch) -> None:
+async def test_flag_off_returns_404_on_envoy_routes(async_client, owner, vault, monkeypatch) -> None:
     monkeypatch.setattr(game_config.features, "vault_diplomacy", False)
     absent = "00000000-0000-0000-0000-000000000000"
     responses = [
@@ -120,8 +121,36 @@ async def test_flag_off_returns_404_on_all_six_routes(async_client, owner, vault
         await async_client.post(f"/vaults/{vault.id}/envoy/filings/{absent}/respond", json={"accept": True}),
         await async_client.get(f"/vaults/{vault.id}/envoy/log"),
         await async_client.get(f"/vaults/{vault.id}/envoy/config"),
+        await async_client.get(f"/vaults/{vault.id}/envoy/defence"),
     ]
-    assert [response.status_code for response in responses] == [404] * 7
+    assert all(response.status_code == 404 for response in responses)
+
+
+async def test_defence_preview_is_private_and_tracks_door_availability(
+    async_client, owner, vault, user_with_vault, room, dweller, async_session
+) -> None:
+    _, other = user_with_vault
+    assert (await async_client.get(f"/vaults/{other.id}/envoy/defence")).status_code == 403
+
+    room.name = "Vault Door"
+    room.coordinate_x = room.coordinate_y = 0
+    room.size = 6
+    dweller.room_id = room.id
+    dweller.status = DwellerStatusEnum.WORKING
+    await async_session.commit()
+
+    path = f"/vaults/{vault.id}/envoy/defence"
+    await async_session.refresh(dweller, ["weapon", "outfit"])
+    power = round(dweller.combat_power, 3)
+    assert (await async_client.get(path)).json() == {
+        "room_name": "Vault Door",
+        "guards": [{"dweller_id": str(dweller.id), "name": dweller.display_name, "power": power}],
+        "total_power": power,
+    }
+
+    dweller.status = DwellerStatusEnum.FIGHTING
+    await async_session.commit()
+    assert (await async_client.get(path)).json() == {"room_name": None, "guards": [], "total_power": 0}
 
 
 async def test_signals_list_only_vaults_your_dwellers_have_found(

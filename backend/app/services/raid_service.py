@@ -32,7 +32,7 @@ from app.models.room import Room
 from app.models.storage import Storage
 from app.models.vault import Vault
 from app.models.vault_relation import VaultRelation
-from app.schemas.raid import RaidRead
+from app.schemas.raid import RaidDefenceRead, RaidGuardRead, RaidRead
 from app.services.dweller_service import dweller_service
 from app.services.family.death_service import death_service
 from app.services.notification_service import NotificationService
@@ -305,6 +305,17 @@ class RaidService:
         if len(party) > game_config.diplomacy.raid_party_max:
             raise ValidationException(f"A raid party is at most {game_config.diplomacy.raid_party_max} dwellers.")
         return party
+
+    async def preview_defence(self, db_session: AsyncSession, vault: Vault) -> RaidDefenceRead:
+        """Use the launch roster and its rounded power without touching any travelling raid."""
+        defenders, room = await self._select_defenders(db_session, vault)
+        snapshot = build_snapshot(vault, defenders)
+        guards = [RaidGuardRead.model_validate(member) for member in snapshot["members"]]
+        return RaidDefenceRead(
+            room_name=room.name if room else None,
+            guards=guards,
+            total_power=round(sum(guard.power for guard in guards), 3),
+        )
 
     async def _select_defenders(self, db_session: AsyncSession, defender: Vault) -> tuple[list[Dweller], Room | None]:
         """Door guards first; otherwise the first occupied room right of the shaft, then down."""

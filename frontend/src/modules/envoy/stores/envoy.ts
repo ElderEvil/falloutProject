@@ -6,6 +6,7 @@ import { handleStoreError } from '@/core/utils/errorHandler'
 import {
   raidLootLabel,
   type EnvoyConfig,
+  type RaidDefence,
   type EnvoyFiling,
   type EnvoySignal,
   type Raid,
@@ -53,6 +54,10 @@ function compareSignals(first: EnvoySignal, second: EnvoySignal): number {
 }
 
 export const useEnvoyStore = defineStore('envoy', () => {
+  const defence = ref<RaidDefence | null>(null)
+  const defenceLoading = ref(false)
+  const defenceError = ref<string | null>(null)
+  let defenceVersion = 0
   const signals = ref<EnvoySignal[]>([])
   const filings = ref<EnvoyFiling[]>([])
   const config = ref<EnvoyConfig | null>(null)
@@ -124,7 +129,29 @@ export const useEnvoyStore = defineStore('envoy', () => {
     return filing.incoming ? filing.from_vault_id : filing.to_vault_id
   }
 
+  async function loadDefence(): Promise<void> {
+    const vaultId = stateVaultId.value
+    if (!vaultId) return
+    const version = ++defenceVersion
+    defenceLoading.value = true
+    defenceError.value = null
+    try {
+      const preview = await envoyService.defence(vaultId)
+      if (version === defenceVersion) defence.value = preview
+    } catch (error) {
+      if (version === defenceVersion) {
+        defenceError.value = handleStoreError(error, 'Failed to check vault defence', false)
+      }
+    } finally {
+      if (version === defenceVersion) defenceLoading.value = false
+    }
+  }
+
   function clear(): void {
+    defenceVersion += 1
+    defence.value = null
+    defenceLoading.value = false
+    defenceError.value = null
     signals.value = []
     filings.value = []
     config.value = null
@@ -415,6 +442,10 @@ export const useEnvoyStore = defineStore('envoy', () => {
   }
 
   return {
+    defence,
+    defenceError,
+    defenceLoading,
+    loadDefence,
     signals,
     filings,
     config,

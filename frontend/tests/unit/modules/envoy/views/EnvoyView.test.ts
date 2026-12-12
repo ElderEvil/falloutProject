@@ -13,6 +13,7 @@ import type { EnvoyConfig, EnvoyFiling, EnvoySignal, Raid } from '@/modules/envo
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
 const api = vi.hoisted(() => ({
+  defence: vi.fn(),
   signals: vi.fn(),
   hail: vi.fn(),
   fileTreaty: vi.fn(),
@@ -189,6 +190,7 @@ describe('EnvoyView', () => {
     api.log.mockResolvedValue([pendingHail])
     api.config.mockResolvedValue(CONFIG)
     api.raids.mockResolvedValue([])
+    api.defence.mockResolvedValue({ room_name: null, guards: [], total_power: 0 })
     getDwellers.mockResolvedValue(raidParty)
   })
 
@@ -206,6 +208,40 @@ describe('EnvoyView', () => {
     expect(wrapper.findAll('[data-slot="badge"]').map((badge) => badge.text())).toContain('1')
     expect(api.config).toHaveBeenCalledWith('vault-1')
     expect(flags.fetchFlags).not.toHaveBeenCalled()
+  })
+
+  it('checks the next defence on opening Raids and keeps the log usable through a retry', async () => {
+    api.defence
+      .mockResolvedValueOnce({
+        room_name: 'Diner',
+        guards: [
+          { dweller_id: 'a', name: 'Ada', power: 30 },
+          { dweller_id: 'b', name: 'Bram', power: 21.5 },
+        ],
+        total_power: 51.5,
+      })
+      .mockRejectedValueOnce(new Error('Signal lost'))
+    const { wrapper } = await mountView()
+    await flushPromises()
+    expect(api.defence).not.toHaveBeenCalled()
+    await wrapper.findAll('[aria-label*="open"]')[1]!.trigger('click')
+    await flushPromises()
+    expect(api.defence).toHaveBeenCalledWith('vault-1')
+    const panel = wrapper.get('[aria-labelledby="defence-title"]')
+    expect(panel.text()).toContain('Diner')
+    expect(panel.text()).toContain('Ada')
+    expect(panel.text()).toContain('21.5 power')
+    expect(panel.text()).toContain('51.5 total power')
+    expect(panel.text()).toContain('Guards and their power are fixed at launch')
+    expect(panel.text()).toContain('healing guards before the raid arrives')
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(panel.text()).toContain('Signal lost')
+    expect(wrapper.text()).toContain('RAIDS ON RECORD')
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(panel.text()).toContain('Assign an adult')
+    expect(panel.text()).not.toContain('Ada')
   })
 
   it('counts what the terminal is holding and opens the section that owns the number', async () => {

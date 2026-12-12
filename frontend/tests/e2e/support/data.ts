@@ -126,6 +126,10 @@ export const standardApi = (options: StandardApiOptions = {}): ApiStub[] => {
       reply: json({ google: false, github: false }),
     },
     { path: '/api/v1/vaults/my', reply: json(options.vaults ?? (user ? [VAULT] : [])) },
+    {
+      suffix: '/envoy/defence',
+      reply: json({ room_name: null, guards: [], total_power: 0 }),
+    },
     { path: '/api/v1/notifications/unread-count', reply: json({ count: 0 }) },
     { path: '/api/v1/notifications/', reply: json([]) },
     { prefix: '/api/v1/stream/', reply: sse() },

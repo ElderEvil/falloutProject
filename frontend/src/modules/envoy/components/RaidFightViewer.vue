@@ -6,7 +6,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
-import { raidLootLabel, type Raid, type RaidJournalEntry } from '../models/envoy'
+import { raidResultLabel, type Raid, type RaidJournalEntry } from '../models/envoy'
 
 /**
  * Watches one settled raid. The server resolves the whole fight in a single
@@ -14,7 +14,7 @@ import { raidLootLabel, type Raid, type RaidJournalEntry } from '../models/envoy
  * anything back. Both participants open the same recording; the opponent's vault
  * interior stays closed, the dwellers who came to the door do not.
  */
-const props = defineProps<{ open: boolean; raid: Raid | null }>()
+const props = defineProps<{ open: boolean; raid: Raid | null; lethal?: boolean | null }>()
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 
 const entries = computed<RaidJournalEntry[]>(() => props.raid?.journal ?? [])
@@ -73,8 +73,6 @@ const heaviest = computed(() =>
   Math.max(1, ...fighters.value.map((fighter) => damageShown.value[fighter.key] ?? 0))
 )
 
-const casualties = computed(() => new Set(props.raid?.casualties ?? []))
-
 function lineup(side: string) {
   return fighters.value
     .filter((fighter) => fighter.side === side)
@@ -87,15 +85,11 @@ const sides = computed(() => [
 ])
 
 const visibleLog = computed(() => entries.value.slice(0, revealed.value))
-const outcome = computed(() =>
-  finished.value ? entries.value.find((e) => e.kind === 'outcome') : undefined
-)
-
 const result = computed(() => {
   if (!props.raid || !finished.value) return null
   return {
     won: props.raid.outcome === (incoming.value ? 'defender' : 'attacker'),
-    loot: raidLootLabel(props.raid),
+    detail: raidResultLabel(props.raid, props.lethal),
   }
 })
 
@@ -138,10 +132,11 @@ watch(
     :title="title"
     icon="mdi:sword-cross"
     size="xl"
+    max-height="90"
     @update:open="emit('update:open', $event)"
     @close="emit('update:open', false)"
   >
-    <div class="flex flex-col gap-4">
+    <div class="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
       <div class="grid gap-3 sm:grid-cols-2">
         <section
           v-for="side in sides"
@@ -167,16 +162,7 @@ watch(
 
           <ul v-if="side.roster.length" class="mt-2 flex flex-col gap-2">
             <li v-for="fighter in side.roster" :key="fighter.key" class="flex flex-col gap-1">
-              <span class="flex items-center justify-between text-xs text-theme-primary">
-                <span>{{ fighter.name }}</span>
-                <Badge
-                  v-if="casualties.has(fighter.name)"
-                  variant="outline"
-                  class="border-danger/60 text-danger"
-                >
-                  OUT
-                </Badge>
-              </span>
+              <span class="text-xs text-theme-primary">{{ fighter.name }}</span>
               <Progress :model-value="(fighter.taken / heaviest) * 100" class="h-1.5" />
             </li>
           </ul>
@@ -204,22 +190,22 @@ watch(
           </li>
         </ol>
       </section>
-
-      <section
-        v-if="result"
-        class="flex flex-wrap items-center justify-between gap-2 rounded border border-theme-primary/30 bg-surface-raised p-3"
-      >
-        <Badge
-          variant="outline"
-          :class="
-            result.won ? 'border-theme-primary text-theme-primary' : 'border-danger/70 text-danger'
-          "
-        >
-          {{ outcome?.message ?? (result.won ? 'VICTORY' : 'DEFEAT') }}
-        </Badge>
-        <span class="text-xs text-theme-primary/80">{{ result.loot || 'No loot' }}</span>
-      </section>
     </div>
+
+    <section
+      v-if="result"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-theme-primary/30 bg-surface-raised px-4 py-3"
+    >
+      <Badge
+        variant="outline"
+        :class="
+          result.won ? 'border-theme-primary text-theme-primary' : 'border-danger/70 text-danger'
+        "
+      >
+        {{ result.won ? 'VICTORY' : 'DEFEAT' }}
+      </Badge>
+      <span class="text-xs text-theme-primary/80">{{ result.detail }}</span>
+    </section>
 
     <template #footer>
       <div class="flex w-full flex-wrap items-center justify-between gap-2">

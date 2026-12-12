@@ -21,11 +21,14 @@ Reuse the diplomacy flag, map index and relay. No new table or flag.
    vault panel. Keep undiscovered vaults out of counts, search results and travel routes.
 3. [x] Draw travelling raids, surface incoming warnings and link to the raid log. Reuse the existing
    settlement and notification paths.
-4. [ ] Playtest with two live accounts. Find a target without scanning markers, launch, check both clocks,
+4. [x] Playtest with two live accounts. Find a target without scanning markers, launch, check both clocks,
    verify shield and results after settlement, then switch vaults and check for stale information.
 
 The Chromium test in `frontend/tests/e2e/raid-atlas.spec.ts` exercises the launch, both travel
-directions and the link to the log with simulated API responses. The live playtest remains open.
+directions and the link to the log with simulated API responses. On 2026-12-12 two local Standard accounts
+completed the same flow against PostgreSQL with a two-minute travel timer. Both clocks agreed,
+the raid transferred 350 caps once, and a second vault saw the defender's shield instead of the
+attacker's cooldown. Healing removed a guard from **Injured now** and preserved the wound report.
 
 The atlas and vault overview use the existing Envoy poller. They request active raids only,
 then load the result when a party leaves transit. The new views replace manual marker scanning

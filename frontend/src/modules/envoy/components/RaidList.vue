@@ -6,7 +6,7 @@ import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import { formatRelativeTime } from '@/core/utils/time'
-import { raidCountdown, raidLootLabel, type Raid } from '../models/envoy'
+import { raidCountdown, raidResultLabel, type Raid } from '../models/envoy'
 
 const props = withDefaults(
   defineProps<{ raids: Raid[]; loading?: boolean; lethal?: boolean | null }>(),
@@ -46,12 +46,7 @@ function headline(raid: Raid): string {
 
 function detail(raid: Raid): string {
   if (raid.status === 'TRAVELLING') return raidCountdown(raid, now.value)
-  const parts = [raidLootLabel(raid)].filter(Boolean)
-  if (raid.casualties.length) {
-    const label = props.lethal === null ? 'Casualties' : props.lethal ? 'Lost' : 'Wounded'
-    parts.push(`${label}: ${raid.casualties.join(', ')}`)
-  }
-  return parts.length ? parts.join(' · ') : 'No losses'
+  return raidResultLabel(raid, props.lethal)
 }
 </script>
 

@@ -528,6 +528,7 @@ watch(vaultId, async () => {
     <RaidFightViewer
       :open="watchingRaid !== null"
       :raid="watchingRaid"
+      :lethal="raidLethal"
       @update:open="watchingRaid = null"
     />
 

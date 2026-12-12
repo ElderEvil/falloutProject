@@ -6783,6 +6783,22 @@ export interface components {
             created_at: string;
         };
         /**
+         * CollectiblePieceRead
+         * @description A catalog piece with a destination only for a discovered, unclaimed find.
+         */
+        CollectiblePieceRead: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Image */
+            image: string;
+            /** Found */
+            found: boolean;
+            /** Location Id */
+            location_id?: string | null;
+        };
+        /**
          * CollectibleSetProgressRead
          * @description One defined set and this vault's progress toward its bonus.
          */
@@ -6797,6 +6813,10 @@ export interface components {
             required: number;
             /** Active */
             active: boolean;
+            /** Bonus Label */
+            bonus_label: string;
+            /** Items */
+            items: components["schemas"]["CollectiblePieceRead"][];
         };
         /** CombatAction */
         CombatAction: {

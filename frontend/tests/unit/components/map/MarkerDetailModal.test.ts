@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import MarkerDetailModal from '@/modules/map/components/MarkerDetailModal.vue'
 import SupplySliders from '@/modules/progression/components/party/SupplySliders.vue'
 import { useMapStore } from '@/modules/map/stores/map'
-import { createLocation, createVaultMarker } from '../../helpers/mapFixtures'
+import { createCabinet, createLocation, createVaultMarker } from '../../helpers/mapFixtures'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import type {
   ExpeditionSiteMarkerRead,
@@ -72,6 +72,18 @@ describe('MarkerDetailModal', () => {
       expect(mountModal({ modelValue, location: loc() }).find('[role="dialog"]').exists()).toBe(
         open
       )
+    })
+
+    it('names a missing piece only on its discovered site and removes it on claim', async () => {
+      const store = useMapStore()
+      store.collectibleSets = [createCabinet()]
+      const wrapper = mountModal({ location: loc({ is_unlocked: false }) })
+      expect(wrapper.text()).not.toContain('Missing collectible')
+      await wrapper.setProps({ location: loc() })
+      expect(wrapper.text()).toContain('Missing collectible · Strength Bobblehead')
+      store.collectibleSets[0]!.items[0]!.found = true
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).not.toContain('Missing collectible')
     })
 
     it('renders the place name, badge, description and linked dwellers', () => {

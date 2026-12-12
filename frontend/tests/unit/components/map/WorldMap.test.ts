@@ -864,7 +864,7 @@ describe('WorldMap', () => {
       expect(wrapper.emitted('marker-click')).toBeUndefined()
     })
 
-    it('suppresses every marker click when hasDragMoved is true', async () => {
+    it('suppresses map clicks after dragging but keeps panel selections working', async () => {
       const homeLocation = currentVault()
       const mine = ownedVault()
       const locations = createLocations(1)
@@ -879,6 +879,10 @@ describe('WorldMap', () => {
 
       expect(wrapper.emitted('vault-info')).toBeUndefined()
       expect(wrapper.emitted('marker-click')).toBeUndefined()
+
+      const selection = { kind: 'location', data: locations[0] }
+      wrapper.getComponent(MarkerListPanelStub).vm.$emit('marker-select', selection)
+      expect(wrapper.emitted('marker-click')).toEqual([[selection]])
     })
   })
 
@@ -997,7 +1001,7 @@ describe('WorldMap', () => {
         { ...createLocations(1)[0], id: 'other', type: 'visited' as const },
         { ...createLocations(1)[0], id: 'locked', is_unlocked: false },
       ]
-      const wrapper = mountMap({ locations, readyLocationIds: ['ready', 'locked'] })
+      const wrapper = mountMap({ locations, matchingLocationIds: ['ready', 'locked'] })
       expect(markerEls(wrapper)).toHaveLength(2)
       expect(
         wrapper
@@ -1005,7 +1009,7 @@ describe('WorldMap', () => {
           .props('locations')
           .map((loc: WastelandLocationWithDwellers) => loc.id)
       ).toEqual(['home', 'ready'])
-      await wrapper.setProps({ readyLocationIds: [] })
+      await wrapper.setProps({ matchingLocationIds: [] })
       expect(markerEls(wrapper)).toHaveLength(1)
     })
 

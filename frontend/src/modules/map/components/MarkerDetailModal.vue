@@ -177,6 +177,13 @@ const reclearCountdown = computed(() =>
   reclearSeconds.value > 0 ? formatRemaining(reclearSeconds.value) : ''
 )
 const lootTableLabel = computed(() => clearState.value?.loot_table ?? '')
+const missingPiece = computed(() => {
+  const site = props.location
+  if (!site || !isKnownLocation(site)) return
+  return mapStore.collectibleSets
+    .flatMap((set) => set.items ?? [])
+    .find((item) => !item.found && item.location_id === site.id)
+})
 const lootPreview = computed(() => clearState.value?.loot_preview ?? [])
 const xpPerSurvivor = computed(() => clearState.value?.xp_per_survivor ?? 0)
 
@@ -559,6 +566,13 @@ function dwellerDisplayName(first: string, last: string | null) {
               </Badge>
             </div>
           </div>
+          <p
+            v-if="missingPiece"
+            class="mt-3 flex items-center gap-2 text-sm font-semibold text-theme-primary"
+          >
+            <Icon icon="mdi:map-marker" class="size-4" /> Missing collectible ·
+            {{ missingPiece.name }}
+          </p>
         </section>
 
         <!-- Shopping-trip offer (issue 1493): the settlement's own material for a flat fee. -->

@@ -445,7 +445,15 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         )
     # Dark feature: the catalog and its progress are not advertised while collectibles are off.
     collectible_sets = (
-        await collectible_service.set_progress(db_session, vault_id=vault.id)
+        await collectible_service.set_progress(
+            db_session,
+            vault_id=vault.id,
+            discovered={
+                loc.normalized_name: loc.id
+                for loc in locations
+                if loc.is_unlocked and loc.type != LocationTypeEnum.HOME_VAULT
+            },
+        )
         if game_config.features.collectibles
         else []
     )

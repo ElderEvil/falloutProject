@@ -52,7 +52,7 @@ import type {
 } from '../models/map'
 import { buildExplorerTracks } from '../utils/explorerTracks'
 import { sortDepartureCandidates } from '../utils/departureOrder'
-import { isReadyToClear } from '../utils/visibility'
+import { isReadyToClear, lootDestinations } from '../utils/visibility'
 
 const authStore = useAuthStore()
 const mapStore = useMapStore()
@@ -380,20 +380,56 @@ const readyLocationIds = computed(() => {
     .map((loc) => loc.id)
 })
 
+const lootFilter = ref('all')
+const lootOptions = computed(() => lootDestinations(mapStore.locations, mapStore.collectibleSets))
+watch(lootOptions, (options) => {
+  if (!options.has(lootFilter.value)) lootFilter.value = 'all'
+})
+const matchingLocationIds = computed(() => {
+  const loot = lootOptions.value.get(lootFilter.value)
+  if (!readyOnly.value) return loot ? [...loot] : null
+  return loot ? readyLocationIds.value.filter((id) => loot.has(id)) : readyLocationIds.value
+})
+
 function toggleReadyPlaces() {
   readyOnly.value = !readyOnly.value
 }
 
-const activeMapFilterCount = computed(
-  () => Number(activeSiteType.value !== null) + Number(readyOnly.value)
-)
-
-function clearSiteTypeFilter() {
-  siteTypeFilter.value = null
-}
+const activeFilters = computed(() => {
+  const chips = []
+  if (activeSiteType.value)
+    chips.push({
+      label: activeSiteGroup.value?.label ?? activeSiteType.value,
+      icon: activeSiteGroup.value?.icon ?? 'mdi:filter-outline',
+      action: 'Clear site type filter',
+      clear: () => {
+        siteTypeFilter.value = null
+      },
+    })
+  if (lootFilter.value !== 'all')
+    chips.push({
+      label: lootFilter.value,
+      icon: 'mdi:package-variant-closed-check',
+      action: 'Clear loot filter',
+      clear: () => {
+        lootFilter.value = 'all'
+      },
+    })
+  if (readyOnly.value)
+    chips.push({
+      label: 'Ready to clear',
+      icon: 'mdi:flag-checkered',
+      action: 'Clear ready-to-clear filter',
+      clear: () => {
+        readyOnly.value = false
+      },
+    })
+  return chips
+})
 
 function clearMapFilters() {
   siteTypeFilter.value = null
+  lootFilter.value = 'all'
   readyOnly.value = false
 }
 
@@ -409,6 +445,7 @@ watch(vaultId, () => {
   showVaultInfo.value = raidOpen.value = raidPartyLoading.value = false
   raidTarget.value = null
   vaultInfoId.value = null
+  lootFilter.value = 'all'
   readyOnly.value = false
 })
 
@@ -553,7 +590,10 @@ function handleMarkerClick(
     }
     // Team dispatch now lives in the details modal; preload the vault supplies
     // and roster so its Send-team section is usable when it opens.
-    if (isReadyToClear(payload.data)) void ensureDispatchData()
+    const { action } = payload.data
+    if (isReadyToClear(payload.data) || action === 'salvage' || action === 'trade') {
+      void ensureDispatchData()
+    }
   } else if (payload.kind === 'site') {
     selectedMarkerId.value = `site-${payload.data.id}`
     clearPlaceQuery()
@@ -746,7 +786,8 @@ const hasNoData = computed(
               :group-colors="groupColors"
               :fog-disabled="fogDisabled"
               :site-type-filter="activeSiteType"
-              :ready-location-ids="readyOnly ? readyLocationIds : null"
+              :matching-location-ids="matchingLocationIds"
+              :active-filter-count="activeFilters.length"
               :selected-marker-id="selectedMarkerId"
               @update:selected-marker-id="selectedMarkerId = $event"
               @marker-click="handleMarkerClick"
@@ -780,6 +821,27 @@ const hasNoData = computed(
                       </SelectGroup>
                     </SelectContent>
                   </Select>
+                  <Select
+                    v-if="lootOptions.size"
+                    :model-value="lootFilter"
+                    @update:model-value="lootFilter = String($event ?? 'all')"
+                  >
+                    <SelectTrigger
+                      aria-label="Filter by possible loot"
+                      size="sm"
+                      class="w-52 max-w-full text-xs"
+                    >
+                      <SelectValue placeholder="All loot" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="all">All loot</SelectItem>
+                        <SelectItem v-for="[label, ids] in lootOptions" :key="label" :value="label">
+                          {{ label }} ({{ ids.size }})
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                   <Button
                     :variant="readyOnly ? 'default' : 'outline'"
                     size="sm"
@@ -792,46 +854,25 @@ const hasNoData = computed(
                     Ready to clear
                   </Button>
                   <div
-                    v-if="activeMapFilterCount"
+                    v-if="activeFilters.length"
                     class="flex flex-wrap items-center gap-1.5 sm:ml-auto"
                     aria-live="polite"
                   >
                     <span
-                      v-if="activeSiteType"
+                      v-for="chip in activeFilters"
+                      :key="chip.action"
                       class="inline-flex h-6 items-center gap-1 rounded-full border border-theme-primary/40 bg-surface-sunken pl-2 pr-1 text-xs text-theme-primary"
                     >
-                      <Icon
-                        :icon="activeSiteGroup?.icon ?? 'mdi:filter-outline'"
-                        class="size-3.5"
-                        :ariaHidden="true"
-                      />
-                      {{ activeSiteGroup?.label ?? activeSiteType }}
+                      <Icon :icon="chip.icon" class="size-3.5" :ariaHidden="true" />
+                      {{ chip.label }}
                       <Button
                         variant="ghost"
                         size="icon-xs"
                         type="button"
                         class="inline-flex size-4 items-center justify-center rounded-full text-theme-primary/70 transition-colors hover:bg-theme-primary/20 hover:text-theme-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-theme-primary"
-                        aria-label="Clear site type filter"
-                        title="Clear site type filter"
-                        @click="clearSiteTypeFilter"
-                      >
-                        <Icon icon="mdi:close" class="size-3" :ariaHidden="true" />
-                      </Button>
-                    </span>
-                    <span
-                      v-if="readyOnly"
-                      class="inline-flex h-6 items-center gap-1 rounded-full border border-theme-primary/40 bg-surface-sunken pl-2 pr-1 text-xs text-theme-primary"
-                    >
-                      <Icon icon="mdi:flag-checkered" class="size-3.5" :ariaHidden="true" />
-                      Ready to clear
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        type="button"
-                        class="inline-flex size-4 items-center justify-center rounded-full text-theme-primary/70 transition-colors hover:bg-theme-primary/20 hover:text-theme-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-theme-primary"
-                        aria-label="Clear ready-to-clear filter"
-                        title="Clear ready-to-clear filter"
-                        @click="readyOnly = false"
+                        :aria-label="chip.action"
+                        :title="chip.action"
+                        @click="chip.clear"
                       >
                         <Icon icon="mdi:close" class="size-3" :ariaHidden="true" />
                       </Button>

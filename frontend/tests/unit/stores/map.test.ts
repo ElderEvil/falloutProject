@@ -118,18 +118,34 @@ describe('Map Store', () => {
       expect(store.error).toBeNull()
     })
 
+    const sets = [
+      {
+        set: 'magazines',
+        name: 'Magazines',
+        bonus_label: '+1 SPECIAL per magazine',
+        items: [],
+        held: 2,
+        required: 3,
+        active: false,
+      },
+      {
+        set: 'comics',
+        name: 'Comics',
+        bonus_label: '+10% expedition caps',
+        items: [],
+        held: 4,
+        required: 4,
+        active: true,
+      },
+    ]
+
     it('keeps the vault collectible set progress from the map payload', async () => {
-      const sets = [
-        { set: 'magazines', name: 'Magazines', held: 2, required: 3, active: false },
-        { set: 'comics', name: 'Comics', held: 4, required: 4, active: true },
-      ]
       mapApi.getVaultMap.mockResolvedValueOnce({ ...mockMapResponse, collectible_sets: sets })
       await store.fetchMap('vault-1')
       expect(store.collectibleSets).toEqual(sets)
     })
 
     it('clears the previous vault map data when a switch fails part-way', async () => {
-      const sets = [{ set: 'comics', name: 'Comics', held: 4, required: 4, active: true }]
       mapApi.getVaultMap.mockResolvedValueOnce({ ...mockMapResponse, collectible_sets: sets })
       await store.fetchMap('vault-1')
       mapApi.getVaultMap.mockRejectedValueOnce(new Error('offline'))

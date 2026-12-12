@@ -169,11 +169,14 @@ class CollectibleService:
             return 1.0
         return completed_set_multiplier(bonus_type, await collectible_crud.list_keys(db_session, vault_id))
 
-    async def set_progress(self, db_session: AsyncSession, *, vault_id: UUID) -> list[CollectibleSetProgressRead]:
+    async def set_progress(
+        self, db_session: AsyncSession, *, vault_id: UUID, discovered: dict[str, UUID] | None = None
+    ) -> list[CollectibleSetProgressRead]:
         """Every defined set with this vault's counts and whether its bonus is being paid."""
         keys = await collectible_crud.list_keys(db_session, vault_id)
         return [
-            CollectibleSetProgressRead(**row) for row in set_progress(keys, enabled=game_config.features.collectibles)
+            CollectibleSetProgressRead(**row)
+            for row in set_progress(keys, enabled=game_config.features.collectibles, discovered=discovered)
         ]
 
     async def award_site_collectible(

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.105.0 (2026-12-12)
+
+### Features
+
+* **map:** jump to explorers, discovered vaults and uncleared sites ([#1825](https://github.com/ElderEvil/falloutProject/issues/1825)) ddffe39
+* **raids:** estimate enemy guard strength before launch ([#1824](https://github.com/ElderEvil/falloutProject/issues/1824)) fb02c97
+* **raids:** preview vault guards and their strength before a raid ([#1822](https://github.com/ElderEvil/falloutProject/issues/1822)) cab01cc
+* **raids:** search the party roster and keep launch controls visible on phones ([#1823](https://github.com/ElderEvil/falloutProject/issues/1823)) 86d82cc
+* **raids:** show injured survivors and link to their care controls ([#1826](https://github.com/ElderEvil/falloutProject/issues/1826)) 29fdfa1
+
 ## 3.104.0 (2026-12-12)
 
 ### Features

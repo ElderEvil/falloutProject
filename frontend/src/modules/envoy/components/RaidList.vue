@@ -7,9 +7,13 @@ import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import { formatRelativeTime } from '@/core/utils/time'
 import { raidCountdown, raidLootLabel, type Raid } from '../models/envoy'
 
-const props = withDefaults(defineProps<{ raids: Raid[]; loading?: boolean; lethal?: boolean }>(), {
-  loading: false,
-})
+const props = withDefaults(
+  defineProps<{ raids: Raid[]; loading?: boolean; lethal?: boolean | null }>(),
+  {
+    lethal: null,
+    loading: false,
+  }
+)
 
 const emit = defineEmits<{ watch: [raid: Raid] }>()
 
@@ -30,8 +34,10 @@ function headline(raid: Raid): string {
 function detail(raid: Raid): string {
   if (raid.status === 'TRAVELLING') return raidCountdown(raid, now.value)
   const parts = [raidLootLabel(raid)].filter(Boolean)
-  if (raid.casualties.length)
-    parts.push(`${props.lethal ? 'Lost' : 'Wounded'}: ${raid.casualties.join(', ')}`)
+  if (raid.casualties.length) {
+    const label = props.lethal === null ? 'Casualties' : props.lethal ? 'Lost' : 'Wounded'
+    parts.push(`${label}: ${raid.casualties.join(', ')}`)
+  }
   return parts.length ? parts.join(' · ') : 'No losses'
 }
 </script>

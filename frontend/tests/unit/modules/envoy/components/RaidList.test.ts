@@ -53,6 +53,7 @@ describe('RaidList', () => {
   it('reads an incoming win as a raid on your vault', () => {
     const wrapper = mount(RaidList, {
       props: {
+        lethal: false,
         raids: [
           raid({
             incoming: true,

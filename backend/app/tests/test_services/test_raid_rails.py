@@ -24,6 +24,7 @@ from app.models.vault import Vault
 from app.services.map import reads
 from app.services.raid_service import raid_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
+from app.tests.factory.rooms import create_rush_room_payload
 from app.tests.factory.vaults import create_fake_vault
 from app.utils.exceptions import ResourceConflictException, ValidationException
 from app.utils.time import utcnow
@@ -255,29 +256,44 @@ async def test_standard_nonfatal_hit_also_respects_wound_floor(
     assert dweller.health == 26
 
 
+@pytest.mark.parametrize("failure", ["warning_insert", "commit"])
 async def test_failed_launch_leaves_no_war_raid_or_warning(
-    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple, monkeypatch: pytest.MonkeyPatch
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
 ) -> None:
     _, defender = user_with_vault
+    room = Room(**create_rush_room_payload(), vault_id=vault.id)
+    async_session.add(room)
+    dweller.room_id = room.id
+    dweller.status = DwellerStatusEnum.WORKING
     await async_session.commit()
     publish = AsyncMock()
     monkeypatch.setattr(sse_manager, "publish", publish)
-    source, target, status = vault.id, defender.id, dweller.status
+    source, target, room_id = vault.id, defender.id, room.id
 
-    def fail_commit(_session) -> None:
-        raise RuntimeError("launch commit failed")
+    def fail_launch(*_args) -> None:
+        raise RuntimeError(f"launch failed at {failure}")
 
-    event.listen(async_session.sync_session, "before_commit", fail_commit)
+    # A premature commit of the declaration would survive the later warning insert failure.
+    hook = (
+        (Notification, "after_insert") if failure == "warning_insert" else (async_session.sync_session, "before_commit")
+    )
+    event.listen(*hook, fail_launch)
     try:
-        with pytest.raises(RuntimeError, match="launch commit failed"):
+        with pytest.raises(RuntimeError, match=f"launch failed at {failure}"):
             await raid_service.create_raid(
                 async_session, source, target_vault_id=target, dweller_ids=[dweller.id], declare_war=True
             )
     finally:
-        event.remove(async_session.sync_session, "before_commit", fail_commit)
+        event.remove(*hook, fail_launch)
     await async_session.rollback()
     await async_session.refresh(dweller)
-    assert dweller.status == status
+    assert dweller.status == DwellerStatusEnum.WORKING
+    assert dweller.room_id == room_id
     assert not await raid_crud.list_for_vault(async_session, source)
     assert await relation_crud.get_pair(async_session, vault_id=source, other_vault_id=target) is None
     assert not (await async_session.exec(select(Notification))).all()

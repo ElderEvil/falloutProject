@@ -51,6 +51,11 @@ const raidTarget = ref<EnvoySignal | null>(null)
 /** The settled raid whose recording is open; both sides watch the same journal. */
 const watchingRaid = ref<Raid | null>(null)
 const raidPartyLoading = ref(false)
+// The header may still be loading this route while activeVault points at the previous vault.
+const raidLethal = computed(() => {
+  const mode = vaultStore.loadedVaults[vaultId.value]?.vault_mode
+  return mode === 'survival' ? true : mode === 'standard' ? false : null
+})
 /** True once a sweep has tried and failed to read the flags: the spinner then offers a retry. */
 const flagsStalled = ref(false)
 
@@ -216,6 +221,10 @@ let raidRosterVersion = 0
 /** The picker needs the roster before it can seed a party, so open the read with the dialog. */
 async function openRaid(signal: EnvoySignal): Promise<void> {
   envoyStore.clearActionError()
+  if (raidLethal.value === null) {
+    toast.error('Vault rules unavailable. Wait for this vault to load before sending a raid.')
+    return
+  }
   raidTarget.value = signal
   const token = ++raidRosterVersion
   if (dwellerFilter.allDwellersLoadedVaultId === vaultId.value) {
@@ -237,7 +246,7 @@ function closeRaid(open: boolean): void {
 
 async function confirmRaid(dwellerIds: string[]): Promise<void> {
   const target = raidTarget.value
-  if (!target) return
+  if (!target || raidLethal.value === null) return
   const raid = await envoyStore.postRaid(target.vault_id, dwellerIds)
   if (!raid) return
   raidTarget.value = null
@@ -452,7 +461,7 @@ watch(vaultId, async () => {
 
           <TabsContent value="raids" class="pt-4">
             <RaidList
-              :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
+              :lethal="raidLethal"
               :raids="envoyStore.raids"
               :loading="envoyStore.loading"
               @watch="watchingRaid = $event"
@@ -528,7 +537,7 @@ watch(vaultId, async () => {
       :max-party="envoyStore.config?.raid_party_max ?? 3"
       :busy="envoyStore.acting"
       :error="envoyStore.actionError"
-      :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
+      :lethal="raidLethal ?? true"
       :loot="raidLootTerms(envoyStore.config)"
       @update:open="closeRaid"
       @confirm="confirmRaid"

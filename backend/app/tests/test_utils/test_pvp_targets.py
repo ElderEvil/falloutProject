@@ -58,7 +58,7 @@ def test_the_mode_mismatch_names_the_viewer_s_mode() -> None:
 def test_the_cooldown_blocks_the_atlas_the_way_the_launch_path_does() -> None:
     assert (
         reason(viewer_last_raid_at=NOW - timedelta(hours=1), raid_cooldown_hours=6)
-        == "Cooling down: one raid every 6 h."
+        == "Cooling down: raid again in 300 min."
     )
 
 

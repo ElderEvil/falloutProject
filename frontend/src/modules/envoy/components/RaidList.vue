@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { useNow } from '@vueuse/core'
+import { useNow } from '@/core/composables/useNow'
 import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
-import { formatRemaining } from '@/core/utils/time'
-import { raidLootLabel, type Raid } from '../models/envoy'
+import { formatRelativeTime } from '@/core/utils/time'
+import { raidCountdown, raidLootLabel, type Raid } from '../models/envoy'
 
-const props = withDefaults(defineProps<{ raids: Raid[]; loading?: boolean }>(), {
+const props = withDefaults(defineProps<{ raids: Raid[]; loading?: boolean; lethal?: boolean }>(), {
   loading: false,
 })
 
@@ -28,19 +28,10 @@ function headline(raid: Raid): string {
 }
 
 function detail(raid: Raid): string {
-  if (raid.status === 'TRAVELLING') {
-    const seconds = Math.max(
-      0,
-      Math.floor((new Date(raid.resolves_at).getTime() - now.value.getTime()) / 1_000)
-    )
-    return seconds > 0 ? `Returns in ${formatRemaining(seconds)}` : 'Returning now'
-  }
-  const parts: string[] = []
-  if (raid.loot_caps > 0) parts.push(`${raid.loot_caps} caps`)
-  // The salvage is carried home by a raider, not conjured into storage: say who.
-  if (raid.loot_item)
-    parts.push(raid.loot_carrier ? `${raid.loot_item} (${raid.loot_carrier})` : raid.loot_item)
-  if (raid.casualties.length) parts.push(`Lost: ${raid.casualties.join(', ')}`)
+  if (raid.status === 'TRAVELLING') return raidCountdown(raid, now.value)
+  const parts = [raidLootLabel(raid)].filter(Boolean)
+  if (raid.casualties.length)
+    parts.push(`${props.lethal ? 'Lost' : 'Wounded'}: ${raid.casualties.join(', ')}`)
   return parts.length ? parts.join(' · ') : 'No losses'
 }
 </script>
@@ -55,7 +46,7 @@ function detail(raid: Raid): string {
       v-if="!loading && !raids.length"
       icon="mdi:sword-cross"
       title="NO RAIDS"
-      description="Send a party at a vault you are at war with. Their door guards answer first."
+      description="Choose a discovered vault on the atlas to send a party. Launching a raid declares war."
     />
     <p v-else-if="loading" class="text-sm text-theme-primary/60">Reading the raid log…</p>
 
@@ -75,8 +66,11 @@ function detail(raid: Raid): string {
           <Icon icon="mdi:account-group" class="h-3.5 w-3.5" />
           {{ detail(raid) }}
         </p>
-        <p v-if="raid.incoming" class="text-xs text-theme-primary/50">
-          {{ raid.target_name }} sent the party.
+        <p v-if="raid.status === 'RESOLVED'" class="text-xs text-theme-primary/50">
+          {{ raid.incoming ? 'From' : 'Against' }} {{ raid.target_name }}
+          <time v-if="raid.resolved_at" :datetime="raid.resolved_at">
+            · {{ formatRelativeTime(raid.resolved_at, now) }}</time
+          >
         </p>
         <Button
           v-if="raid.status === 'RESOLVED' && raid.journal?.length"

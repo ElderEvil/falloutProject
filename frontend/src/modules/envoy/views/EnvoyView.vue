@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue/offline'
 import PageHeader from '@/core/components/common/PageHeader.vue'
@@ -42,7 +42,7 @@ const { filter: dwellerFilter } = useDwellerStore()
 const toast = useToast()
 
 const vaultId = computed(() => route.params.id as string)
-const activeTab = ref<string | number>('signals')
+const activeTab = ref<string | number>(route.query?.tab === 'raids' ? 'raids' : 'signals')
 const hailTarget = ref<EnvoySignal | null>(null)
 const responseTarget = ref<{ filing: EnvoyFiling; accept: boolean } | null>(null)
 const treatyTarget = ref<{ signal: EnvoySignal; kind: TreatyKind } | null>(null)
@@ -300,7 +300,7 @@ onMounted(() => {
   void sweep()
 })
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
   sweepToken += 1
   envoyStore.stop()
 })
@@ -452,6 +452,7 @@ watch(vaultId, async () => {
 
           <TabsContent value="raids" class="pt-4">
             <RaidList
+              :lethal="vaultStore.activeVault?.vault_mode === 'survival'"
               :raids="envoyStore.raids"
               :loading="envoyStore.loading"
               @watch="watchingRaid = $event"

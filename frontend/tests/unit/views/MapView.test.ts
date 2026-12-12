@@ -438,7 +438,10 @@ describe('MapView', () => {
         coord_y: 60,
         owner_username: 'bob',
         is_mine: false,
+        vault_mode: 'standard',
+        raidable: true,
       }
+      mapStore.playerVaults = [marker]
       const wrapper = await mountReady()
       map(wrapper).vm.$emit('player-vault-info', marker)
       await flushPromises()
@@ -449,6 +452,9 @@ describe('MapView', () => {
       expect(modal.props('vault')).toBeNull()
       expect(modal.props('loading')).toBe(false)
       expect(fetchSpy).not.toHaveBeenCalled()
+      mapStore.playerVaults = [{ ...marker, raidable: false, raid_blocked_reason: 'Shielded' }]
+      await flushPromises()
+      expect(modal.props('marker').raidable).toBe(false)
     })
 
     it.each([

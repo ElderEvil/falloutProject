@@ -37,6 +37,31 @@ function mountPanel(
 }
 
 describe('MarkerListPanel', () => {
+  it('filters discovered vaults by number, overseer and raid eligibility', async () => {
+    const available = { vault_id: 'a', number: 88, owner_username: 'Ada', raidable: true }
+    const blocked = {
+      vault_id: 'b',
+      number: 42,
+      owner_username: 'Bob',
+      raidable: false,
+      raid_blocked_reason: 'Shielded',
+    }
+    const wrapper = mountPanel({ open: true, playerVaults: [blocked, available] })
+    await wrapper.findAll('[role="tab"]')[1].trigger('mousedown')
+    await flushPromises()
+    const search = wrapper.get('input[type="search"]')
+    await search.setValue('BOB')
+    expect(wrapper.text()).toContain('Shielded')
+    expect(wrapper.text()).not.toContain('Vault 88')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    expect(wrapper.text()).toContain('No matching vaults')
+    await search.setValue('88')
+    await wrapper.get('button.grid').trigger('click')
+    expect(wrapper.emitted('vault-select')).toEqual([[available]])
+    await wrapper.setProps({ playerVaults: undefined })
+    expect(wrapper.find('.panel-title').text()).toBe('PLACES AND SITES')
+  })
+
   it('preserves place selection, filters, and list scroll when switching to the legend', async () => {
     const wrapper = mountPanel(
       {

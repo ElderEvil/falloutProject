@@ -40,6 +40,16 @@ describe('RaidList', () => {
     expect(text).not.toContain('No losses')
   })
 
+  it('distinguishes arrival from return and survival deaths from wounds', async () => {
+    const wrapper = mount(RaidList, { props: { raids: [raid({ incoming: true })] } })
+    expect(wrapper.text()).toContain('Arrives in')
+    await wrapper.setProps({
+      lethal: true,
+      raids: [raid({ status: 'RESOLVED', casualties: ['Ada'] })],
+    })
+    expect(wrapper.text()).toContain('Lost: Ada')
+  })
+
   it('reads an incoming win as a raid on your vault', () => {
     const wrapper = mount(RaidList, {
       props: {
@@ -57,7 +67,8 @@ describe('RaidList', () => {
     const text = wrapper.text()
     expect(text).toContain('YOUR VAULT WAS RAIDED')
     expect(text).toContain('120 caps')
-    expect(text).toContain('Lost: Ada')
+    expect(text).toContain('Wounded: Ada')
+    expect(text).toContain('120 caps taken')
   })
 
   it('names the raider who carried the salvage home', () => {

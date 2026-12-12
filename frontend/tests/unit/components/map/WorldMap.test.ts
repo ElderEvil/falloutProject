@@ -52,12 +52,13 @@ const MarkerListPanelStub = {
   props: [
     'locations',
     'vaultMarkers',
+    'playerVaults',
     'expeditionSites',
     'siteTypeFilter',
     'selectedMarkerId',
     'docked',
   ],
-  emits: ['marker-select'],
+  emits: ['marker-select', 'vault-select'],
   template:
     '<div class="marker-list-panel-stub"><slot name="filters" /><slot name="legend" /></div>',
 }
@@ -691,6 +692,40 @@ describe('WorldMap', () => {
       expect(wrapper.emitted('player-vault-info')).toEqual([[foreign]])
       expect(wrapper.emitted('marker-click')).toBeUndefined()
     })
+  })
+
+  it('keeps hidden vaults out of the index and routes while allowing a discovered target to be located', async () => {
+    const near = ownedVault({
+      is_mine: false,
+      vault_id: 'near',
+      coord_x: 22,
+      coord_y: 22,
+      raidable: true,
+    })
+    const far = ownedVault({ is_mine: false, vault_id: 'far', coord_x: 140, coord_y: 140 })
+    const travelling = [near, far].map(({ vault_id }) => ({
+      raid_id: vault_id,
+      target_vault_id: vault_id,
+      incoming: true,
+      status: 'TRAVELLING',
+      created_at: '2026-01-01T00:00:00Z',
+      resolves_at: '2026-01-01T00:30:00Z',
+    }))
+    const wrapper = mountMap({
+      locations: [currentVault({ coord_x: 20, coord_y: 20 })],
+      playerVaults: [near, far, ownedVault()],
+      travelling,
+      raidsEnabled: true,
+    })
+    const panel = wrapper.getComponent(MarkerListPanelStub)
+    expect(panel.props('playerVaults')).toEqual([near])
+    expect(wrapper.findAll('.raid-route')).toHaveLength(1)
+    expect(wrapper.get('.raid-route').attributes('transform')).toContain('translate(22 22)')
+    panel.vm.$emit('vault-select', near)
+    expect(wrapper.emitted('player-vault-info')).toEqual([[near]])
+    await wrapper.setProps({ raidsEnabled: false })
+    expect(wrapper.find('.raid-route').exists()).toBe(false)
+    expect(panel.props('playerVaults')).toBeUndefined()
   })
 
   describe('Empty store (failure case)', () => {

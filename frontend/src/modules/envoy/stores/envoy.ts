@@ -58,6 +58,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
   const config = ref<EnvoyConfig | null>(null)
   /** This vault's raids in both directions; due raids settle when the list is read. */
   const raids = ref<Raid[]>([])
+  const travelling = computed(() => raids.value.filter((raid) => raid.status === 'TRAVELLING'))
+  let travelOnly = false
   const loading = ref(false)
   const refreshing = ref(false)
   const acting = ref(false)
@@ -152,6 +154,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     // The previous action's guard is now stale, so only this reset can clear it.
     acting.value = false
     sweepQueued = false
+    refreshing.value = false
     loading.value = true
     errorMessage.value = null
     actionError.value = null
@@ -165,6 +168,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
         envoyService.raids(vaultId),
       ])
       if (version !== loadVersion) return false
+      announceSettled(raids.value, nextRaids)
       signals.value = nextSignals
       filings.value = nextFilings
       config.value = nextConfig
@@ -204,7 +208,16 @@ export const useEnvoyStore = defineStore('envoy', () => {
     }
   }
 
-  /** Poll sweep: roster and log only; the knobs do not move between deploys. */
+  // On the atlas and vault overview only fetch the log when a party drops out of transit.
+  async function readTravel(vaultId: string, version: number): Promise<Raid[]> {
+    const active = await envoyService.activeRaids(vaultId)
+    if (version !== loadVersion) return []
+    const ids = new Set(active.map((raid) => raid.raid_id))
+    return travelling.value.some((raid) => !ids.has(raid.raid_id))
+      ? envoyService.raids(vaultId)
+      : active
+  }
+
   async function refresh(): Promise<void> {
     const vaultId = stateVaultId.value
     if (!vaultId) return
@@ -218,14 +231,14 @@ export const useEnvoyStore = defineStore('envoy', () => {
     refreshing.value = true
     try {
       const [nextSignals, nextFilings, nextRaids] = await Promise.all([
-        envoyService.signals(vaultId),
-        envoyService.log(vaultId),
-        envoyService.raids(vaultId),
+        travelOnly ? null : envoyService.signals(vaultId),
+        travelOnly ? null : envoyService.log(vaultId),
+        travelOnly ? readTravel(vaultId, version) : envoyService.raids(vaultId),
       ])
       if (version !== loadVersion || revision !== logRevision) return
       announceSettled(raids.value, nextRaids)
-      signals.value = nextSignals
-      filings.value = nextFilings
+      if (nextSignals) signals.value = nextSignals
+      if (nextFilings) filings.value = nextFilings
       raids.value = nextRaids
       errorMessage.value = null
     } catch (error) {
@@ -233,8 +246,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
       if (version === loadVersion)
         errorMessage.value = handleStoreError(error, 'Failed to refresh the radio relay', false)
     } finally {
-      refreshing.value = false
-      if (sweepQueued) {
+      if (version === loadVersion) refreshing.value = false
+      if (version === loadVersion && sweepQueued) {
         sweepQueued = false
         void refresh()
       }
@@ -323,8 +336,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
       if (version !== loadVersion) return null
       logRevision += 1
       raids.value = [raid, ...raids.value.filter((existing) => existing.raid_id !== raid.raid_id)]
-      // The roster and the news both changed: re-sweep for the field and the log.
-      await refresh()
+      // Only the full terminal needs to re-read relations and filings after declaring war.
+      if (!travelOnly) await refresh()
       return version === loadVersion ? raid : null
     } catch (error) {
       failAction(error, 'Failed to send the raid', version)
@@ -364,9 +377,18 @@ export const useEnvoyStore = defineStore('envoy', () => {
   })
   pausePolling()
 
-  async function start(vaultId: string): Promise<void> {
+  async function start(vaultId: string, mode: 'terminal' | 'travel' = 'terminal'): Promise<void> {
     const token = ++lifecycle
-    await (stateVaultId.value === vaultId ? refresh() : load(vaultId))
+    travelOnly = mode === 'travel'
+    if (travelOnly) {
+      loadVersion++
+      if (stateVaultId.value !== vaultId) clear()
+      stateVaultId.value = vaultId
+      loading.value = refreshing.value = acting.value = sweepQueued = false
+      await refresh()
+    } else {
+      await (stateVaultId.value === vaultId && config.value ? refresh() : load(vaultId))
+    }
     // stop() ran while that first load was in flight: an unmounted view stays silent.
     if (token !== lifecycle) return
     resumePolling()
@@ -397,6 +419,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     filings,
     config,
     raids,
+    travelling,
     loading,
     refreshing,
     acting,

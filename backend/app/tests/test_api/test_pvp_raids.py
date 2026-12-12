@@ -45,6 +45,8 @@ async def test_launch_declares_the_war_and_returns_the_raid(
     assert body["defender_vault_id"] == str(defender.id)
     assert body["status"] == "TRAVELLING"
     assert body["resolved_at"] is None
+    active = await async_client.get(f"/vaults/{vault.id}/raids?active_only=true")
+    assert [row["raid_id"] for row in active.json()] == [body["raid_id"]]
 
 
 async def test_a_settled_raid_exposes_its_journal(
@@ -63,6 +65,8 @@ async def test_a_settled_raid_exposes_its_journal(
     async_session.add(raid)
     await async_session.commit()
 
+    active = await async_client.get(f"/vaults/{vault.id}/raids?active_only=true")
+    assert active.json() == []
     listing = await async_client.get(f"/vaults/{vault.id}/raids")
     assert listing.status_code == 200, listing.text
     body = listing.json()[0]
@@ -87,7 +91,11 @@ async def test_the_list_is_participant_only(
     assert [row["raid_id"] for row in attacker_view.json()] == [launch.json()["raid_id"]]
 
     app.dependency_overrides[get_current_active_user] = lambda: defender_user
+    denied = await async_client.get(f"/vaults/{vault.id}/raids?active_only=true")
+    assert denied.status_code == 403
     defender_view = await async_client.get(f"/vaults/{defender.id}/raids")
+    active = await async_client.get(f"/vaults/{defender.id}/raids?active_only=true")
+    assert active.json() == defender_view.json()
     assert defender_view.status_code == 200
     row = defender_view.json()[0]
     assert row["incoming"] is True

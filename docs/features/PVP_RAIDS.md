@@ -6,26 +6,42 @@
 > The exhibition-duel surface (`PvpDuel`, its board and its stake endpoint) was **retired**: it
 > duplicated this engine without a world consequence, and the 2026-12-11 two-account playtest
 > confirmed raids carry the loop on their own. A targeted challenge is just a raid on a chosen
-> vault; the frozen-party resolver and snapshots stay because this engine uses them.
->
-> The raid **engine already exists** (`app/services/raid_service.py`, `app/models/raid.py`): frozen
-> parties, 30-minute travel, one settlement, caps loot, journal, casualties, defence picked
-> automatically from the vault. It is reachable only from the Envoy terminal and only at war — and
-> production has **zero raids and one unmet relation**, so nobody has ever found it.
->
-> This work adds the missing door, the mode split and the fairness rails. It does not build a
-> second engine.
+> vault. Both parties are recorded at launch.
+
+## War Room implementation plan
+
+Extend the existing Atlas → launch → Envoy recording journey. The atlas already has eligibility
+and the relay has travel times. Catalog data cannot enforce concurrent launches or draw routes.
+Reuse the diplomacy flag, map index and relay. No new table or flag.
+
+1. [x] Block overlapping incoming raids under the existing vault locks. Use the same reason on the
+   atlas. Show time left on cooldowns, enforce the standard wound floor and distinguish wounds
+   from permanent losses in the log.
+2. [x] List discovered opponents in the atlas with search, eligibility and a shortcut to the existing
+   vault panel. Keep undiscovered vaults out of counts, search results and travel routes.
+3. [x] Draw travelling raids, surface incoming warnings and link to the raid log. Reuse the existing
+   settlement and notification paths.
+4. [ ] Playtest with two live accounts. Find a target without scanning markers, launch, check both clocks,
+   verify shield and results after settlement, then switch vaults and check for stale information.
+
+The Chromium test in `frontend/tests/e2e/raid-atlas.spec.ts` exercises the launch, both travel
+directions and the link to the log with simulated API responses. The live playtest remains open.
+
+The atlas and vault overview use the existing Envoy poller. They request active raids only,
+then load the result when a party leaves transit. The new views replace manual marker scanning
+and share the launch, cooldown, loot and countdown logic. Defence timing stays unchanged.
 
 ## The loop
 
 1. Atlas → another player's vault → **Raid this vault** (disabled, with the server's reason, when
-   the vault is shielded, mismatched, too weak, too new, or a scenario vault).
+   the vault has an incoming raid, is shielded, mismatched, too new or a scenario vault).
+   The server also checks the power gap once the attacker picks a party.
 2. Pick 1–3 adult dwellers in the raid sheet. It says what the raid pays out — caps only, or caps
    and the survival item — and on a survival vault it makes you acknowledge that dwellers can die
    permanently before the launch button unlocks.
 3. Launch. **The raid is the declaration of war** — one transaction, no separate filing.
 4. 30 minutes of travel. The defender gets a `COMBAT_STARTED` notice the moment it launches and can
-   prepare: swap the door guards, heal, recall a raid of their own.
+   track its arrival. Changing guards after launch does not change this fight.
 5. Settlement in the game tick: loot, wounds, journal, `COMBAT_VICTORY` / `COMBAT_DEFEAT` to both.
    The scrap is salvage the party hauls home — never a transfer out of the defender's stores — so
    the surviving raider who carried it is named in the attacker's result and replay, and only there:
@@ -51,7 +67,7 @@ meets a standard vault in a raid.
 
 | Rule | Value | Why |
 |---|---|---|
-| **Shield** | 6 h after a vault is raided; blocks incoming raids | No farming a vault while it sleeps |
+| **Shield** | One incoming raid at a time, then 6 h of protection from settlement | No farming a vault while it sleeps |
 | **Attacker cooldown** | 1 raid per 2 h per vault | Raiding is an act, not a grind |
 | **Power gap** | Cannot raid a party more than 25 % weaker than yours | No seal-clubbing — raiding up is allowed |
 | **New-vault protection** | No raids on vaults younger than 24 h or under 10 dwellers | A first day is not a loot piñata |
@@ -67,7 +83,7 @@ scope** for this cut.
 **API**
 - `POST /vaults/{id}/raids` — ensures the relation (creating it if the vaults have never met),
   sets it to WAR, then launches the raid. Returns the existing `RaidRead`.
-- `GET /vaults/{id}/raids` — reuse the existing list; it already settles due raids on read.
+- `GET /vaults/{id}/raids` settles due raids before returning both directions. Pass `active_only=true` to omit history.
 - Map markers gain `raidable: bool` and `raid_blocked_reason: str | null` from **one predicate** the
   launch path also applies.
 

@@ -151,6 +151,52 @@ SECURITY_TRUSTED_PROXY_DEPTH=1
 chain itself. Normal frontend polling stays well below the global limit; the stricter auth limits
 apply independently.
 
+### Why the entrypoint block renders no CLI flag
+
+Two separate facts, and the first one matters more than the second.
+
+**The bundled chart does not read `entryPoints` at all.** K3s 1.29.6 ships chart
+`traefik 25.0.3+up25.0.0`, whose pod template builds per-entrypoint arguments from
+`.Values.ports.<name>` (`templates/_podtemplate.tpl`, the `range $name, $config := .Values.ports`
+block). An `entryPoints:` key in `valuesContent` is merged into the release values and then never
+consulted, so every per-entrypoint setting written there is inert. `service.spec` *is* consumed (the
+chart's service template reads `.Values.service.spec`), which is why `externalTrafficPolicy: Local`
+takes effect while its neighbour does not. The supported path for per-entrypoint settings is
+`ports.<entrypoint>`, so forwarded-header policy belongs under `ports.websecure.forwardedHeaders`.
+
+**Even at the supported path, an empty list renders no flag.** The template guards with
+`{{- if $config.forwardedHeaders.trustedIPs }}`, and an empty list is falsy in Go templates, so
+`trustedIPs: []` produces no `--entrypoints.websecure.forwardedHeaders.trustedIPs` argument. That
+absence is the intended state, not a failed render: on Traefik 2.10.7 an entrypoint always carries a
+`ForwardedHeaders` struct (`pkg/config/static/entrypoints.go`), and its zero value trusts nobody —
+no trusted IPs, `insecure` off. `proxyProtocol` is likewise absent because it is never enabled.
+
+This is why the warning matters *at the supported path*: a placeholder CIDR under `entryPoints` is
+merely ignored, but the same placeholder under `ports.websecure.forwardedHeaders.trustedIPs` becomes
+a real flag and starts trusting that range.
+
+Confirm the live behaviour from the cluster rather than by reading Deployment arguments:
+
+```bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+pod=$(kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik \
+  -o jsonpath='{.items[0].status.podIP}')
+curl -s "http://$pod:9000/api/entrypoints" | jq '.[] | {name, forwardedHeaders}'
+kubectl -n kube-system get svc traefik -o jsonpath='{.spec.externalTrafficPolicy}'
+```
+
+Every entrypoint must report an **empty object** `forwardedHeaders: {}` — the field is initialised
+by Traefik and its children are omitted while unset, so `null` would mean the field itself
+disappeared, not that the policy was correct. The Service must report `Local`.
+
+The forged-header probe is weaker than it looks: sending ten `/api/v1/auth/login` attempts with ten
+different `X-Forwarded-For` values and getting a `429` on the eleventh proves only that all eleven
+shared **one** rate-limit bucket. It does not, by itself, distinguish "the edge stripped the header"
+from "every request was grouped under a proxy or node address". To prove client identity you need
+two genuinely distinct source addresses (two networks, or one request through and one around the
+proxy) landing in two different buckets, or the guard's own per-IP keys. Measured on 2026-12-12
+against Traefik 2.10.7: ten `422`s then `429` — consistent with header stripping, not proof of it.
+
 Verify a running release (including its reported version and environment) with:
 
 ```bash

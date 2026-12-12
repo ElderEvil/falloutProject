@@ -5,13 +5,24 @@ metadata:
   namespace: kube-system
 spec:
   valuesContent: |-
-    entryPoints:
+    # Per-entrypoint settings live under `ports`, NOT `entryPoints`: k3s 1.29.6 ships
+    # chart traefik 25.0.3+up25.0.0, whose pod template builds the entrypoint arguments
+    # from .Values.ports.<name> and never reads an `entryPoints` key. Values written
+    # under `entryPoints` are merged into the release and then ignored - inert, not broken.
+    ports:
       websecure:
-        # Traefik is the public edge here; no upstream proxy is allowed to
-        # supply a client address. Empty trustedIPs makes Traefik discard
-        # client-supplied X-Forwarded-* values and write the observed peer.
+        # Traefik is the public edge here; no upstream proxy is allowed to supply a
+        # client address. An empty trustedIPs trusts nobody, which is already Traefik's
+        # default: the chart emits no argument for an empty (falsy) list, so the running
+        # Deployment shows no --entrypoints.websecure.forwardedHeaders.* flag at all.
+        # Never put a placeholder CIDR here to "make it visible" - a non-empty list emits
+        # the flag and starts trusting that range.
+        # See docs/DEPLOYMENT.md, "Why the entrypoint block renders no CLI flag".
         forwardedHeaders:
           trustedIPs: []
+    # This path IS consumed (the chart's service template reads .Values.service.spec).
+    # Without it, Kubernetes SNAT makes every client look like the node address and all
+    # users share a single rate-limit bucket.
     service:
       spec:
         externalTrafficPolicy: Local

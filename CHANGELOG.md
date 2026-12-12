@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Changed
+
+* **deps:** fastapi 0.163.0 → 0.167.0. The request body ceiling and the multipart field/file/part bounds are now declared on the app (`max_body_size`, `form_limits`) and read from Settings, replacing the hand-registered `RequestBodyLimitMiddleware` ([#1792](https://github.com/ElderEvil/falloutProject/issues/1792))
+
+  Rollback to 0.163.0: restore `fastapi[standard]>=0.163.0` in `backend/pyproject.toml`, drop `max_body_size=`/`form_limits=` from the `FastAPI()` call in `backend/main.py` and re-register `app.add_middleware(RequestBodyLimitMiddleware, max_body_size=settings.MAX_REQUEST_BODY_BYTES)` before CORS, then `uv lock --upgrade-package fastapi==0.163.0`. The new `MAX_FORM_*` settings are inert on 0.163.0.
+
 ## 3.102.6 (2026-12-11)
 
 ## 3.102.5 (2026-12-11)

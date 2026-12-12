@@ -144,7 +144,7 @@ function close(): void {
           @click="acknowledged = true"
         >
           <Icon
-            :icon="acknowledged ? 'mdi:check-bold' : 'mdi:alert-decagram'"
+            :icon="acknowledged ? 'mdi:check-bold' : 'mdi:skull-crossbones'"
             class="h-4 w-4"
             :ariaHidden="true"
           />

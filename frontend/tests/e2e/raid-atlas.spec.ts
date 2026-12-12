@@ -107,6 +107,10 @@ for (const [width, mode] of [
               return json(sent, 201)
             },
           },
+          {
+            path: '/api/v1/vaults/vault-1/raids/other/recon',
+            reply: json({ band: 'light', min_power: null, max_power_exclusive: 75 }),
+          },
           { pattern: /\/raids$/, reply: () => json(active) },
         ],
       }),
@@ -122,6 +126,7 @@ for (const [width, mode] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await row.click()
     await page.getByRole('button', { name: 'Raid this vault' }).click()
+    await expect(page.getByText(/Light · under 75 power/)).toBeVisible()
     const launch = page.getByRole('button', { name: 'SEND RAID' })
     if (mode === 'survival') {
       await expect(launch).toBeDisabled()

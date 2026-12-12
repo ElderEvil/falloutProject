@@ -69,3 +69,13 @@ export function raidLootLabel(raid: Raid): string {
     parts.push(raid.loot_carrier ? `${raid.loot_item} (${raid.loot_carrier})` : raid.loot_item)
   return parts.join(' · ')
 }
+
+export type RaidRecon = components['schemas']['RaidReconRead']
+
+export function guardEstimate(report: RaidRecon): string {
+  const { band, min_power: low, max_power_exclusive: high } = report
+  if (band === 'unguarded') return 'No guards detected'
+  if (low == null) return `Light · under ${high} power`
+  if (high == null) return `Elite · ${low}+ power`
+  return `${band === 'strong' ? 'Strong' : 'Steady'} · ${low} to under ${high} power`
+}

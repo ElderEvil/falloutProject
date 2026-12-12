@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import CurrentActiveUser, DBSession, get_user_vault_or_403
 from app.core.game_config import game_config
-from app.schemas.raid import RaidCreate, RaidRead
+from app.schemas.raid import RaidCreate, RaidRead, RaidReconRead
 from app.services.raid_service import raid_service
 
 
@@ -55,3 +55,15 @@ async def list_raids(
     """Settle due raids and list both directions, optionally limited to travelling parties."""
     await get_user_vault_or_403(vault_id, user, db_session)
     return await raid_service.list_raids(db_session, vault_id, active_only=active_only)
+
+
+@router.get("/{target_vault_id}/recon", response_model=RaidReconRead)
+async def scout_raid_defence(
+    vault_id: UUID,
+    target_vault_id: UUID,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> RaidReconRead:
+    """Estimate the guard strength of one discovered raid target."""
+    vault = await get_user_vault_or_403(vault_id, user, db_session)
+    return await raid_service.scout_defence(db_session, vault, target_vault_id, superuser=user.is_superuser)

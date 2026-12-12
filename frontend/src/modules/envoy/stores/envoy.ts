@@ -4,6 +4,7 @@ import { usePolling } from '@/core/composables/usePolling'
 import { useToast } from '@/core/composables/useToast'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import {
+  guardEstimate,
   raidLootLabel,
   type EnvoyConfig,
   type EnvoyFiling,
@@ -60,6 +61,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
   const raids = ref<Raid[]>([])
   const travelling = computed(() => raids.value.filter((raid) => raid.status === 'TRAVELLING'))
   let travelOnly = false
+  const guardReport = ref('')
+  let reportVersion = 0
   const loading = ref(false)
   const refreshing = ref(false)
   const acting = ref(false)
@@ -129,6 +132,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
     filings.value = []
     config.value = null
     raids.value = []
+    reportVersion++
+    guardReport.value = ''
     errorMessage.value = null
     actionError.value = null
     actionErrorStatus.value = null
@@ -251,6 +256,22 @@ export const useEnvoyStore = defineStore('envoy', () => {
         sweepQueued = false
         void refresh()
       }
+    }
+  }
+
+  /** A report belongs to one opening of the shared raid sheet, never a background sweep. */
+  async function scoutRaid(targetId: string): Promise<void> {
+    const vaultId = stateVaultId.value
+    if (!vaultId) return
+    const version = ++reportVersion
+    guardReport.value = 'Checking defences…'
+    try {
+      const report = await envoyService.scoutRaid(vaultId, targetId)
+      if (version === reportVersion) guardReport.value = guardEstimate(report)
+    } catch (error) {
+      if (version !== reportVersion) return
+      const reason = handleStoreError(error, 'Failed to check enemy defences', false)
+      guardReport.value = errorStatus(error) === 409 ? reason : 'No estimate available'
     }
   }
 
@@ -420,6 +441,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
     config,
     raids,
     travelling,
+    guardReport,
+    scoutRaid,
     loading,
     refreshing,
     acting,

@@ -14,6 +14,7 @@ const props = withDefaults(
     open: boolean
     /** Anything the sheet can name: an envoy signal or an atlas marker. */
     signal: { number: number; owner_username: string } | null
+    guardReport?: string
     roster: DwellerShort[]
     partyLoading?: boolean
     busy?: boolean
@@ -113,15 +114,19 @@ function close(): void {
     :open="open"
     :title="`RAID VAULT ${signal?.number ?? ''}`"
     icon="mdi:sword-cross"
-    size="md"
+    size="xl"
+    max-height="90"
     :show-close="!busy"
     @update:open="emit('update:open', $event)"
     @close="close"
   >
-    <div class="flex flex-col gap-4 px-6 py-5">
+    <div class="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6">
       <div class="flex flex-col gap-1">
         <span class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">TARGET</span>
         <span class="text-sm font-bold text-theme-primary">{{ target }}</span>
+        <p v-if="guardReport" role="status" class="text-sm text-theme-primary/85">
+          Guard estimate · {{ guardReport }}
+        </p>
       </div>
 
       <div class="flex flex-col gap-1">
@@ -145,7 +150,7 @@ function close(): void {
           class="mt-2 text-sm leading-6 text-theme-primary/80"
         >
           Your raiders leave their posts for {{ durationMinutes }} minutes. The defenders at the
-          door take the hit first.
+          door take the hit first. Guards can change until launch.
           <template v-if="lethal">
             This vault runs survival rules: anything at 0 HP is lost permanently, the raiders you
             send included. The party cannot be recalled once it is away.

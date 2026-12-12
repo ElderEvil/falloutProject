@@ -55,3 +55,11 @@ class RaidRead(BaseModel):
     journal: list[RaidJournalEntry] | None = None
     created_at: OptionalUTCDateTimeJSON = None
     resolved_at: OptionalUTCDateTimeJSON = None
+
+
+class RaidReconRead(BaseModel):
+    """Public strength bracket only. The upper bound is exclusive."""
+
+    band: str
+    min_power: float | None
+    max_power_exclusive: float | None

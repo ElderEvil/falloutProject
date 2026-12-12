@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   fileTreaty: vi.fn(),
   declareWar: vi.fn(),
   launchRaid: vi.fn(),
+  scoutRaid: vi.fn(),
   raids: vi.fn(),
   activeRaids: vi.fn(),
   respond: vi.fn(),
@@ -168,6 +169,34 @@ describe('envoy store', () => {
       'vault-3',
     ])
     expect(polling.resume).toHaveBeenCalledTimes(1)
+  })
+
+  it('discards older guard reports after changing targets, vaults or accounts', async () => {
+    const store = useEnvoyStore()
+    await store.load('vault-1')
+    const pending = deferred<unknown>()
+    api.scoutRaid.mockReturnValue(pending.promise)
+    const first = store.scoutRaid('a')
+    api.scoutRaid.mockResolvedValueOnce({
+      band: 'elite',
+      min_power: 300,
+      max_power_exclusive: null,
+    })
+    await store.scoutRaid('b')
+    const light = { band: 'light', min_power: null, max_power_exclusive: 75 }
+    pending.resolve(light)
+    await first
+    expect(store.guardReport).toBe('Elite · 300+ power')
+    for (const change of ['vault', 'account']) {
+      const next = deferred<unknown>()
+      api.scoutRaid.mockReturnValueOnce(next.promise)
+      const read = store.scoutRaid('a')
+      if (change === 'vault') await store.load('vault-2')
+      else store.clearSession()
+      next.resolve(light)
+      await read
+      expect(store.guardReport).toBe('')
+    }
   })
 
   it('keeps travel reads scoped to the current vault and fetches a result once', async () => {

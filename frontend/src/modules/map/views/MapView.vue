@@ -268,6 +268,7 @@ async function openRaidFromPanel(): Promise<void> {
   const id = vaultId.value
   if (!marker?.raidable || !id) return
   raidTarget.value = marker
+  void relay.scoutRaid(marker.vault_id)
   raidError.value = null
   raidOpen.value = true
   void loadRaidLimits(id)
@@ -900,6 +901,7 @@ const hasNoData = computed(
           <RaidDialog
             v-model:open="raidOpen"
             :signal="raidTarget"
+            :guard-report="relay.guardReport"
             :roster="raidRoster"
             :party-loading="raidPartyLoading"
             :busy="relay.acting"

@@ -23,7 +23,7 @@ from app.services.diplomacy_upkeep_service import settle_upkeep
 from app.utils.diplomacy import trade_locked, upkeep_per_day, war_fatigued
 from app.utils.exceptions import NotFoundException, ResourceConflictException, ValidationException
 from app.utils.time import utcnow
-from app.utils.vault_slots import slot_coords
+from app.utils.vault_slots import discovered_slot, slot_coords
 
 if TYPE_CHECKING:
     from app.models.user import User
@@ -117,7 +117,6 @@ class EnvoyService:
             else []
         )
         radius = game_config.diplomacy.hail_radius
-        sight = game_config.diplomacy.discovery_radius
         sees_whole_registry = viewer is not None and viewer.is_superuser
         activity = await filing_crud.last_activity_by_counterpart(db_session, vault_id=vault_id)
         gate = game_config.diplomacy.trade_gate
@@ -135,9 +134,7 @@ class EnvoyService:
             target = slot_coords(slot_index)
             near = any(hypot(coord_x - target[0], coord_y - target[1]) <= radius for coord_x, coord_y in visited)
             if not sees_whole_registry:
-                discovered = any(
-                    hypot(coord_x - target[0], coord_y - target[1]) <= sight for coord_x, coord_y in found_by
-                )
+                discovered = discovered_slot(target, found_by)
                 # A pair you already have a file on never drops out: an unanswered treaty is not fog.
                 if not (discovered or relation is not None or other_id in incoming or other_id in outgoing):
                     continue

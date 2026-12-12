@@ -6,6 +6,7 @@ but stable and non-overlapping. Coordinates are registry space (0-100).
 """
 
 from functools import cache
+from math import hypot
 from random import Random
 
 from app.core.game_config import game_config
@@ -32,3 +33,8 @@ def slot_coords(slot_index: int) -> tuple[float, float]:
     index = _slot_permutation(slots.count)[slot_index % slots.count]
     jx, jy = _jitter(slot_index)
     return ((index % slots.columns + 0.5 + jx) * cell, (index // slots.columns + 0.5 + jy) * cell)
+
+
+def discovered_slot(target: tuple[float, float], visits: list[tuple[float, float]]) -> bool:
+    """Any of the overseer's vaults can discover a signal by visiting a nearby place."""
+    return any(hypot(x - target[0], y - target[1]) <= game_config.diplomacy.discovery_radius for x, y in visits)

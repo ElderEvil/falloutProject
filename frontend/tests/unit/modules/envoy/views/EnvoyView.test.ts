@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   fileTreaty: vi.fn(),
   declareWar: vi.fn(),
   launchRaid: vi.fn(),
+  scoutRaid: vi.fn(),
   raids: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
@@ -433,6 +434,7 @@ describe('EnvoyView', () => {
       vault_mode: 'standard',
     } as VaultWithNumbers
     api.signals.mockResolvedValue([atWar])
+    api.scoutRaid.mockResolvedValueOnce({ band: 'steady', min_power: 75, max_power_exclusive: 175 })
     api.launchRaid.mockResolvedValue(postedRaid)
     const { wrapper } = await mountView()
     await flushPromises()
@@ -442,6 +444,8 @@ describe('EnvoyView', () => {
 
     const dialog = wrapper.findComponent(RaidDialog)
     expect(dialog.props('open')).toBe(true)
+    expect(api.scoutRaid).toHaveBeenCalledWith('vault-1', 'vault-2')
+    expect(dialog.text()).toContain('Steady · 75 to under 175 power')
     expect(dialog.props('roster')).toHaveLength(3)
     expect(dialog.props('durationMinutes')).toBe(30)
     expect(api.launchRaid).not.toHaveBeenCalled()
@@ -460,6 +464,7 @@ describe('EnvoyView', () => {
       vault_mode: 'standard',
     } as VaultWithNumbers
     api.signals.mockResolvedValue([atWar])
+    api.scoutRaid.mockRejectedValueOnce(new Error('Offline'))
     api.launchRaid.mockRejectedValue(
       Object.assign(new Error('Conflict'), {
         name: 'ApiError',
@@ -478,6 +483,7 @@ describe('EnvoyView', () => {
     await flushPromises()
 
     expect(dialog.props('open')).toBe(true)
+    expect(dialog.text()).toContain('No estimate available')
     expect(dialog.props('error')).toBe('Raids are only legal at war.')
     expect(wrapper.text()).toContain('Raids are only legal at war.')
     expect(mockToast.success).not.toHaveBeenCalled()

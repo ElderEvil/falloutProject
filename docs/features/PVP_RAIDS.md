@@ -103,6 +103,20 @@ No new notification enum, no new table, no second service.
 - **Raid list**: reuse the Envoy list on the vault page; both sides see it and can open the same
   recording in `RaidFightViewer` (the attacker sees a fogged door, not the defender's layout).
 
+### Reconnaissance
+
+Opening the raid sheet on the atlas or in the relay requests
+`GET /vaults/{id}/raids/{target_vault_id}/recon` once. The server checks ownership, the
+diplomacy flag and the same eligibility rules as launch. The target must have an atlas slot
+and be known through a nearby visit by the overseer's dwellers or an existing war.
+Superusers retain the relay's registry visibility. A tile visible through map fog alone
+does not guarantee a report.
+
+The estimate uses the current automatic guards and the existing combat power bands. Only
+the bracket and its bounds leave the server. **Unguarded** means no eligible guards were
+found. The launch still chooses guards and checks the actual party power gap. Scouting
+does not open a war, start a cooldown or notify the target.
+
 ## Test matrix
 
 Eligibility predicate (map and launch agree), mode mismatch rejected both ways, shield, attacker

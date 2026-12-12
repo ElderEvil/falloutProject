@@ -226,6 +226,7 @@ async function openRaid(signal: EnvoySignal): Promise<void> {
     return
   }
   raidTarget.value = signal
+  void envoyStore.scoutRaid(signal.vault_id)
   const token = ++raidRosterVersion
   if (dwellerFilter.allDwellersLoadedVaultId === vaultId.value) {
     raidPartyLoading.value = false
@@ -531,6 +532,7 @@ watch(vaultId, async () => {
     <RaidDialog
       :open="raidTarget !== null"
       :signal="raidTarget"
+      :guard-report="envoyStore.guardReport"
       :roster="raidRoster"
       :party-loading="raidPartyLoading"
       :duration-minutes="envoyStore.config?.raid_duration_minutes ?? 30"

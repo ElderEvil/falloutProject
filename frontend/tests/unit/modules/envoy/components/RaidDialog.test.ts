@@ -45,7 +45,7 @@ function button(wrapper: VueWrapper, label: string) {
   return match!
 }
 
-const acknowledgement = (wrapper: VueWrapper) => wrapper.find('input[type="checkbox"]')
+const acknowledgement = (wrapper: VueWrapper) => wrapper.find('#raid-lethal-ack')
 
 describe('RaidDialog — lethal rules', () => {
   it('holds the send behind an acknowledgement on a survival raid', async () => {
@@ -53,16 +53,18 @@ describe('RaidDialog — lethal rules', () => {
     await openSheet(wrapper)
 
     expect(wrapper.text()).toContain('LETHAL RULES')
-    expect(wrapper.text()).toContain('kills permanently')
-    const box = acknowledgement(wrapper)
-    expect(box.attributes('aria-describedby')).toBe('raid-lethal-terms')
+    expect(wrapper.text()).toContain('KILLS PERMANENTLY')
+    const gate = acknowledgement(wrapper)
+    expect(gate.attributes('aria-describedby')).toBe('raid-lethal-terms')
+    expect(gate.attributes('aria-pressed')).toBe('false')
     expect(wrapper.find('#raid-lethal-terms').attributes('role')).toBe('alert')
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeDefined()
 
     await button(wrapper, 'SEND RAID').trigger('click')
     expect(wrapper.emitted('confirm')).toBeUndefined()
 
-    await box.setValue(true)
+    await gate.trigger('click')
+    expect(acknowledgement(wrapper).attributes('aria-pressed')).toBe('true')
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeUndefined()
     await button(wrapper, 'SEND RAID').trigger('click')
     expect(wrapper.emitted('confirm')).toEqual([[['d1']]])
@@ -96,13 +98,14 @@ describe('RaidDialog — lethal rules', () => {
   it('drops the acknowledgement when the sheet is reopened', async () => {
     const wrapper = mountDialog({ lethal: true })
     await openSheet(wrapper)
-    await acknowledgement(wrapper).setValue(true)
+    await acknowledgement(wrapper).trigger('click')
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeUndefined()
 
     await wrapper.setProps({ open: false })
     await openSheet(wrapper)
 
-    expect((acknowledgement(wrapper).element as HTMLInputElement).checked).toBe(false)
+    expect(acknowledgement(wrapper).text()).toContain('I UNDERSTAND')
+    expect(acknowledgement(wrapper).attributes('aria-pressed')).toBe('false')
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeDefined()
 
     wrapper.unmount()

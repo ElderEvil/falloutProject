@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
+import { Button } from '@/core/components/ui/button'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
@@ -31,7 +32,6 @@ const emit = defineEmits<{ 'update:open': [open: boolean]; confirm: [dwellerIds:
 
 const selectedIds = ref<string[]>([])
 const acknowledged = ref(false)
-const ackRef = ref<HTMLInputElement | null>(null)
 let touched = false
 
 function seed(): void {
@@ -49,7 +49,7 @@ watch(
     if (!props.lethal) return
     // Land the keyboard on the gate, not on SEND RAID: the raid is one Enter away otherwise.
     await nextTick()
-    ackRef.value?.focus()
+    document.getElementById('raid-lethal-ack')?.focus()
   }
 )
 
@@ -132,21 +132,30 @@ function close(): void {
           Survival vaults bury their dead for good: nobody revives. Defenders at that door and the
           raiders you send both stay dead. SEND RAID unlocks once you acknowledge it.
         </p>
-        <label
-          for="raid-lethal-ack"
-          class="mt-3 flex cursor-pointer items-start gap-2 text-sm font-bold text-theme-primary"
+        <Button
+          id="raid-lethal-ack"
+          type="button"
+          variant="destructive"
+          size="sm"
+          class="mt-3 w-full justify-start text-left"
+          :disabled="busy || acknowledged"
+          :aria-describedby="'raid-lethal-terms'"
+          :aria-pressed="acknowledged"
+          @click="acknowledged = true"
         >
-          <input
-            id="raid-lethal-ack"
-            ref="ackRef"
-            v-model="acknowledged"
-            type="checkbox"
-            class="mt-0.5 h-4 w-4 shrink-0 accent-destructive"
-            :disabled="busy"
-            aria-describedby="raid-lethal-terms"
+          <Icon
+            :icon="acknowledged ? 'mdi:check-bold' : 'mdi:alert-decagram'"
+            class="h-4 w-4"
+            :ariaHidden="true"
           />
-          <span>I understand a survival raid kills permanently.</span>
-        </label>
+          <span>
+            {{
+              acknowledged
+                ? 'ACKNOWLEDGED — LETHAL TERMS ACCEPTED'
+                : 'I UNDERSTAND — A SURVIVAL RAID KILLS PERMANENTLY'
+            }}
+          </span>
+        </Button>
       </div>
 
       <div class="flex flex-col gap-2">

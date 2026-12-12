@@ -3,7 +3,7 @@
 import logging
 import math
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -20,12 +20,14 @@ from app.core.enums import (
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.crud import raid as raid_crud
+from app.crud import world_location as world_location_crud
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.room import room as room_crud
 from app.crud.storage import storage as storage_crud
 from app.crud.vault import vault as vault_crud
 from app.crud.vault_relation import ordered_pair
 from app.crud.vault_relation import vault_relation as relation_crud
+from app.crud.vault_slot import vault_slot
 from app.models.dweller import Dweller
 from app.models.raid import Raid
 from app.models.room import Room
@@ -37,7 +39,7 @@ from app.services.dweller_service import dweller_service
 from app.services.family.death_service import death_service
 from app.services.notification_service import NotificationService
 from app.services.pvp.resolver import resolve_fight
-from app.services.pvp.snapshots import build_snapshot, select_party
+from app.services.pvp.snapshots import build_snapshot, guard_report, select_party
 from app.services.room_assignment_policy import calculate_room_capacity
 from app.services.vault.economy import deposit_caps, withdraw_caps
 from app.utils.exceptions import (
@@ -49,6 +51,10 @@ from app.utils.exceptions import (
 from app.utils.item_factory import build_junk
 from app.utils.pvp_targets import raid_block_reason
 from app.utils.time import utcnow
+from app.utils.vault_slots import discovered_slot, slot_coords
+
+if TYPE_CHECKING:
+    from app.schemas.raid import RaidReconRead
 
 logger = logging.getLogger(__name__)
 
@@ -157,12 +163,38 @@ class RaidService:
         if not at_war and not declare_war:
             raise ResourceConflictException("Raids are only legal at war.")
 
+        await self._check_eligibility(db_session, attacker, defender)
+        if not at_war:
+            await self._open_war(db_session, vault_id, target_vault_id, relation)
+        return attacker, defender
+
+    async def scout_defence(
+        self, db_session: AsyncSession, attacker: Vault, target_vault_id: UUID, *, superuser: bool
+    ) -> RaidReconRead:
+        """Read one known opponent without declaring war or reserving either party."""
+        defender = await vault_crud.get_or_none(db_session, target_vault_id)
+        slot = await vault_slot.get_by_vault(db_session, target_vault_id)
+        if not defender or not slot or defender.user_id == attacker.user_id or attacker.user_id is None:
+            raise NotFoundException("No guard report available.")
+        if not superuser:
+            relation = await relation_crud.get_pair(db_session, vault_id=attacker.id, other_vault_id=defender.id)
+            if relation is None or relation.status != VaultRelationStatus.WAR:
+                visits = await world_location_crud.list_visited_coords_for_user(db_session, user_id=attacker.user_id)
+                if not discovered_slot(slot_coords(slot.slot_index), visits):
+                    raise NotFoundException("No guard report available.")
+
+        await self._check_eligibility(db_session, attacker, defender)
+        guards, _ = await self._select_defenders(db_session, defender)
+        return guard_report(defender, guards)
+
+    @staticmethod
+    async def _check_eligibility(db_session: AsyncSession, attacker: Vault, defender: Vault) -> None:
         # One predicate with the atlas: a marker that offers the raid must be launchable, and a
         # target the atlas hides must not be reachable by posting its id.
         now = utcnow()
         reason = raid_block_reason(
             now=now,
-            viewer_vault_id=vault_id,
+            viewer_vault_id=attacker.id,
             viewer_mode=attacker.vault_mode,
             target_vault_id=defender.id,
             target_mode=defender.vault_mode,
@@ -171,8 +203,8 @@ class RaidService:
             target_incidents_disabled=defender.incidents_disabled,
             target_created_at=defender.created_at,
             target_dweller_count=await raid_crud.count_living_dwellers(db_session, defender.id),
-            viewer_has_active_raid=await raid_crud.has_active_for_attacker(db_session, vault_id),
-            viewer_last_raid_at=await raid_crud.last_launched_at(db_session, vault_id),
+            viewer_has_active_raid=await raid_crud.has_active_for_attacker(db_session, attacker.id),
+            viewer_last_raid_at=await raid_crud.last_launched_at(db_session, attacker.id),
             raid_cooldown_hours=game_config.diplomacy.raid_cooldown_hours,
             target_has_incoming_raid=bool(await raid_crud.active_defenders(db_session, defender.id)),
             target_shielded_until=defender.shielded_until,
@@ -181,10 +213,6 @@ class RaidService:
         )
         if reason is not None:
             raise ResourceConflictException(reason)
-
-        if not at_war:
-            await self._open_war(db_session, vault_id, target_vault_id, relation)
-        return attacker, defender
 
     async def _open_war(
         self,

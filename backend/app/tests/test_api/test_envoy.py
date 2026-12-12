@@ -815,3 +815,54 @@ async def test_war_upkeep_bills_each_day_at_the_rate_of_that_day(async_session, 
     # And it is not simply the last day's rate applied to the whole interval.
     assert single < days * base * (1 + (start + days - 1) // ramp)
     assert start + days - 1 >= ramp, "the interval must actually cross a ramp step to prove anything"
+
+
+async def test_raid_recon_requires_discovery_and_never_exposes_the_guard(
+    async_client, owner, vault, user_with_vault, async_session, dweller_in_vault, room_in_vault, monkeypatch
+) -> None:
+    monkeypatch.setattr(game_config.diplomacy, "raid_new_vault_hours", 0)
+    monkeypatch.setattr(game_config.diplomacy, "raid_min_dwellers", 0)
+    _, target = user_with_vault
+    _, slot = await _claim(async_session, vault, target)
+    path = f"/vaults/{vault.id}/raids/{target.id}/recon"
+    assert (await async_client.get(f"/vaults/{target.id}/raids/{vault.id}/recon")).status_code == 403
+    hidden = await async_client.get(path)
+    assert hidden.status_code == 404
+    assert hidden.json() == (await async_client.get(f"/vaults/{vault.id}/raids/{uuid4()}/recon")).json()
+
+    await _visit(async_session, vault.id, slot_coords(slot))
+    assert (await async_client.get(path)).json() == {
+        "band": "unguarded",
+        "min_power": None,
+        "max_power_exclusive": None,
+    }
+    dweller_in_vault.room_id = room_in_vault.id
+    await async_session.commit()
+    assert (await async_client.get(path)).json() == {
+        "band": "light",
+        "min_power": None,
+        "max_power_exclusive": 75,
+    }
+    assert await relation_crud.get_pair(async_session, vault_id=vault.id, other_vault_id=target.id) is None
+    assert not await crud.raid.list_for_vault(async_session, vault.id)
+
+    target.shielded_until = utcnow() + timedelta(hours=1)
+    await async_session.commit()
+    assert (await async_client.get(path)).status_code == 409
+    monkeypatch.setattr(game_config.features, "vault_diplomacy", False)
+    assert (await async_client.get(path)).status_code == 404
+
+
+async def test_raid_recon_recognises_a_war_without_a_nearby_visit(
+    async_client, owner, vault, user_with_vault, async_session, monkeypatch
+) -> None:
+    monkeypatch.setattr(game_config.diplomacy, "raid_new_vault_hours", 0)
+    monkeypatch.setattr(game_config.diplomacy, "raid_min_dwellers", 0)
+    _, target = user_with_vault
+    await _claim(async_session, vault, target)
+    await relation_crud.get_or_create(
+        async_session, vault_id=vault.id, other_vault_id=target.id, status=VaultRelationStatus.WAR
+    )
+    await async_session.commit()
+    response = await async_client.get(f"/vaults/{vault.id}/raids/{target.id}/recon")
+    assert response.json()["band"] == "unguarded"

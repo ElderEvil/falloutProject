@@ -5767,6 +5767,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/raids/{target_vault_id}/recon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scout Raid Defence
+         * @description Estimate the guard strength of one discovered raid target.
+         */
+        get: operations["scout_raid_defence_api_v1_vaults__vault_id__raids__target_vault_id__recon_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -12186,6 +12206,18 @@ export interface components {
             created_at?: string | null;
             /** Resolved At */
             resolved_at?: string | null;
+        };
+        /**
+         * RaidReconRead
+         * @description Public strength bracket only. The upper bound is exclusive.
+         */
+        RaidReconRead: {
+            /** Band */
+            band: string;
+            /** Min Power */
+            min_power: number | null;
+            /** Max Power Exclusive */
+            max_power_exclusive: number | null;
         };
         /**
          * RaidStatus
@@ -23267,6 +23299,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RaidRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scout_raid_defence_api_v1_vaults__vault_id__raids__target_vault_id__recon_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+                target_vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidReconRead"];
                 };
             };
             /** @description Validation Error */

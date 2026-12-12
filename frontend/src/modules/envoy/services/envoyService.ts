@@ -6,6 +6,7 @@ import type {
   EnvoyRelation,
   EnvoySignal,
   Raid,
+  RaidRecon,
   TreatyKind,
 } from '../models/envoy'
 
@@ -24,6 +25,8 @@ export const envoyService = {
   /** A declaration is an act, not an offer: the relation comes back at WAR. */
   declareWar: (vaultId: string, targetVaultId: string) =>
     apiPost<EnvoyRelation>(`${base(vaultId)}/declare`, { target_vault_id: targetVaultId }),
+  scoutRaid: (vaultId: string, targetId: string) =>
+    apiGet<RaidRecon>(`/api/v1/vaults/${vaultId}/raids/${targetId}/recon`),
   /** Send a raid party at a vault found on the atlas; the launch is also the declaration of war. */
   launchRaid: (vaultId: string, targetVaultId: string, dwellerIds: string[]) =>
     apiPost<Raid>(`/api/v1/vaults/${vaultId}/raids`, {

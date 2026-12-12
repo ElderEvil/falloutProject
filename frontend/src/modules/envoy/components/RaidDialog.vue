@@ -6,7 +6,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import DwellerPartyPicker from '@/modules/envoy/components/DwellerPartyPicker.vue'
-import type { RaidLootTerms } from '../models/envoy'
+import type { GuardReport, RaidLootTerms } from '../models/envoy'
 import { Switch } from '@/core/components/ui/switch'
 
 const props = withDefaults(
@@ -14,6 +14,7 @@ const props = withDefaults(
     open: boolean
     /** Anything the sheet can name: an envoy signal or an atlas marker. */
     signal: { number: number; owner_username: string } | null
+    guardReport?: GuardReport | null
     roster: DwellerShort[]
     partyLoading?: boolean
     busy?: boolean
@@ -120,6 +121,13 @@ function close(): void {
       <div class="flex flex-col gap-1">
         <span class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">TARGET</span>
         <span class="text-sm font-bold text-theme-primary">{{ target }}</span>
+        <p v-if="guardReport" role="status" class="text-sm text-theme-primary/85">
+          <template v-if="guardReport.state === 'checking'">Checking defences…</template>
+          <template v-else-if="guardReport.state === 'ready'"
+            >Guard estimate · {{ guardReport.estimate }}</template
+          >
+          <span v-else class="text-warning">Scouting unavailable · {{ guardReport.reason }}</span>
+        </p>
       </div>
 
       <div class="flex flex-col gap-1">
@@ -143,7 +151,7 @@ function close(): void {
           class="mt-2 text-sm leading-6 text-theme-primary/80"
         >
           Your raiders leave their posts for {{ durationMinutes }} minutes. The defenders at the
-          door take the hit first.
+          door take the hit first. Guards can change until launch.
           <template v-if="lethal">
             This vault runs survival rules: anything at 0 HP is lost permanently, the raiders you
             send included. The party cannot be recalled once it is away.

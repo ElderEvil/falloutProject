@@ -15,6 +15,8 @@ function dweller(id: string, name: string): DwellerShort {
     level: 5,
     status: 'idle',
     combat_power: 20,
+    health: 52,
+    max_health: 80,
   } as DwellerShort
 }
 
@@ -51,6 +53,48 @@ function button(wrapper: VueWrapper, label: string) {
 }
 
 describe('RaidDialog', () => {
+  it('respects a smaller server limit that arrives after the initial party', async () => {
+    const wrapper = await mountDialog({ lethal: false })
+    await wrapper.setProps({ maxParty: 1 })
+    await button(wrapper, 'SEND RAID').trigger('click')
+    expect(wrapper.emitted('confirm')).toEqual([[['d1']]])
+  })
+
+  it('keeps manual picks visible and blocks an oversized launch until the player trims it', async () => {
+    const wrapper = await mountDialog({ lethal: false })
+    await button(wrapper, 'Bram').trigger('click')
+    await button(wrapper, 'Dax').trigger('click')
+    await wrapper.setProps({ maxParty: 2 })
+    wrapper.findComponent(TerminalModalActions).vm.$emit('confirm')
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    expect(wrapper.text()).toContain('Remove')
+    await button(wrapper, 'Ada').trigger('click')
+    await button(wrapper, 'SEND RAID').trigger('click')
+    expect(wrapper.emitted('confirm')).toEqual([[['d3', 'd4']]])
+  })
+
+  it('keeps the search separate from the party and never refills a cleared party', async () => {
+    const wrapper = await mountDialog({ lethal: false })
+    await wrapper.get('input').setValue('  NO MATCH ')
+    expect(wrapper.text()).toContain('No dwellers match')
+    expect(wrapper.text()).toContain('Power 60')
+    await button(wrapper, 'Clear party').trigger('click')
+    await wrapper.setProps({ roster: [...roster] })
+    expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeDefined()
+    await wrapper.get('input').setValue(' dAX ')
+    await button(wrapper, 'Dax').trigger('click')
+    await wrapper.get('input').setValue('Ada')
+    await button(wrapper, 'SEND RAID').trigger('click')
+    expect(wrapper.emitted('confirm')).toEqual([[['d4']]])
+  })
+
+  it('shows missing power as unknown and uses the effective health ceiling', async () => {
+    const partial = { ...roster[0]!, combat_power: null, effective_max_health: 63 }
+    const wrapper = await mountDialog({ roster: [partial] })
+    expect(wrapper.text()).toContain('1 / 3 selected · Power —')
+    expect(wrapper.text()).toContain('HP 52 / 63')
+  })
+
   it('gates a survival launch behind the lethal acknowledgement', async () => {
     const wrapper = await mountDialog({ lethal: true, loot })
 

@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import (
@@ -133,13 +133,13 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     assert not dweller_in_vault.is_dead
     assert dweller_in_vault.health == 25
 
-    result = await async_session.execute(
+    result = await async_session.exec(
         select(Notification).where(
-            Notification.user_id == vault.user_id,
-            Notification.notification_type.in_([NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT]),
+            col(Notification.user_id) == vault.user_id,
+            col(Notification.notification_type).in_([NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT]),
         )
     )
-    assert result.scalars().all()
+    assert result.all()
 
 
 async def test_a_survival_raid_kills_the_beaten_defender(
@@ -172,13 +172,13 @@ async def test_a_survival_raid_kills_the_beaten_defender(
     await async_session.refresh(dweller_in_vault)
     assert dweller_in_vault.is_dead, "survival marks a beaten defender as lost, not wounded"
 
-    delivered = await async_session.execute(
+    delivered = await async_session.exec(
         select(Notification).where(
-            Notification.user_id == defender.user_id,
-            Notification.notification_type == NotificationType.DWELLER_DIED,
+            col(Notification.user_id) == defender.user_id,
+            col(Notification.notification_type) == NotificationType.DWELLER_DIED,
         )
     )
-    assert delivered.scalars().all(), "the defender's owner gets the death notice"
+    assert delivered.all(), "the defender's owner gets the death notice"
 
 
 async def test_healing_a_guard_in_transit_can_prevent_a_survival_death(
@@ -229,7 +229,7 @@ async def test_raids_require_war(
         await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
     await async_session.refresh(dweller)
     assert dweller.status == before
-    assert (await async_session.execute(select(Raid))).scalars().all() == []
+    assert (await async_session.exec(select(Raid))).all() == []
 
 
 async def test_the_first_occupied_room_defends_when_the_door_is_empty(
@@ -436,8 +436,8 @@ async def test_a_standard_win_pays_caps_and_no_junk(
     assert resolved.outcome == "attacker"
     assert resolved.loot_caps == 500
     assert resolved.loot_item is None
-    result = await async_session.execute(select(Junk).where(Junk.storage_id == storage.id))
-    assert result.scalars().all() == []
+    result = await async_session.exec(select(Junk).where(col(Junk.storage_id) == storage.id))
+    assert result.all() == []
 
 
 async def test_a_survival_win_pays_one_junk_with_the_caps(
@@ -468,8 +468,8 @@ async def test_a_survival_win_pays_one_junk_with_the_caps(
     assert resolved.outcome == "attacker"
     assert resolved.loot_caps == 500
     assert resolved.loot_item == "Scrap Metal"
-    result = await async_session.execute(select(Junk).where(Junk.storage_id == storage.id))
-    assert len(result.scalars().all()) == 1
+    result = await async_session.exec(select(Junk).where(col(Junk.storage_id) == storage.id))
+    assert len(result.all()) == 1
 
     # The party hauls the salvage home: a surviving raider carries it, and the replay says so.
     assert resolved.loot_carrier == f"{dweller.first_name} {dweller.last_name or ''}".strip()
@@ -478,13 +478,13 @@ async def test_a_survival_win_pays_one_junk_with_the_caps(
     assert loot_line[0].carrier == resolved.loot_carrier
     assert "carries Scrap Metal home" in loot_line[0].message
 
-    told = await async_session.execute(
+    told = await async_session.exec(
         select(Notification).where(
-            Notification.user_id == vault.user_id,
-            Notification.notification_type == NotificationType.COMBAT_VICTORY,
+            col(Notification.user_id) == vault.user_id,
+            col(Notification.notification_type) == NotificationType.COMBAT_VICTORY,
         )
     )
-    assert any("carried home by" in notice.message for notice in told.scalars().all())
+    assert any("carried home by" in notice.message for notice in told.all())
 
 
 async def test_the_defender_read_keeps_the_attacker_loot_private(
@@ -517,6 +517,7 @@ async def test_the_defender_read_keeps_the_attacker_loot_private(
     attacker_read = (await raid_service.list_raids(async_session, vault.id))[0]
     defender_read = (await raid_service.list_raids(async_session, defender.id))[0]
 
+    assert attacker_read.outcome == "attacker"
     assert attacker_read.loot_item == "Scrap Metal"
     assert attacker_read.loot_carrier
     assert any(entry.kind == "loot" for entry in attacker_read.journal or [])
@@ -560,8 +561,8 @@ async def test_a_survival_settlement_rolls_back_the_scrap_and_its_carrier(
     monkeypatch.setattr(NotificationService, "create_and_send", boom)
     await raid_service.list_raids(async_session, vault.id)
 
-    junk = await async_session.execute(select(Junk).where(Junk.storage_id == storage_id))
-    assert junk.scalars().all() == [], "the salvage must not survive a rolled-back settlement"
+    junk = await async_session.exec(select(Junk).where(col(Junk.storage_id) == storage_id))
+    assert junk.all() == [], "the salvage must not survive a rolled-back settlement"
     raid = await raid_crud.get(async_session, launched.raid_id)
     assert raid is not None
     assert RaidStatus(raid.status) == RaidStatus.TRAVELLING
@@ -756,9 +757,9 @@ async def test_late_notification_failure_rolls_back_loot_and_raider_status(
     assert dweller.status == DwellerStatusEnum.RAIDING
     assert RaidStatus(raid.status) == RaidStatus.TRAVELLING
     assert raid.resolved_at is None
-    notifications = await async_session.execute(
+    notifications = await async_session.exec(
         select(Notification).where(
-            Notification.notification_type.in_([NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT])
+            col(Notification.notification_type).in_([NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT])
         )
     )
-    assert notifications.scalars().all() == []
+    assert notifications.all() == []

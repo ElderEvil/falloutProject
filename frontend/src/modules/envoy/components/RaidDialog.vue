@@ -54,16 +54,12 @@ watch(
   }
 )
 
-watch(
-  () => props.roster,
-  (roster) => {
-    if (!props.open) return
-    const known = new Set(roster.map((dweller) => dweller.id))
-    const kept = selectedIds.value.filter((id) => known.has(id))
-    if (kept.length !== selectedIds.value.length) selectedIds.value = kept
-    if (!touched) seed()
-  }
-)
+watch([() => props.roster, () => props.maxParty], () => {
+  if (!props.open) return
+  // The atlas fetches limits separately. Only resize the suggested party automatically.
+  if (touched) selectedIds.value = party.value
+  else seed()
+})
 
 const party = computed(() => {
   const known = new Set(props.roster.map((dweller) => dweller.id))
@@ -94,6 +90,7 @@ const sendDisabled = computed(
     props.busy ||
     props.partyLoading ||
     !party.value.length ||
+    party.value.length > props.maxParty ||
     (props.lethal && !lethalAcknowledged.value)
 )
 
@@ -113,12 +110,13 @@ function close(): void {
     :open="open"
     :title="`RAID VAULT ${signal?.number ?? ''}`"
     icon="mdi:sword-cross"
-    size="md"
+    size="xl"
+    max-height="90"
     :show-close="!busy"
     @update:open="emit('update:open', $event)"
     @close="close"
   >
-    <div class="flex flex-col gap-4 px-6 py-5">
+    <div class="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6">
       <div class="flex flex-col gap-1">
         <span class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">TARGET</span>
         <span class="text-sm font-bold text-theme-primary">{{ target }}</span>
@@ -170,7 +168,7 @@ function close(): void {
         <span class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">RAID PARTY</span>
         <DwellerPartyPicker
           :roster="roster"
-          :selected-ids="selectedIds"
+          :selected-ids="party"
           :max="maxParty"
           :loading="partyLoading"
           :disabled="busy"

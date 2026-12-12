@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.103.1 (2026-12-12)
+
+### Bug Fixes
+
+* **envoy:** make the lethal gate an alert the keyboard lands on 0d93737, closes #1819 #1817
+* **envoy:** make the lethal gate an alert the keyboard lands on ([#1820](https://github.com/ElderEvil/falloutProject/issues/1820)) 1dcc0f6, closes #1819 #1817
+
 ## 3.103.0 (2026-12-12)
 
 ### Features

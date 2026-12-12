@@ -12,7 +12,6 @@ from sqladmin import Admin
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette import status
-from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse
@@ -158,6 +157,17 @@ app = FastAPI(
     version=settings.API_VERSION,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     lifespan=lifespan,
+    # Request hardening, owned by FastAPI (0.164+ body ceiling, 0.165+ multipart bounds) instead of a
+    # hand-registered starlette middleware. The limiter sits outside every user middleware, so an
+    # oversized body is rejected before CORS, sessions or routing touch it; a 413 therefore carries
+    # no CORS headers, which is FastAPI's own ordering guarantee. File parts stream to spooled
+    # storage and are bounded by max_body_size, while max_part_size only caps text parts.
+    max_body_size=settings.MAX_REQUEST_BODY_BYTES,
+    form_limits={
+        "max_fields": settings.MAX_FORM_FIELDS,
+        "max_files": settings.MAX_FORM_FILES,
+        "max_part_size": settings.MAX_FORM_PART_SIZE,
+    },
 )
 
 
@@ -212,10 +222,8 @@ admin = Admin(
     templates_dir=str(Path(__file__).resolve().parent / "app" / "admin" / "templates"),
 )
 
-# Reject oversized bodies before they are read. Registered before CORS so CORS stays outermost and
-# a 413 still carries its headers; the voice route checks the upload size as well.
-app.add_middleware(RequestBodyLimitMiddleware, max_body_size=settings.MAX_REQUEST_BODY_BYTES)
-
+# The request body ceiling and multipart parse bounds are declared on the FastAPI() app above, so
+# the limiter runs ahead of every middleware registered here.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.BACKEND_CORS_ORIGINS,

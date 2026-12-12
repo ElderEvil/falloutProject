@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     # The only large request bodies are voice uploads. Cap the transport as well as the transcribed
     # payload, so neither can be grown into a memory spike.
     MAX_REQUEST_BODY_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024)
+    # Multipart parse bounds (FastAPI 0.165+). Only the voice route parses a form body: one file
+    # part plus query-string options, so the counts are generous and the part size only governs
+    # text parts (file parts stream straight to spooled storage and stay bounded by
+    # MAX_REQUEST_BODY_BYTES).
+    MAX_FORM_FIELDS: int = Field(default=32, ge=1)
+    MAX_FORM_FILES: int = Field(default=8, ge=1)
+    MAX_FORM_PART_SIZE: int = Field(default=1024 * 1024, ge=1024)
 
     POSTGRES_SERVER: str
     POSTGRES_USER: str

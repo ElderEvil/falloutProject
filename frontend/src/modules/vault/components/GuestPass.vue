@@ -26,7 +26,10 @@ async function updatePass(create: boolean) {
         params: { host: props.vaultId },
         hash: '#' + token,
       })
-      link.value = new URL(route.href, window.location.origin).href
+      link.value = new URL(
+        route.href,
+        import.meta.env.VITE_WEB_ORIGIN || window.location.origin
+      ).href
     } else {
       await revokeGuestPass(props.vaultId)
       link.value = ''

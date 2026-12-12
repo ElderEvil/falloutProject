@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -18,7 +18,10 @@ const props = withDefaults(
     error?: string | null
     durationMinutes?: number
     maxParty?: number
-    /** Survival vaults can kill raiders; standard vaults only wound them. */
+    /**
+     * Survival vaults kill for good; standard vaults only wound. Modes are paired on the launch
+     * path — a survival vault can only raid survival vaults — so this covers the target as well.
+     */
     lethal?: boolean
   }>(),
   { partyLoading: false, busy: false, error: null, maxParty: 3, durationMinutes: 30, lethal: true }
@@ -27,6 +30,8 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:open': [open: boolean]; confirm: [dwellerIds: string[]] }>()
 
 const selectedIds = ref<string[]>([])
+const acknowledged = ref(false)
+const ackRef = ref<HTMLInputElement | null>(null)
 let touched = false
 
 function seed(): void {
@@ -35,10 +40,16 @@ function seed(): void {
 
 watch(
   () => props.open,
-  (open) => {
+  async (open) => {
     touched = false
     selectedIds.value = []
-    if (open) seed()
+    acknowledged.value = false
+    if (!open) return
+    seed()
+    if (!props.lethal) return
+    // Land the keyboard on the gate, not on SEND RAID: the raid is one Enter away otherwise.
+    await nextTick()
+    ackRef.value?.focus()
   }
 )
 
@@ -67,6 +78,17 @@ const target = computed(() =>
   props.signal ? `VAULT ${props.signal.number} · OVERSEER ${props.signal.owner_username}` : ''
 )
 
+const sendDisabled = computed(
+  () =>
+    props.busy || props.partyLoading || !party.value.length || (props.lethal && !acknowledged.value)
+)
+
+/** The acknowledgement is a decision, not decoration: no send path skips it. */
+function send(): void {
+  if (sendDisabled.value) return
+  emit('confirm', [...party.value])
+}
+
 function close(): void {
   emit('update:open', false)
 }
@@ -93,14 +115,38 @@ function close(): void {
         <p class="mt-2 text-sm leading-6 text-theme-primary/80">
           Your raiders leave their posts for {{ durationMinutes }} minutes. The defenders at the
           door take the hit first.
-          <template v-if="lethal">
-            Raiders from this vault can die, and defenders die if theirs is set to survival.
-          </template>
-          <template v-else>
+          <template v-if="!lethal">
             Raiders from this vault come home wounded, never killed; defenders die only if their
             vault is set to survival.
           </template>
         </p>
+      </div>
+
+      <!-- The rule lives here, not in the fine print: the send stays locked until it is acknowledged. -->
+      <div v-if="lethal" class="rounded border-2 border-destructive/60 bg-destructive/10 p-4">
+        <p class="flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-destructive">
+          <Icon icon="mdi:skull-crossbones" class="h-4 w-4" :ariaHidden="true" />
+          LETHAL RULES
+        </p>
+        <p id="raid-lethal-terms" role="alert" class="mt-2 text-sm leading-6 text-theme-primary/90">
+          Survival vaults bury their dead for good: nobody revives. Defenders at that door and the
+          raiders you send both stay dead. SEND RAID unlocks once you acknowledge it.
+        </p>
+        <label
+          for="raid-lethal-ack"
+          class="mt-3 flex cursor-pointer items-start gap-2 text-sm font-bold text-theme-primary"
+        >
+          <input
+            id="raid-lethal-ack"
+            ref="ackRef"
+            v-model="acknowledged"
+            type="checkbox"
+            class="mt-0.5 h-4 w-4 shrink-0 accent-destructive"
+            :disabled="busy"
+            aria-describedby="raid-lethal-terms"
+          />
+          <span>I understand a survival raid kills permanently.</span>
+        </label>
       </div>
 
       <div class="flex flex-col gap-2">
@@ -127,9 +173,9 @@ function close(): void {
         cancel-label="CANCEL"
         confirm-label="SEND RAID"
         confirm-icon="mdi:sword-cross"
-        :confirm-disabled="busy || partyLoading || !party.length"
+        :confirm-disabled="sendDisabled"
         @cancel="close"
-        @confirm="emit('confirm', [...party])"
+        @confirm="send"
       />
     </template>
   </TerminalModal>

@@ -87,31 +87,29 @@ describe('RaidList', () => {
     expect(text).toContain('No losses')
   })
 
-  it('replays a settled fight from its journal', async () => {
-    const wrapper = mount(RaidList, {
-      props: {
-        raids: [
-          raid({
-            status: 'RESOLVED',
-            outcome: 'attacker',
-            resolved_at: '2026-01-04T01:00:00Z',
-            journal: [
-              { kind: 'hit', side: 'challenger', message: 'Ada hits Bo for 10.' },
-              { kind: 'outcome', side: 'challenger', message: 'Vault 1 wins.' },
-            ],
-          }),
-        ],
-      },
+  it('hands a settled fight to the viewer instead of printing the log inline', async () => {
+    const resolved = raid({
+      status: 'RESOLVED',
+      outcome: 'attacker',
+      resolved_at: '2026-01-04T01:00:00Z',
+      journal: [
+        { kind: 'hit', side: 'challenger', message: 'Ada hits Bo for 10.' },
+        { kind: 'outcome', side: 'challenger', message: 'Vault 1 wins.' },
+      ],
     })
+    const wrapper = mount(RaidList, { props: { raids: [resolved] } })
 
-    const toggle = wrapper.get('button')
-    expect(toggle.attributes('aria-expanded')).toBe('false')
-    await toggle.trigger('click')
-
-    expect(wrapper.text()).toContain('Ada hits Bo for 10.')
-    expect(wrapper.text()).toContain('Vault 1 wins.')
-    expect(toggle.attributes('aria-expanded')).toBe('true')
-    await toggle.trigger('click')
     expect(wrapper.text()).not.toContain('Ada hits Bo for 10.')
+
+    const watchButton = wrapper.get('button[aria-label="Watch the fight for Vault 7"]')
+    expect(watchButton.text()).toContain('WATCH FIGHT')
+    await watchButton.trigger('click')
+
+    expect(wrapper.emitted('watch')).toEqual([[resolved]])
+  })
+
+  it('offers no recording while the raid is still in the field', () => {
+    const wrapper = mount(RaidList, { props: { raids: [raid()] } })
+    expect(wrapper.find('button[aria-label^="Watch the fight"]').exists()).toBe(false)
   })
 })

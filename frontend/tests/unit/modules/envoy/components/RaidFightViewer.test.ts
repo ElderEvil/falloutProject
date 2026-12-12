@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from 'vite-plus/test'
+import { createIconifyMock } from '../../../helpers/mocks'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import RaidFightViewer from '@/modules/envoy/components/RaidFightViewer.vue'
+import type { Raid } from '@/modules/envoy/models/envoy'
+
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
+
+const journal = [
+  {
+    kind: 'hit',
+    side: 'challenger',
+    actor: 'Ada',
+    target: 'Bo',
+    damage: 12,
+    message: 'Ada hits Bo for 12.',
+  },
+  {
+    kind: 'hit',
+    side: 'defender',
+    actor: 'Bo',
+    target: 'Ada',
+    damage: 7,
+    message: 'Bo hits Ada for 7.',
+  },
+  {
+    kind: 'outcome',
+    side: 'challenger',
+    actor: 'Vault 941',
+    target: 'Vault 942',
+    damage: 0,
+    message: 'Vault 941 wins.',
+  },
+]
+
+function raid(overrides: Partial<Raid> = {}): Raid {
+  return {
+    raid_id: 'raid-1',
+    attacker_vault_id: 'vault-1',
+    defender_vault_id: 'vault-3',
+    target_vault_id: 'vault-3',
+    target_number: 942,
+    target_name: 'Vault 942',
+    incoming: false,
+    status: 'RESOLVED',
+    resolves_at: '2026-01-04T00:30:00Z',
+    outcome: 'attacker',
+    loot_caps: 100,
+    loot_item: 'Scrap Metal',
+    loot_carrier: 'Ada',
+    casualties: ['Bo'],
+    journal,
+    created_at: '2026-01-04T00:00:00Z',
+    resolved_at: '2026-01-04T00:30:00Z',
+    ...overrides,
+  }
+}
+
+const mountViewer = (props: Record<string, unknown> = {}) =>
+  mount(RaidFightViewer, {
+    props: { open: true, raid: raid(), ...props },
+    global: {
+      stubs: {
+        TerminalModal: {
+          name: 'TerminalModal',
+          template: '<section><slot /><slot name="footer" /></section>',
+        },
+      },
+    },
+  })
+
+function button(wrapper: VueWrapper, label: string) {
+  const match = wrapper.findAll('button').find((candidate) => candidate.text().includes(label))
+  expect(match, `button containing ${label}`).toBeTruthy()
+  return match!
+}
+
+describe('RaidFightViewer', () => {
+  it('starts on a ready recording and reveals one line per step', async () => {
+    const wrapper = mountViewer()
+
+    expect(wrapper.text()).toContain('Recording ready')
+    expect(wrapper.text()).toContain('0 / 3 LINES')
+    expect(wrapper.text()).not.toContain('Ada hits Bo')
+
+    await button(wrapper, 'STEP').trigger('click')
+
+    expect(wrapper.text()).toContain('Ada hits Bo for 12.')
+    expect(wrapper.text()).toContain('1 / 3 LINES')
+    expect(wrapper.text()).not.toContain('Vault 941 wins.')
+  })
+
+  it('skips to the end and only then reveals the outcome and loot', async () => {
+    const wrapper = mountViewer()
+
+    expect(wrapper.text()).not.toContain('Vault 941 wins.')
+
+    await button(wrapper, 'SKIP').trigger('click')
+
+    expect(wrapper.text()).toContain('Vault 941 wins.')
+    expect(wrapper.text()).toContain('100 caps')
+    expect(wrapper.text()).toContain('Scrap Metal (Ada)')
+  })
+
+  it('advances on its own while playing', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mountViewer()
+      await button(wrapper, 'PLAY').trigger('click')
+
+      vi.advanceTimersByTime(750)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).toContain('Ada hits Bo for 12.')
+
+      vi.advanceTimersByTime(1_500)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).toContain('3 / 3 LINES')
+      expect(wrapper.text()).toContain('REPLAY')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fogs the opponent vault instead of showing its interior', () => {
+    const wrapper = mountViewer()
+
+    expect(wrapper.text()).toContain('VAULT 942 · INTERIOR UNKNOWN')
+    expect(wrapper.text()).toContain('SEEING THE DOOR ONLY')
+  })
+
+  it('reads the same fight from either side of it', () => {
+    const attacker = mountViewer()
+    expect(attacker.text()).toContain('YOUR RAID PARTY')
+
+    const defender = mountViewer({ raid: raid({ incoming: true, outcome: 'attacker' }) })
+    expect(defender.text()).toContain('YOUR DOOR GUARDS')
+  })
+
+  it('marks a lost dweller as out and names the other side', () => {
+    const wrapper = mountViewer()
+    expect(wrapper.text()).toContain('Bo')
+    expect(wrapper.text()).toContain('OUT')
+  })
+})

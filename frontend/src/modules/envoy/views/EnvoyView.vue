@@ -20,8 +20,9 @@ import EnvoyLog from '../components/EnvoyLog.vue'
 import FilingInbox from '../components/FilingInbox.vue'
 import SignalList from '../components/SignalList.vue'
 import RaidDialog from '../components/RaidDialog.vue'
+import RaidFightViewer from '../components/RaidFightViewer.vue'
 import RaidList from '../components/RaidList.vue'
-import type { EnvoyFiling, EnvoySignal, TreatyKind } from '../models/envoy'
+import type { EnvoyFiling, EnvoySignal, Raid, TreatyKind } from '../models/envoy'
 import { FILING_LABEL } from '../models/labels'
 import { ACCEPT_STANDING, standingUpkeepPct, upkeepAtStanding } from '../models/standing'
 import { useEnvoyStore } from '../stores/envoy'
@@ -41,6 +42,8 @@ const responseTarget = ref<{ filing: EnvoyFiling; accept: boolean } | null>(null
 const treatyTarget = ref<{ signal: EnvoySignal; kind: TreatyKind } | null>(null)
 const warTarget = ref<EnvoySignal | null>(null)
 const raidTarget = ref<EnvoySignal | null>(null)
+/** The settled raid whose recording is open; both sides watch the same journal. */
+const watchingRaid = ref<Raid | null>(null)
 const raidPartyLoading = ref(false)
 /** True once a sweep has tried and failed to read the flags: the spinner then offers a retry. */
 const flagsStalled = ref(false)
@@ -440,7 +443,11 @@ watch(vaultId, async () => {
           </TabsContent>
 
           <TabsContent value="raids" class="pt-4">
-            <RaidList :raids="envoyStore.raids" :loading="envoyStore.loading" />
+            <RaidList
+              :raids="envoyStore.raids"
+              :loading="envoyStore.loading"
+              @watch="watchingRaid = $event"
+            />
           </TabsContent>
 
           <TabsContent value="inbox" class="pt-4">
@@ -495,6 +502,12 @@ watch(vaultId, async () => {
       :error="envoyStore.actionError"
       @confirm="confirmResponse"
       @cancel="responseTarget = null"
+    />
+
+    <RaidFightViewer
+      :open="watchingRaid !== null"
+      :raid="watchingRaid"
+      @update:open="watchingRaid = null"
     />
 
     <RaidDialog

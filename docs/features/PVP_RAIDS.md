@@ -29,7 +29,9 @@
 5. Settlement in the game tick: loot, wounds, journal, `COMBAT_VICTORY` / `COMBAT_DEFEAT` to both.
    The scrap is salvage the party hauls home — never a transfer out of the defender's stores — so
    the surviving raider who carried it is named in the result and in the replay.
-6. Replay from the raid list.
+6. Both sides watch the recording from the raid list. The journal plays back with step, skip and
+   play controls; the opponent's vault is a fogged door — its interior is never shown, and nor is
+   anything the defender did not do at that door.
 
 ## Vault modes
 
@@ -80,7 +82,8 @@ No new notification enum, no new table, no second service.
 
 - **Map vault panel**: "Raid this vault", disabled with the reason.
 - **Raid sheet**: party picker (existing `RaidDialog`), guard band, loot range, 30-minute warning.
-- **Raid list**: reuse the Envoy list on the vault page; both sides see it.
+- **Raid list**: reuse the Envoy list on the vault page; both sides see it and can open the same
+  recording in `RaidFightViewer` (the attacker sees a fogged door, not the defender's layout).
 
 ## Test matrix
 

@@ -58,7 +58,7 @@ watch(
       </p>
     </div>
     <p v-if="defence?.guards.length && store.config?.raid_base_xp" class="mt-3 text-sm">
-      {{ raidXpTerms(store.config.raid_base_xp) }}
+      {{ raidXpTerms(store.config.raid_base_xp, store.config.raid_win_xp) }}
     </p>
     <p class="mt-3 text-xs text-theme-primary/75">
       Door guards defend first. If the door is empty, the first staffed room takes over. Guards and

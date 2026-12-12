@@ -45,6 +45,7 @@ export interface RaidLootTerms {
   max: number
   itemName: string
   baseXp: number
+  winXp: number
 }
 
 export function raidLootTerms(config: EnvoyConfig | null | undefined): RaidLootTerms | null {
@@ -55,11 +56,12 @@ export function raidLootTerms(config: EnvoyConfig | null | undefined): RaidLootT
     max: config.raid_loot_max,
     itemName: config.raid_item_name,
     baseXp: config.raid_base_xp,
+    winXp: config.raid_win_xp,
   }
 }
 
-export function raidXpTerms(baseXp: number): string {
-  return `In a fight, each survivor earns ${baseXp} XP on a loss or ${baseXp * 2} XP on a win.`
+export function raidXpTerms(baseXp: number, winXp: number): string {
+  return `When guards fight another overseer’s party, each survivor earns ${baseXp} XP on a loss or ${winXp} XP on a win.`
 }
 
 export function raidCountdown(raid: Raid, now: number): string {

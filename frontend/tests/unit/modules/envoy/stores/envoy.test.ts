@@ -68,6 +68,7 @@ const CONFIG: EnvoyConfig = {
   raid_loot_max: 500,
   raid_item_name: 'Scrap Metal',
   raid_base_xp: 30,
+  raid_win_xp: 60,
 }
 
 function signal(overrides: Partial<EnvoySignal>): EnvoySignal {
@@ -265,10 +266,15 @@ describe('envoy store', () => {
       'Raid on Vault 3 won — 100 caps · Scrap Metal (Ada) · +60 XP per survivor',
     ])
 
+    store.announceRaid('vault-1', 'raid-1', 'Repeated stream result')
+    expect(toast.toasts.value).toHaveLength(1)
     // The next sweep finds the same result already known: no second announcement.
     api.raids.mockResolvedValueOnce([settled])
     await store.refresh()
     expect(toast.toasts.value).toHaveLength(1)
+    store.clearSession()
+    store.announceRaid('vault-1', 'raid-1', 'Unread after signing in')
+    expect(toast.toasts.value.at(-1)?.message).toBe('Unread after signing in')
   })
 
   it('puts the most recently active pair above a merely closer stranger', async () => {

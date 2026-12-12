@@ -8880,6 +8880,8 @@ export interface components {
             raid_item_name: string;
             /** Raid Base Xp */
             raid_base_xp: number;
+            /** Raid Win Xp */
+            raid_win_xp: number;
         };
         /**
          * EnvoyDeclareWar

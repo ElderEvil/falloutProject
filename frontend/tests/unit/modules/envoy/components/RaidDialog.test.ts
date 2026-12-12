@@ -22,7 +22,7 @@ function dweller(id: string, name: string): DwellerShort {
 
 const roster = ['Ada', 'Bram', 'Cora', 'Dax'].map((name, index) => dweller(`d${index + 1}`, name))
 const signal = { number: 42, owner_username: 'bravo' }
-const loot = { pct: 10, min: 100, max: 500, itemName: 'Scrap Metal', baseXp: 17 }
+const loot = { pct: 10, min: 100, max: 500, itemName: 'Scrap Metal', baseXp: 17, winXp: 34 }
 const ACK = 'I understand this raid can kill dwellers permanently'
 
 // The sheet seeds its party when it opens, so mount it closed and open it in the test.

@@ -48,6 +48,7 @@ async def test_launch_declares_the_war_and_returns_the_raid(
     assert body["xp_per_survivor"] == 0
     config = await async_client.get(f"/vaults/{vault.id}/envoy/config")
     assert config.json()["raid_base_xp"] == game_config.combat.xp_per_difficulty
+    assert config.json()["raid_win_xp"] == 2 * game_config.combat.xp_per_difficulty
     active = await async_client.get(f"/vaults/{vault.id}/raids?active_only=true")
     assert [row["raid_id"] for row in active.json()] == [body["raid_id"]]
 

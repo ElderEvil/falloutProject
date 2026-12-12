@@ -93,6 +93,7 @@ for (const [width, mode] of [
               raid_loot_max: 500,
               raid_loot_pct: 10,
               raid_base_xp: 30,
+              raid_win_xp: 60,
             }),
           },
           {

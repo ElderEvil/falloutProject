@@ -89,6 +89,10 @@ def choose_carrier(alive: list[dict[str, Any]], locked: dict[str, Dweller]) -> s
     return min(candidates)[2] if candidates else None
 
 
+def raid_win_xp(base_xp: int) -> int:
+    return base_xp * 2
+
+
 def raid_xp(raid: Raid, *, incoming: bool) -> int:
     """Read the actual award, including zero for recordings made before raid XP."""
     side = "defender" if incoming else "attacker"
@@ -495,7 +499,7 @@ class RaidService:
             for side, survivors, victory in (("attacker", attacker_alive, won), ("defender", defender_alive, not won)):
                 if not survivors:
                     continue
-                awards[side] = base_xp * (2 if victory else 1)
+                awards[side] = raid_win_xp(base_xp) if victory else base_xp
                 for member in survivors:
                     await dweller_service.add_experience(
                         db_session, locked[member["dweller_id"]], awards[side], commit=False
@@ -739,59 +743,41 @@ class RaidService:
         )
 
     async def _notify_result(self, db_session: AsyncSession, raid: Raid, attacker: Vault, defender: Vault) -> None:
-        if attacker.user_id is not None:
-            await self._notify_attacker(db_session, raid, attacker, defender)
-        if defender.user_id is not None:
-            await self._notify_defender(db_session, raid, attacker, defender)
+        for vault, incoming in ((attacker, False), (defender, True)):
+            if vault.user_id is None:
+                continue
+            side = "defender" if incoming else "attacker"
+            won = raid.outcome == side
+            losses = len((raid.casualties or {}).get(side, []))
+            fate = "lost" if vault.vault_mode == VaultModeEnum.SURVIVAL.value else "wounded"
+            if incoming:
+                title = "Vault defended" if won else "Vault raided"
+                message = (
+                    f"Vault {attacker.number}'s raid was turned back at the door."
+                    if won
+                    else f"Vault {attacker.number} raided your vault: {raid.loot_taken} caps taken; "
+                    f"{losses} defender(s) {fate}."
+                )
+            else:
+                title = "Raid returned" if won else "Raid failed"
+                outcome = f"returned {raid.loot_credited} caps" if won else "failed"
+                if raid.item_granted:
+                    outcome += f" and one {raid.loot_item_name}"
+                    if carrier := loot_carrier(raid):
+                        outcome += f", carried home by {carrier}"
+                message = f"Your raid on Vault {defender.number} {outcome}; {losses} raider(s) {fate}."
 
-    async def _notify_attacker(self, db_session: AsyncSession, raid: Raid, attacker: Vault, defender: Vault) -> None:
-        won = raid.outcome == "attacker"
-        losses = len((raid.casualties or {}).get("attacker", []))
-        fate = "lost" if attacker.vault_mode == VaultModeEnum.SURVIVAL.value else "wounded"
-        carrier = loot_carrier(raid)
-        if won:
-            message = (
-                f"Your raid on Vault {defender.number} returned {raid.loot_credited} caps"
-                + (f" and one {raid.loot_item_name}" if raid.item_granted else "")
-                + (f", carried home by {carrier}" if carrier else "")
-                + f"; {losses} raider(s) {fate}."
+            xp = raid_xp(raid, incoming=incoming)
+            await NotificationService.create_and_send(
+                db_session,
+                user_id=vault.user_id,
+                vault_id=vault.id,
+                notification_type=NotificationType.COMBAT_VICTORY if won else NotificationType.COMBAT_DEFEAT,
+                title=title,
+                message=message + (f" +{xp} XP per survivor." if xp else ""),
+                meta_data={"raid_id": str(raid.id), "xp_per_survivor": xp},
+                commit=False,
             )
-        else:
-            message = f"Your raid on Vault {defender.number} failed; {losses} raider(s) {fate}."
-        if xp := raid_xp(raid, incoming=False):
-            message += f" +{xp} XP per survivor."
-        await NotificationService.create_and_send(
-            db_session,
-            user_id=attacker.user_id,
-            vault_id=attacker.id,
-            notification_type=NotificationType.COMBAT_VICTORY if won else NotificationType.COMBAT_DEFEAT,
-            title="Raid returned" if won else "Raid failed",
-            message=message,
-            meta_data={"raid_id": str(raid.id)},
-            commit=False,
-        )
-
-    async def _notify_defender(self, db_session: AsyncSession, raid: Raid, attacker: Vault, defender: Vault) -> None:
-        won = raid.outcome == "attacker"
-        losses = len((raid.casualties or {}).get("defender", []))
-        fate = "lost" if defender.vault_mode == VaultModeEnum.SURVIVAL.value else "wounded"
-        message = (
-            f"Vault {attacker.number} raided your vault: {raid.loot_taken} caps taken; {losses} defender(s) {fate}."
-            if won
-            else f"Vault {attacker.number}'s raid was turned back at the door."
-        )
-        if xp := raid_xp(raid, incoming=True):
-            message += f" +{xp} XP per survivor."
-        await NotificationService.create_and_send(
-            db_session,
-            user_id=defender.user_id,
-            vault_id=defender.id,
-            notification_type=NotificationType.COMBAT_DEFEAT if won else NotificationType.COMBAT_VICTORY,
-            title="Vault raided" if won else "Vault defended",
-            message=message,
-            meta_data={"raid_id": str(raid.id)},
-            commit=False,
-        )
 
     async def _read(self, db_session: AsyncSession, raid: Raid, viewer_vault_id: UUID) -> RaidRead:
         incoming = viewer_vault_id == raid.defender_vault_id

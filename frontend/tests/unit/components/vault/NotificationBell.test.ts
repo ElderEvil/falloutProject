@@ -3,6 +3,7 @@ import { createAxiosMock, createIconifyMock, createRouterMock } from '../../help
 import { enableAutoUnmount, mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import NotificationBell from '@/modules/vault/components/shell/NotificationBell.vue'
+import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
 import { useVaultBoyFeedback } from '@/core/composables/useVaultBoyFeedback'
@@ -308,6 +309,50 @@ describe('NotificationBell SSE watcher null-safety', () => {
     expect(matching).toHaveLength(1)
     expect(matching[0].count).toBe(1)
   })
+  it('announces a raid defeat away from the relay once across SSE and polling', async () => {
+    const payload = notification({
+      vault_id: 'vault-1',
+      notification_type: 'combat_defeat',
+      message: 'Defence lost. +30 XP per survivor.',
+      meta_data: { raid_id: 'raid-1', xp_per_survivor: 30 },
+    })
+    await deliver(payload, { times: 2 })
+    expect(toastsWith(payload.message)).toHaveLength(1)
+    useEnvoyStore().announceRaid('vault-1', 'raid-1', 'Repeated poll')
+    expect(toastsWith('Repeated poll')).toHaveLength(0)
+    expect(toastsWith(payload.message)[0].count).toBe(1)
+  })
+
+  it('recovers unread raid XP on sign-in without announcing a launch or an old result', async () => {
+    const meta = { raid_id: 'raid-2', xp_per_survivor: 60 }
+    await mountBell([
+      notification({
+        id: '1',
+        vault_id: 'vault-1',
+        notification_type: 'combat_victory',
+        message: 'Won 60 XP',
+        meta_data: meta,
+      }),
+      notification({
+        id: '2',
+        notification_type: 'combat_started',
+        message: 'Incoming',
+        meta_data: { raid_id: 'raid-3' },
+      }),
+      notification({
+        id: '3',
+        vault_id: 'vault-1',
+        notification_type: 'combat_defeat',
+        message: 'Old',
+        is_read: true,
+        meta_data: { ...meta, raid_id: 'raid-4' },
+      }),
+    ])
+    expect(toastsWith('Won 60 XP')).toHaveLength(1)
+    expect(toastsWith('Incoming')).toHaveLength(0)
+    expect(toastsWith('Old')).toHaveLength(0)
+  })
+
   it('toasts a site discovery once when the transport delivers it twice', async () => {
     const payload = notification({
       notification_type: 'exploration_update',

@@ -153,7 +153,10 @@ async def test_door_guards_defend_and_the_win_pays_caps(
             col(Notification.notification_type).in_([NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT]),
         )
     )
-    assert "+60 XP per survivor" in result.one().message
+    notice = result.one()
+    assert "+60 XP per survivor" in notice.message
+    assert notice.meta_data
+    assert notice.meta_data["xp_per_survivor"] == 60
 
 
 async def test_raid_injuries_follow_live_health_and_vault_membership(
@@ -802,7 +805,9 @@ async def test_soft_deleted_target_does_not_restore_a_transferred_raider(
     assert dweller.room_id == room.id
 
 
+@pytest.mark.parametrize("failure", [NotificationType.COMBAT_DEFEAT, NotificationType.LEVEL_UP])
 async def test_late_notification_failure_rolls_back_loot_and_raider_status(
+    failure: NotificationType,
     async_session: AsyncSession,
     vault: Vault,
     dweller: Dweller,
@@ -835,16 +840,16 @@ async def test_late_notification_failure_rolls_back_loot_and_raider_status(
     async def on_level_up(_event, vault_id, payload):
         deliveries.append((vault_id, payload["level"]))
 
-    def fail_defender_notice(_mapper, _connection, row):
-        if row.notification_type == NotificationType.COMBAT_DEFEAT:
+    def fail_result_notice(_mapper, _connection, row):
+        if row.notification_type == failure:
             raise RuntimeError("late result notification failed")
 
     event_bus.subscribe(GameEvent.DWELLER_LEVEL_UP, on_level_up)
-    event.listen(Notification, "before_insert", fail_defender_notice)
+    event.listen(Notification, "before_insert", fail_result_notice)
     try:
         assert await raid_service.resolve_due(async_session) == 0
     finally:
-        event.remove(Notification, "before_insert", fail_defender_notice)
+        event.remove(Notification, "before_insert", fail_result_notice)
         event_bus.unsubscribe(GameEvent.DWELLER_LEVEL_UP, on_level_up)
     publish.assert_not_awaited()
     assert deliveries == []

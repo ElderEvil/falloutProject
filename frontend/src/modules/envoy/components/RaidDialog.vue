@@ -136,7 +136,7 @@ function close(): void {
         >
         <span class="text-sm text-theme-primary/80">{{ payout }}</span>
         <span v-if="loot?.baseXp" class="text-sm text-theme-primary">
-          {{ raidXpTerms(loot.baseXp) }}
+          {{ raidXpTerms(loot.baseXp, loot.winXp) }}
         </span>
       </div>
 

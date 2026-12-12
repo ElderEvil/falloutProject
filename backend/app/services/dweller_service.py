@@ -381,6 +381,7 @@ class DwellerService:
                 old_level=old_level,
                 levels_gained=dweller_obj.level - old_level,
                 commit=commit,
+                stage_notification=not commit,
             )
 
         return dweller_obj

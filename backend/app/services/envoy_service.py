@@ -20,6 +20,7 @@ from app.models.diplomatic_filing import DiplomaticFiling
 from app.models.vault_relation import VaultRelation
 from app.schemas.envoy import EnvoyConfigRead, EnvoyFilingRead, EnvoyRelationRead, EnvoySignalRead
 from app.services.diplomacy_upkeep_service import settle_upkeep
+from app.services.raid_service import raid_win_xp
 from app.utils.diplomacy import trade_locked, upkeep_per_day, war_fatigued
 from app.utils.exceptions import NotFoundException, ResourceConflictException, ValidationException
 from app.utils.time import utcnow
@@ -402,6 +403,7 @@ class EnvoyService:
             raid_loot_max=diplomacy.raid_loot_max,
             raid_item_name=diplomacy.raid_item_name,
             raid_base_xp=game_config.combat.xp_per_difficulty,
+            raid_win_xp=raid_win_xp(game_config.combat.xp_per_difficulty),
         )
 
     async def _in_hail_range(self, db_session: AsyncSession, vault_id: UUID, other_vault_id: UUID) -> bool:

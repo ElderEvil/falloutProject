@@ -126,11 +126,13 @@ class LevelingService:
         old_level: int,
         levels_gained: int,
         commit: bool = True,
+        *,
+        stage_notification: bool = False,
     ) -> None:
         """Emit DWELLER_LEVEL_UP and notify the owner; no-op when deferred or vaultless.
 
         Single surfacing point for every XP path. commit=False parks the event/notification until the caller's
-        own commit (incident rounds) instead of leaking pre-commit.
+        own commit. Owners draining deferred notifications can stage the bell row in that same transaction.
         """
         from app.crud import vault as crud_vault
         from app.services.notification_service import notification_service
@@ -164,6 +166,9 @@ class LevelingService:
                 "meta_data": {"old_level": old_level, "new_level": dweller.level},
             }
         if not commit:
+            if stage_notification and notify_kwargs is not None:
+                await notification_service.notify_level_up(db_session, **notify_kwargs, commit=False)
+                notify_kwargs = None
             parked = db_session.info.setdefault(_DEFERRED_LEVEL_UP_DELIVERIES, [])
             parked.append({"vault_id": dweller.vault_id, "payload": payload, "notify": notify_kwargs})
             return

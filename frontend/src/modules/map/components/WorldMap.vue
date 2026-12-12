@@ -5,6 +5,14 @@ import type { Raid } from '@/modules/envoy/models/envoy'
 import { parseUtcMs } from '@/core/utils/time'
 import { useMediaQuery } from '@vueuse/core'
 import { useNow } from '@/core/composables/useNow'
+import {
+  Select,
+  SelectTrigger,
+  SelectGroup,
+  SelectContent,
+  SelectLabel,
+  SelectItem,
+} from '@/core/components/ui/select'
 import { Button } from '@/core/components/ui/button'
 import { formatRemaining } from '@/modules/exploration/composables/useExplorationProgress'
 import type {
@@ -277,6 +285,9 @@ const chosenExplorerIds = ref<string[]>([])
 const chosenExplorers = computed(() =>
   movingTracks.value.filter((track) => chosenExplorerIds.value.includes(track.explorationId))
 )
+function explorerStatus(track: ExplorerTrack) {
+  return track.status === 'returning' ? 'Heading home' : 'Exploring'
+}
 function explorerName(track: ExplorerTrack): string {
   return track.targetLocationId
     ? track.partyNames.join(', ') || 'Exploration party'
@@ -436,6 +447,51 @@ const selectedMarkerId = computed<string | null>({
 const { hasDragMoved, onLocationClick, onVaultClick, onSiteClick, onPanelMarkerSelect } =
   useMarkerSelection(selectedMarkerId, focusOnMarker, emit)
 
+// Build the jump list from map-visible data before zoom decluttering and clustering.
+const jumpGroups = computed(() =>
+  [
+    {
+      label: 'In the field',
+      items: movingTracks.value.map((track) => ({
+        id: `explorer-${track.explorationId}`,
+        name: `${explorerName(track)} · ${explorerStatus(track)}`,
+        point: track.lastKnown!,
+      })),
+    },
+    {
+      label: 'Discovered vaults',
+      items: (props.raidsEnabled ? foreignPlayerVaults.value : []).map((vault) => ({
+        id: `pv-${vault.vault_id}`,
+        name: `Vault ${vault.number} · ${vault.owner_username}`,
+        point: vault,
+      })),
+    },
+    {
+      label: 'Uncleared',
+      items: [
+        ...visibleLocations.value
+          .filter(
+            (loc) => isKnownLocation(loc) && loc.clear_state?.clearable && !loc.clear_state.cleared
+          )
+          .map((loc) => ({ id: `loc-${loc.id}`, name: loc.name, point: loc })),
+        ...props.expeditionSites
+          .filter((site) => !site.cleared)
+          .map((site) => ({ id: `site-${site.id}`, name: site.name, point: site })),
+      ],
+    },
+  ].filter((group) => group.items.length)
+)
+
+function jumpTo(id: string) {
+  const target = jumpGroups.value.flatMap((group) => group.items).find((item) => item.id === id)
+  if (!target) return
+  focusOnMarker(target.point.coord_x, target.point.coord_y)
+  selectedMarkerId.value = id
+  const track = movingTracks.value.find((t) => `explorer-${t.explorationId}` === id)
+  chosenExplorerIds.value =
+    track && groupedExplorerIds.value.has(track.explorationId) ? [track.explorationId] : []
+}
+
 function onCombatZoneClick() {
   if (hasDragMoved.value || !props.combatZone) return
   selectedMarkerId.value = 'combat-zone'
@@ -575,7 +631,35 @@ function handleTouchEnd(event: TouchEvent) {
 
 <template>
   <div class="world-map-layout">
-    <div v-if="$slots.filters" class="map-controls-row" role="group" aria-label="Map filters">
+    <div
+      v-if="$slots.filters || jumpGroups.length"
+      class="map-controls-row"
+      role="group"
+      aria-label="Map filters"
+    >
+      <Select
+        v-if="jumpGroups.length"
+        v-slot="{ open }"
+        model-value=""
+        @update:model-value="jumpTo(String($event))"
+      >
+        <SelectTrigger aria-label="Jump to map marker" size="sm">
+          <Icon icon="mdi:map-marker" /> Jump to
+        </SelectTrigger>
+        <SelectContent position="popper" align="start" class="max-w-[min(22rem,90vw)]">
+          <SelectGroup v-for="group in open ? jumpGroups : []" :key="group.label">
+            <SelectLabel>{{ group.label }} · {{ group.items.length }}</SelectLabel>
+            <SelectItem
+              v-for="item in group.items"
+              :key="item.id"
+              :value="item.id"
+              class="break-words"
+            >
+              {{ item.name }}
+            </SelectItem>
+          </SelectGroup>
+        </SelectContent>
+      </Select>
       <slot name="filters" />
     </div>
     <div
@@ -786,6 +870,7 @@ function handleTouchEnd(event: TouchEvent) {
           :x="track.lastKnown!.coord_x"
           :y="track.lastKnown!.coord_y"
           :name="explorerName(track)"
+          :selected="selectedMarkerId === `explorer-${track.explorationId}`"
           type="explorer"
           :icon="track.targetLocationId ? 'mdi:account-group' : 'mdi:account'"
           :art-src="track.targetLocationId ? null : (track.dwellerThumbnailUrl ?? null)"
@@ -907,7 +992,7 @@ function handleTouchEnd(event: TouchEvent) {
             <span class="min-w-0 break-words"
               >{{ explorerName(track)
               }}<span class="block text-xs text-theme-primary/70">{{
-                track.status === 'returning' ? 'Heading home' : 'Exploring'
+                explorerStatus(track)
               }}</span></span
             >
           </Button>

@@ -122,6 +122,15 @@ describe('RaidFightViewer', () => {
     }
   })
 
+  it('says so when a settled raid has no recording', () => {
+    const wrapper = mountViewer({ raid: raid({ journal: [] }) })
+
+    expect(wrapper.text()).toContain('No recording: this raid ended without a fight.')
+    expect(wrapper.text()).not.toContain('Recording ready')
+    // Nothing to play, so no transport controls at all.
+    expect(wrapper.findAll('button')).toHaveLength(0)
+  })
+
   it('fogs the opponent vault instead of showing its interior', () => {
     const wrapper = mountViewer()
 

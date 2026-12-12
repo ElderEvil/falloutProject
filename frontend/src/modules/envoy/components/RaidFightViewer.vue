@@ -23,6 +23,7 @@ const revealed = ref(0)
 const playing = ref(false)
 
 const finished = computed(() => revealed.value >= entries.value.length)
+const empty = computed(() => entries.value.length === 0)
 const incoming = computed(() => props.raid?.incoming === true)
 const yourSide = computed(() => (incoming.value ? 'defender' : 'challenger'))
 const opponentSide = computed(() => (incoming.value ? 'challenger' : 'defender'))
@@ -195,7 +196,10 @@ watch(
           >
             {{ entry.message }}
           </li>
-          <li v-if="!visibleLog.length" class="text-theme-primary/40">
+          <li v-if="empty" class="text-theme-primary/40">
+            No recording: this raid ended without a fight.
+          </li>
+          <li v-else-if="!visibleLog.length" class="text-theme-primary/40">
             Recording ready. Press play, or step through it.
           </li>
         </ol>
@@ -222,7 +226,7 @@ watch(
         <span class="text-xs tracking-[0.12em] text-theme-primary/60">
           {{ revealed }} / {{ entries.length }} LINES
         </span>
-        <div class="flex items-center gap-2">
+        <div v-if="!empty" class="flex items-center gap-2">
           <Button variant="outline" size="sm" :disabled="finished" @click="step">STEP</Button>
           <Button variant="outline" size="sm" :disabled="finished" @click="skip">SKIP</Button>
           <Button variant="default" size="sm" @click="togglePlay">

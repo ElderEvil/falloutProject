@@ -77,11 +77,11 @@ const target = computed(() =>
 /** Caps are a transfer in both modes; the junk is survival's payment for real death. */
 const payout = computed(() => {
   const caps = props.loot
-    ? `${props.loot.pct}% of their caps, ${props.loot.min}–${props.loot.max}`
-    : 'a share of their caps'
+    ? `${props.loot.pct}% of their caps, ${props.loot.min}–${props.loot.max} (never more than they hold)`
+    : 'a share of their caps, never more than they hold'
   if (!props.lethal) return `Caps only — ${caps}.`
-  const item = props.loot?.itemName ?? 'one salvage item'
-  return `Caps plus ${item} — ${caps}.`
+  const item = props.loot?.itemName ?? 'salvage item'
+  return `Caps plus one ${item} if storage has room — ${caps}.`
 })
 
 function close(): void {

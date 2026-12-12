@@ -499,6 +499,51 @@ async def test_the_defender_read_keeps_the_attacker_loot_private(
     assert any(entry.kind == "hit" for entry in defender_read.journal or [])
 
 
+async def test_a_survival_settlement_rolls_back_the_scrap_and_its_carrier(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The junk and the journal line land with the caps: one failure must undo the lot."""
+    _, defender = user_with_vault
+    for settlement in (vault, defender):
+        settlement.vault_mode = VaultModeEnum.SURVIVAL.value
+        settlement.bottle_caps = 5_000
+        async_session.add(settlement)
+    await _at_war(async_session, vault, defender)
+    await async_session.commit()
+    storage = Storage(vault_id=vault.id, max_space=50)
+    async_session.add(storage)
+    await async_session.commit()
+    await async_session.refresh(storage)
+    storage_id = storage.id
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    await _resolve_now(async_session, launched.raid_id)
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("late result notification failed")
+
+    monkeypatch.setattr(NotificationService, "create_and_send", boom)
+    await raid_service.list_raids(async_session, vault.id)
+
+    junk = await async_session.execute(select(Junk).where(Junk.storage_id == storage_id))
+    assert junk.scalars().all() == [], "the salvage must not survive a rolled-back settlement"
+    raid = await raid_crud.get(async_session, launched.raid_id)
+    assert raid is not None
+    assert RaidStatus(raid.status) == RaidStatus.TRAVELLING
+    assert raid.journal is None
+    assert raid.item_granted is False
+    await async_session.refresh(vault)
+    await async_session.refresh(defender)
+    assert vault.bottle_caps == 5_000
+    assert defender.bottle_caps == 5_000
+
+
 async def test_hard_delete_is_refused_while_a_raid_is_in_the_field(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
 ) -> None:

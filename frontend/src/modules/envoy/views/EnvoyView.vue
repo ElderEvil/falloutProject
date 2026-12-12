@@ -313,6 +313,8 @@ watch(vaultId, async () => {
   treatyTarget.value = null
   warTarget.value = null
   raidTarget.value = null
+  // A recording from the previous vault must not hover over the next one.
+  watchingRaid.value = null
   raidRosterVersion += 1
   raidPartyLoading.value = false
   await sweep()

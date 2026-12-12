@@ -50,7 +50,9 @@ describe('RaidDialog', () => {
     const wrapper = await mountDialog({ lethal: true, loot })
 
     expect(wrapper.text()).toContain('LETHAL RAID')
-    expect(wrapper.text()).toContain('Caps plus Scrap Metal — 10% of their caps, 100–500.')
+    expect(wrapper.text()).toContain(
+      'Caps plus one Scrap Metal if storage has room — 10% of their caps, 100–500 (never more than they hold).'
+    )
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeDefined()
 
     await wrapper.get(`[role="switch"]`).trigger('click')
@@ -74,7 +76,9 @@ describe('RaidDialog', () => {
   it('launches a standard raid straight away and quotes caps only', async () => {
     const wrapper = await mountDialog({ lethal: false, loot })
 
-    expect(wrapper.text()).toContain('Caps only — 10% of their caps, 100–500.')
+    expect(wrapper.text()).toContain(
+      'Caps only — 10% of their caps, 100–500 (never more than they hold).'
+    )
     expect(wrapper.text()).not.toContain('LETHAL RAID')
     expect(wrapper.find('[role="switch"]').exists()).toBe(false)
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeUndefined()
@@ -83,7 +87,7 @@ describe('RaidDialog', () => {
   it('keeps the terms generic when the server config is not loaded yet', async () => {
     const wrapper = await mountDialog({ lethal: true, loot: null })
 
-    expect(wrapper.text()).toContain('Caps plus one salvage item')
+    expect(wrapper.text()).toContain('Caps plus one salvage item if storage has room')
   })
 
   it('never acknowledges on behalf of the player: the switch starts off', async () => {

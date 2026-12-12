@@ -72,6 +72,11 @@ export function raidLootLabel(raid: Raid): string {
 
 export type RaidRecon = components['schemas']['RaidReconRead']
 
+export type GuardReport =
+  | { state: 'checking' }
+  | { state: 'ready'; estimate: string }
+  | { state: 'unavailable'; reason: string }
+
 export function guardEstimate(report: RaidRecon): string {
   const { band, min_power: low, max_power_exclusive: high } = report
   if (band === 'unguarded') return 'No guards detected'

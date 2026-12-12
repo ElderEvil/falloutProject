@@ -9,6 +9,7 @@ import {
   type EnvoyConfig,
   type EnvoyFiling,
   type EnvoySignal,
+  type GuardReport,
   type Raid,
   type TreatyKind,
 } from '../models/envoy'
@@ -61,7 +62,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
   const raids = ref<Raid[]>([])
   const travelling = computed(() => raids.value.filter((raid) => raid.status === 'TRAVELLING'))
   let travelOnly = false
-  const guardReport = ref('')
+  const guardReport = ref<GuardReport | null>(null)
   let reportVersion = 0
   const loading = ref(false)
   const refreshing = ref(false)
@@ -133,7 +134,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     config.value = null
     raids.value = []
     reportVersion++
-    guardReport.value = ''
+    guardReport.value = null
     errorMessage.value = null
     actionError.value = null
     actionErrorStatus.value = null
@@ -264,14 +265,19 @@ export const useEnvoyStore = defineStore('envoy', () => {
     const vaultId = stateVaultId.value
     if (!vaultId) return
     const version = ++reportVersion
-    guardReport.value = 'Checking defences…'
+    guardReport.value = { state: 'checking' }
     try {
       const report = await envoyService.scoutRaid(vaultId, targetId)
-      if (version === reportVersion) guardReport.value = guardEstimate(report)
+      if (version !== reportVersion) return
+      guardReport.value = { state: 'ready', estimate: guardEstimate(report) }
     } catch (error) {
       if (version !== reportVersion) return
-      const reason = handleStoreError(error, 'Failed to check enemy defences', false)
-      guardReport.value = errorStatus(error) === 409 ? reason : 'No estimate available'
+      const status = errorStatus(error)
+      const detail = handleStoreError(error, 'Failed to check enemy defences', false)
+      let reason = 'Could not reach the scouts. Try again later.'
+      if (status === 404) reason = 'No report for this vault yet.'
+      if (status === 409) reason = detail
+      guardReport.value = { state: 'unavailable', reason }
     }
   }
 

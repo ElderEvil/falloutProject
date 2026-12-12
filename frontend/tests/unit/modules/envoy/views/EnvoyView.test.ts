@@ -445,7 +445,7 @@ describe('EnvoyView', () => {
     const dialog = wrapper.findComponent(RaidDialog)
     expect(dialog.props('open')).toBe(true)
     expect(api.scoutRaid).toHaveBeenCalledWith('vault-1', 'vault-2')
-    expect(dialog.text()).toContain('Steady · 75 to under 175 power')
+    expect(dialog.text()).toContain('Guard estimate · Steady · 75 to under 175 power')
     expect(dialog.props('roster')).toHaveLength(3)
     expect(dialog.props('durationMinutes')).toBe(30)
     expect(api.launchRaid).not.toHaveBeenCalled()
@@ -456,6 +456,32 @@ describe('EnvoyView', () => {
     expect(api.launchRaid).toHaveBeenCalledWith('vault-1', 'vault-2', ['d1', 'd3'])
     expect(mockToast.success).toHaveBeenCalledWith('Raid sent to VAULT 7 — back in 30 minutes')
     expect(dialog.props('open')).toBe(false)
+  })
+
+  it.each([
+    [404, 'No report for this vault yet.'],
+    [409, 'Shielded for 2 h.'],
+  ])('separates unavailable scouting (%i) from power estimates', async (status, expected) => {
+    useVaultStore().loadedVaults['vault-1'] = {
+      id: 'vault-1',
+      vault_mode: 'standard',
+    } as VaultWithNumbers
+    api.signals.mockResolvedValue([atWar])
+    api.scoutRaid.mockRejectedValueOnce(
+      Object.assign(new Error('Unavailable'), {
+        name: 'ApiError',
+        status,
+        detail: status === 409 ? expected : 'Not found',
+      })
+    )
+    const { wrapper } = await mountView()
+    await flushPromises()
+    wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
+    await flushPromises()
+    const dialog = wrapper.findComponent(RaidDialog)
+    expect(dialog.text()).toContain(`Scouting unavailable · ${expected}`)
+    expect(dialog.text()).not.toContain('Guard estimate')
+    expect(dialog.props('error')).toBeNull()
   })
 
   it('keeps the raid dialog open with the store reason when the raid is refused', async () => {
@@ -483,7 +509,10 @@ describe('EnvoyView', () => {
     await flushPromises()
 
     expect(dialog.props('open')).toBe(true)
-    expect(dialog.text()).toContain('No estimate available')
+    expect(dialog.text()).toContain(
+      'Scouting unavailable · Could not reach the scouts. Try again later.'
+    )
+    expect(dialog.text()).not.toContain('Guard estimate')
     expect(dialog.props('error')).toBe('Raids are only legal at war.')
     expect(wrapper.text()).toContain('Raids are only legal at war.')
     expect(mockToast.success).not.toHaveBeenCalled()

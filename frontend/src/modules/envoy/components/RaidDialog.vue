@@ -6,7 +6,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import DwellerPartyPicker from '@/modules/envoy/components/DwellerPartyPicker.vue'
-import type { RaidLootTerms } from '../models/envoy'
+import type { GuardReport, RaidLootTerms } from '../models/envoy'
 import { Switch } from '@/core/components/ui/switch'
 
 const props = withDefaults(
@@ -14,7 +14,7 @@ const props = withDefaults(
     open: boolean
     /** Anything the sheet can name: an envoy signal or an atlas marker. */
     signal: { number: number; owner_username: string } | null
-    guardReport?: string
+    guardReport?: GuardReport | null
     roster: DwellerShort[]
     partyLoading?: boolean
     busy?: boolean
@@ -125,7 +125,11 @@ function close(): void {
         <span class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">TARGET</span>
         <span class="text-sm font-bold text-theme-primary">{{ target }}</span>
         <p v-if="guardReport" role="status" class="text-sm text-theme-primary/85">
-          Guard estimate · {{ guardReport }}
+          <template v-if="guardReport.state === 'checking'">Checking defences…</template>
+          <template v-else-if="guardReport.state === 'ready'"
+            >Guard estimate · {{ guardReport.estimate }}</template
+          >
+          <span v-else class="text-warning">Scouting unavailable · {{ guardReport.reason }}</span>
         </p>
       </div>
 

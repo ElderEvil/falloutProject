@@ -177,6 +177,7 @@ describe('envoy store', () => {
     const pending = deferred<unknown>()
     api.scoutRaid.mockReturnValue(pending.promise)
     const first = store.scoutRaid('a')
+    expect(store.guardReport).toEqual({ state: 'checking' })
     api.scoutRaid.mockResolvedValueOnce({
       band: 'elite',
       min_power: 300,
@@ -186,7 +187,7 @@ describe('envoy store', () => {
     const light = { band: 'light', min_power: null, max_power_exclusive: 75 }
     pending.resolve(light)
     await first
-    expect(store.guardReport).toBe('Elite · 300+ power')
+    expect(store.guardReport).toEqual({ state: 'ready', estimate: 'Elite · 300+ power' })
     for (const change of ['vault', 'account']) {
       const next = deferred<unknown>()
       api.scoutRaid.mockReturnValueOnce(next.promise)
@@ -195,7 +196,7 @@ describe('envoy store', () => {
       else store.clearSession()
       next.resolve(light)
       await read
-      expect(store.guardReport).toBe('')
+      expect(store.guardReport).toBeNull()
     }
   })
 

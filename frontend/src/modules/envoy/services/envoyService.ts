@@ -1,6 +1,7 @@
 import { apiGet, apiPost } from '@/core/utils/api'
 import type {
   EnvoyConfig,
+  RaidDefence,
   EnvoyFiling,
   EnvoyRelation,
   EnvoySignal,
@@ -13,6 +14,7 @@ const base = (vaultId: string) => `/api/v1/vaults/${vaultId}/envoy`
 export const envoyService = {
   /** Every live vault with this vault's relation, plus the radio-range flag. */
   signals: (vaultId: string) => apiGet<EnvoySignal[]>(`${base(vaultId)}/signals`),
+  defence: (vaultId: string) => apiGet<RaidDefence>(`${base(vaultId)}/defence`),
   /** File the only Slice 1 filing; the canned dispatch carries no message body. */
   hail: (vaultId: string, targetVaultId: string) =>
     apiPost<EnvoyFiling>(`${base(vaultId)}/hail`, { target_vault_id: targetVaultId }),

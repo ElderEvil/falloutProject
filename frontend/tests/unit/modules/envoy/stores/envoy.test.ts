@@ -12,6 +12,7 @@ import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 import { useToast } from '@/core/composables/useToast'
 
 const api = vi.hoisted(() => ({
+  defence: vi.fn(),
   signals: vi.fn(),
   hail: vi.fn(),
   fileTreaty: vi.fn(),
@@ -150,6 +151,20 @@ describe('envoy store', () => {
     api.log.mockResolvedValue([])
     api.config.mockResolvedValue(CONFIG)
     api.raids.mockResolvedValue([])
+  })
+
+  it.each(['switch', 'logout'])('discards a delayed defence after a %s', async (change) => {
+    const store = useEnvoyStore()
+    await store.load('vault-1')
+    const pending = deferred<unknown>()
+    api.defence.mockReturnValueOnce(pending.promise)
+    const read = store.loadDefence()
+    if (change === 'switch') await store.load('vault-2')
+    else store.clearSession()
+    pending.resolve({ room_name: 'Diner', guards: [], total_power: 0 })
+    await read
+    expect(store.defence).toBeNull()
+    expect(store.defenceLoading).toBe(false)
   })
 
   it('loads the band, applies the server knobs and orders the roster', async () => {

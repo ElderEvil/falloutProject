@@ -16,7 +16,7 @@ from app.schemas.envoy import (
     EnvoySignalRead,
     EnvoyTreatyCreate,
 )
-from app.schemas.raid import RaidCreate, RaidRead
+from app.schemas.raid import RaidCreate, RaidDefenceRead, RaidRead
 from app.services.envoy_service import envoy_service
 from app.services.raid_service import raid_service
 
@@ -79,6 +79,17 @@ async def declare_war(
     """Declare war on a vault you have met; a declaration takes no answer."""
     await get_user_vault_or_403(vault_id, user, db_session)
     return await envoy_service.declare_war(db_session, vault_id, target_vault_id=body.target_vault_id)
+
+
+@router.get("/defence", response_model=RaidDefenceRead)
+async def preview_raid_defence(
+    vault_id: UUID,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> RaidDefenceRead:
+    """Preview this vault's guards for the next raid."""
+    vault = await get_user_vault_or_403(vault_id, user, db_session)
+    return await raid_service.preview_defence(db_session, vault)
 
 
 @router.post("/raids", response_model=RaidRead, status_code=status.HTTP_201_CREATED)

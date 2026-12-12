@@ -25,7 +25,7 @@
    permanently before the launch button unlocks.
 3. Launch. **The raid is the declaration of war** — one transaction, no separate filing.
 4. 30 minutes of travel. The defender gets a `COMBAT_STARTED` notice the moment it launches and can
-   prepare: swap the door guards, heal, recall a raid of their own.
+   track its arrival. Changing guards after launch does not change this fight.
 5. Settlement in the game tick: loot, wounds, journal, `COMBAT_VICTORY` / `COMBAT_DEFEAT` to both.
    The scrap is salvage the party hauls home — never a transfer out of the defender's stores — so
    the surviving raider who carried it is named in the attacker's result and replay, and only there:
@@ -57,8 +57,11 @@ meets a standard vault in a raid.
 | **New-vault protection** | No raids on vaults younger than 24 h or under 10 dwellers | A first day is not a loot piñata |
 | **Target eligibility** | Real player vaults on the atlas; scenario and incident-disabled vaults excluded | Test surfaces never become targets |
 
-Defence stays automatic (door guards, else the first occupied room). A Home Guard preset is **out of
-scope** for this cut.
+**Radio Relay → Raids → Vault Defence** shows who would defend against a new raid.
+`GET /vaults/{id}/envoy/defence` checks vault access and uses the same selection and power
+calculation as launch. Available adults at the door take priority, followed by the first room
+with eligible staff. The preview refreshes when the tab opens, when the list of travelling raids
+changes, or when the player chooses **Check again**. It never changes a raid in progress.
 
 ## Build shape
 

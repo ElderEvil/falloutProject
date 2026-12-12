@@ -236,6 +236,7 @@ async def test_the_first_occupied_room_defends_when_the_door_is_empty(
     async_session.add(dweller_in_vault)
     await async_session.commit()
 
+    preview = await raid_service.preview_defence(async_session, defender)
     launched = await raid_service.create_raid(
         async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
     )
@@ -243,6 +244,9 @@ async def test_the_first_occupied_room_defends_when_the_door_is_empty(
     assert raid is not None
     assert raid.defender_room_id == room.id
     assert [member["dweller_id"] for member in raid.defender_snapshot["members"]] == [str(dweller_in_vault.id)]
+    assert preview.room_name == room.name
+    assert [guard.dweller_id for guard in preview.guards] == [dweller_in_vault.id]
+    assert preview.total_power == raid.defender_snapshot["members"][0]["power"]
 
 
 async def test_unopposed_raid_wins_and_takes_caps(

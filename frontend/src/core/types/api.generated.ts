@@ -5639,6 +5639,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/envoy/defence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Raid Defence
+         * @description Preview this vault's guards for the next raid.
+         */
+        get: operations["preview_raid_defence_api_v1_vaults__vault_id__envoy_defence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/envoy/raids": {
         parameters: {
             query?: never;
@@ -12044,6 +12064,30 @@ export interface components {
              * @description 1-3 adult raiders
              */
             dweller_ids: string[];
+        };
+        /**
+         * RaidDefenceRead
+         * @description The guard detail a new raid would face at this instant.
+         */
+        RaidDefenceRead: {
+            /** Room Name */
+            room_name: string | null;
+            /** Guards */
+            guards: components["schemas"]["RaidGuardRead"][];
+            /** Total Power */
+            total_power: number;
+        };
+        /** RaidGuardRead */
+        RaidGuardRead: {
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Name */
+            name: string;
+            /** Power */
+            power: number;
         };
         /**
          * RaidJournalEntry
@@ -22960,6 +23004,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvoyRelationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_raid_defence_api_v1_vaults__vault_id__envoy_defence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidDefenceRead"];
                 };
             };
             /** @description Validation Error */

@@ -15,6 +15,20 @@ class RaidCreate(BaseModel):
     dweller_ids: list[UUID] = Field(min_length=1, max_length=3, description="1-3 adult raiders")
 
 
+class RaidGuardRead(BaseModel):
+    dweller_id: UUID
+    name: str
+    power: float
+
+
+class RaidDefenceRead(BaseModel):
+    """The guard detail a new raid would face at this instant."""
+
+    room_name: str | None
+    guards: list[RaidGuardRead]
+    total_power: float
+
+
 class RaidJournalEntry(BaseModel):
     """One line of the stored fight: a hit, the loot hand-off, or the outcome.
 

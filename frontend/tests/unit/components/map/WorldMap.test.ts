@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { Select, SelectItem } from '@/core/components/ui/select'
 import WorldMap from '@/modules/map/components/WorldMap.vue'
 import { MAX_ZOOM } from '@/modules/map/composables/useMapZoomPan'
 import { PLACE_MARKER_BODY_SCALE } from '@/modules/map/models/markerTypeMeta'
@@ -694,6 +695,48 @@ describe('WorldMap', () => {
     })
   })
 
+  it('jumps to a party at its current position and omits tracks with no position', async () => {
+    const track = freeRoamTrack({
+      status: 'returning',
+      partyNames: ['Bob', 'Ada'],
+      targetLocationId: 'outpost',
+    })
+    const wrapper = mountMap({ explorerTracks: [track, makeExplorerTrack()] })
+    const menu = wrapper.getComponent(Select)
+    menu.vm.$emit('update:modelValue', 'explorer-expl-2')
+    await nextTick()
+    expect(wrapper.get('.world-map-svg').attributes('viewBox')).toBe('2 3 80 80')
+    expect(wrapper.emitted('update:selectedMarkerId')).toEqual([['explorer-expl-2']])
+    expect(wrapper.emitted('party-click')).toBeUndefined()
+    await wrapper.setProps({
+      explorerTracks: [track, freeRoamTrack({ explorationId: 'other', dwellerName: 'Eve' })],
+    })
+    menu.vm.$emit('update:modelValue', 'explorer-expl-2')
+    await nextTick()
+    const chooser = wrapper.get('[aria-label="Nearby explorers and parties"]')
+    expect(chooser.text()).toContain('Bob, Ada')
+    expect(chooser.text()).not.toContain('Eve')
+    await wrapper.setProps({ explorerTracks: [makeExplorerTrack()] })
+    expect(wrapper.findComponent(Select).exists()).toBe(false)
+  })
+
+  it('only offers known unfinished locations matching the current filters and uncleared sites', async () => {
+    const locations = createLocations(3).map((loc, i) => ({
+      ...loc,
+      is_unlocked: i !== 1,
+      clear_state: { clearable: true, cleared: i === 2 },
+    }))
+    const wrapper = mountMap({
+      locations,
+      expeditionSites: [createSite(), createSite({ id: 'done', cleared: true })],
+    })
+    const ids = () => wrapper.findAllComponents(SelectItem).map((item) => item.props('value'))
+    await wrapper.get('[aria-label="Jump to map marker"]').trigger('keydown', { key: 'Enter' })
+    expect(ids()).toEqual(['loc-loc-0', 'site-site-1'])
+    await wrapper.setProps({ siteTypeFilter: 'military' })
+    expect(ids()).toEqual(['site-site-1'])
+  })
+
   it('keeps hidden vaults out of the index and routes while allowing a discovered target to be located', async () => {
     const near = ownedVault({
       is_mine: false,
@@ -719,6 +762,10 @@ describe('WorldMap', () => {
     })
     const panel = wrapper.getComponent(MarkerListPanelStub)
     expect(panel.props('playerVaults')).toEqual([near])
+    await wrapper.get('[aria-label="Jump to map marker"]').trigger('keydown', { key: 'Enter' })
+    expect(wrapper.findAllComponents(SelectItem).map((item) => item.props('value'))).toEqual([
+      'pv-near',
+    ])
     expect(wrapper.findAll('.raid-route')).toHaveLength(1)
     expect(wrapper.get('.raid-route').attributes('transform')).toContain('translate(22 22)')
     panel.vm.$emit('vault-select', near)
@@ -726,6 +773,7 @@ describe('WorldMap', () => {
     await wrapper.setProps({ raidsEnabled: false })
     expect(wrapper.find('.raid-route').exists()).toBe(false)
     expect(panel.props('playerVaults')).toBeUndefined()
+    expect(wrapper.findComponent(Select).exists()).toBe(false)
   })
 
   describe('Empty store (failure case)', () => {

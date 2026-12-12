@@ -140,7 +140,7 @@ def test_image_cleanup_job_is_privileged_and_keeps_two_releases() -> None:
 def test_traefik_preserves_client_ip_without_trusting_forwarded_headers() -> None:
     config = _load("traefik-config.yaml")
     values = yaml.safe_load(config["spec"]["valuesContent"])
-    websecure = values["entryPoints"]["websecure"]
+    websecure = values["ports"]["websecure"]
 
     assert values["service"]["spec"]["externalTrafficPolicy"] == "Local"
     assert websecure["forwardedHeaders"]["trustedIPs"] == []

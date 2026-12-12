@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.107.0 (2026-12-12)
+
+### Features
+
+* **map:** find missing collectibles and filter discovered sites by loot 4aad745
+* **map:** find missing collectibles and filter discovered sites by loot ([#1829](https://github.com/ElderEvil/falloutProject/issues/1829)) 3ac46a6
+
+### Bug Fixes
+
+* **map:** keep panel links usable after dragging the map 9c5cc3f
+* **map:** make the loot filter removable and cover collectible destinations 39735b9
+
 ## 3.106.0 (2026-12-12)
 
 ### Features

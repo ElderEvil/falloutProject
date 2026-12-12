@@ -72,6 +72,8 @@ const CONFIG: EnvoyConfig = {
   raid_loot_min: 25,
   raid_loot_max: 500,
   raid_item_name: 'Scrap Metal',
+  raid_base_xp: 30,
+  raid_win_xp: 60,
 }
 
 const reachable: EnvoySignal = {
@@ -125,6 +127,7 @@ const postedRaid: Raid = {
   resolves_at: '2026-01-05T00:00:00Z',
   outcome: null,
   loot_caps: 0,
+  xp_per_survivor: 0,
   loot_item: null,
   casualties: [],
   created_at: '2026-01-04T00:00:00Z',

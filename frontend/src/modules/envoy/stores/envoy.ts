@@ -217,6 +217,15 @@ export const useEnvoyStore = defineStore('envoy', () => {
     }
   }
 
+  // Either SSE or the relay poll may see a result first.
+  const announcedRaids = new Set<string>()
+  function announceRaid(vaultId: string, raidId: string, message: string): void {
+    const key = `${vaultId}:${raidId}`
+    if (announcedRaids.has(key)) return
+    announcedRaids.add(key)
+    useToast().info(message)
+  }
+
   /**
    * A raid that settled between sweeps is a progression event: the bell carries it, but a
    * player watching the relay must also be told without opening the bell.
@@ -225,7 +234,6 @@ export const useEnvoyStore = defineStore('envoy', () => {
     const wasInField = new Set(
       previous.filter((raid) => raid.status === 'TRAVELLING').map((raid) => raid.raid_id)
     )
-    const toast = useToast()
     for (const raid of next) {
       if (raid.status !== 'RESOLVED' || !wasInField.has(raid.raid_id)) continue
       const won = raid.outcome === (raid.incoming ? 'defender' : 'attacker')
@@ -237,7 +245,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
         : won
           ? `Raid on Vault ${raid.target_number} won`
           : `Raid on Vault ${raid.target_number} lost`
-      toast.info(loot ? `${headline} — ${loot}` : headline)
+      const vaultId = raid.incoming ? raid.defender_vault_id : raid.attacker_vault_id
+      announceRaid(vaultId, raid.raid_id, loot ? `${headline} — ${loot}` : headline)
     }
   }
 
@@ -458,6 +467,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
    * Both version bumps strand any in-flight load/sweep/action on its guard.
    */
   function clearSession(): void {
+    announcedRaids.clear()
     loadVersion += 1
     logRevision += 1
     stop()
@@ -506,6 +516,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     respond,
     start,
     stop,
+    announceRaid,
     clearSession,
   }
 })

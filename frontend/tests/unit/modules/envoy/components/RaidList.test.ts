@@ -16,6 +16,7 @@ function raid(overrides: Partial<Raid> = {}): Raid {
     resolves_at: '2099-01-05T00:00:00Z',
     outcome: null,
     loot_caps: 0,
+    xp_per_survivor: 0,
     loot_item: null,
     loot_carrier: null,
     casualties: [],
@@ -35,6 +36,7 @@ describe('RaidList', () => {
       status: 'RESOLVED',
       casualties: ['Ada'],
       injured: [guard, other],
+      xp_per_survivor: 30,
     })
     const wrapper = mount(RaidList, {
       props: { raids: [report, { ...report, raid_id: 'older' }], lethal: false },
@@ -51,7 +53,7 @@ describe('RaidList', () => {
     expect(links[1].props('to')).toMatchObject({ params: { dwellerId: 'other' } })
     await wrapper.setProps({ raids: [{ ...report, injured: [] }] })
     expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false)
-    expect(wrapper.text()).toContain('Wounded: Ada')
+    expect(wrapper.text()).toContain('+30 XP per survivor · Wounded: Ada')
   })
 
   it('shows the empty state', () => {

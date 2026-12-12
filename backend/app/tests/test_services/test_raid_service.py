@@ -1,6 +1,8 @@
 from datetime import timedelta
+from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy import event
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -13,7 +15,9 @@ from app.core.enums import (
     VaultModeEnum,
     VaultRelationStatus,
 )
+from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
+from app.core.stream_manager import sse_manager
 from app.crud import raid as raid_crud
 from app.crud import vault_relation as relation_crud
 from app.models.dweller import Dweller
@@ -29,6 +33,7 @@ from app.services.raid_service import raid_service
 from app.services.vault_service import vault_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.utils.exceptions import ResourceConflictException
+from app.utils.leveling import calculate_xp_required
 from app.utils.time import utcnow
 
 
@@ -79,6 +84,7 @@ async def _resolve_now(db_session: AsyncSession, raid_id) -> None:
 
 def _set_up_winning_attack(dweller: Dweller, dweller_in_vault: Dweller, door: Room) -> None:
     dweller.level = 50
+    dweller.experience = 0
     dweller.strength = dweller.perception = dweller.endurance = 10
     dweller.charisma = dweller.intelligence = dweller.agility = dweller.luck = 10
     dweller.health = 1_000
@@ -124,6 +130,12 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     # The list is the replay door: a fought raid carries its journal entries.
     assert resolved.journal, "a settled fight exposes its journal"
     assert all(entry.message for entry in resolved.journal)
+    assert resolved.xp_per_survivor == 60
+    guard = (await raid_service.list_raids(async_session, defender.id))[0]
+    assert guard.xp_per_survivor == 30
+    assert guard.journal == resolved.journal
+    await async_session.refresh(dweller)
+    assert dweller.experience == 60
 
     await async_session.refresh(vault)
     await async_session.refresh(defender)
@@ -132,6 +144,7 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     assert defender.bottle_caps == 4_500
     # Standard mode: the beaten guard is wounded to the floor, never killed.
     assert not dweller_in_vault.is_dead
+    assert dweller_in_vault.experience == 30
     assert dweller_in_vault.health == 25
 
     result = await async_session.exec(
@@ -140,7 +153,10 @@ async def test_door_guards_defend_and_the_win_pays_caps(
             col(Notification.notification_type).in_([NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT]),
         )
     )
-    assert result.all()
+    notice = result.one()
+    assert "+60 XP per survivor" in notice.message
+    assert notice.meta_data
+    assert notice.meta_data["xp_per_survivor"] == 60
 
 
 async def test_raid_injuries_follow_live_health_and_vault_membership(
@@ -211,8 +227,11 @@ async def test_a_survival_raid_kills_the_beaten_defender(
 
     assert resolved.outcome == "attacker"
     await async_session.refresh(dweller_in_vault)
+    assert dweller_in_vault.experience == 0
     assert dweller_in_vault.is_dead, "survival marks a beaten defender as lost, not wounded"
-    assert (await raid_service.list_raids(async_session, defender.id))[0].injured == []
+    report = (await raid_service.list_raids(async_session, defender.id))[0]
+    assert report.injured == []
+    assert report.xp_per_survivor == 0
 
     delivered = await async_session.exec(
         select(Notification).where(
@@ -266,11 +285,11 @@ async def test_raids_require_war(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
 ) -> None:
     _, defender = user_with_vault
-    before = dweller.status
+    before = dweller.status, dweller.experience
     with pytest.raises(ResourceConflictException):
         await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
     await async_session.refresh(dweller)
-    assert dweller.status == before
+    assert (dweller.status, dweller.experience) == before
     assert (await async_session.exec(select(Raid))).all() == []
 
 
@@ -337,12 +356,15 @@ async def test_unopposed_raid_wins_and_takes_caps(
     raid = await raid_crud.get(async_session, launched.raid_id)
     assert raid is not None
     assert raid.defender_snapshot["members"] == []
+    before = dweller.experience
 
     await _resolve_now(async_session, launched.raid_id)
     resolved = (await raid_service.list_raids(async_session, vault.id))[0]
     assert resolved.outcome == "attacker"
     assert resolved.loot_caps == 500
     assert resolved.casualties == []
+    await async_session.refresh(dweller)
+    assert dweller.experience == before
 
     await async_session.refresh(vault)
     await async_session.refresh(defender)
@@ -350,13 +372,23 @@ async def test_unopposed_raid_wins_and_takes_caps(
     assert defender.bottle_caps == 4_500
 
 
+@pytest.mark.parametrize(("same_owner", "xp"), [(False, 60), (True, 0)])
 async def test_settlement_is_idempotent(
     async_session: AsyncSession,
     vault: Vault,
     dweller: Dweller,
     user_with_vault: tuple,
+    dweller_in_vault: Dweller,
+    same_owner: bool,
+    xp: int,
 ) -> None:
     _, defender = user_with_vault
+    if same_owner:
+        defender.user_id = vault.user_id
+    _set_up_winning_attack(dweller, dweller_in_vault, await _door(async_session, defender))
+    second = Dweller(**create_fake_adult_dweller(), vault_id=vault.id)
+    second.experience = 0
+    async_session.add(second)
     await _at_war(async_session, vault, defender)
     vault.bottle_caps = 5_000
     defender.bottle_caps = 5_000
@@ -365,10 +397,11 @@ async def test_settlement_is_idempotent(
     await async_session.commit()
 
     launched = await raid_service.create_raid(
-        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id, second.id]
     )
     await _resolve_now(async_session, launched.raid_id)
-    await raid_service.list_raids(async_session, vault.id)
+    report = (await raid_service.list_raids(async_session, vault.id))[0]
+    assert report.xp_per_survivor == xp
     await async_session.refresh(vault)
     await async_session.refresh(defender)
     caps_after_first = (vault.bottle_caps, defender.bottle_caps)
@@ -377,6 +410,11 @@ async def test_settlement_is_idempotent(
     await async_session.refresh(vault)
     await async_session.refresh(defender)
     assert (vault.bottle_caps, defender.bottle_caps) == caps_after_first
+    for member in (dweller, second):
+        await async_session.refresh(member)
+        assert member.experience == xp
+    await async_session.refresh(dweller_in_vault)
+    assert dweller_in_vault.experience == xp // 2
 
 
 async def test_a_wiped_raiding_party_loses_and_takes_no_loot(
@@ -391,6 +429,7 @@ async def test_a_wiped_raiding_party_loses_and_takes_no_loot(
     door = await _door(async_session, defender)
     vault.bottle_caps = 5_000
     defender.bottle_caps = 5_000
+    dweller.experience = 0
     dweller.level = 1
     dweller.health = 1
     dweller.max_health = 100
@@ -419,6 +458,9 @@ async def test_a_wiped_raiding_party_loses_and_takes_no_loot(
     # Standard mode: the raider is wounded to the floor, not killed.
     assert not dweller.is_dead
     assert dweller.health == 25
+    assert dweller.experience == 30
+    await async_session.refresh(dweller_in_vault)
+    assert dweller_in_vault.experience == 60
     assert vault.bottle_caps == 5_000
     assert defender.bottle_caps == 5_000
 
@@ -763,15 +805,22 @@ async def test_soft_deleted_target_does_not_restore_a_transferred_raider(
     assert dweller.room_id == room.id
 
 
+@pytest.mark.parametrize("failure", [NotificationType.COMBAT_DEFEAT, NotificationType.LEVEL_UP])
 async def test_late_notification_failure_rolls_back_loot_and_raider_status(
+    failure: NotificationType,
     async_session: AsyncSession,
     vault: Vault,
     dweller: Dweller,
     user_with_vault: tuple,
+    dweller_in_vault: Dweller,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _, defender = user_with_vault
     await _at_war(async_session, vault, defender)
+    _set_up_winning_attack(dweller, dweller_in_vault, await _door(async_session, defender))
+    threshold = calculate_xp_required(dweller_in_vault.level + 1)
+    dweller_in_vault.experience = threshold - 15
+    monkeypatch.setattr(game_config.combat, "xp_per_difficulty", 15)
     vault.bottle_caps = 5_000
     defender.bottle_caps = 5_000
     async_session.add(vault)
@@ -783,12 +832,29 @@ async def test_late_notification_failure_rolls_back_loot_and_raider_status(
     )
     await _resolve_now(async_session, launched.raid_id)
 
-    async def boom(*args, **kwargs):
-        raise RuntimeError("late result notification failed")
+    monkeypatch.setattr(game_config.combat, "xp_per_difficulty", 0)
+    publish = AsyncMock()
+    monkeypatch.setattr(sse_manager, "publish", publish)
+    deliveries = []
 
-    monkeypatch.setattr(NotificationService, "create_and_send", boom)
-    await raid_service.list_raids(async_session, vault.id)
+    async def on_level_up(_event, vault_id, payload):
+        deliveries.append((vault_id, payload["level"]))
 
+    def fail_result_notice(_mapper, _connection, row):
+        if row.notification_type == failure:
+            raise RuntimeError("late result notification failed")
+
+    event_bus.subscribe(GameEvent.DWELLER_LEVEL_UP, on_level_up)
+    event.listen(Notification, "before_insert", fail_result_notice)
+    try:
+        assert await raid_service.resolve_due(async_session) == 0
+    finally:
+        event.remove(Notification, "before_insert", fail_result_notice)
+        event_bus.unsubscribe(GameEvent.DWELLER_LEVEL_UP, on_level_up)
+    publish.assert_not_awaited()
+    assert deliveries == []
+    await async_session.refresh(dweller_in_vault)
+    assert (dweller_in_vault.experience, dweller_in_vault.level, dweller_in_vault.health) == (threshold - 15, 5, 1)
     await async_session.refresh(vault)
     await async_session.refresh(defender)
     await async_session.refresh(dweller)
@@ -796,12 +862,33 @@ async def test_late_notification_failure_rolls_back_loot_and_raider_status(
     assert raid is not None
     assert vault.bottle_caps == 5_000
     assert defender.bottle_caps == 5_000
+    assert dweller.experience == 0
     assert dweller.status == DwellerStatusEnum.RAIDING
     assert RaidStatus(raid.status) == RaidStatus.TRAVELLING
     assert raid.resolved_at is None
     notifications = await async_session.exec(
         select(Notification).where(
-            col(Notification.notification_type).in_([NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT])
+            col(Notification.notification_type).in_(
+                [NotificationType.COMBAT_VICTORY, NotificationType.COMBAT_DEFEAT, NotificationType.LEVEL_UP]
+            )
         )
     )
     assert notifications.all() == []
+
+    # A retry uses the launch rate and delivers the level-up once, even after another sweep.
+    event_bus.subscribe(GameEvent.DWELLER_LEVEL_UP, on_level_up)
+    try:
+        assert await raid_service.resolve_due(async_session) == 1
+        assert await raid_service.resolve_due(async_session) == 0
+    finally:
+        event_bus.unsubscribe(GameEvent.DWELLER_LEVEL_UP, on_level_up)
+    await async_session.refresh(dweller)
+    await async_session.refresh(dweller_in_vault)
+    assert dweller.experience == 30
+    assert (dweller_in_vault.experience, dweller_in_vault.level) == (threshold, 6)
+    assert dweller_in_vault.health == dweller_in_vault.max_health
+    assert deliveries == [(defender.id, 6)]
+    notices = await async_session.exec(
+        select(Notification).where(Notification.notification_type == NotificationType.LEVEL_UP)
+    )
+    assert notices.one().from_dweller_id == dweller_in_vault.id

@@ -6,7 +6,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import DwellerPartyPicker from '@/modules/envoy/components/DwellerPartyPicker.vue'
-import type { GuardReport, RaidLootTerms } from '../models/envoy'
+import { raidXpTerms, type GuardReport, type RaidLootTerms } from '../models/envoy'
 import { Switch } from '@/core/components/ui/switch'
 
 const props = withDefaults(
@@ -131,8 +131,13 @@ function close(): void {
       </div>
 
       <div class="flex flex-col gap-1">
-        <span class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">PAYOUT</span>
+        <span class="text-xs font-bold tracking-[0.12em] text-theme-primary/60"
+          >LOOT ON VICTORY</span
+        >
         <span class="text-sm text-theme-primary/80">{{ payout }}</span>
+        <span v-if="loot?.baseXp" class="text-sm text-theme-primary">
+          {{ raidXpTerms(loot.baseXp, loot.winXp) }}
+        </span>
       </div>
 
       <div

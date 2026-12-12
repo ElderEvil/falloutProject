@@ -92,6 +92,8 @@ for (const [width, mode] of [
               raid_loot_min: 100,
               raid_loot_max: 500,
               raid_loot_pct: 10,
+              raid_base_xp: 30,
+              raid_win_xp: 60,
             }),
           },
           {
@@ -130,6 +132,7 @@ for (const [width, mode] of [
     await row.click()
     await page.getByRole('button', { name: 'Raid this vault' }).click()
     await expect(page.getByText(/Light · under 75 power/)).toBeVisible()
+    await expect(page.getByText(/30 XP on a loss or 60 XP on a win/)).toBeVisible()
     const launch = page.getByRole('button', { name: 'SEND RAID' })
     if (mode === 'survival') {
       await expect(launch).toBeDisabled()

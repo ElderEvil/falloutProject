@@ -72,6 +72,16 @@ and share the launch, cooldown, loot and countdown logic. Defence timing stays u
 Mode is chosen at vault creation and cannot change, so this rule is stable: a survival vault never
 meets a standard vault in a raid.
 
+## Combat XP
+
+When two different overseers fight, each surviving raider and guard still in their original
+vault earns XP. A win pays twice the base rate. The default is 60 XP for a win and 30 for a
+loss. An unguarded vault pays no combat XP. Caps and Survival salvage follow the loot rules above.
+
+Launch freezes `COMBAT_XP_PER_DIFFICULTY`. Settlement applies wounds first, then XP and normal
+level-up healing. The bell, toast, report and replay show the viewer's `xp_per_survivor`.
+Older raids without a frozen rate award zero XP.
+
 ## Fairness rails
 
 | Rule | Value | Why |

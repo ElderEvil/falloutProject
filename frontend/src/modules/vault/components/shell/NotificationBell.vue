@@ -10,6 +10,7 @@ import {
 } from '@/core/components/ui/tooltip'
 import { useObjectivesStore } from '@/modules/progression/stores/objectives'
 import { handleStoreError } from '@/core/utils/errorHandler'
+import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useSse, type SseEvent } from '@/core/composables/useEventStream'
 import { useSound } from '@/core/composables/useSound'
@@ -110,6 +111,11 @@ function isAdoptionNotification(notification: InboxNotification): boolean {
   )
 }
 
+function raidRewardId(notification: InboxNotification): string | null {
+  const meta = notification.meta_data
+  return typeof meta?.raid_id === 'string' && Number(meta.xp_per_survivor) > 0 ? meta.raid_id : null
+}
+
 // The same delivery path surfaces live events and unread events missed while paused.
 function processNotification(notificationData: InboxNotification) {
   if (seenNotificationIds.has(notificationData.id)) return
@@ -155,6 +161,11 @@ function processNotification(notificationData: InboxNotification) {
   inboxStore.receiveNotification(newNotif)
   inboxStore.noteUnreadArrival()
   playSound(getNotificationSound(notificationData.notification_type))
+  const raidId = raidRewardId(notificationData)
+  if (raidId && notificationData.vault_id) {
+    useEnvoyStore().announceRaid(notificationData.vault_id, raidId, notificationData.message)
+    return
+  }
   const animation = getNotificationAnimation(notificationData.notification_type)
   if (
     animation &&
@@ -258,17 +269,18 @@ watch(currentSseEvent, (evt) => {
   if (notification) processNotification(notification)
 })
 
-const fetchNotifications = async (catchUp = false, recoverDuels = false) => {
+const fetchNotifications = async (catchUp = false, recoverCombat = false) => {
   const token = authStore.token
   if (!token) return
   const loaded = await inboxStore.loadRecent()
   if (authStore.token !== token) return
-  if (catchUp || recoverDuels)
+  if (catchUp || recoverCombat)
     loaded
       .filter((notification) => !inboxStore.isRead(notification))
       .filter(
         (notification) =>
           catchUp ||
+          !!raidRewardId(notification) ||
           (['combat_victory', 'combat_defeat'].includes(notification.notification_type) &&
             !!notification.meta_data?.combat_zone_match_id)
       )

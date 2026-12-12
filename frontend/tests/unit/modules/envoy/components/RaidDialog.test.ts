@@ -22,7 +22,7 @@ function dweller(id: string, name: string): DwellerShort {
 
 const roster = ['Ada', 'Bram', 'Cora', 'Dax'].map((name, index) => dweller(`d${index + 1}`, name))
 const signal = { number: 42, owner_username: 'bravo' }
-const loot = { pct: 10, min: 100, max: 500, itemName: 'Scrap Metal' }
+const loot = { pct: 10, min: 100, max: 500, itemName: 'Scrap Metal', baseXp: 17, winXp: 34 }
 const ACK = 'I understand this raid can kill dwellers permanently'
 
 // The sheet seeds its party when it opens, so mount it closed and open it in the test.
@@ -155,6 +155,7 @@ describe('RaidDialog', () => {
     expect(wrapper.text()).toContain(
       'Caps only — 10% of their caps, 100–500 (never more than they hold).'
     )
+    expect(wrapper.text()).toContain('17 XP on a loss or 34 XP on a win')
     expect(wrapper.text()).not.toContain('LETHAL RAID')
     expect(wrapper.find('[role="switch"]').exists()).toBe(false)
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeUndefined()
@@ -164,6 +165,7 @@ describe('RaidDialog', () => {
     const wrapper = await mountDialog({ lethal: true, loot: null })
 
     expect(wrapper.text()).toContain('Caps plus one salvage item if storage has room')
+    expect(wrapper.text()).not.toContain('XP on a win')
   })
 
   it('never acknowledges on behalf of the player: the switch starts off', async () => {

@@ -8878,6 +8878,10 @@ export interface components {
             raid_loot_max: number;
             /** Raid Item Name */
             raid_item_name: string;
+            /** Raid Base Xp */
+            raid_base_xp: number;
+            /** Raid Win Xp */
+            raid_win_xp: number;
         };
         /**
          * EnvoyDeclareWar
@@ -12208,6 +12212,11 @@ export interface components {
              * @default 0
              */
             loot_caps: number;
+            /**
+             * Xp Per Survivor
+             * @default 0
+             */
+            xp_per_survivor: number;
             /** Loot Item */
             loot_item?: string | null;
             /** Loot Carrier */

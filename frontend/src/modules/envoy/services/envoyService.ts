@@ -1,6 +1,7 @@
-import { apiGet, apiPost } from '@/core/utils/api'
+import { api, apiGet, apiPost } from '@/core/utils/api'
 import type {
   EnvoyConfig,
+  Holotape,
   RaidDefence,
   EnvoyFiling,
   EnvoyRelation,
@@ -13,6 +14,16 @@ import type {
 const base = (vaultId: string) => `/api/v1/vaults/${vaultId}/envoy`
 
 export const envoyService = {
+  tapes: (id: string) =>
+    apiGet<Holotape[]>(`${base(id)}/holotapes`, { skipErrorNotification: true }),
+  sendTape: (id: string, target: string, pcm: string) =>
+    apiPost<void>(
+      `${base(id)}/holotapes`,
+      { target_vault_id: target, pcm },
+      { skipErrorNotification: true }
+    ),
+  eraseTape: (id: string, tape: string) =>
+    api.delete(`${base(id)}/holotapes/${tape}`, { skipErrorNotification: true }),
   /** Every live vault with this vault's relation, plus the radio-range flag. */
   signals: (vaultId: string) => apiGet<EnvoySignal[]>(`${base(vaultId)}/signals`),
   defence: (vaultId: string) => apiGet<RaidDefence>(`${base(vaultId)}/defence`),

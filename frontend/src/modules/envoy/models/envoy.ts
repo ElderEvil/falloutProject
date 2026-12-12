@@ -1,6 +1,7 @@
 import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import type { components } from '@/core/types/api.generated'
 
+export type Holotape = components['schemas']['HolotapeRead']
 export type EnvoySignal = components['schemas']['EnvoySignalRead']
 export type EnvoyFiling = components['schemas']['EnvoyFilingRead']
 export type EnvoyRelation = components['schemas']['EnvoyRelationRead']

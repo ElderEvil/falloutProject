@@ -5781,6 +5781,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/envoy/holotapes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Holotapes
+         * @description List the vault's private voice messages.
+         */
+        get: operations["read_holotapes_api_v1_vaults__vault_id__envoy_holotapes_get"];
+        put?: never;
+        /**
+         * Leave Holotape
+         * @description Leave a voice message on an open radio line.
+         */
+        post: operations["leave_holotape_api_v1_vaults__vault_id__envoy_holotapes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/envoy/holotapes/{tape_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Erase Holotape
+         * @description Erase one voice message.
+         */
+        delete: operations["erase_holotape_api_v1_vaults__vault_id__envoy_holotapes__tape_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/raids": {
         parameters: {
             query?: never;
@@ -9882,6 +9926,40 @@ export interface components {
         HeadingSuggestion: {
             /** Heading Degrees */
             heading_degrees?: number | null;
+        };
+        /** HolotapeCreate */
+        HolotapeCreate: {
+            /** Pcm */
+            pcm: string;
+            /**
+             * Target Vault Id
+             * Format: uuid
+             */
+            target_vault_id: string;
+        };
+        /** HolotapeRead */
+        HolotapeRead: {
+            /** Pcm */
+            pcm: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Sender */
+            sender: string;
+            /**
+             * From Vault Id
+             * Format: uuid
+             */
+            from_vault_id: string;
+            /** From Number */
+            from_number: number;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
         };
         /**
          * IdentityModifiersRead
@@ -23446,6 +23524,100 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EnvoyConfigRead"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_holotapes_api_v1_vaults__vault_id__envoy_holotapes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolotapeRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leave_holotape_api_v1_vaults__vault_id__envoy_holotapes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolotapeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    erase_holotape_api_v1_vaults__vault_id__envoy_holotapes__tape_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+                tape_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

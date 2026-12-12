@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import EnvoyDispatchDialog from '@/modules/envoy/components/EnvoyDispatchDialog.vue'
 import SignalList from '@/modules/envoy/components/SignalList.vue'
+import { useVaultStore, type VaultWithNumbers } from '@/modules/vault/stores/vault'
 import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
 import EnvoyView from '@/modules/envoy/views/EnvoyView.vue'
 import type { EnvoyConfig, EnvoyFiling, EnvoySignal, Raid } from '@/modules/envoy/models/envoy'
@@ -443,7 +444,30 @@ describe('EnvoyView', () => {
     expect(dialog.props('open')).toBe(false)
   })
 
+  it('waits for the routed vault before labelling casualties or offering a launch', async () => {
+    const vaults = useVaultStore()
+    vaults.activeVaultId = 'other'
+    vaults.loadedVaults.other = { id: 'other', vault_mode: 'standard' } as VaultWithNumbers
+    api.raids.mockResolvedValue([{ ...postedRaid, status: 'RESOLVED', casualties: ['Ada'] }])
+    const { wrapper } = await mountView()
+    await flushPromises()
+    wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
+    await flushPromises()
+    const opened = wrapper.findComponent(RaidDialog).props('open')
+    await wrapper.findAll('[aria-label*="open"]')[1]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Casualties: Ada')
+    expect(opened).toBe(false)
+    vaults.loadedVaults['vault-1'] = { id: 'vault-1', vault_mode: 'survival' } as VaultWithNumbers
+    await flushPromises()
+    expect(wrapper.text()).toContain('Lost: Ada')
+  })
+
   it('opens the raid dialog with the living roster and sends the party', async () => {
+    useVaultStore().loadedVaults['vault-1'] = {
+      id: 'vault-1',
+      vault_mode: 'standard',
+    } as VaultWithNumbers
     api.signals.mockResolvedValue([atWar])
     api.launchRaid.mockResolvedValue(postedRaid)
     const { wrapper } = await mountView()
@@ -467,6 +491,10 @@ describe('EnvoyView', () => {
   })
 
   it('keeps the raid dialog open with the store reason when the raid is refused', async () => {
+    useVaultStore().loadedVaults['vault-1'] = {
+      id: 'vault-1',
+      vault_mode: 'standard',
+    } as VaultWithNumbers
     api.signals.mockResolvedValue([atWar])
     api.launchRaid.mockRejectedValue(
       Object.assign(new Error('Conflict'), {

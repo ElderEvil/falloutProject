@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   declareWar: vi.fn(),
   launchRaid: vi.fn(),
   raids: vi.fn(),
+  activeRaids: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
   config: vi.fn(),
@@ -182,6 +183,29 @@ describe('envoy store', () => {
       'vault-3',
     ])
     expect(polling.resume).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps travel reads scoped to the current vault and fetches a result once', async () => {
+    const store = useEnvoyStore()
+    const late = deferred<Raid[]>()
+    api.activeRaids
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce([raid()])
+      .mockResolvedValue([])
+    const previous = store.start('previous', 'travel')
+    await store.start('vault-1', 'travel')
+    late.resolve([])
+    await previous
+    expect(store.travelling).toHaveLength(1)
+    expect(api.signals).not.toHaveBeenCalled()
+    expect(api.raids).not.toHaveBeenCalled()
+    api.raids.mockResolvedValueOnce([raid({ status: 'RESOLVED', outcome: 'attacker' })])
+    await store.refresh()
+    await store.refresh()
+    expect(store.travelling).toHaveLength(0)
+    expect(api.raids).toHaveBeenCalledTimes(1)
+    await store.start('vault-1')
+    expect(api.config).toHaveBeenCalledWith('vault-1')
   })
 
   it('announces a raid that settled between sweeps, once', async () => {

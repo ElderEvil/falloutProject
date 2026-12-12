@@ -77,6 +77,18 @@ async def _resolve_now(db_session: AsyncSession, raid_id) -> None:
     await db_session.commit()
 
 
+def _set_up_winning_attack(dweller: Dweller, dweller_in_vault: Dweller, door: Room) -> None:
+    dweller.level = 50
+    dweller.strength = dweller.perception = dweller.endurance = 10
+    dweller.charisma = dweller.intelligence = dweller.agility = dweller.luck = 10
+    dweller.health = 1_000
+    dweller.max_health = 1_000
+    dweller_in_vault.room_id = door.id
+    dweller_in_vault.status = DwellerStatusEnum.WORKING
+    dweller_in_vault.health = 1
+    dweller_in_vault.max_health = 100
+
+
 async def test_door_guards_defend_and_the_win_pays_caps(
     async_session: AsyncSession,
     vault: Vault,
@@ -89,15 +101,7 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     door = await _door(async_session, defender)
     vault.bottle_caps = 5_000
     defender.bottle_caps = 5_000
-    dweller.level = 50
-    dweller.strength = dweller.perception = dweller.endurance = 10
-    dweller.charisma = dweller.intelligence = dweller.agility = dweller.luck = 10
-    dweller.health = 1_000
-    dweller.max_health = 1_000
-    dweller_in_vault.room_id = door.id
-    dweller_in_vault.status = DwellerStatusEnum.WORKING
-    dweller_in_vault.health = 1
-    dweller_in_vault.max_health = 100
+    _set_up_winning_attack(dweller, dweller_in_vault, door)
     async_session.add(dweller)
     async_session.add(dweller_in_vault)
     await async_session.commit()
@@ -153,15 +157,7 @@ async def test_a_survival_raid_kills_the_beaten_defender(
         async_session.add(settlement)
     await _at_war(async_session, vault, defender)
     door = await _door(async_session, defender)
-    dweller.level = 50
-    dweller.strength = dweller.perception = dweller.endurance = 10
-    dweller.charisma = dweller.intelligence = dweller.agility = dweller.luck = 10
-    dweller.health = 1_000
-    dweller.max_health = 1_000
-    dweller_in_vault.room_id = door.id
-    dweller_in_vault.status = DwellerStatusEnum.WORKING
-    dweller_in_vault.health = 1
-    dweller_in_vault.max_health = 100
+    _set_up_winning_attack(dweller, dweller_in_vault, door)
     async_session.add(dweller)
     async_session.add(dweller_in_vault)
     await async_session.commit()
@@ -477,8 +473,7 @@ async def test_the_defender_read_keeps_the_attacker_loot_private(
         async_session.add(settlement)
     await _at_war(async_session, vault, defender)
     door = await _door(async_session, defender)
-    dweller_in_vault.room_id = door.id
-    dweller_in_vault.status = DwellerStatusEnum.WORKING
+    _set_up_winning_attack(dweller, dweller_in_vault, door)
     async_session.add(dweller_in_vault)
     await async_session.commit()
     storage = Storage(vault_id=vault.id, max_space=50)

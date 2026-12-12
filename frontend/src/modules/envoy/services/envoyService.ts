@@ -32,6 +32,8 @@ export const envoyService = {
     }),
   /** This vault's raids in both directions; due raids settle before the list returns. */
   raids: (vaultId: string) => apiGet<Raid[]>(`${base(vaultId)}/raids`),
+  activeRaids: (vaultId: string) =>
+    apiGet<Raid[]>(`/api/v1/vaults/${vaultId}/raids?active_only=true`),
   respond: (vaultId: string, filingId: string, accept: boolean) =>
     apiPost<EnvoyFiling>(`${base(vaultId)}/filings/${filingId}/respond`, { accept }),
   /** Both directions of this vault's filings, newest first. */

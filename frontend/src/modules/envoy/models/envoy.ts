@@ -1,3 +1,4 @@
+import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import type { components } from '@/core/types/api.generated'
 
 export type EnvoySignal = components['schemas']['EnvoySignalRead']
@@ -55,10 +56,16 @@ export function raidLootTerms(config: EnvoyConfig | null | undefined): RaidLootT
   }
 }
 
+export function raidCountdown(raid: Raid, now: number): string {
+  const seconds = computeRemainingSeconds(raid.resolves_at, now)
+  if (!seconds) return raid.incoming ? 'Arriving now' : 'Returning now'
+  return `${raid.incoming ? 'Arrives' : 'Returns'} in ${formatDuration(seconds, { includeSeconds: true })}`
+}
+
 /** "100 caps · Scrap Metal (Ada)" — what a settled raid brought back, whichever side reads it. */
 export function raidLootLabel(raid: Raid): string {
   const parts: string[] = []
-  if (raid.loot_caps > 0) parts.push(`${raid.loot_caps} caps`)
+  if (raid.loot_caps > 0) parts.push(`${raid.loot_caps} caps${raid.incoming ? ' taken' : ''}`)
   if (raid.loot_item)
     parts.push(raid.loot_carrier ? `${raid.loot_item} (${raid.loot_carrier})` : raid.loot_item)
   return parts.join(' · ')

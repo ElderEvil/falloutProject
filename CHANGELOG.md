@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.104.0 (2026-12-12)
+
+### Features
+
+* **raids:** track parties on the atlas and prevent overlapping attacks ([#1821](https://github.com/ElderEvil/falloutProject/issues/1821)) 2d3f1fc
+
 ## 3.103.1 (2026-12-12)
 
 ### Bug Fixes

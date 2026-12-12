@@ -5752,7 +5752,7 @@ export interface paths {
         };
         /**
          * List Raids
-         * @description This vault's raids in both directions; due raids settle before the list is read.
+         * @description Settle due raids and list both directions, optionally limited to travelling parties.
          */
         get: operations["list_raids_api_v1_vaults__vault_id__raids_get"];
         put?: never;
@@ -23214,7 +23214,9 @@ export interface operations {
     };
     list_raids_api_v1_vaults__vault_id__raids_get: {
         parameters: {
-            query?: never;
+            query?: {
+                active_only?: boolean;
+            };
             header?: never;
             path: {
                 vault_id: string;

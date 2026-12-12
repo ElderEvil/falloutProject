@@ -5,8 +5,16 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from redis.asyncio import Redis
 
-from app.api.deps import CurrentActiveUser, CurrentSuperuser, DBSession, PaginationParams, get_user_vault_or_403
+from app.api.deps import (
+    CurrentActiveUser,
+    CurrentSuperuser,
+    DBSession,
+    PaginationParams,
+    get_redis_client,
+    get_user_vault_or_403,
+)
 from app.core.enums import AgeGroupEnum
 from app.models.vault import Vault
 from app.schemas.vault import (
@@ -14,12 +22,15 @@ from app.schemas.vault import (
     UnassignResponse,
     VaultCreate,
     VaultNumber,
+    VaultPass,
     VaultReadWithNumbers,
     VaultReadWithUser,
     VaultScenarioRead,
     VaultUpdateRequest,
+    VaultVisitRead,
 )
 from app.services.dweller_assignment_service import dweller_assignment_service
+from app.services.vault import visits
 from app.services.vault.scenario_service import vault_scenario_service
 from app.services.vault_service import vault_service
 
@@ -223,3 +234,33 @@ async def auto_assign_crafting_rooms(
     """
     result = await dweller_assignment_service.auto_assign_crafting_rooms(db_session, vault.id, age_group=age_group)
     return AutoAssignResponse.model_validate(result)
+
+
+@router.post("/{vault_id}/guest-pass", response_model=VaultPass)
+async def invite_guest(
+    vault_id: UUID, user: CurrentActiveUser, db_session: DBSession, redis: Annotated[Redis, Depends(get_redis_client)]
+) -> VaultPass:
+    """Replace this vault's guest pass with a fresh one-hour invitation."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await visits.invite(redis, vault_id)
+
+
+@router.delete("/{vault_id}/guest-pass", status_code=204)
+async def revoke_guest_pass(
+    vault_id: UUID, user: CurrentActiveUser, db_session: DBSession, redis: Annotated[Redis, Depends(get_redis_client)]
+) -> None:
+    """Disable future visits through the current link."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    await visits.revoke(redis, vault_id)
+
+
+@router.post("/{vault_id}/visit", response_model=VaultVisitRead)
+async def visit_vault(
+    vault_id: UUID,
+    guest: VaultPass,
+    _user: CurrentActiveUser,
+    db_session: DBSession,
+    redis: Annotated[Redis, Depends(get_redis_client)],
+) -> VaultVisitRead:
+    """Read a room-only snapshot. The pass travels in the body to keep it out of request URLs."""
+    return await visits.visit(db_session, redis, vault_id, guest)

@@ -14,9 +14,9 @@ export const RESPONSE_DETAIL_SCENES: Record<number, string> = {
   9: '/assets/room-scenes/response-bay-size-9-v1.webp',
 }
 
-export function getRoomDetailScene(
-  room: (Pick<Room, 'name' | 'category' | 'tier'> & Partial<Pick<Room, 'size' | 'size_min'>>) | null
-): string | null {
+type SceneRoom = Pick<Room, 'name' | 'category' | 'tier'> & Partial<Pick<Room, 'size' | 'size_min'>>
+
+export function getRoomDetailScene(room: SceneRoom | null): string | null {
   if (!room || ![1, 2, 3].includes(room.tier)) return null
   if (room.category.toLowerCase() === 'response')
     return RESPONSE_DETAIL_SCENES[room.size ?? room.size_min ?? 3] ?? null
@@ -26,7 +26,7 @@ export function getRoomDetailScene(
 }
 
 /** Smaller, content-addressed variants for the grid; detail views keep the source artwork. */
-export function getRoomGridScene(room: Room): string | null {
+export function getRoomGridScene(room: SceneRoom & Pick<Room, 'image_url'>): string | null {
   const source = getRoomDetailScene(room) ?? room.image_url
   return source ? ((gridImages as Record<string, string>)[source] ?? null) : null
 }

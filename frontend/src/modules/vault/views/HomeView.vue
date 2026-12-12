@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, inject, onMounted, onScopeDispose, ref } from 'vue'
 import { useConfirmDialog, useMediaQuery } from '@vueuse/core'
-import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { MAX_USER_VAULTS, useVaultStore } from '../stores/vault'
 import { useRouter } from 'vue-router'
@@ -20,6 +19,9 @@ import { useProfileStore } from '@/modules/profile/stores/profile'
 import { isSetupComplete } from '@/modules/profile/models/setup'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 
+const TerminalConfirmation = defineAsyncComponent(
+  () => import('@/core/components/common/TerminalConfirmation.vue')
+)
 const VaultCreationWizard = defineAsyncComponent(
   () => import('../components/VaultCreationWizard.vue')
 )
@@ -427,7 +429,8 @@ onMounted(async () => {
     </PageContentRail>
   </div>
   <TerminalConfirmation
-    :open="showDeleteConfirmation"
+    v-if="showDeleteConfirmation"
+    open
     title="Delete vault?"
     message="Delete this vault and its contents?"
     confirm-label="Delete vault"

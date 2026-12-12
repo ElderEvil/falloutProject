@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useNow } from '@/core/composables/useNow'
 import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
@@ -18,6 +19,18 @@ const props = withDefaults(
 const emit = defineEmits<{ watch: [raid: Raid] }>()
 
 const now = useNow()
+
+// The same survivor may appear in several reports. Show their current health once.
+const injured = computed(() => {
+  const byId = new Map<string, NonNullable<Raid['injured']>[number] & { vaultId: string }>()
+  for (const raid of props.raids) {
+    const vaultId = raid.incoming ? raid.defender_vault_id : raid.attacker_vault_id
+    for (const person of raid.injured ?? []) byId.set(person.id, { ...person, vaultId })
+  }
+  return [...byId.values()].sort(
+    (a, b) => a.health / a.effective_max_health - b.health / b.effective_max_health
+  )
+})
 
 function headline(raid: Raid): string {
   if (raid.status === 'TRAVELLING') {
@@ -47,6 +60,32 @@ function detail(raid: Raid): string {
     <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
       {{ raids.length }} RAID{{ raids.length === 1 ? '' : 'S' }} ON RECORD
     </p>
+
+    <section
+      v-if="!loading && injured.length"
+      aria-label="Injured raid participants"
+      class="grid gap-2 rounded border border-warning/40 p-3"
+    >
+      <h3 class="flex items-center gap-2 text-sm font-bold text-warning">
+        <Icon icon="mdi:heart-pulse" /> Injured now · {{ injured.length }}
+      </h3>
+      <RouterLink
+        v-for="person in injured"
+        :key="person.id"
+        :to="{
+          name: 'dwellerDetail',
+          params: { id: person.vaultId, dwellerId: person.id },
+          query: { from: 'raids' },
+        }"
+        class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded bg-surface-sunken px-3 py-2 text-sm text-theme-primary hover:underline"
+      >
+        <strong class="min-w-0 break-words">{{ person.display_name }}</strong>
+        <span class="tabular-nums text-warning"
+          >{{ person.health }}/{{ person.effective_max_health }} HP</span
+        >
+        <span class="ml-auto text-xs">View care →</span>
+      </RouterLink>
+    </section>
 
     <TerminalEmptyState
       v-if="!loading && !raids.length"

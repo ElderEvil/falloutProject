@@ -101,6 +101,7 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     vault.bottle_caps = 5_000
     defender.bottle_caps = 5_000
     _set_up_winning_attack(dweller, dweller_in_vault, door)
+    dweller.radiation = 0
     async_session.add(dweller)
     async_session.add(dweller_in_vault)
     await async_session.commit()
@@ -109,6 +110,7 @@ async def test_door_guards_defend_and_the_win_pays_caps(
         async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
     )
     assert launched.status == RaidStatus.TRAVELLING
+    assert launched.injured == []
     raid = await raid_crud.get(async_session, launched.raid_id)
     assert raid is not None
     assert len(raid.defender_snapshot["members"]) == 1
@@ -131,6 +133,25 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     # Standard mode: the beaten guard is wounded to the floor, never killed.
     assert not dweller_in_vault.is_dead
     assert dweller_in_vault.health == 25
+
+    # Both participants took hits. Each log only links its own living injured dwellers.
+    assert [entry.id for entry in resolved.injured] == [dweller.id]
+    guard_log = (await raid_service.list_raids(async_session, defender.id))[0]
+    assert [entry.model_dump() for entry in guard_log.injured] == [
+        {
+            "id": dweller_in_vault.id,
+            "display_name": dweller_in_vault.display_name,
+            "health": 25,
+            "effective_max_health": 100,
+        }
+    ]
+    # Radiation caps recovery. Reaching that ceiling removes the shortcut, preserving the report.
+    dweller_in_vault.radiation = 10
+    dweller_in_vault.health = 90
+    await async_session.commit()
+    recovered = (await raid_service.list_raids(async_session, defender.id))[0]
+    assert recovered.injured == []
+    assert recovered.casualties == guard_log.casualties == [dweller_in_vault.display_name]
 
     result = await async_session.execute(
         select(Notification).where(
@@ -170,6 +191,7 @@ async def test_a_survival_raid_kills_the_beaten_defender(
     assert resolved.outcome == "attacker"
     await async_session.refresh(dweller_in_vault)
     assert dweller_in_vault.is_dead, "survival marks a beaten defender as lost, not wounded"
+    assert (await raid_service.list_raids(async_session, defender.id))[0].injured == []
 
     delivered = await async_session.execute(
         select(Notification).where(

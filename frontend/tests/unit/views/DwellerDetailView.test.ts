@@ -101,6 +101,11 @@ describe('DwellerDetailView deep-link (?tab / ?stat)', () => {
     return wrapper
   }
 
+  it('refreshes health when opening a profile from the raid log', async () => {
+    await mountWith('?from=raids')
+    expect(dwellerStore.fetchDwellerDetails).toHaveBeenCalledWith('dweller-1', true)
+  })
+
   it.each([
     ['a tab and stat deep link', '?tab=SPECIAL&stat=SPECIAL'],
     ['no query at all', ''],

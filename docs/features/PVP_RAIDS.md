@@ -47,6 +47,11 @@ and share the launch, cooldown, loot and countdown logic. Defence timing stays u
    the surviving raider who carried it is named in the attacker's result and replay, and only there:
    the defender's copy of the fight drops the loot line. The relay also announces a settlement as a
    toast, so the result is not notification-only.
+   The raid log also checks current health for members of the viewer's frozen party who took
+   damage. **Injured now** lists each living, still-in-vault participant below their effective
+   health cap once across the log. The link refreshes their profile and leaves treatment to
+   the player. Later injuries can also appear here. The casualty record stays unchanged.
+
 6. Both sides watch the recording from the raid list. The journal plays back with step, skip and
    play controls. The fight itself is shared — every hit, both rosters — while the opponent's
    **vault interior stays closed**: the door is all either side sees of the other's layout.

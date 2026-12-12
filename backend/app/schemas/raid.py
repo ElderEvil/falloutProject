@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.core.enums import RaidStatus
+from app.schemas.dweller import DwellerHealthRead
 from app.utils.serialize_types import OptionalUTCDateTimeJSON, UTCDateTimeJSON
 
 
@@ -52,6 +53,8 @@ class RaidRead(BaseModel):
     # Who carried the item home; only a survival win has one.
     loot_carrier: str | None = None
     casualties: list[str] = []
+    # Live, viewer-only health for participants hit in this fight. The casualty record stays frozen.
+    injured: list[DwellerHealthRead] = Field(default_factory=list)
     journal: list[RaidJournalEntry] | None = None
     created_at: OptionalUTCDateTimeJSON = None
     resolved_at: OptionalUTCDateTimeJSON = None

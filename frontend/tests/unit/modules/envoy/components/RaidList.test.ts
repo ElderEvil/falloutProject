@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { mount } from '@vue/test-utils'
+import { mount, RouterLinkStub } from '@vue/test-utils'
 import RaidList from '@/modules/envoy/components/RaidList.vue'
 import type { Raid } from '@/modules/envoy/models/envoy'
 
@@ -27,6 +27,33 @@ function raid(overrides: Partial<Raid> = {}): Raid {
 }
 
 describe('RaidList', () => {
+  it('links each injured survivor once by ID and keeps recovered casualties in the log', async () => {
+    const guard = { id: 'guard', display_name: 'Ada', health: 25, effective_max_health: 90 }
+    const other = { ...guard, id: 'other', health: 70 }
+    const report = raid({
+      incoming: true,
+      status: 'RESOLVED',
+      casualties: ['Ada'],
+      injured: [guard, other],
+    })
+    const wrapper = mount(RaidList, {
+      props: { raids: [report, { ...report, raid_id: 'older' }], lethal: false },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    const links = wrapper.findAllComponents(RouterLinkStub)
+    expect(links).toHaveLength(2)
+    expect(links[0].text()).toContain('25/90 HP')
+    expect(links[0].props('to')).toEqual({
+      name: 'dwellerDetail',
+      params: { id: 'vault-3', dwellerId: 'guard' },
+      query: { from: 'raids' },
+    })
+    expect(links[1].props('to')).toMatchObject({ params: { dwellerId: 'other' } })
+    await wrapper.setProps({ raids: [{ ...report, injured: [] }] })
+    expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false)
+    expect(wrapper.text()).toContain('Wounded: Ada')
+  })
+
   it('shows the empty state', () => {
     const wrapper = mount(RaidList, { props: { raids: [] } })
     expect(wrapper.text()).toContain('NO RAIDS')

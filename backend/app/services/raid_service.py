@@ -32,6 +32,7 @@ from app.models.room import Room
 from app.models.storage import Storage
 from app.models.vault import Vault
 from app.models.vault_relation import VaultRelation
+from app.schemas.dweller import DwellerHealthRead
 from app.schemas.raid import RaidRead
 from app.services.dweller_service import dweller_service
 from app.services.family.death_service import death_service
@@ -266,7 +267,32 @@ class RaidService:
     ) -> list[RaidRead]:
         await self.resolve_due_for_vault(db_session, vault_id)
         rows = await raid_crud.list_for_vault(db_session, vault_id, active_only=active_only)
-        return [await self._read(db_session, raid, vault_id) for raid in rows]
+        reports = [await self._read(db_session, raid, vault_id) for raid in rows]
+        # Read current health once for the whole log. Active-only atlas polls skip the roster.
+        hit_ids = [self._our_hit_ids(raid, vault_id) for raid in rows]
+        ids = {dweller_id for hit in hit_ids for dweller_id in hit}
+        if ids:
+            roster = await dweller_crud.get_by_ids_in_vault(db_session, list(ids), vault_id)
+            injured = {
+                dweller.id: DwellerHealthRead.model_validate(dweller, from_attributes=True)
+                for dweller in roster
+                if not dweller.is_dead and 0 < dweller.health < dweller.effective_max_health
+            }
+            for report, hit in zip(reports, hit_ids, strict=True):
+                report.injured = [injured[key] for key in hit if key in injured]
+        return reports
+
+    def _our_hit_ids(self, raid: Raid, vault_id: UUID) -> list[UUID]:
+        """Restrict hits to the viewer's frozen party, even if someone later changed vaults."""
+        if raid.status != RaidStatus.RESOLVED or not raid.journal:
+            return []
+        snapshot = raid.defender_snapshot if vault_id == raid.defender_vault_id else raid.attacker_snapshot
+        damage = self._damage_by_target(raid.journal)
+        return [
+            UUID(member["dweller_id"])
+            for member in snapshot.get("members", [])
+            if damage.get(member["dweller_id"], 0) > 0
+        ]
 
     async def resolve_due_for_vault(self, db_session: AsyncSession, vault_id: UUID) -> int:
         """Settle due raids touching this vault; the production game tick calls this."""

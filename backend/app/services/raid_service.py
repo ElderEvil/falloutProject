@@ -32,7 +32,6 @@ from app.models.room import Room
 from app.models.storage import Storage
 from app.models.vault import Vault
 from app.models.vault_relation import VaultRelation
-from app.schemas.dweller import DwellerHealthRead
 from app.schemas.raid import RaidRead
 from app.services.dweller_service import dweller_service
 from app.services.family.death_service import death_service
@@ -271,15 +270,9 @@ class RaidService:
         # Read current health once for the whole log. Active-only atlas polls skip the roster.
         hit_ids = [self._our_hit_ids(raid, vault_id) for raid in rows]
         ids = {dweller_id for hit in hit_ids for dweller_id in hit}
-        if ids:
-            roster = await dweller_crud.get_by_ids_in_vault(db_session, list(ids), vault_id)
-            injured = {
-                dweller.id: DwellerHealthRead.model_validate(dweller, from_attributes=True)
-                for dweller in roster
-                if not dweller.is_dead and 0 < dweller.health < dweller.effective_max_health
-            }
-            for report, hit in zip(reports, hit_ids, strict=True):
-                report.injured = [injured[key] for key in hit if key in injured]
+        injured = await dweller_service.injured_in_vault(db_session, vault_id, ids)
+        for report, hit in zip(reports, hit_ids, strict=True):
+            report.injured = [injured[key] for key in hit if key in injured]
         return reports
 
     def _our_hit_ids(self, raid: Raid, vault_id: UUID) -> list[UUID]:

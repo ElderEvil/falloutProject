@@ -181,6 +181,35 @@ async def test_a_survival_raid_kills_the_beaten_defender(
     assert delivered.scalars().all(), "the defender's owner gets the death notice"
 
 
+async def test_healing_a_guard_in_transit_can_prevent_a_survival_death(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple, dweller_in_vault: Dweller
+) -> None:
+    _, defender = user_with_vault
+    vault.vault_mode = defender.vault_mode = VaultModeEnum.SURVIVAL.value
+    await _at_war(async_session, vault, defender)
+    guard = dweller_in_vault
+    guard.room_id = (await _door(async_session, defender)).id
+    guard.status = DwellerStatusEnum.WORKING
+    guard.max_health = 1_000
+    guard.health = guard.stimpack = 1
+    dweller.level = 5
+    dweller.max_health = dweller.health = 1_000
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    healed_hp = (await use_stimpack(async_session, guard.id)).health
+    await _resolve_now(async_session, launched.raid_id)
+    report = (await raid_service.list_raids(async_session, defender.id))[0]
+    damage = sum(hit.damage for hit in report.journal or [] if hit.kind == "hit" and hit.target_id == str(guard.id))
+    assert 1 <= damage < healed_hp
+    await async_session.refresh(guard)
+    assert not guard.is_dead
+    assert guard.health == healed_hp - damage
+    assert report.casualties == []
+
+
 async def test_a_second_raid_is_refused_while_one_is_in_the_field(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
 ) -> None:
@@ -733,32 +762,3 @@ async def test_late_notification_failure_rolls_back_loot_and_raider_status(
         )
     )
     assert notifications.scalars().all() == []
-
-
-async def test_healing_a_guard_in_transit_can_prevent_a_survival_death(
-    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple, dweller_in_vault: Dweller
-) -> None:
-    _, defender = user_with_vault
-    vault.vault_mode = defender.vault_mode = VaultModeEnum.SURVIVAL.value
-    await _at_war(async_session, vault, defender)
-    guard = dweller_in_vault
-    guard.room_id = (await _door(async_session, defender)).id
-    guard.status = DwellerStatusEnum.WORKING
-    guard.max_health = 1_000
-    guard.health = guard.stimpack = 1
-    dweller.level = 5
-    dweller.max_health = dweller.health = 1_000
-    await async_session.commit()
-
-    launched = await raid_service.create_raid(
-        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
-    )
-    healed_hp = (await use_stimpack(async_session, guard.id)).health
-    await _resolve_now(async_session, launched.raid_id)
-    report = (await raid_service.list_raids(async_session, defender.id))[0]
-    damage = sum(hit.damage for hit in report.journal or [] if hit.kind == "hit" and hit.target_id == str(guard.id))
-    assert 1 <= damage < healed_hp
-    await async_session.refresh(guard)
-    assert not guard.is_dead
-    assert guard.health == healed_hp - damage
-    assert report.casualties == []

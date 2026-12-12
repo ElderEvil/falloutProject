@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.106.0 (2026-12-12)
+
+### Features
+
+* **raids:** give survivors on both sides combat XP and double it for a win 2302ba8
+* **raids:** reward surviving raiders and guards with XP and double it for a win ([#1828](https://github.com/ElderEvil/falloutProject/issues/1828)) a176934, closes #1827
+
+### Bug Fixes
+
+* **raids:** save level notices with XP and announce rewards outside the relay 81c7eee
+
 ## 3.105.1 (2026-12-12)
 
 ### Bug Fixes

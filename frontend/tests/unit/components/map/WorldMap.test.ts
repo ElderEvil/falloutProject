@@ -864,7 +864,7 @@ describe('WorldMap', () => {
       expect(wrapper.emitted('marker-click')).toBeUndefined()
     })
 
-    it('suppresses every marker click when hasDragMoved is true', async () => {
+    it('suppresses map clicks after dragging but keeps panel selections working', async () => {
       const homeLocation = currentVault()
       const mine = ownedVault()
       const locations = createLocations(1)
@@ -879,6 +879,10 @@ describe('WorldMap', () => {
 
       expect(wrapper.emitted('vault-info')).toBeUndefined()
       expect(wrapper.emitted('marker-click')).toBeUndefined()
+
+      const selection = { kind: 'location', data: locations[0] }
+      wrapper.getComponent(MarkerListPanelStub).vm.$emit('marker-select', selection)
+      expect(wrapper.emitted('marker-click')).toEqual([[selection]])
     })
   })
 

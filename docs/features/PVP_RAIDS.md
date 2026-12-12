@@ -25,7 +25,8 @@
    permanently before the launch button unlocks.
 3. Launch. **The raid is the declaration of war** — one transaction, no separate filing.
 4. 30 minutes of travel. The defender gets a `COMBAT_STARTED` notice the moment it launches and can
-   track its arrival. Changing guards after launch does not change this fight.
+   track its arrival. Guard assignments and combat power are fixed at launch. Damage applies to
+   each guard's current health on arrival, so healing during travel can save a guard in Survival.
 5. Settlement in the game tick: loot, wounds, journal, `COMBAT_VICTORY` / `COMBAT_DEFEAT` to both.
    The scrap is salvage the party hauls home — never a transfer out of the defender's stores — so
    the surviving raider who carried it is named in the attacker's result and replay, and only there:

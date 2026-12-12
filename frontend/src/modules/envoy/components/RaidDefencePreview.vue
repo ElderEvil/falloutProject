@@ -57,8 +57,9 @@ watch(
       </p>
     </div>
     <p class="mt-3 text-xs text-theme-primary/75">
-      Door guards defend first. If the door is empty, the first staffed room takes over. Guards lock
-      in when a raid launches.
+      Door guards defend first. If the door is empty, the first staffed room takes over. Guards and
+      their power are fixed at launch. Damage applies to current HP, so healing guards before the
+      raid arrives can save them.
     </p>
   </section>
 </template>

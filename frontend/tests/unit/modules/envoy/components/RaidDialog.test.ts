@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../../helpers/mocks'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
+import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
 vi.mock('@iconify/vue/offline', () => createIconifyMock())
@@ -23,9 +24,13 @@ const loot = { pct: 10, min: 100, max: 500, itemName: 'Scrap Metal' }
 const ACK = 'I understand this raid can kill dwellers permanently'
 
 // The sheet seeds its party when it opens, so mount it closed and open it in the test.
-const mountDialog = async (props: Record<string, unknown> = {}) => {
+const mountDialog = async (
+  props: Record<string, unknown> = {},
+  options: { attachTo?: HTMLElement } = {}
+) => {
   const wrapper = mount(RaidDialog, {
     props: { open: false, signal, roster, ...props },
+    ...(options.attachTo ? { attachTo: options.attachTo } : {}),
     global: {
       stubs: {
         TerminalModal: {
@@ -60,6 +65,33 @@ describe('RaidDialog', () => {
     expect(button(wrapper, 'SEND RAID').attributes('disabled')).toBeUndefined()
     await button(wrapper, 'SEND RAID').trigger('click')
     expect(wrapper.emitted('confirm')?.[0]).toEqual([['d1', 'd2', 'd3']])
+  })
+
+  it('announces the lethal terms as an alert and ties them to the gate', async () => {
+    const wrapper = await mountDialog({ lethal: true, loot })
+
+    expect(wrapper.get('#raid-lethal-terms').attributes('role')).toBe('alert')
+    expect(wrapper.get('[role="switch"]').attributes('aria-describedby')).toBe('raid-lethal-terms')
+
+    const standard = await mountDialog({ lethal: false, loot })
+    expect(standard.find('#raid-lethal-terms').exists()).toBe(false)
+    expect(standard.find('[role="switch"]').exists()).toBe(false)
+  })
+
+  it('lands the keyboard on the gate when a survival sheet opens', async () => {
+    const wrapper = await mountDialog({ lethal: true, loot }, { attachTo: document.body })
+
+    expect(document.activeElement?.getAttribute('role')).toBe('switch')
+    wrapper.unmount()
+  })
+
+  it('refuses to send through the dialog actions while the gate is closed', async () => {
+    const wrapper = await mountDialog({ lethal: true, loot })
+
+    wrapper.findComponent(TerminalModalActions).vm.$emit('confirm')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('confirm')).toBeUndefined()
   })
 
   it('forgets the acknowledgement when the sheet closes', async () => {

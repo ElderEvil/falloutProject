@@ -1,6 +1,8 @@
 import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import type { components } from '@/core/types/api.generated'
 
+export type RadioContact = components['schemas']['RadioContact']
+export type RadioCode = components['schemas']['RadioCode']
 export type Holotape = components['schemas']['HolotapeRead']
 export type EnvoySignal = components['schemas']['EnvoySignalRead']
 export type EnvoyFiling = components['schemas']['EnvoyFilingRead']
@@ -104,4 +106,8 @@ export function guardEstimate(report: RaidRecon): string {
   if (low == null) return `Light · under ${high} power`
   if (high == null) return `Elite · ${low}+ power`
   return `${band === 'strong' ? 'Strong' : 'Steady'} · ${low} to under ${high} power`
+}
+
+export function canSendTape(signal: EnvoySignal): boolean {
+  return ['CONTACT', 'ACCORD', 'COMPACT'].includes(signal.status)
 }

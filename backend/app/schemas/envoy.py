@@ -1,7 +1,7 @@
 """Wire models for the Envoy Terminal: signals, filings and the effective knobs."""
 
 import base64
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -51,8 +51,23 @@ class EnvoyFilingRead(BaseModel):
     responded_at: OptionalUTCDateTimeJSON = None
 
 
+Code = Annotated[str, Field(pattern="^[A-F0-9]{12}$")]
+
+
+class RadioCode(BaseModel):
+    code: Code
+
+
+class RadioContact(BaseModel):
+    vault_id: UUID
+    number: int
+    owner_username: str
+
+
 class EnvoyHailCreate(BaseModel):
-    """Open a line to one vault in radio range."""
+    """Request contact in range or with a private invitation."""
+
+    radio_code: Code | None = None
 
     target_vault_id: UUID
 

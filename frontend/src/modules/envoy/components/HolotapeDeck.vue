@@ -11,18 +11,17 @@ import {
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { formatDateTime } from '@/core/utils/format'
 import { useAudioRecorder } from '@/modules/chat/composables/useAudioRecorder'
-import type { EnvoySignal, Holotape } from '../models/envoy'
+import { canSendTape, type EnvoySignal, type Holotape } from '../models/envoy'
 import { decodeRecording, distort, MAX_SECONDS } from '../models/holotape'
 import { envoyService } from '../services/envoyService'
 import HolotapePlayer from './HolotapePlayer.vue'
 
-const props = defineProps<{ vaultId: string; signals: EnvoySignal[] }>()
+const props = defineProps<{ vaultId: string; signals: EnvoySignal[]; initialTarget: string }>()
+defineEmits<{ find: [] }>()
 const contacts = computed(() =>
-  props.signals.filter(
-    (s) => s.vault_id !== props.vaultId && ['CONTACT', 'ACCORD', 'COMPACT'].includes(s.status)
-  )
+  props.signals.filter((s) => s.vault_id !== props.vaultId && canSendTape(s))
 )
-const target = ref('')
+const target = ref(props.initialTarget)
 const recipient = computed(() => contacts.value.find((s) => s.vault_id === target.value))
 const deck = ref<HTMLElement>()
 const tapes = ref<Holotape[]>([])
@@ -111,9 +110,10 @@ function reply(id: string) {
       <section class="space-y-4 rounded border border-theme-primary/40 bg-surface-sunken p-4">
         <h2 class="font-bold tracking-widest text-theme-primary">TRANSMIT</h2>
         <p v-if="!contacts.length && !locked" class="text-sm">
-          Exchange a hail in Signals to open a radio line.
+          Send a hail and wait for the other player to accept.
         </p>
-        <template v-else>
+        <Button v-if="!locked" variant="outline" @click="$emit('find')">Find a player</Button>
+        <template v-if="contacts.length || locked">
           <Select
             :model-value="target"
             @update:model-value="target = String($event ?? '')"

@@ -1,24 +1,34 @@
 """Envoy Terminal: the pair ledger, first-contact hails and the effective knobs."""
 
 import logging
+import secrets
 from datetime import datetime, timedelta
 from math import hypot
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from redis.asyncio import Redis
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import DiplomaticFilingKind, DiplomaticFilingStatus, VaultRelationStatus
 from app.core.game_config import game_config
 from app.crud import diplomatic_filing as filing_crud
 from app.crud import dweller as dweller_crud
+from app.crud import user as user_crud
 from app.crud import vault as vault_crud
 from app.crud import vault_relation as relation_crud
 from app.crud import world_location as world_location_crud
 from app.crud.vault_slot import vault_slot as slot_crud
 from app.models.diplomatic_filing import DiplomaticFiling
 from app.models.vault_relation import VaultRelation
-from app.schemas.envoy import EnvoyConfigRead, EnvoyFilingRead, EnvoyRelationRead, EnvoySignalRead
+from app.schemas.envoy import (
+    EnvoyConfigRead,
+    EnvoyFilingRead,
+    EnvoyRelationRead,
+    EnvoySignalRead,
+    RadioCode,
+    RadioContact,
+)
 from app.services.diplomacy_upkeep_service import settle_upkeep
 from app.services.raid_service import raid_win_xp
 from app.utils.diplomacy import trade_locked, upkeep_per_day, war_fatigued
@@ -199,7 +209,39 @@ class EnvoyService:
             ),
         )
 
-    async def hail(self, db_session: AsyncSession, vault_id: UUID, *, target_vault_id: UUID) -> EnvoyFilingRead:
+    async def invite(self, db_session: AsyncSession, redis: Redis, vault_id: UUID) -> RadioCode:
+        if await slot_crud.get_by_vault(db_session, vault_id) is None:
+            raise ValidationException("This vault has no radio slot.")
+        code = secrets.token_hex(6).upper()
+        # Only the current code works. A failed rotation leaves the previous invite intact.
+        if not await redis.set(f"radio:code:{code}", str(vault_id), nx=True, ex=600):
+            raise ResourceConflictException(detail="Cannot issue this code. Try again.")
+        await redis.set(f"radio:current:{vault_id}", code, ex=600)
+        return RadioCode(code=code)
+
+    async def _invited(self, redis: Redis, code: str) -> UUID:
+        target = await redis.get(f"radio:code:{code}")
+        if not isinstance(target, str) or await redis.get(f"radio:current:{target}") != code:
+            raise NotFoundException(detail="Invalid or expired radio code. Ask for a new one.")
+        return UUID(target)
+
+    async def find(self, db_session: AsyncSession, redis: Redis, vault_id: UUID, code: str) -> RadioContact:
+        target_id = await self._invited(redis, code)
+        if vault_id == target_id:
+            raise ValidationException("This is your own code. Share it with another player.")
+        target = await vault_crud.get(db_session, target_id)
+        owner = await user_crud.get(db_session, target.user_id)
+        return RadioContact(vault_id=target.id, number=target.number, owner_username=owner.username)
+
+    async def hail(
+        self,
+        db_session: AsyncSession,
+        vault_id: UUID,
+        *,
+        target_vault_id: UUID,
+        redis: Redis,
+        radio_code: str | None = None,
+    ) -> EnvoyFilingRead:
         """File a hail; the answer opens contact. Treaties arrive in a later slice."""
         now = utcnow()
         await self._expire_overdue(db_session, vault_id, now)
@@ -207,7 +249,11 @@ class EnvoyService:
             raise ValidationException("A vault cannot hail itself.")
         if await slot_crud.get_by_vault(db_session, target_vault_id) is None:
             raise NotFoundException("Vault not found.")
-        if not await self._in_hail_range(db_session, vault_id, target_vault_id):
+        if radio_code is not None:
+            if await self._invited(redis, radio_code) != target_vault_id:
+                raise ValidationException("That code belongs to another vault.")
+            await vault_crud.get(db_session, target_vault_id)
+        elif not await self._in_hail_range(db_session, vault_id, target_vault_id):
             raise ValidationException("No dweller of yours has been near that vault.")
         # Lock (or create) the pair row before the pending check, so two hails cannot both pass it.
         relation = await relation_crud.get_or_create(

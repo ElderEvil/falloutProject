@@ -119,6 +119,9 @@ for (const [width, mode] of [
       { fallback: 'array' }
     )
     await page.goto('/vault/vault-1/map')
+    const findPlayers = page.getByRole('link', { name: 'Find players' })
+    await expect(findPlayers).toBeInViewport()
+    await expect(findPlayers).toHaveAttribute('href', '/vault/vault-1/envoy')
     await expect(page.locator('.raid-route')).toHaveCount(1)
     await page.getByRole('combobox', { name: 'Jump to map marker' }).click()
     await page.getByRole('option', { name: /Vault 88.*Ada/ }).click()
@@ -130,6 +133,7 @@ for (const [width, mode] of [
     await page.screenshot({ path: testInfo.outputPath('atlas.png'), fullPage: true })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await row.click()
+    await expect(page.getByRole('button', { name: 'Open Radio Relay' })).toBeVisible()
     await page.getByRole('button', { name: 'Raid this vault' }).click()
     await expect(page.getByText(/Light · under 75 power/)).toBeVisible()
     await expect(page.getByText(/30 XP on a loss or 60 XP on a win/)).toBeVisible()

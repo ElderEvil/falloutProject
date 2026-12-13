@@ -19,7 +19,7 @@ import {
 } from '@/core/components/ui/tooltip'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { formatDateTime } from '@/core/utils/format'
-import { canDeclareWar, proposedTreaty } from '../models/envoy'
+import { canSendTape, canDeclareWar, proposedTreaty } from '../models/envoy'
 import type { EnvoySignal, Raid, TreatyKind, VaultRelationStatus } from '../models/envoy'
 import { STATUS_LABEL, TREATY_LABEL } from '../models/labels'
 import StandingMeter from './StandingMeter.vue'
@@ -35,6 +35,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  tape: []
   hail: []
   respond: [accept: boolean]
   propose: [kind: TreatyKind]
@@ -110,7 +111,7 @@ const ceasefireLabel = computed(() => {
         <CardTitle class="text-lg font-bold tabular-nums text-theme-primary">
           VAULT {{ signal.number }}
         </CardTitle>
-        <CardDescription class="mt-1 text-xs text-theme-primary/60">
+        <CardDescription class="mt-1 break-all text-sm text-theme-primary/80">
           OVERSEER
           <span class="font-bold text-theme-primary/80">{{ signal.owner_username }}</span>
         </CardDescription>
@@ -121,6 +122,53 @@ const ceasefireLabel = computed(() => {
     </CardHeader>
 
     <CardContent class="flex flex-col gap-3 px-4 pb-4">
+      <div
+        v-if="
+          action !== 'idle' || (signal.status === 'UNMET' && !lockedUntil) || canSendTape(signal)
+        "
+        class="flex flex-wrap items-center gap-2"
+      >
+        <template v-if="action === 'respond'">
+          <p class="w-full text-sm">Incoming hail · Accept to exchange holotapes.</p>
+          <Button
+            class="flex-1 min-h-11"
+            size="sm"
+            variant="secondary"
+            :disabled="busy"
+            @click="emit('respond', false)"
+          >
+            REFUSE
+          </Button>
+          <Button class="flex-1 min-h-11" size="sm" :disabled="busy" @click="emit('respond', true)">
+            <Icon icon="mdi:check" :ariaHidden="true" />
+            ACCEPT
+          </Button>
+        </template>
+
+        <template v-else>
+          <Button v-if="canSendTape(signal)" class="w-full min-h-11" @click="emit('tape')"
+            >Send holotape</Button
+          >
+          <p v-if="action === 'idle' && signal.status === 'UNMET' && !lockedUntil" class="text-sm">
+            Out of range. Enter their radio code above or send a dweller to explore near their
+            vault.
+          </p>
+          <Button v-if="action === 'awaiting'" size="sm" variant="secondary" disabled>
+            <Icon icon="mdi:timer-sand" :ariaHidden="true" />
+            AWAITING REPLY
+          </Button>
+
+          <Button
+            v-else-if="action === 'transmit'"
+            class="w-full min-h-11"
+            :disabled="busy"
+            @click="emit('hail')"
+          >
+            <Icon icon="mdi:radio-tower" :ariaHidden="true" />
+            TRANSMIT HAIL
+          </Button>
+        </template>
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <TerminalMetric icon="mdi:map-marker-distance" label="DISTANCE" :value="distance" compact />
         <TerminalMetric
@@ -186,67 +234,47 @@ const ceasefireLabel = computed(() => {
         </AlertDescription>
       </Alert>
 
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <template v-if="action === 'respond'">
-          <Button size="sm" variant="secondary" :disabled="busy" @click="emit('respond', false)">
-            REFUSE
-          </Button>
-          <Button size="sm" :disabled="busy" @click="emit('respond', true)">
-            <Icon icon="mdi:check" :ariaHidden="true" />
-            ACCEPT
-          </Button>
-        </template>
+      <div
+        v-if="
+          action !== 'respond' &&
+          (action === 'treaty' || signal.status === 'WAR' || declareAvailable)
+        "
+        class="flex flex-wrap items-center justify-end gap-2"
+      >
+        <Button
+          v-if="action === 'treaty' && treatyKind"
+          variant="outline"
+          size="sm"
+          :disabled="busy"
+          @click="emit('propose', treatyKind)"
+        >
+          <Icon icon="mdi:handshake-outline" :ariaHidden="true" />
+          PROPOSE {{ TREATY_LABEL[treatyKind] }}
+        </Button>
 
-        <template v-else>
-          <Button v-if="action === 'awaiting'" size="sm" variant="secondary" disabled>
-            <Icon icon="mdi:timer-sand" :ariaHidden="true" />
-            AWAITING REPLY
-          </Button>
+        <Button
+          v-if="signal.status === 'WAR'"
+          size="sm"
+          variant="destructive"
+          class="tracking-[0.12em]"
+          :disabled="busy || !raidAvailable"
+          @click="emit('raid')"
+        >
+          <Icon :icon="raidInProgress ? 'mdi:shield-alert' : 'mdi:sword'" :ariaHidden="true" />
+          {{ raidInProgress ? 'RAID IN PROGRESS' : `RAID VAULT ${signal.number}` }}
+        </Button>
 
-          <Button
-            v-else-if="action === 'transmit'"
-            size="sm"
-            :disabled="busy"
-            @click="emit('hail')"
-          >
-            <Icon icon="mdi:radio-tower" :ariaHidden="true" />
-            TRANSMIT
-          </Button>
-
-          <Button
-            v-else-if="action === 'treaty' && treatyKind"
-            size="sm"
-            :disabled="busy"
-            @click="emit('propose', treatyKind)"
-          >
-            <Icon icon="mdi:handshake-outline" :ariaHidden="true" />
-            PROPOSE {{ TREATY_LABEL[treatyKind] }}
-          </Button>
-
-          <Button
-            v-if="signal.status === 'WAR'"
-            size="sm"
-            variant="destructive"
-            class="tracking-[0.12em]"
-            :disabled="busy || !raidAvailable"
-            @click="emit('raid')"
-          >
-            <Icon :icon="raidInProgress ? 'mdi:shield-alert' : 'mdi:sword'" :ariaHidden="true" />
-            {{ raidInProgress ? 'RAID IN PROGRESS' : `RAID VAULT ${signal.number}` }}
-          </Button>
-
-          <Button
-            v-if="declareAvailable"
-            size="sm"
-            variant="destructive"
-            class="tracking-[0.12em]"
-            :disabled="busy"
-            @click="emit('declare')"
-          >
-            <Icon icon="mdi:sword-cross" :ariaHidden="true" />
-            DECLARE WAR
-          </Button>
-        </template>
+        <Button
+          v-if="declareAvailable"
+          size="sm"
+          variant="destructive"
+          class="tracking-[0.12em]"
+          :disabled="busy"
+          @click="emit('declare')"
+        >
+          <Icon icon="mdi:sword-cross" :ariaHidden="true" />
+          DECLARE WAR
+        </Button>
       </div>
     </CardContent>
   </Card>

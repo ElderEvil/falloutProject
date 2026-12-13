@@ -203,7 +203,7 @@ describe('EnvoyView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('RADIO RELAY')
-    expect(wrapper.text()).toContain('Inter-vault relations · emergency band 47.2')
+    expect(wrapper.text()).toContain('Find players, exchange hails and send holotapes')
     const tabs = wrapper.findAll('button').map((button) => button.text())
     for (const label of ['SIGNALS', 'RAIDS', 'INBOX', 'LOG']) {
       expect(tabs.some((text) => text.startsWith(label))).toBe(true)

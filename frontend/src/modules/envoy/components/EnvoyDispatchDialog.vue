@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
-import type { EnvoySignal, TreatyKind } from '../models/envoy'
+import type { RadioContact, TreatyKind } from '../models/envoy'
 import { TREATY_LABEL } from '../models/labels'
 
 /** What the caller knows and the dialog cannot: which offer, and its numbers. */
@@ -23,7 +23,7 @@ export type DispatchOffer =
 const props = withDefaults(
   defineProps<{
     open: boolean
-    signal: EnvoySignal | null
+    signal: RadioContact | null
     offer: DispatchOffer
     busy?: boolean
     error?: string | null
@@ -43,7 +43,7 @@ const TREATY_TERMS: Record<TreatyKind, string> = {
 }
 
 const HAIL_NOTE =
-  'A hail is one canned dispatch — the band carries no free text. The answer opens the line or locks it; the log keeps the receipt either way.'
+  'Once the other player accepts in Radio Relay, you can exchange holotapes. Refusing or ignoring a hail temporarily locks the line.'
 const TREATY_NOTE =
   'Nothing moves until the recipient answers. A refusal costs 5 standing and locks the band for this pair — and an unanswered filing counts as a refusal. The log keeps the receipt either way.'
 
@@ -55,7 +55,7 @@ const content = computed(() => {
       title: 'TRANSMIT HAIL',
       icon: 'mdi:radio-tower',
       copyLabel: 'CANNED DISPATCH',
-      copy: 'UNMET VAULT, THIS IS A CALLSIGN ON EMERGENCY BAND 47.2. WE HAVE YOU ON THE ATLAS AND ARE IN RADIO RANGE. ACKNOWLEDGE THIS HAIL AND WE OPEN A LINE.',
+      copy: 'UNMET VAULT, THIS IS A CALLSIGN ON EMERGENCY BAND 47.2. ACKNOWLEDGE THIS HAIL AND WE OPEN A LINE.',
       metrics: [
         { label: 'COST', value: '0 CAPS', icon: 'mdi:coins', tone: 'caps' as const },
         { label: 'EXPIRES IN', value: `${offer.ttlHours} H`, icon: 'mdi:timer-sand' },

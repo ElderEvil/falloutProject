@@ -5617,6 +5617,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/envoy/radio-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue Radio Code
+         * @description Replace the vault's private ten-minute invitation.
+         */
+        post: operations["issue_radio_code_api_v1_vaults__vault_id__envoy_radio_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/envoy/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find Radio Contact
+         * @description Preview the invite owner without opening a line.
+         */
+        post: operations["find_radio_contact_api_v1_vaults__vault_id__envoy_find_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/envoy/hail": {
         parameters: {
             query?: never;
@@ -5628,7 +5668,7 @@ export interface paths {
         put?: never;
         /**
          * Hail Vault
-         * @description File a hail at one vault in radio range.
+         * @description Send a hail to a nearby vault or the owner of a private code.
          */
         post: operations["hail_vault_api_v1_vaults__vault_id__envoy_hail_post"];
         delete?: never;
@@ -9047,9 +9087,11 @@ export interface components {
         };
         /**
          * EnvoyHailCreate
-         * @description Open a line to one vault in radio range.
+         * @description Request contact in range or with a private invitation.
          */
         EnvoyHailCreate: {
+            /** Radio Code */
+            radio_code?: string | null;
             /**
              * Target Vault Id
              * Format: uuid
@@ -12162,6 +12204,23 @@ export interface components {
          * @enum {string}
          */
         RaceEnum: "human" | "ghoul" | "super_mutant" | "synth";
+        /** RadioCode */
+        RadioCode: {
+            /** Code */
+            code: string;
+        };
+        /** RadioContact */
+        RadioContact: {
+            /**
+             * Vault Id
+             * Format: uuid
+             */
+            vault_id: string;
+            /** Number */
+            number: number;
+            /** Owner Username */
+            owner_username: string;
+        };
         /**
          * RadioModeEnum
          * @enum {string}
@@ -23223,6 +23282,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvoySignalRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_radio_code_api_v1_vaults__vault_id__envoy_radio_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadioCode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_radio_contact_api_v1_vaults__vault_id__envoy_find_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RadioCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadioContact"];
                 };
             };
             /** @description Validation Error */

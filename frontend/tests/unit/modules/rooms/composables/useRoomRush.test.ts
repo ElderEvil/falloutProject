@@ -106,7 +106,7 @@ describe('useRoomRush', () => {
     expect(mockStore.fetchRushQuote).toHaveBeenCalledWith('room-1')
     expect(state.showRushDialog.value).toBe(true)
     expect(state.quote.value).toEqual(quote)
-    expect(playSound).toHaveBeenCalledWith('rushMode', 'music')
+    expect(playSound).not.toHaveBeenCalledWith('rushMode', 'music')
   })
 
   it('does not fetch a quote while the room modal is closed', () => {
@@ -146,6 +146,9 @@ describe('useRoomRush', () => {
     },
   ])('delays the $label cue and feedback', async (row) => {
     const state = await openRush()
+    expect(playSound).not.toHaveBeenCalledWith('rushMode', 'music')
+    // The immediate watcher stops the theme on open; clear it so the stop below is the outcome's own.
+    stopSound.mockClear()
     mockStore.rushRoom.mockResolvedValueOnce(row.outcome)
     vi.useFakeTimers()
 
@@ -156,12 +159,13 @@ describe('useRoomRush', () => {
       expect(mockStore.fetchRushQuote).toHaveBeenCalledTimes(1)
       expect(state.showRushDialog.value).toBe(false)
       expect(state.quote.value).toBeNull()
-      expect(stopSound).toHaveBeenCalledWith('rushMode')
+      expect(playSound).toHaveBeenCalledWith('rushMode', 'music')
       expect(playSound).toHaveBeenCalledWith('rushGo', 'sfx')
       expect(showFeedback).not.toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(FEEDBACK_TIMING_MS.rushDelay)
 
+      expect(stopSound.mock.calls.filter(([key]) => key === 'rushMode')).toHaveLength(1)
       expect(playSound).toHaveBeenCalledWith(row.cue, 'sfx')
       expect(playSound.mock.calls.some(([key]) => key === 'resourceCollected')).toBe(
         row.resourceCue
@@ -181,6 +185,31 @@ describe('useRoomRush', () => {
     }
   })
 
+  it('ignores a new request until the pending outcome has played', async () => {
+    const state = await openRush()
+    mockStore.rushRoom.mockResolvedValueOnce(result)
+    vi.useFakeTimers()
+
+    try {
+      await state.confirmRush()
+      expect(state.showRushDialog.value).toBe(false)
+
+      // Reopening now would clear the timer that owns the theme stop and the outcome cue.
+      state.requestRush()
+      expect(state.showRushDialog.value).toBe(false)
+      expect(mockStore.fetchRushQuote).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(FEEDBACK_TIMING_MS.rushDelay)
+      expect(showFeedback).toHaveBeenCalled()
+
+      state.requestRush()
+      expect(state.showRushDialog.value).toBe(true)
+      expect(mockStore.fetchRushQuote).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('surfaces a quote failure inside the popup', async () => {
     const state = useRoomRush(ref(room), ref('vault-1'), ref(true))
     mockStore.fetchRushQuote.mockRejectedValueOnce(new Error('Quote unavailable'))
@@ -195,6 +224,7 @@ describe('useRoomRush', () => {
 
   it('keeps the popup open and reports a rush failure', async () => {
     const state = await openRush()
+    stopSound.mockClear()
     mockStore.rushRoom.mockRejectedValueOnce(new Error('Incident active'))
 
     await state.confirmRush()
@@ -203,6 +233,7 @@ describe('useRoomRush', () => {
     expect(state.showRushDialog.value).toBe(true)
     expect(showFeedback).not.toHaveBeenCalled()
     expect(notifyErrorOnce).toHaveBeenCalled()
+    expect(stopSound).toHaveBeenCalledWith('rushMode')
   })
 
   it('ignores an older quote after switching rooms', async () => {

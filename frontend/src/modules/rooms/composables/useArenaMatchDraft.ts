@@ -113,7 +113,9 @@ export function useArenaMatchDraft(
   const overCapacity = computed(() => newcomers.value.length > freeSeats.value)
   const capacityNotice = computed(() => {
     if (!overCapacity.value) return ''
-    const name = candidates.value.find((entry) => entry.id === newcomers.value[freeSeats.value])?.name
+    const name = candidates.value.find(
+      (entry) => entry.id === newcomers.value[freeSeats.value]
+    )?.name
     return name
       ? `Arena full — remove a seated dweller to add ${name}`
       : 'Arena full — remove a seated dweller'

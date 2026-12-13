@@ -81,8 +81,8 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
   }
 
   function requestRush(): void {
-    if (!room.value || isRushing.value) return
-    clearRushFeedbackTimer()
+    // A pending outcome owns the theme stop and its cue: reopening now would discard both silently.
+    if (!room.value || isRushing.value || rushFeedbackTimer !== null) return
     showRushDialog.value = true
     error.value = null
     void loadQuote()

@@ -185,6 +185,31 @@ describe('useRoomRush', () => {
     }
   })
 
+  it('ignores a new request until the pending outcome has played', async () => {
+    const state = await openRush()
+    mockStore.rushRoom.mockResolvedValueOnce(result)
+    vi.useFakeTimers()
+
+    try {
+      await state.confirmRush()
+      expect(state.showRushDialog.value).toBe(false)
+
+      // Reopening now would clear the timer that owns the theme stop and the outcome cue.
+      state.requestRush()
+      expect(state.showRushDialog.value).toBe(false)
+      expect(mockStore.fetchRushQuote).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(FEEDBACK_TIMING_MS.rushDelay)
+      expect(showFeedback).toHaveBeenCalled()
+
+      state.requestRush()
+      expect(state.showRushDialog.value).toBe(true)
+      expect(mockStore.fetchRushQuote).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('surfaces a quote failure inside the popup', async () => {
     const state = useRoomRush(ref(room), ref('vault-1'), ref(true))
     mockStore.fetchRushQuote.mockRejectedValueOnce(new Error('Quote unavailable'))

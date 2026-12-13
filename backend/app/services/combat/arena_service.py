@@ -49,6 +49,7 @@ from app.services.combat.weapon_skill import MAX_CHARGE
 from app.services.game_tick.tick_results import ArenaEventStats, ArenaRoomStats, ArenaStats
 from app.services.leveling_service import leveling_service
 from app.services.notification_service import NotificationService
+from app.services.room_assignment_policy import calculate_room_capacity
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
 from app.utils.exceptions import ValidationException
 from app.utils.serialize import serialize_optional_utc_datetime
@@ -580,6 +581,22 @@ class ArenaService:
                 for fighter in fighters
             ):
                 raise ValidationException(detail="Choose healthy, available adult dwellers from this vault")
+
+            # Check capacity before any move: otherwise the last newcomer's move is what discovers the
+            # limit, after earlier newcomers have already been staged into the room.
+            capacity = calculate_room_capacity(room.size if room.size is not None else room.size_min)
+            newcomers_count = sum(1 for fighter in fighters if fighter.room_id != room.id)
+            if capacity > 0:
+                seated = await crud_dweller.count_in_room(db_session, room.id, include_apprentices=True)
+                if seated + newcomers_count > capacity:
+                    raise ValidationException(
+                        detail=(
+                            f"The Arena has {max(capacity - seated, 0)} of {capacity} seats free — this "
+                            f"lineup needs {newcomers_count}. Pick from the Arena roster or remove a seated "
+                            "dweller"
+                        )
+                    )
+
             from app.services.dweller_service import dweller_service
 
             # Move helpers stage writes; start_fight owns the sole commit.

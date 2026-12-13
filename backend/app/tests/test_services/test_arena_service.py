@@ -1723,15 +1723,10 @@ async def test_start_preset_assigns_newcomers_and_starts_two_bot_team(async_sess
     assert all(participant.is_robot for participant in teams[1])
 
 
-@pytest.mark.parametrize("failure", ["capacity", "late_write"])
 async def test_preset_start_failure_rolls_back_moves_and_match(
-    async_session, arena_room, fighter_a, fighter_b, fighter_c, monkeypatch, failure
+    async_session, arena_room, fighter_a, fighter_b, monkeypatch
 ):
     source = await prepare_newcomers(async_session, arena_room, (fighter_a, fighter_b))
-    if failure == "capacity":
-        arena_room.size = 3
-        fighter_c.room_id = arena_room.id
-        await async_session.commit()
     room_id, source_id = arena_room.id, source.id
     fighter_ids = [fighter_a.id, fighter_b.id]
     deliver = AsyncMock()
@@ -1742,12 +1737,12 @@ async def test_preset_start_failure_rolls_back_moves_and_match(
     def fail_late(conn, cursor, statement, parameters, context, executemany):
         if statement.startswith("UPDATE dweller"):
             moved.append(True)
-        if failure == "late_write" and moved and statement.startswith("UPDATE arena_state"):
+        if moved and statement.startswith("UPDATE arena_state"):
             raise SQLAlchemyError("late lineup failure")
 
     event.listen(connection, "before_cursor_execute", fail_late)
     try:
-        with pytest.raises(ResourceConflictException if failure == "capacity" else SQLAlchemyError):
+        with pytest.raises(SQLAlchemyError, match="late lineup failure"):
             await ArenaService().start_fight(
                 async_session,
                 room_id,
@@ -1764,6 +1759,40 @@ async def test_preset_start_failure_rolls_back_moves_and_match(
     for fighter_id in fighter_ids:
         reloaded = await crud.dweller.get(async_session, fighter_id)
         assert (reloaded.room_id, reloaded.status) == (source_id, DwellerStatusEnum.WORKING)
+    state = await arena_state_crud.get(async_session, room_id)
+    assert state is None or (state.fighter_a_id is None and state.fight_started_at is None)
+    deliver.assert_not_called()
+
+
+async def test_preset_start_refuses_lineup_that_needs_more_seats_than_are_free(
+    async_session, arena_room, fighter_a, fighter_b, fighter_c, fighter_d
+):
+    """A full Arena rejects the lineup up front instead of failing inside the move loop."""
+    newcomer_ids, seated_ids = (fighter_a.id, fighter_b.id), (fighter_c.id, fighter_d.id)
+    selection = ArenaFightersRequest(
+        mode=ArenaMode.TRAINING,
+        fighter_a_id=fighter_a.id,
+        fighter_c_id=fighter_b.id,
+        opponent_keys=["training-eyebot", "training-protectron"],
+    )
+    source = await prepare_newcomers(async_session, arena_room, (fighter_a, fighter_b))
+    await async_session.refresh(arena_room)
+    arena_room.size = 3  # capacity 2
+    await _place(async_session, arena_room, fighter_c, fighter_d)
+    room_id, source_id = arena_room.id, source.id
+    deliver = AsyncMock()
+    with (
+        patch.object(event_bus, "emit", deliver),
+        pytest.raises(ValidationException, match=r"Arena has 0 of 2 seats free — this lineup needs 2"),
+    ):
+        await ArenaService().start_fight(async_session, room_id, selection=selection)
+    await async_session.rollback()
+    for fighter_id in newcomer_ids:
+        reloaded = await crud.dweller.get(async_session, fighter_id)
+        assert (reloaded.room_id, reloaded.status) == (source_id, DwellerStatusEnum.WORKING)
+    for fighter_id in seated_ids:
+        reloaded = await crud.dweller.get(async_session, fighter_id)
+        assert (reloaded.room_id, reloaded.status) == (room_id, DwellerStatusEnum.IDLE)
     state = await arena_state_crud.get(async_session, room_id)
     assert state is None or (state.fighter_a_id is None and state.fight_started_at is None)
     deliver.assert_not_called()

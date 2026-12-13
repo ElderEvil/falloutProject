@@ -85,7 +85,6 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
     clearRushFeedbackTimer()
     showRushDialog.value = true
     error.value = null
-    playSound('rushMode', 'music')
     void loadQuote()
   }
 
@@ -110,7 +109,8 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
     const requestGeneration = rushSessionGeneration
     isRushing.value = true
     error.value = null
-    stopSound('rushMode')
+    // The theme belongs to the rush, not to the odds dialog: it starts here and ends with the outcome cue.
+    playSound('rushMode', 'music')
     playSound('rushGo', 'sfx')
     try {
       const outcome = await roomStore.rushRoom(roomId, currentVaultId)
@@ -125,6 +125,7 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
       rushFeedbackTimer = setTimeout(() => {
         rushFeedbackTimer = null
         if (requestGeneration !== rushSessionGeneration || room.value?.id !== roomId) return
+        stopSound('rushMode')
         playSound(isSuccess ? 'rushSuccess' : 'rushFail', 'sfx')
         if (gainedResource) playSound('resourceCollected', 'sfx')
         if (currentVaultId) {

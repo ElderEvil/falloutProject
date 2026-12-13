@@ -106,7 +106,7 @@ describe('useRoomRush', () => {
     expect(mockStore.fetchRushQuote).toHaveBeenCalledWith('room-1')
     expect(state.showRushDialog.value).toBe(true)
     expect(state.quote.value).toEqual(quote)
-    expect(playSound).toHaveBeenCalledWith('rushMode', 'music')
+    expect(playSound).not.toHaveBeenCalledWith('rushMode', 'music')
   })
 
   it('does not fetch a quote while the room modal is closed', () => {
@@ -146,6 +146,7 @@ describe('useRoomRush', () => {
     },
   ])('delays the $label cue and feedback', async (row) => {
     const state = await openRush()
+    expect(playSound).not.toHaveBeenCalledWith('rushMode', 'music')
     mockStore.rushRoom.mockResolvedValueOnce(row.outcome)
     vi.useFakeTimers()
 
@@ -156,12 +157,13 @@ describe('useRoomRush', () => {
       expect(mockStore.fetchRushQuote).toHaveBeenCalledTimes(1)
       expect(state.showRushDialog.value).toBe(false)
       expect(state.quote.value).toBeNull()
-      expect(stopSound).toHaveBeenCalledWith('rushMode')
+      expect(playSound).toHaveBeenCalledWith('rushMode', 'music')
       expect(playSound).toHaveBeenCalledWith('rushGo', 'sfx')
       expect(showFeedback).not.toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(FEEDBACK_TIMING_MS.rushDelay)
 
+      expect(stopSound).toHaveBeenCalledWith('rushMode')
       expect(playSound).toHaveBeenCalledWith(row.cue, 'sfx')
       expect(playSound.mock.calls.some(([key]) => key === 'resourceCollected')).toBe(
         row.resourceCue

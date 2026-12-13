@@ -198,7 +198,7 @@ describe('MapView', () => {
             name: 'VaultInfoModal',
             template: '<div class="vault-info-stub"></div>',
             props: ['open', 'vault', 'marker', 'loading'],
-            emits: ['update:open'],
+            emits: ['update:open', 'radio'],
           },
           CombatZonePanel: {
             name: 'CombatZonePanel',
@@ -425,6 +425,19 @@ describe('MapView', () => {
       })
 
       expect(modal.props('marker')).toEqual(marker)
+    })
+
+    it('opens the relay at the vault number the summary panel reports', async () => {
+      const { modal } = await openVaultInfo([vaultSummary])
+
+      modal.vm.$emit('radio', 121)
+      await flushPromises()
+
+      expect(mockPush).toHaveBeenCalledWith({
+        name: 'envoyTerminal',
+        params: { id: 'vault-1' },
+        query: { vault: '121' },
+      })
     })
 
     it('opens a found player vault record without hydrating own vaults', async () => {

@@ -19,6 +19,8 @@ from app.schemas.envoy import (
     EnvoyTreatyCreate,
     HolotapeCreate,
     HolotapeRead,
+    RadioCode,
+    RadioContact,
 )
 from app.schemas.raid import RaidCreate, RaidDefenceRead, RaidRead
 from app.services import holotape_service as holotapes
@@ -50,16 +52,41 @@ async def list_envoy_signals(
     return await envoy_service.list_signals(db_session, vault_id, viewer=user)
 
 
+@router.post("/radio-code")
+async def issue_radio_code(
+    vault_id: UUID, user: CurrentActiveUser, db_session: DBSession, redis: Annotated[Redis, Depends(get_redis_client)]
+) -> RadioCode:
+    """Replace the vault's private ten-minute invitation."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await envoy_service.invite(db_session, redis, vault_id)
+
+
+@router.post("/find")
+async def find_radio_contact(
+    vault_id: UUID,
+    body: RadioCode,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+    redis: Annotated[Redis, Depends(get_redis_client)],
+) -> RadioContact:
+    """Preview the invite owner without opening a line."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await envoy_service.find(db_session, redis, vault_id, body.code)
+
+
 @router.post("/hail", response_model=EnvoyFilingRead, status_code=status.HTTP_201_CREATED)
 async def hail_vault(
     vault_id: UUID,
     body: EnvoyHailCreate,
+    redis: Annotated[Redis, Depends(get_redis_client)],
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> EnvoyFilingRead:
-    """File a hail at one vault in radio range."""
+    """Send a hail to a nearby vault or the owner of a private code."""
     await get_user_vault_or_403(vault_id, user, db_session)
-    return await envoy_service.hail(db_session, vault_id, target_vault_id=body.target_vault_id)
+    return await envoy_service.hail(
+        db_session, vault_id, target_vault_id=body.target_vault_id, redis=redis, radio_code=body.radio_code
+    )
 
 
 @router.post("/treaties", response_model=EnvoyFilingRead, status_code=status.HTTP_201_CREATED)

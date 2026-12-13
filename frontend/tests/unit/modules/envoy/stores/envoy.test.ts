@@ -315,7 +315,7 @@ describe('envoy store', () => {
 
     await expect(store.hail('vault-2')).resolves.toBe(true)
 
-    expect(api.hail).toHaveBeenCalledWith('vault-1', 'vault-2')
+    expect(api.hail).toHaveBeenCalledWith('vault-1', 'vault-2', undefined)
     expect(store.awaitingTargets.has('vault-2')).toBe(true)
     expect(store.filings[0]?.filing_id).toBe('filing-1')
     expect(store.actionError).toBeNull()

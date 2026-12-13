@@ -135,7 +135,7 @@ const navItems = computed((): NavItem[] => {
   if (featureFlags.worldEvents) {
     navItems.push({
       id: 'world-event',
-      label: 'Relay',
+      label: 'World Event',
       icon: 'mdi:radio-tower',
       path: `/vault/${vaultId.value}/world-event`,
     })

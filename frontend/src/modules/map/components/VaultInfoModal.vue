@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<Props>(), {
   raidsEnabled: false,
 })
 
-const emit = defineEmits<{ raid: [] }>()
+const emit = defineEmits<{ raid: []; radio: [number: number] }>()
 
 // Single open-state contract: the parent owns visibility via v-model:open.
 const open = defineModel<boolean>('open', { required: true })
@@ -81,6 +81,13 @@ const resourcePercentage = (current: number, maximum: number) =>
               overseer; only the vault and its owner are shared on the atlas.
             </template>
           </p>
+          <Button
+            v-if="raidsEnabled && marker && !marker.is_mine"
+            class="mt-3 min-h-11 w-full"
+            @click="emit('radio', marker.number)"
+          >
+            <Icon icon="mdi:radio-tower" /> Open Radio Relay
+          </Button>
           <div class="mt-4 grid grid-cols-2 gap-3 border-t border-theme-primary/20 pt-4">
             <TerminalMetric
               icon="mdi:map-marker"

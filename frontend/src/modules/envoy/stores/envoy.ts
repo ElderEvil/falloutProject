@@ -317,14 +317,14 @@ export const useEnvoyStore = defineStore('envoy', () => {
     }
   }
 
-  async function hail(targetVaultId: string): Promise<boolean> {
+  async function hail(targetVaultId: string, code?: string): Promise<boolean> {
     const vaultId = stateVaultId.value
     if (!vaultId || acting.value) return false
     const version = loadVersion
     acting.value = true
     clearActionError()
     try {
-      const filing = await envoyService.hail(vaultId, targetVaultId)
+      const filing = await envoyService.hail(vaultId, targetVaultId, code)
       if (version !== loadVersion) return false
       logRevision += 1
       filings.value = [

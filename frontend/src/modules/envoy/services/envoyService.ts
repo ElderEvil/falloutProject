@@ -2,6 +2,8 @@ import { api, apiGet, apiPost } from '@/core/utils/api'
 import type {
   EnvoyConfig,
   Holotape,
+  RadioCode,
+  RadioContact,
   RaidDefence,
   EnvoyFiling,
   EnvoyRelation,
@@ -27,9 +29,12 @@ export const envoyService = {
   /** Every live vault with this vault's relation, plus the radio-range flag. */
   signals: (vaultId: string) => apiGet<EnvoySignal[]>(`${base(vaultId)}/signals`),
   defence: (vaultId: string) => apiGet<RaidDefence>(`${base(vaultId)}/defence`),
-  /** File the only Slice 1 filing; the canned dispatch carries no message body. */
-  hail: (vaultId: string, targetVaultId: string) =>
-    apiPost<EnvoyFiling>(`${base(vaultId)}/hail`, { target_vault_id: targetVaultId }),
+  invite: (id: string) =>
+    apiPost<RadioCode>(`${base(id)}/radio-code`, {}, { skipErrorNotification: true }),
+  find: (id: string, code: string) =>
+    apiPost<RadioContact>(`${base(id)}/find`, { code }, { skipErrorNotification: true }),
+  hail: (vaultId: string, targetVaultId: string, radio_code?: string) =>
+    apiPost<EnvoyFiling>(`${base(vaultId)}/hail`, { target_vault_id: targetVaultId, radio_code }),
   /** Offer one rung of the ladder; nothing moves until the recipient answers. */
   fileTreaty: (vaultId: string, targetVaultId: string, kind: TreatyKind) =>
     apiPost<EnvoyFiling>(`${base(vaultId)}/treaties`, { target_vault_id: targetVaultId, kind }),

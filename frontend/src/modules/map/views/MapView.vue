@@ -717,6 +717,16 @@ const hasNoData = computed(
               </section>
             </template>
             <template #actions>
+              <Button
+                v-if="vaultId && featureFlags.vaultDiplomacy"
+                as-child
+                variant="outline"
+                class="min-h-11"
+              >
+                <RouterLink :to="{ name: 'envoyTerminal', params: { id: vaultId } }">
+                  <Icon icon="mdi:radio-tower" /> Find players
+                </RouterLink>
+              </Button>
               <PageHeaderMetric
                 icon="mdi:account-group"
                 :value="partiesOut"
@@ -937,6 +947,14 @@ const hasNoData = computed(
             :marker="vaultInfoMarker"
             :loading="vaultInfoLoading"
             :raids-enabled="featureFlags.vaultDiplomacy"
+            @radio="
+              (number) =>
+                router.push({
+                  name: 'envoyTerminal',
+                  params: { id: vaultId },
+                  query: { vault: String(number) },
+                })
+            "
             @raid="openRaidFromPanel"
           />
           <RaidDialog

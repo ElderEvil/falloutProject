@@ -30,6 +30,7 @@ import {
   type EnvoyFiling,
   type EnvoySignal,
   type Raid,
+  type RadioContact,
   type TreatyKind,
 } from '../models/envoy'
 import { FILING_LABEL } from '../models/labels'
@@ -47,7 +48,16 @@ const toast = useToast()
 
 const vaultId = computed(() => route.params.id as string)
 const activeTab = ref<string | number>(route.query?.tab === 'raids' ? 'raids' : 'signals')
-const hailTarget = ref<EnvoySignal | null>(null)
+const tapeTarget = ref('')
+watch(activeTab, (tab) => {
+  if (tab !== 'holotapes') tapeTarget.value = ''
+})
+
+function addressTape(signal: EnvoySignal) {
+  tapeTarget.value = signal.vault_id
+  activeTab.value = 'holotapes'
+}
+const hailTarget = ref<(RadioContact & { code?: string }) | null>(null)
 const responseTarget = ref<{ filing: EnvoyFiling; accept: boolean } | null>(null)
 const treatyTarget = ref<{ signal: EnvoySignal; kind: TreatyKind } | null>(null)
 const warTarget = ref<EnvoySignal | null>(null)
@@ -71,9 +81,7 @@ function openTab(tab: string): void {
 }
 
 /**
- * What the terminal is for, at a glance. The page polls on its own, so a refresh button was
- * only ever a way to read the state twice; these numbers say the same thing and can be clicked
- * through to the section that owns them.
+ * What the terminal is for, at a glance. Each counter opens its section.
  */
 const counters = computed(() => [
   {
@@ -169,9 +177,14 @@ const responseMessage = computed(() => {
       ? `Accepting signs the ${pending.filing.kind.toLowerCase()}: the pair moves on the ladder and daily upkeep starts with this answer.`
       : `Refusing costs 5 standing and locks the band for this pair until the refusal window lapses. The log keeps the refusal.`
   }
+  const id = pending.filing.from_vault_id
+  const signal = envoyStore.signals.find((s) => s.vault_id === id)
+  const sender = signal
+    ? `${signal.owner_username} (Vault ${signal.number})`
+    : envoyStore.vaultLabel(id)
   return pending.accept
-    ? 'Accepting opens the line and pays the first contact. Both vaults see the answer in their logs.'
-    : 'Refusing locks the band for this pair until the refusal window lapses. The log keeps the refusal.'
+    ? `Open a radio line with ${sender}? You’ll be able to send each other voice holotapes.`
+    : `Refuse the hail from ${sender}? This temporarily locks the line.`
 })
 
 /** Bumped by every sweep and by unmount, so a sweep awaiting flags cannot start a dead view. */
@@ -190,7 +203,7 @@ function closeHail(open: boolean): void {
   if (!open) hailTarget.value = null
 }
 
-function openHail(signal: EnvoySignal): void {
+function openHail(signal: RadioContact & { code?: string }): void {
   envoyStore.clearActionError()
   hailTarget.value = signal
 }
@@ -281,8 +294,9 @@ async function confirmWar(): Promise<void> {
 async function confirmHail(): Promise<void> {
   const target = hailTarget.value
   if (!target) return
-  const filed = await envoyStore.hail(target.vault_id)
+  const filed = await envoyStore.hail(target.vault_id, target.code)
   if (!filed) return
+  if (target.code) void envoyStore.refresh()
   toast.success(`Hail filed with VAULT ${target.number}`)
   hailTarget.value = null
 }
@@ -321,6 +335,7 @@ onBeforeUnmount(() => {
 
 watch(vaultId, async () => {
   envoyStore.stop()
+  tapeTarget.value = ''
   // The previous vault's dialogs must not answer for the new one.
   hailTarget.value = null
   responseTarget.value = null
@@ -341,7 +356,7 @@ watch(vaultId, async () => {
       <PageHeader
         title="RADIO RELAY"
         icon="mdi:radio-tower"
-        subtitle="Inter-vault relations · emergency band 47.2"
+        subtitle="Find players, exchange hails and send holotapes"
       >
         <template #actions>
           <div
@@ -453,13 +468,16 @@ watch(vaultId, async () => {
           <TabsContent value="holotapes" class="pt-4">
             <HolotapeDeck
               v-if="activeTab === 'holotapes' && envoyStore.stateVaultId === vaultId"
+              :initial-target="tapeTarget"
+              @find="openTab('signals')"
               :key="`${vaultId}-${auth.sessionGeneration}`"
               :vault-id="vaultId"
               :signals="envoyStore.sortedSignals"
             />
           </TabsContent>
 
-          <TabsContent value="signals" class="pt-4">
+          <!-- Keep the current invitation and search while the player checks other tabs. -->
+          <TabsContent value="signals" force-mount v-show="activeTab === 'signals'" class="pt-4">
             <SignalList
               :signals="envoyStore.sortedSignals"
               :raids="envoyStore.raids"
@@ -468,6 +486,12 @@ watch(vaultId, async () => {
               :loading="envoyStore.loading"
               :refreshing="envoyStore.refreshing"
               :busy="envoyStore.acting"
+              :initial-number="
+                typeof route.query?.vault === 'string' ? route.query.vault : undefined
+              "
+              :key="`${vaultId}-${auth.sessionGeneration}`"
+              @refresh="envoyStore.refresh()"
+              @tape="addressTape"
               @hail="openHail"
               @respond="respondFromRoster"
               @propose="openTreaty"

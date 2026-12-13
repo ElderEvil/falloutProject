@@ -143,6 +143,8 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
       }, FEEDBACK_TIMING_MS.rushDelay)
     } catch (caught) {
       if (requestGeneration !== rushSessionGeneration || room.value?.id !== roomId) return
+      // No rush happened, so the theme must not outlive the rejected request while the dialog stays open.
+      stopSound('rushMode')
       error.value = getErrorMessage(caught)
       notifyErrorOnce(caught, error.value, 5000)
     } finally {

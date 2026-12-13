@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.110.1 (2026-12-13)
+
+### Bug Fixes
+
+* **rooms:** start the Rush theme on activation, not on the odds dialog ([#1844](https://github.com/ElderEvil/falloutProject/issues/1844)) 70fc8e3
+
 ## 3.110.0 (2026-12-13)
 
 ### Features

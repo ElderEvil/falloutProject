@@ -28,15 +28,14 @@ vi.mock('@/modules/rooms/stores/arena', () => ({
   useArenaStore: () => ({ fetchCreatures: vi.fn(), clearEvents: vi.fn(), creatures: [] }),
 }))
 
-const entry = (id: string, name: string, roomId: string | null): ArenaRosterEntry =>
-  ({
-    id,
-    name,
-    level: 5,
-    health: 80,
-    max_health: 100,
-    room_id: roomId,
-  }) as ArenaRosterEntry
+const entry = (id: string, name: string, roomId: string | null): ArenaRosterEntry => ({
+  id,
+  name,
+  level: 5,
+  health: 80,
+  max_health: 100,
+  room_id: roomId,
+})
 
 const seated = ['s1', 's2', 's3', 's4'].map((id, index) => entry(id, `Seated ${index + 1}`, 'room-1'))
 const outsiders = [entry('o1', 'Outsider One', 'room-2'), entry('o2', 'Outsider Two', 'room-2')]
@@ -92,7 +91,7 @@ const mountDraft = async () => {
     countdown_remaining: 0,
     winner_name: null,
     events: [],
-  } as unknown as ArenaRoomState
+  } satisfies ArenaRoomState
   const wrapper = mount(Host)
   await wrapper.vm.$nextTick()
   return wrapper

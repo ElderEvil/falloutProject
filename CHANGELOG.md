@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.109.2 (2026-12-13)
+
+### Bug Fixes
+
+* **rooms:** release the crew when a staffed room is destroyed ([#1837](https://github.com/ElderEvil/falloutProject/issues/1837)) 3dd6728
+
 ## 3.109.1 (2026-12-13)
 
 ### Bug Fixes

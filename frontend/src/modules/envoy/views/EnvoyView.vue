@@ -476,7 +476,8 @@ watch(vaultId, async () => {
             />
           </TabsContent>
 
-          <TabsContent value="signals" class="pt-4">
+          <!-- Keep the current invitation and search while the player checks other tabs. -->
+          <TabsContent value="signals" force-mount v-show="activeTab === 'signals'" class="pt-4">
             <SignalList
               :signals="envoyStore.sortedSignals"
               :raids="envoyStore.raids"

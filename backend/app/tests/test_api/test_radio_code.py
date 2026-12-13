@@ -1,8 +1,11 @@
 import pytest
 
+from app import crud
 from app.api.deps import get_current_active_user
 from app.core.game_config import game_config
 from app.crud.vault_slot import vault_slot
+from app.schemas.vault import VaultCreate
+from app.tests.factory.vaults import random_vault_number
 from main import app
 
 
@@ -18,7 +21,13 @@ async def test_private_code_only_opens_a_pending_hail_for_its_owner(
     async_client, owner, vault, user_with_vault, async_session, _shared_fake_redis
 ) -> None:
     friend, other = user_with_vault
-    for home in (vault, other):
+    number = random_vault_number(200, 999)
+    while number == vault.number:
+        number = random_vault_number(200, 999)
+    third = await crud.vault.create_with_user_id(
+        db_session=async_session, obj_in=VaultCreate(number=number), user_id=owner.id
+    )
+    for home in (vault, other, third):
         if await vault_slot.get_by_vault(async_session, home.id) is None:
             await vault_slot.claim_next(db_session=async_session, vault_id=home.id)
     me = f"/vaults/{vault.id}/envoy"
@@ -35,7 +44,7 @@ async def test_private_code_only_opens_a_pending_hail_for_its_owner(
     body = {"target_vault_id": str(vault.id), "radio_code": first["code"]}
     assert (await async_client.post(f"{them}/hail", json=body)).status_code == 404
     body["radio_code"] = second["code"]
-    assert (await async_client.post(f"{them}/hail", json={**body, "target_vault_id": str(other.id)})).status_code == 400
+    assert (await async_client.post(f"{them}/hail", json={**body, "target_vault_id": str(third.id)})).status_code == 400
     assert (await async_client.post(f"{them}/hail", json=body)).status_code == 201
     assert (await async_client.post(f"{them}/hail", json=body)).status_code == 409
     app.dependency_overrides[get_current_active_user] = lambda: owner

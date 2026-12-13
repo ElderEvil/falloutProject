@@ -89,8 +89,20 @@ function outgoingRaid(): Raid | null {
     <TerminalLoadingState v-if="loading" message="Sweeping the emergency band..." />
 
     <template v-else>
+      <div
+        v-if="initialNumber && search === 'Vault ' + initialNumber && !matches.length"
+        role="status"
+        class="space-y-2"
+      >
+        <p>Vault {{ initialNumber }} is outside your radio contacts.</p>
+        <p class="text-sm">
+          Spotting a vault on a trail can reveal it on the map first. Ask the player for their radio
+          code and choose Enter code above, or explore a nearby site.
+        </p>
+        <Button variant="outline" @click="search = ''">Show all signals</Button>
+      </div>
       <TerminalEmptyState
-        v-if="!signals.length"
+        v-else-if="!signals.length"
         icon="mdi:radio-tower"
         title="NO SIGNALS"
         description="Explore near another vault to pick up its signal. Once either player sends a hail, the other can accept it here."

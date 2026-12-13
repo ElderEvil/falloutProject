@@ -54,6 +54,7 @@ test('two phones connect from empty rosters without an expedition', async ({
 }, testInfo) => {
   const friend = await browser.newPage({ viewport: { width: 360, height: 780 } })
   await page.setViewportSize({ width: 390, height: 800 })
+  let issued = 0
   let status = 'NONE'
   const code = 'A01BBC320FAA'
   for (const client of [page, friend]) {
@@ -80,7 +81,10 @@ test('two phones connect from empty rosters without an expedition', async ({
         extra: [
           { path: '/api/v1/system/features', reply: json({ vault_diplomacy: true }) },
           { path: base + '/config', reply: json({ filing_ttl_hours: 48 }) },
-          { path: base + '/radio-code', reply: json({ code }) },
+          {
+            path: base + '/radio-code',
+            reply: () => json({ code: ++issued === 1 ? code : 'ABCDEF012345' }),
+          },
           {
             path: base + '/find',
             reply: (r) =>
@@ -121,7 +125,8 @@ test('two phones connect from empty rosters without an expedition', async ({
           },
           {
             path: base + '/filings/offer/respond',
-            reply: () => {
+            reply: (route) => {
+              expect(route.request().postDataJSON()).toEqual({ accept: true })
               status = 'ACCEPTED'
               return json(filing())
             },
@@ -135,6 +140,12 @@ test('two phones connect from empty rosters without an expedition', async ({
   await page.getByText('My radio code').click()
   await expect(page.getByText('A01B BC32 0FAA')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('invite.png') })
+  await page.getByRole('tab', { name: 'HOLOTAPES' }).click()
+  await page.getByRole('tab', { name: 'SIGNALS' }).click()
+  const share = page.getByText('My radio code')
+  if ((await share.getAttribute('aria-expanded')) === 'false') await share.click()
+  await expect(page.getByText('A01B BC32 0FAA')).toBeVisible()
+  expect(issued).toBe(1)
   await friend.getByText('Enter code', { exact: true }).click()
   const input = friend.getByLabel('Friend’s radio code')
   await input.fill('FFFFFFFFFFFF')
@@ -157,4 +168,19 @@ test('two phones connect from empty rosters without an expedition', async ({
   await friend.screenshot({ path: testInfo.outputPath('recipient.png') })
   await expect(friend.getByRole('combobox', { name: 'Recipient' })).toContainText('Ada')
   await friend.close()
+})
+
+test('a map vault outside the relay offers a way to connect', async ({ page }) => {
+  await seedSessionBeforeLoad(page)
+  await mockApi(
+    page,
+    standardApi({
+      extra: [{ path: '/api/v1/system/features', reply: json({ vault_diplomacy: true }) }],
+    }),
+    { fallback: 'array' }
+  )
+  await page.goto('/vault/vault-1/envoy?vault=88')
+  await expect(page.getByText(/Vault 88 is outside your radio contacts/)).toBeVisible()
+  await page.getByRole('button', { name: 'Enter code' }).click()
+  await expect(page.getByLabel('Friend’s radio code')).toBeVisible()
 })

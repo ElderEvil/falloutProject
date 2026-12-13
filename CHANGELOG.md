@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.110.0 (2026-12-13)
+
+### Features
+
+* **envoy:** find friends by name, vault number or private radio code ([#1833](https://github.com/ElderEvil/falloutProject/issues/1833)) 3c038d0
+
 ## 3.109.2 (2026-12-13)
 
 ### Bug Fixes

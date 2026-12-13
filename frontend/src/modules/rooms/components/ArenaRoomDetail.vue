@@ -45,7 +45,12 @@ const emit = defineEmits<{
 }>()
 
 const controller = useArenaRoom(props.vaultId, props.room.id)
-const match = useArenaMatchDraft(props.vaultId, props.room.id, controller)
+const match = useArenaMatchDraft(
+  props.vaultId,
+  props.room.id,
+  controller,
+  () => props.dwellerCapacity
+)
 const roomState = controller.roomState
 const managementLocked = computed(() => !roomState.value || match.isFighting)
 // The parent already owns refreshing room/dweller data after a room mutation.

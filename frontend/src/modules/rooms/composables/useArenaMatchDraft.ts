@@ -1,4 +1,4 @@
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useDwellerMedicalStore } from '@/modules/dwellers/stores/dwellerMedical'
@@ -63,7 +63,8 @@ const TEAM_SIDES = ['A', 'B'] as const
 export function useArenaMatchDraft(
   vaultId: string,
   roomId: string,
-  controller: ArenaRoomController
+  controller: ArenaRoomController,
+  capacity?: MaybeRefOrGetter<number | null>
 ) {
   const authStore = useAuthStore()
   const { management: dwellerManagementStore } = useDwellerStore()
@@ -96,8 +97,29 @@ export function useArenaMatchDraft(
   )
   const isDone = computed(() => roomState.value?.match_done ?? false)
   const canChangeFighters = computed(() => !isFighting.value && !isStarting.value)
+  const roster = computed(() => roomState.value?.roster ?? [])
+  const roomCapacity = computed(() => toValue(capacity) ?? null)
+  const freeSeats = computed(() =>
+    roomCapacity.value === null
+      ? Number.POSITIVE_INFINITY
+      : Math.max(roomCapacity.value - roster.value.length, 0)
+  )
+  // A slot filled from another room needs an Arena seat; the server refuses the move otherwise.
+  const newcomers = computed(() =>
+    activeSlots.value
+      .map((slot) => draft.value[slot])
+      .filter((id): id is string => !!id && !roster.value.some((entry) => entry.id === id))
+  )
+  const overCapacity = computed(() => newcomers.value.length > freeSeats.value)
+  const capacityNotice = computed(() => {
+    if (!overCapacity.value) return ''
+    const name = candidates.value.find((entry) => entry.id === newcomers.value[freeSeats.value])?.name
+    return name
+      ? `Arena full — remove a seated dweller to add ${name}`
+      : 'Arena full — remove a seated dweller'
+  })
   const canStart = computed(() => {
-    if (!modeUnlocked(mode.value) || isFighting.value) return false
+    if (!modeUnlocked(mode.value) || isFighting.value || overCapacity.value) return false
     if (activeSlots.value.some((slot) => !draft.value[slot] || !slotFighter(slot)?.health))
       return false
     return !isCatalogMode.value || opponentKeys.value.filter(Boolean).length === 2
@@ -106,7 +128,6 @@ export function useArenaMatchDraft(
   const countdown = computed(() => roomState.value?.countdown_remaining ?? 0)
   const nextAttackTeam = computed(() => roomState.value?.next_attack_team ?? 'A')
 
-  const roster = computed(() => roomState.value?.roster ?? [])
   const candidates = computed(() =>
     [...(roomState.value?.candidates?.length ? roomState.value.candidates : roster.value)].sort(
       (a, b) =>
@@ -125,6 +146,7 @@ export function useArenaMatchDraft(
     const opponents = isCatalogMode.value ? 2 - opponentKeys.value.filter(Boolean).length : 0
     return (
       [
+        capacityNotice.value,
         missing ? `Choose ${missing} more dweller${missing === 1 ? '' : 's'}` : '',
         opponents
           ? `Choose ${opponents} more ${mode.value === 'training' ? 'bot' : 'creature'}${opponents === 1 ? '' : 's'}`
@@ -585,6 +607,9 @@ export function useArenaMatchDraft(
     isDone,
     canChangeFighters,
     canStart,
+    freeSeats,
+    overCapacity,
+    capacityNotice,
     availableModes,
     countdown,
     nextAttackTeam,

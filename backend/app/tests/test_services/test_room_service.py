@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import IncidentStatus, IncidentType, RoomTypeEnum, SPECIALEnum
+from app.core.enums import DwellerStatusEnum, IncidentStatus, IncidentType, RoomTypeEnum, SPECIALEnum
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_data import get_static_game_data
 from app.models.incident import Incident
@@ -617,6 +617,23 @@ async def test_destroy_requires_outermost_room(async_session, rich_vault, inner_
     assert await crud.room.get(async_session, inner.id)
     await room_service.destroy_room(async_session, outer.id)
     await room_service.destroy_room(async_session, inner.id)
+
+
+async def test_destroy_releases_the_crew(async_session, rich_vault):
+    # The FK's SET NULL on dweller.room_id alone left the crew `working` with no room, which
+    # happiness_service reads as employed (#1835). Destroy must release them like manual unassign does.
+    outer = await _room(async_session, rich_vault, coordinate_x=7)
+    crew = [await _dweller(async_session, rich_vault, outer) for _ in range(2)]
+    for occupant in crew:
+        occupant.status = DwellerStatusEnum.WORKING
+        async_session.add(occupant)
+    await async_session.commit()
+
+    await room_service.destroy_room(async_session, outer.id)
+
+    for occupant in crew:
+        await async_session.refresh(occupant)
+        assert (occupant.room_id, occupant.status) == (None, DwellerStatusEnum.IDLE)
 
 
 async def test_destroy_defers_refund_event_until_after_commit(async_session, rich_vault, monkeypatch):

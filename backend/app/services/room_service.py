@@ -9,12 +9,13 @@ from uuid import UUID, uuid7
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import RoomActionEnum, RoomTypeEnum
+from app.core.enums import DwellerStatusEnum, RoomActionEnum, RoomTypeEnum
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.core.grid_config import GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN
 from app.crud.training import training as training_crud
 from app.models.room import Room
+from app.schemas.dweller import DwellerUpdate
 from app.schemas.room import RoomBuild, RoomCreate, RoomUpdate
 from app.services.room_assignment_policy import vault_placement_guard
 from app.services.training_service import training_service
@@ -644,6 +645,15 @@ class RoomService:
         await crud.room.clear_origin_room_references(db_session, room_id)
         for training in await training_crud.get_active_by_room(db_session, room_id):
             await training_service.cancel_training(db_session, training.id, commit=False)
+        # Release the crew before the row goes: the FK's SET NULL alone would leave them `working` with no
+        # room, a state happiness_service reads as employed. Same release as the manual unassign path.
+        for occupant in await crud.dweller.get_by_room(db_session, room_id):
+            await crud.dweller.update(
+                db_session,
+                occupant.id,
+                DwellerUpdate(room_id=None, status=DwellerStatusEnum.IDLE),
+                commit=False,
+            )
         await training_crud.detach_room_history(db_session, room_id)
         db_obj = await crud.room.delete(db_session, id=room_id, commit=False)
 

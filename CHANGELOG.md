@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.109.1 (2026-12-13)
+
+### Bug Fixes
+
+* **arena:** refuse a lineup the Arena has no free seat for ([#1836](https://github.com/ElderEvil/falloutProject/issues/1836)) 0bfe12d, closes #1832
+
 ## 3.109.0 (2026-12-12)
 
 ### Features

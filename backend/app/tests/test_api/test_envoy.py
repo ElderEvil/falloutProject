@@ -122,6 +122,8 @@ async def test_flag_off_returns_404_on_envoy_routes(async_client, owner, vault, 
         await async_client.get(f"/vaults/{vault.id}/envoy/log"),
         await async_client.get(f"/vaults/{vault.id}/envoy/config"),
         await async_client.get(f"/vaults/{vault.id}/envoy/defence"),
+        await async_client.post(f"/vaults/{vault.id}/envoy/radio-code"),
+        await async_client.post(f"/vaults/{vault.id}/envoy/find", json={"code": "ABCDEF012345"}),
     ]
     assert all(response.status_code == 404 for response in responses)
 

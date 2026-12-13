@@ -5,7 +5,9 @@ from app.api.deps import get_current_active_user
 from app.core.game_config import game_config
 from app.crud.vault_slot import vault_slot
 from app.schemas.vault import VaultCreate
+from app.services.envoy_service import envoy_service
 from app.tests.factory.vaults import random_vault_number
+from app.utils.exceptions import ValidationException
 from main import app
 
 
@@ -65,3 +67,11 @@ async def test_private_code_only_opens_a_pending_hail_for_its_owner(
     await _shared_fake_redis.expire(key, 0)
     app.dependency_overrides[get_current_active_user] = lambda: friend
     assert (await async_client.post(f"{them}/find", json=second)).status_code == 404
+
+
+async def test_a_vault_without_a_slot_cannot_issue_a_code(vault, async_session, _shared_fake_redis) -> None:
+    """The atlas slot is what the code has to point at, so invite refuses before minting one."""
+    assert await vault_slot.get_by_vault(async_session, vault.id) is None
+    with pytest.raises(ValidationException, match="no radio slot"):
+        await envoy_service.invite(async_session, _shared_fake_redis, vault.id)
+    assert await _shared_fake_redis.keys("radio:*") == []

@@ -133,6 +133,19 @@ export function ambientLine(relationship: Relationship): AmbientLine | null {
 }
 
 /**
+ * The line a pair reads as, preferring the LLM-voiced `ambient_line` when one
+ * exists and falling back to the catalog copy otherwise. The reader prefers this
+ * over `ambientLine` whenever it needs a string; `useVoiceLines` supplies the
+ * live lines (from `voice_line` SSE events) that land after the read row.
+ */
+export function bubbleLine(relationship: Relationship): string | null {
+  const voiced = relationship.ambient_line
+  if (voiced) return voiced
+  const ambient = ambientLine(relationship)
+  return ambient ? ambient.text : null
+}
+
+/**
  * How long ago a moment was, at the coarseness the memory line needs: under
  * two minutes reads as "just now", then minutes, hours, days, and finally the
  * date itself for anything older than a week. No dependency — eight lines.

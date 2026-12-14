@@ -13,6 +13,7 @@ interface TestRelationship {
   dweller_2_id: string
   ambient_kind: string | null
   ambient_last_at: string | null
+  ambient_line?: string | null
 }
 
 const state = vi.hoisted(() => ({ store: null as unknown }))
@@ -71,6 +72,23 @@ describe('useSocialBubbles', () => {
       dweller2Id: 'd2',
       text: expected.text,
       tone: expected.tone,
+    })
+  })
+
+  it('bubbles the LLM-voiced ambient_line when one has landed', async () => {
+    await seed([pair('r1', 'd1', 'd2')])
+
+    const next = {
+      ...pair('r1', 'd1', 'd2', { ambient_kind: 'bonding' }),
+      ambient_line: 'Bunks of a feather.',
+    }
+    store().relationships.splice(0, 1, next)
+    await nextTick()
+
+    expect(bubbles.queue.value).toHaveLength(1)
+    expect(bubbles.queue.value[0]).toMatchObject({
+      text: 'Bunks of a feather.',
+      tone: 'positive',
     })
   })
 

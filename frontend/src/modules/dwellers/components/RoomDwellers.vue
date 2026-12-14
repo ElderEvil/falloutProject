@@ -23,10 +23,12 @@ import {
 } from '@/modules/social/composables/useSocialBubbles'
 import {
   ambientLine,
+  bubbleLine,
   toneVar,
   type AmbientKind,
   type AmbientTone,
 } from '@/modules/social/models/ambient'
+import { useVoiceLines } from '@/modules/social/composables/useVoiceLines'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
@@ -66,6 +68,14 @@ const handleTapSelect = (
 const vaultStore = useVaultStore()
 const relationshipStore = useRelationshipStore()
 const vaultId = computed(() => vaultStore.activeVaultId ?? '')
+
+// Live LLM voice lines: one shared subscription per vault. `lineFor` reads the module-wide
+// map, so the setup call works even before the vault id lands (it returns null until then);
+// the watch below opens the real stream the moment the id arrives.
+const lines = useVoiceLines(vaultId.value ?? '')
+watch(vaultId, (id) => {
+  if (id) useVoiceLines(id)
+})
 
 const tensionCount = computed(() => {
   const residentIds = new Set(roomDwellers.value.map((dweller) => dweller.id))
@@ -125,7 +135,12 @@ const ambientChip = computed<AmbientChip | null>(() => {
       Math.abs(b.relationship.affinity) - Math.abs(a.relationship.affinity)
   )
   const best = pairs[0]
-  return best ? { text: best.line.text, tone: best.line.tone } : null
+  if (!best) return null
+  // Prefer a freshly voiced line, then the persisted ambient_line, then the catalog copy.
+  const text =
+    lines.lineFor(best.relationship.dweller_1_id, best.relationship.dweller_2_id) ??
+    bubbleLine(best.relationship)
+  return text ? { text, tone: best.line.tone } : null
 })
 
 // The vault is adopted asynchronously, so retry the one-time load when its id lands.
@@ -156,6 +171,9 @@ function dismissBubble() {
   shownBubble.value = null
 }
 
+// When a voiced line arrives mid-hold, the bubble stays a moment longer so the reader catches it.
+const VOICE_BUBBLE_EXTEND_MS = 2000
+
 function claimBubble() {
   if (shownBubble.value) return
   const index = bubbleQueue.value.findIndex(
@@ -163,11 +181,26 @@ function claimBubble() {
       roomMemberIds.value.has(event.dweller1Id) && roomMemberIds.value.has(event.dweller2Id)
   )
   if (index === -1) return
-  shownBubble.value = bubbleQueue.value.splice(index, 1)[0]
+  const popped = bubbleQueue.value.splice(index, 1)[0]
+  // A line that landed while this moment waited gets applied the moment it pops.
+  const line = lines.lineFor(popped.dweller1Id, popped.dweller2Id)
+  shownBubble.value = line ? { ...popped, text: line } : popped
   // Drop any stale timer before arming a fresh one, or the old callback clears the new bubble early.
   clearBubbleTimer()
   bubbleTimer = setTimeout(dismissBubble, BUBBLE_HOLD_MS)
 }
+
+// A voiced line arriving mid-hold upgrades the visible bubble and buys it a little more air.
+function upgradeShownBubble() {
+  if (!shownBubble.value) return
+  const line = lines.lineFor(shownBubble.value.dweller1Id, shownBubble.value.dweller2Id)
+  if (line && shownBubble.value.text !== line) {
+    shownBubble.value = { ...shownBubble.value, text: line }
+    clearBubbleTimer()
+    bubbleTimer = setTimeout(dismissBubble, BUBBLE_HOLD_MS + VOICE_BUBBLE_EXTEND_MS)
+  }
+}
+watch([lines.version, shownBubble], upgradeShownBubble)
 
 // Deep so queue.push()/splice() (same array ref) trigger a claim, and shownBubble so clearing
 // the current bubble claims the next queued event without waiting for another store/roster event.

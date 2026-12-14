@@ -15,9 +15,11 @@ import { useLocalStorage } from '@vueuse/core'
 import type { Relationship } from '../models/relationship'
 import {
   ambientLine,
+  bubbleLine,
   isAmbientKind,
   lastSeenLine,
   toneFor,
+  type AmbientKind,
   type AmbientTone,
 } from '../models/ambient'
 import { useRelationshipStore } from '../stores/relationship'
@@ -51,8 +53,15 @@ function lineFor(
   relationship: Relationship,
   previous: string | null
 ): { text: string; tone: AmbientTone } | null {
-  const fresh = ambientLine(relationship)
-  if (fresh) return { text: fresh.text, tone: fresh.tone }
+  // Prefer the LLM-voiced line; when it is missing the catalog copy still carries the tone.
+  const ambient = ambientLine(relationship)
+  const text = bubbleLine(relationship)
+  if (text) {
+    const seenKind = (previous ?? relationship.ambient_last_kind ?? ambient?.kind) as
+      | AmbientKind
+      | null
+    return { text, tone: ambient?.tone ?? (seenKind ? toneFor(seenKind) : 'positive') }
+  }
   // The kind just ended (e.g. feud → null): the catalog still speaks through the last-seen line.
   const seen = previous != null ? lastSeenLine(previous, relationship.ambient_last_at) : null
   return seen ? { text: seen, tone: toneFor(previous as never) } : null

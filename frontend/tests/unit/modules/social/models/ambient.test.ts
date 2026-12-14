@@ -4,6 +4,7 @@ import {
   AMBIENT_KIND_LABEL,
   AMBIENT_LINES,
   ambientLine,
+  bubbleLine,
   isAmbientKind,
   lastSeenLine,
   relativeTime,
@@ -88,6 +89,24 @@ describe('ambientLine', () => {
     ['a kind the catalog does not know', pair('picnic')],
   ])('returns null for %s', (_name, relationship) => {
     expect(ambientLine(relationship)).toBeNull()
+  })
+})
+
+describe('bubbleLine', () => {
+  it('prefers the LLM-voiced ambient_line over the catalog copy', () => {
+    const relationship = { ...pair('bonding'), ambient_line: 'Bunks of a feather.' }
+
+    expect(bubbleLine(relationship)).toBe('Bunks of a feather.')
+  })
+
+  it('falls back to the catalog copy when no line has landed', () => {
+    const relationship = pair('bonding')
+
+    expect(bubbleLine(relationship)).toBe(ambientLine(relationship)!.text)
+  })
+
+  it('returns null when there is neither a line nor a known kind', () => {
+    expect(bubbleLine(pair(null))).toBeNull()
   })
 })
 

@@ -88,6 +88,8 @@ export interface Relationship {
   tension_tier?: TensionTier | null
   tension_next_at?: number | null
   shares_room?: boolean
+  /** What the tick names the pair doing in its shared room; null when apart or idle. */
+  ambient_kind?: string | null
   created_at?: string
   updated_at?: string
 }

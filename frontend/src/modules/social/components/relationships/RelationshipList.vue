@@ -48,6 +48,14 @@
           @marry="marry(entry.relationship.id)"
           @break-up="breakUp(entry.relationship.id)"
         />
+        <p
+          v-if="entry.ambient"
+          class="ambient-line mt-1 px-1 font-mono text-xs"
+          :class="AMBIENT_TONE_CLASS[entry.ambient.tone]"
+          v-bind="{ 'data-tone': entry.ambient.tone }"
+        >
+          {{ entry.ambient.text }}
+        </p>
       </div>
     </div>
   </div>
@@ -78,6 +86,7 @@ import {
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import RelationshipCard from './RelationshipCard.vue'
+import { ambientLine, type AmbientLine, type AmbientTone } from '../../models/ambient'
 import { childrenOfCouple, generationOf } from '../../models/dwellerFamily'
 import { pregnancyForCouple } from '../../models/pregnancy'
 import type { Pregnancy } from '../../models/pregnancy'
@@ -116,6 +125,15 @@ interface ResolvedRelationship {
   relationship: Relationship
   dweller1: DwellerShort
   dweller2: DwellerShort
+  /** What the pair is doing in its shared room; null when apart or idle. */
+  ambient: AmbientLine | null
+}
+
+/** Tone tint for the card line; the copy carries the meaning, colour only groups it. */
+const AMBIENT_TONE_CLASS: Record<AmbientTone, string> = {
+  positive: 'text-theme-primary/70',
+  warning: 'text-warning/80',
+  danger: 'text-danger/80',
 }
 
 /**
@@ -127,7 +145,9 @@ const resolvedRelationships = computed<ResolvedRelationship[]>(() =>
   filteredRelationships.value.flatMap((relationship) => {
     const dweller1 = getDweller(relationship.dweller_1_id)
     const dweller2 = getDweller(relationship.dweller_2_id)
-    return dweller1 && dweller2 ? [{ relationship, dweller1, dweller2 }] : []
+    if (!dweller1 || !dweller2) return []
+    const ambient = relationship.shares_room ? ambientLine(relationship) : null
+    return [{ relationship, dweller1, dweller2, ambient }]
   })
 )
 

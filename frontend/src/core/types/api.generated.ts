@@ -5372,9 +5372,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Invite Guest */
+        /**
+         * Invite Guest
+         * @description Replace this vault's guest pass with a fresh one-hour invitation.
+         */
         post: operations["invite_guest_api_v1_vaults__vault_id__guest_pass_post"];
-        /** Revoke Guest Pass */
+        /**
+         * Revoke Guest Pass
+         * @description Disable future visits through the current link.
+         */
         delete: operations["revoke_guest_pass_api_v1_vaults__vault_id__guest_pass_delete"];
         options?: never;
         head?: never;
@@ -14160,6 +14166,8 @@ export interface components {
              * @default false
              */
             shares_room: boolean;
+            /** Ambient Kind */
+            ambient_kind?: string | null;
         };
         /** VaultScenarioRead */
         VaultScenarioRead: {

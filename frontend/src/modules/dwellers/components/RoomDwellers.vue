@@ -15,6 +15,7 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
 import { hasTension } from '@/modules/social/models/relationship'
+import { ambientLine, type AmbientTone } from '@/modules/social/models/ambient'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
@@ -71,6 +72,32 @@ const tensionLink = computed(() => ({
   params: { id: vaultId.value },
   query: { tab: 'tensions' },
 }))
+
+interface AmbientChip {
+  id: string
+  text: string
+  tone: AmbientTone
+}
+
+/**
+ * What each co-located pair in this room is doing right now. Same store as the
+ * tension count — one load, no poll of its own — and the line is stable across
+ * polls because the variant is hashed from both ids.
+ */
+const ambientChips = computed<AmbientChip[]>(() => {
+  const residentIds = new Set(roomDwellers.value.map((dweller) => dweller.id))
+  if (residentIds.size < 2) return []
+  return relationshipStore.relationships.flatMap((relationship) => {
+    if (
+      !relationship.shares_room ||
+      !residentIds.has(relationship.dweller_1_id) ||
+      !residentIds.has(relationship.dweller_2_id)
+    )
+      return []
+    const line = ambientLine(relationship)
+    return line ? [{ id: relationship.id, text: line.text, tone: line.tone }] : []
+  })
+})
 
 // The vault is adopted asynchronously, so retry the one-time load when its id lands.
 watch(
@@ -178,6 +205,16 @@ const handleDragEnd = () => {
       <Icon icon="mdi:alert-outline" class="tension-chip-icon" :ariaHidden="true" />
       TENSION
     </RouterLink>
+    <span
+      v-for="chip in ambientChips"
+      :key="chip.id"
+      class="ambient-chip"
+      :class="`ambient-chip--${chip.tone}`"
+      v-bind="{ 'data-tone': chip.tone }"
+      :title="chip.text"
+    >
+      {{ chip.text }}
+    </span>
   </div>
 </template>
 
@@ -224,6 +261,39 @@ const handleDragEnd = () => {
 .tension-chip-icon {
   width: 0.65rem;
   height: 0.65rem;
+}
+
+/* The same frame as the tension chip, tinted by what the pair is doing. It sits
+   in the band (never absolute — .room-content clips overflow), so it stays one
+   line and shrinks its copy rather than the dwellers. */
+.ambient-chip {
+  flex: none;
+  align-self: center;
+  max-width: 8.5rem;
+  overflow: hidden;
+  padding: 0 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--ambient-tone) 55%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ambient-tone) 14%, rgb(0 0 0 / 0.85));
+  color: var(--ambient-tone);
+  font-family: 'Courier New', monospace;
+  font-size: 0.55rem;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ambient-chip--positive {
+  --ambient-tone: var(--color-theme-primary);
+}
+
+.ambient-chip--warning {
+  --ambient-tone: var(--color-warning);
+}
+
+.ambient-chip--danger {
+  --ambient-tone: var(--color-danger);
 }
 
 .dweller-avatar {

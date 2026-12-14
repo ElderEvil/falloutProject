@@ -12,6 +12,7 @@ from app.crud import dweller as dweller_crud
 from app.crud.relationship import relationship_crud
 from app.models.dweller import Dweller
 from app.models.relationship import Relationship
+from app.options.ambient import ambient_kind
 from app.options.identity_modifiers import effective_stat
 from app.options.races import DISCOMFORT_EFFECTS, RaceOption, discomfort_between, race_of
 from app.options.tensions import next_tier_at, tier_for
@@ -175,6 +176,7 @@ class RelationshipService:
                 change = max(change, floor - relationship.affinity)
             discomfort = discomfort_between(first, second)
             tension = tier_for(relationship.affinity)
+            shares_room = first.room_id is not None and first.room_id == second.room_id
             result.append(
                 VaultRelationshipRead.model_validate(
                     relationship,
@@ -188,7 +190,13 @@ class RelationshipService:
                         "discomfort_source": discomfort.source.value if discomfort else None,
                         "tension_tier": tension.key if tension else None,
                         "tension_next_at": next_tier_at(tension),
-                        "shares_room": first.room_id is not None and first.room_id == second.room_id,
+                        "shares_room": shares_room,
+                        "ambient_kind": ambient_kind(
+                            delta=change,
+                            relationship_type=relationship.relationship_type,
+                            affinity=relationship.affinity,
+                            shares_room=shares_room,
+                        ),
                         "can_make_partners": (
                             purposeful_action_error(first, DwellerAction.SOCIAL) is None
                             and purposeful_action_error(second, DwellerAction.SOCIAL) is None

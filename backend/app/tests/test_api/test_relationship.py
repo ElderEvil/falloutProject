@@ -120,6 +120,7 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
             "tension_tier": None,
             "tension_next_at": None,
             "shares_room": False,
+            "ambient_kind": None,
         },
     )
     with (

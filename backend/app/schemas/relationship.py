@@ -48,6 +48,7 @@ class VaultRelationshipRead(RelationshipRead):
     tension_tier: Literal["friction", "rivalry", "feud"] | None = None
     tension_next_at: int | None = None
     shares_room: bool = False
+    ambient_kind: str | None = None
 
 
 class CompatibilityScore(SQLModel):

@@ -536,10 +536,17 @@ class GameLoopService:
         dweller2: Dweller,
         relationships_map: dict[tuple[UUID, UUID], Relationship],
         new_relationships: list[tuple[Relationship, int]],
+        *,
+        ambient_changes: list[tuple[UUID, UUID, int, Relationship]] | None = None,
     ) -> int:
         """Update affinity for a pair of dwellers, creating relationship if needed."""
         return await family_tick.update_pair_affinity(
-            db_session, dweller1, dweller2, relationships_map, new_relationships
+            db_session,
+            dweller1,
+            dweller2,
+            relationships_map,
+            new_relationships,
+            ambient_changes=ambient_changes,
         )
 
     async def _create_new_relationships(

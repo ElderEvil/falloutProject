@@ -121,6 +121,8 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
             "tension_next_at": None,
             "shares_room": False,
             "ambient_kind": None,
+            "ambient_last_kind": "friction",
+            "ambient_last_at": datetime.now(UTC),
         },
     )
     with (
@@ -144,6 +146,8 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
     assert item["tension_next_at"] is None
     assert item["shares_room"] is False
     assert item["can_make_partners"] is False
+    assert item["ambient_last_kind"] == "friction"
+    assert item["ambient_last_at"] is not None
 
 
 async def test_get_relationship_access_denied(async_client, superuser_token_headers):

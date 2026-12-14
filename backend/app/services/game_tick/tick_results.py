@@ -62,6 +62,7 @@ class NeglectStats(TypedDict):
 
 class RelationshipsStats(TypedDict, total=False):
     relationships_updated: int
+    social_events: int
     neglect: NeglectStats
 
 

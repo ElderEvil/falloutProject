@@ -38,6 +38,7 @@ from app.models.dweller import Dweller
 from app.models.game_state import GameState
 from app.models.notification import Notification
 from app.models.outfit import Outfit
+from app.models.social_event import SocialEvent
 from app.models.training import Training
 from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
@@ -734,6 +735,91 @@ class TestUpdateRoomRelationships:
             row for row in notifications if row.meta_data and row.meta_data.get("event") == "relationship_demoted"
         ]
         assert async_session.info.get("deferred_notification_deliveries") is None
+
+    @staticmethod
+    async def _journal_pair(async_session, vault, affinity=10):
+        """A co-located acquainted pair in Living Quarters, ready to drift."""
+        room = await _make_room(async_session, vault, name="Living Quarters", category=RoomTypeEnum.CAPACITY)
+        dwellers = [await _make_dweller(async_session, vault, room=room, name=f"Journal{i}", **_PAIR) for i in range(2)]
+        await async_session.commit()
+        await _link(async_session, dwellers[0], dwellers[1], affinity)
+        return dwellers
+
+    @staticmethod
+    async def _journal_rows(async_session):
+        return (await async_session.execute(select(SocialEvent).order_by(SocialEvent.created_at))).scalars().all()
+
+    async def test_same_kind_on_two_ticks_writes_one_event(self, async_session, vault):
+        await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            first = await game_loop_service._update_room_relationships(async_session, vault.id)
+            second = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        rows = await self._journal_rows(async_session)
+        assert [(row.kind, row.delta) for row in rows] == [("bonding", 2)]
+        assert (first["social_events"], second["social_events"]) == (1, 0)
+        assert rows[0].vault_id == vault.id
+
+    async def test_kind_change_writes_a_second_event(self, async_session, vault):
+        await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            await game_loop_service._update_room_relationships(async_session, vault.id)
+        with patch("app.services.relationship_service.affinity_change", return_value=-2):
+            await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        rows = await self._journal_rows(async_session)
+        assert [row.kind for row in rows] == ["bonding", "awkward"]
+
+    async def test_disabled_flag_writes_no_events(self, async_session, vault, monkeypatch):
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "SOCIAL_EVENTS_ENABLED", False)
+        await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            result = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        assert await self._journal_rows(async_session) == []
+        assert "social_events" not in result
+
+    async def test_events_from_another_vault_do_not_leak(self, async_session, vault):
+        dwellers = await self._journal_pair(async_session, vault)
+        other_vault = await crud.vault.create_with_user_id(
+            db_session=async_session, obj_in={"number": 891, "population_max": 50}, user_id=vault.user_id
+        )
+        # A same-pair row belonging to another vault must be invisible to this vault's edge trigger.
+        async_session.add(
+            SocialEvent(
+                vault_id=other_vault.id,
+                dweller_1_id=dwellers[0].id,
+                dweller_2_id=dwellers[1].id,
+                kind="bonding",
+                delta=2,
+                affinity_after=12,
+            )
+        )
+        await async_session.commit()
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            result = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        rows = [row for row in await self._journal_rows(async_session) if row.vault_id == vault.id]
+        assert [(row.kind, row.delta) for row in rows] == [("bonding", 2)]
+        assert result["social_events"] == 1
+
+    async def test_apart_pair_journals_a_none_transition(self, async_session, vault):
+        dwellers = await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            await game_loop_service._update_room_relationships(async_session, vault.id)
+        plant = await _make_room(async_session, vault, name="Power Plant", category=RoomTypeEnum.PRODUCTION)
+        dwellers[1].room_id = plant.id
+        async_session.add(dwellers[1])
+        await async_session.commit()
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            result = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        rows = await self._journal_rows(async_session)
+        assert [row.kind for row in rows] == ["bonding", None]
+        assert rows[-1].delta == 0
+        assert result["social_events"] == 1
 
 
 class TestRelationshipHelpers:

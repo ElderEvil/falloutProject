@@ -14174,6 +14174,8 @@ export interface components {
             ambient_last_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
             /** Ambient Last At */
             ambient_last_at?: string | null;
+            /** Ambient Line */
+            ambient_line?: string | null;
         };
         /** VaultScenarioRead */
         VaultScenarioRead: {

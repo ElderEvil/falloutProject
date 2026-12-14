@@ -49,6 +49,7 @@ function toRelationship(row: RelationshipRead | VaultRelationshipRead): Relation
     // Same guard for the memory: a newer backend may name an unknown past kind.
     ambient_last_kind: isAmbientKind(row.ambient_last_kind) ? row.ambient_last_kind : null,
     ambient_last_at: row.ambient_last_at ?? null,
+    ambient_line: row.ambient_line ?? null,
   }
 }
 

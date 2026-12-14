@@ -206,6 +206,7 @@ class RelationshipService:
                         ),
                         "ambient_last_kind": last_event.kind if last_event else None,
                         "ambient_last_at": last_event.created_at if last_event else None,
+                        "ambient_line": getattr(last_event, "voice_line", None) if last_event else None,
                         "can_make_partners": (
                             purposeful_action_error(first, DwellerAction.SOCIAL) is None
                             and purposeful_action_error(second, DwellerAction.SOCIAL) is None

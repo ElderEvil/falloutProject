@@ -95,6 +95,8 @@ export interface Relationship {
   /** What the pair was last seen doing, and when; null when they have never interacted. */
   ambient_last_kind?: components['schemas']['VaultRelationshipRead']['ambient_last_kind']
   ambient_last_at?: components['schemas']['VaultRelationshipRead']['ambient_last_at']
+  /** An LLM-voiced line for the pair's latest transition; null until one lands. */
+  ambient_line?: components['schemas']['VaultRelationshipRead']['ambient_line']
   created_at?: string
   updated_at?: string
 }

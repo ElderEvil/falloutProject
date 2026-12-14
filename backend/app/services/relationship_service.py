@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.config import settings
 from app.core.enums import PARTNER_LINKED_STAGES, SPECIAL_STATS, NotificationType, RelationshipTypeEnum
 from app.core.game_config import game_config
 from app.crud import dweller as dweller_crud
@@ -152,7 +153,9 @@ class RelationshipService:
         dwellers_by_id = {dweller.id: dweller for dweller in dwellers}
         living_quarters_ids = {dweller.id for dweller in living_quarters_dwellers}
         # One batched read for the whole vault: each pair's newest journal row.
-        last_events = await social_event_crud.get_latest_by_vault(db_session, vault_id)
+        last_events = (
+            await social_event_crud.get_latest_by_vault(db_session, vault_id) if settings.SOCIAL_EVENTS_ENABLED else {}
+        )
         committed_ids = {
             dweller_id
             for relationship in relationships

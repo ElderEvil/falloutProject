@@ -318,6 +318,23 @@ async def test_vault_relationship_progress_fills_ambient_last_fields(monkeypatch
     assert progress[2].ambient_last_at is None
 
 
+async def test_disabled_flag_skips_the_journal_read(monkeypatch):
+    """With SOCIAL_EVENTS_ENABLED off, the read path issues no social_event query."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SOCIAL_EVENTS_ENABLED", False)
+    first, second = _stub_dweller(room_id=uuid4()), _stub_dweller(room_id=uuid4())
+    _stub_progress(
+        monkeypatch,
+        [Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=40)],
+        [first, second],
+    )
+    progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
+
+    social_event_crud.get_latest_by_vault.assert_not_called()
+    assert [item.ambient_last_kind for item in progress] == [None]
+
+
 def test_affinity_change_same_race_beats_cross_race():
     room_id = uuid4()
     human = _stub_dweller(room_id=room_id)

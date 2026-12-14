@@ -46,6 +46,7 @@ from app.schemas.room import RoomCreate
 from app.schemas.vault import ResourceTickEvents
 from app.services.dweller_service import dweller_service
 from app.services.game_loop_service import game_loop_service
+from app.services.game_tick import family_tick
 from app.services.game_tick.family_tick import _deliver_due_baby
 from app.services.relationship_service import relationship_service
 from app.services.training_service import training_service
@@ -820,6 +821,56 @@ class TestUpdateRoomRelationships:
         assert [row.kind for row in rows] == ["bonding", None]
         assert rows[-1].delta == 0
         assert result["social_events"] == 1
+
+    async def test_retention_sweep_deletes_stale_rows_and_keeps_recent(self, async_session, vault, monkeypatch):
+        from app.core.config import settings
+
+        dwellers = await self._journal_pair(async_session, vault)
+        stale = SocialEvent(
+            vault_id=vault.id,
+            dweller_1_id=dwellers[0].id,
+            dweller_2_id=dwellers[1].id,
+            kind="bonding",
+            delta=2,
+            affinity_after=12,
+            created_at=utcnow() - timedelta(days=settings.SOCIAL_EVENT_RETENTION_DAYS + 1),
+        )
+        recent = SocialEvent(
+            vault_id=vault.id,
+            dweller_1_id=dwellers[0].id,
+            dweller_2_id=dwellers[1].id,
+            # The kind this tick's ambient rule produces, so the edge trigger stays quiet.
+            kind="bonding",
+            delta=2,
+            affinity_after=12,
+        )
+        async_session.add_all([stale, recent])
+        await async_session.commit()
+
+        family_tick._social_sweep_state["countdown"] = 5
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            not_due = await game_loop_service._update_room_relationships(async_session, vault.id)
+        assert await self._journal_rows(async_session) == [stale, recent]
+        assert "social_events_swept" not in not_due
+
+        family_tick._social_sweep_state["countdown"] = 1
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            due = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        assert await self._journal_rows(async_session) == [recent]
+        assert due["social_events_swept"] == 1
+
+    async def test_disabled_flag_runs_no_sweep(self, async_session, vault, monkeypatch):
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "SOCIAL_EVENTS_ENABLED", False)
+        monkeypatch.setattr(family_tick.social_event_crud, "get_older_than", AsyncMock())
+        family_tick._social_sweep_state["countdown"] = 1
+        await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        family_tick.social_event_crud.get_older_than.assert_not_called()
 
 
 class TestRelationshipHelpers:

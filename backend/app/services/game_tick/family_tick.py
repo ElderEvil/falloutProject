@@ -46,6 +46,28 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# The journal sweep runs once per this many vault ticks; journal rows are weekly-pruned, not per-tick pruned.
+_SOCIAL_SWEEP_EVERY_N_VAULT_TICKS = 100
+_social_sweep_state = {"countdown": _SOCIAL_SWEEP_EVERY_N_VAULT_TICKS}
+
+
+def social_sweep_due() -> bool:
+    """True on every Nth vault tick, so the journal sweep is cadence-gated, not per-tick."""
+    _social_sweep_state["countdown"] -= 1
+    if _social_sweep_state["countdown"] > 0:
+        return False
+    _social_sweep_state["countdown"] = _SOCIAL_SWEEP_EVERY_N_VAULT_TICKS
+    return True
+
+
+async def sweep_old_social_events(db_session: AsyncSession) -> int:
+    """Delete one bounded batch of journal rows older than ``SOCIAL_EVENT_RETENTION_DAYS``."""
+    cutoff = utcnow() - timedelta(days=settings.SOCIAL_EVENT_RETENTION_DAYS)
+    rows = await social_event_crud.get_older_than(db_session, cutoff, settings.CLEANUP_BATCH_SIZE)
+    for row in rows:
+        await db_session.delete(row)
+    return len(rows)
+
 
 async def process_events(
     db_session: AsyncSession,
@@ -379,6 +401,10 @@ async def update_room_relationships(
             if settings.SOCIAL_EVENTS_ENABLED
             else None
         )
+        if last_events is not None and social_sweep_due():
+            swept = await sweep_old_social_events(db_session)
+            if swept:
+                stats["social_events_swept"] = swept
 
         # Co-located affinity applies only to pairs sharing Living Quarters.
         lq_dwellers = await crud_dweller.get_living_quarters_dwellers(db_session, vault_id)
@@ -429,7 +455,7 @@ async def update_room_relationships(
                 db_session, vault_id, relationships_map, processed_pairs, last_events
             )
         notified = await notify_open_petition(db_session, vault_id)
-        if notified or stats["relationships_updated"] or stats.get("social_events"):
+        if notified or stats["relationships_updated"] or stats.get("social_events") or stats.get("social_events_swept"):
             await db_session.commit()
             from app.services.notification_service import NotificationService
 

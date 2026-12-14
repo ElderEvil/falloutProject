@@ -4,6 +4,9 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
+import { useRelationshipStore } from '@/modules/social/stores/relationship'
+import { ambientLine, AMBIENT_LINES } from '@/modules/social/models/ambient'
+import type { Relationship } from '@/modules/social/models/relationship'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { makeDweller } from '../../helpers/dwellerFixtures'
 import { useRoomStore } from '@/modules/rooms/stores/room'
@@ -54,6 +57,22 @@ const bob = {
 
 function setFilteredDwellers(dwellers: Array<Record<string, unknown>>) {
   useDwellerFilterStore().dwellers = dwellers as never
+}
+
+const ambientRelationship = (overrides: Partial<Relationship> = {}): Relationship => ({
+  id: 'rel-1',
+  dweller_1_id: 'd1',
+  dweller_2_id: 'd2',
+  relationship_type: 'friend',
+  affinity: 40,
+  shares_room: true,
+  ambient_kind: 'bonding',
+  ...overrides,
+})
+
+/** Put a pair in the relationship store the component already reads. */
+function setRelationships(rows: Relationship[]) {
+  useRelationshipStore().relationships = rows
 }
 
 const mountDwellers = () =>
@@ -203,6 +222,99 @@ it('keeps the worker visible while a build refresh reloads the filtered page', a
   expect(filteredSpy).toHaveBeenCalledWith('vault-1')
   expect(wrapper.findAll('.dweller-avatar')).toHaveLength(1)
   expect(wrapper.get('.dweller-avatar').attributes('aria-label')).toContain('Alice Smith')
+})
+
+it('names what a co-located pair is doing in the dweller band', () => {
+  setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
+  setRelationships([ambientRelationship()])
+
+  const wrapper = mountDwellers()
+  const chip = wrapper.get('.ambient-chip')
+
+  expect(AMBIENT_LINES.bonding).toContain(chip.text())
+  expect(chip.attributes('data-tone')).toBe('positive')
+  // The chip rides the existing band rather than opening a frame of its own.
+  expect(chip.element.parentElement).toBe(wrapper.get('.room-dwellers').element)
+})
+
+const fourDwellers = () => [
+  alice,
+  { ...alice, id: 'd2', first_name: 'Bob' },
+  { ...alice, id: 'd3', first_name: 'Cara' },
+  { ...alice, id: 'd4', first_name: 'Dan' },
+]
+
+it('shows only the worst chip when a room holds a feud and a bond', () => {
+  setFilteredDwellers(fourDwellers())
+  setRelationships([
+    ambientRelationship({
+      id: 'rel-feud',
+      dweller_2_id: 'd2',
+      affinity: -70,
+      ambient_kind: 'feud',
+    }),
+    ambientRelationship({ id: 'rel-bond', dweller_1_id: 'd3', dweller_2_id: 'd4', affinity: 60 }),
+  ])
+
+  const chips = mountDwellers().findAll('.ambient-chip')
+
+  expect(chips).toHaveLength(1)
+  expect(AMBIENT_LINES.feud).toContain(chips[0]!.text())
+  expect(chips[0]!.attributes('data-tone')).toBe('danger')
+})
+
+it('shows the stronger bond when a room holds two of them', () => {
+  setFilteredDwellers(fourDwellers())
+  const stronger = ambientRelationship({
+    id: 'rel-strong',
+    dweller_1_id: 'd3',
+    dweller_2_id: 'd4',
+    affinity: 80,
+  })
+  setRelationships([ambientRelationship({ id: 'rel-weak', affinity: 30 }), stronger])
+
+  const chips = mountDwellers().findAll('.ambient-chip')
+
+  expect(chips).toHaveLength(1)
+  expect(chips[0]!.text()).toBe(ambientLine(stronger)?.text)
+})
+
+it('shows no chip when no pair in the room has a kind', () => {
+  setFilteredDwellers(fourDwellers())
+  setRelationships([
+    ambientRelationship({ id: 'rel-1', dweller_2_id: 'd2', ambient_kind: null }),
+    ambientRelationship({
+      id: 'rel-2',
+      dweller_1_id: 'd3',
+      dweller_2_id: 'd4',
+      ambient_kind: null,
+    }),
+  ])
+
+  expect(mountDwellers().find('.ambient-chip').exists()).toBe(false)
+})
+
+it.each([
+  ['the pair has no kind', ambientRelationship({ ambient_kind: null })],
+  ['the pair no longer shares a room', ambientRelationship({ shares_room: false })],
+  ['the kind is not in the catalog', ambientRelationship({ ambient_kind: 'picnic' })],
+])('leaves the band alone when %s', (_name, relationship) => {
+  setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
+  setRelationships([relationship])
+
+  const wrapper = mountDwellers()
+
+  expect(wrapper.find('.ambient-chip').exists()).toBe(false)
+})
+
+it('keeps a pair out of the band when its partner lives in another room', () => {
+  setFilteredDwellers([alice, bob])
+  setRelationships([ambientRelationship()])
+
+  const wrapper = mountDwellers()
+
+  expect(wrapper.findAll('.dweller-avatar')).toHaveLength(1)
+  expect(wrapper.find('.ambient-chip').exists()).toBe(false)
 })
 
 it('ignores a roster loaded for a different vault', () => {

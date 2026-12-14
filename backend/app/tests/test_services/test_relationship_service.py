@@ -258,6 +258,34 @@ async def test_vault_relationship_progress_names_the_tension_tier(monkeypatch):
     assert item.shares_room is True
 
 
+async def test_vault_relationship_progress_names_the_ambient_interaction(monkeypatch):
+    """Each pair is labelled from the delta and band the read already computed — no extra reads."""
+    room, far_room = uuid4(), uuid4()
+    first, second = _stub_dweller(room_id=room, charisma=10), _stub_dweller(room_id=room, charisma=10)
+    # Poor chemistry on both sides: a mixed-race pair with nothing else in common drifts
+    # negative, which the committed floor clamps to a zero tick.
+    dull = _stub_dweller(
+        room_id=room, charisma=1, race="ghoul", happiness=100, level=1, strength=1, endurance=1, agility=1, luck=1
+    )
+    dull_peer = _stub_dweller(
+        room_id=room, charisma=1, happiness=0, level=20, strength=10, endurance=10, agility=10, luck=10
+    )
+    rival, rival_peer = _stub_dweller(room_id=far_room), _stub_dweller(room_id=far_room)
+    bonding = Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=40)
+    quiet = Relationship(dweller_1_id=dull.id, dweller_2_id=dull_peer.id, affinity=0)
+    quiet.relationship_type = MARRIED
+    feud = Relationship(dweller_1_id=rival.id, dweller_2_id=rival_peer.id, affinity=-60)
+    apart = Relationship(dweller_1_id=first.id, dweller_2_id=rival.id, affinity=40)
+    _stub_progress(
+        monkeypatch,
+        [bonding, quiet, feud, apart],
+        [first, second, dull, dull_peer, rival, rival_peer],
+    )
+    progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
+    assert [item.ambient_kind for item in progress] == ["bonding", "quiet_company", "feud", None]
+    assert progress[-1].shares_room is False
+
+
 def test_affinity_change_same_race_beats_cross_race():
     room_id = uuid4()
     human = _stub_dweller(room_id=room_id)

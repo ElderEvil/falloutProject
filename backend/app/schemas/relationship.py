@@ -8,6 +8,7 @@ from sqlmodel.main import SQLModelConfig
 
 from app.core.enums import RelationshipTypeEnum
 from app.models.relationship import RelationshipBase
+from app.options.ambient import AmbientKind
 
 
 class RelationshipCreate(SQLModel):
@@ -48,6 +49,7 @@ class VaultRelationshipRead(RelationshipRead):
     tension_tier: Literal["friction", "rivalry", "feud"] | None = None
     tension_next_at: int | None = None
     shares_room: bool = False
+    ambient_kind: AmbientKind | None = None
 
 
 class CompatibilityScore(SQLModel):

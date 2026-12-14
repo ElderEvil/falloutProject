@@ -179,6 +179,37 @@ describe('Relationship Store', () => {
     })
   })
 
+  describe('ambient cue freshness', () => {
+    it('drops the derived cue when the pair breaks up', async () => {
+      vi.mocked(relationshipApi.breakUp).mockResolvedValueOnce({ message: 'Relationship ended' })
+
+      const store = seeded(rel({ relationship_type: 'romantic', ambient_kind: 'romance' }))
+      await store.breakUp('rel-1')
+
+      expect(store.relationships[0].ambient_kind).toBeNull()
+    })
+
+    it('does not keep the old cue when a stage mutation returns a row without one', async () => {
+      const promoted = rel({ relationship_type: 'partner' })
+      vi.mocked(relationshipApi.makePartners).mockResolvedValueOnce(promoted as never)
+
+      const store = seeded(rel({ relationship_type: 'romantic', ambient_kind: 'romance' }))
+      await store.makePartners('rel-1')
+
+      expect(store.relationships[0].ambient_kind).toBeNull()
+    })
+
+    it('keeps a cue the response does carry', async () => {
+      const promoted = rel({ relationship_type: 'partner', ambient_kind: 'bonding' })
+      vi.mocked(relationshipApi.makePartners).mockResolvedValueOnce(promoted as never)
+
+      const store = seeded(rel({ relationship_type: 'romantic', ambient_kind: 'romance' }))
+      await store.makePartners('rel-1')
+
+      expect(store.relationships[0].ambient_kind).toBe('bonding')
+    })
+  })
+
   describe('makePartners', () => {
     it('should make partners successfully', async () => {
       const partnerRelationship = rel({ relationship_type: 'partner' })

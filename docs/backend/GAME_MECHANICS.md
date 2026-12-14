@@ -588,7 +588,11 @@ combined production multiplier never drops below the discomfort floor.
 Relationship changes stay **silent**: no bell or toast for promotions, demotions, or rivalry. A first rivalry is
 written into both dwellers' bios instead. The vault relationships API returns the signed `bond_change_per_tick`,
 `same_race`, `average_charisma`, `can_make_partners`, `discomfort_severity` and `discomfort_source` so the UI can
-explain a bond and disable the Partner action when either dweller is already committed.
+explain a bond and disable the Partner action when either dweller is already committed. It also returns
+`ambient_kind` — what a co-located pair is visibly doing this tick: `feud`, `rivalry` or `friction` when the stored
+band says so, else `awkward` on a loss above zero, `quiet_company` on a committed pair's stalled tick, `romance` on
+a romantic gain and `bonding` on any other gain; tension outranks the delta, and a pair that is not in Living
+Quarters reads `quiet_company` only if committed, because the read path reports a delta of 0 for a tick it never ran.
 
 ## Exit requests (Someone Wants Out)
 

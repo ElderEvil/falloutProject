@@ -9,8 +9,10 @@ repos:
     hooks:
       - id: check-added-large-files
         # Curated audio assets are legitimately large; the guard is for
-        # accidental blobs elsewhere in the repo.
-        exclude: ^frontend/public/audio/.*\.(mp3|wav)$
+        # accidental blobs elsewhere in the repo. The dweller-rig reference
+        # sheets are lossless source art that must stay pixel-identical to be
+        # sliced correctly, so they cannot be shrunk to fit the limit.
+        exclude: ^(frontend/public/audio/.*\.(mp3|wav)|docs/assets/dweller-rig/sheets/.*\.webp)$
       - id: check-json
       - id: check-toml
       - id: check-yaml

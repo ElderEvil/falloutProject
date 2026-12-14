@@ -92,7 +92,10 @@ describe('ambientLine', () => {
 })
 
 describe('relativeTime', () => {
-  const now = new Date('2026-12-14T12:00:00Z')
+  // Local-constructed base: Intl renders the >=7d fallback in viewer-local time, so a
+  // UTC ISO base makes the calendar expectation timezone-dependent. Local noon minus
+  // whole-day offsets keeps the expected date stable in every TZ.
+  const now = new Date(2026, 11, 14, 12, 0, 0)
   const ago = (ms: number) => new Date(now.getTime() - ms).toISOString()
 
   it.each([
@@ -114,7 +117,9 @@ describe('relativeTime', () => {
 })
 
 describe('lastSeenLine', () => {
-  const now = new Date('2026-12-14T12:00:00Z')
+  // Same local-noon base as relativeTime: the feud case crosses the Intl date
+  // fallback, which renders in viewer-local time.
+  const now = new Date(2026, 11, 14, 12, 0, 0)
 
   it.each([
     ['bonding', 'last seen bonding, an hour ago'],

@@ -57,12 +57,35 @@ const TONE_BY_KIND: Record<AmbientKind, AmbientTone> = {
   feud: 'danger',
 }
 
-/** Theme tone for a kind; callers map it to a token (`theme-primary`, `warning`, `danger`). */
+/** Theme tone for a kind; `toneVar` and `toneClass` turn it into a token. */
 export function toneFor(kind: AmbientKind): AmbientTone {
   return TONE_BY_KIND[kind]
 }
 
+const TONE_VAR: Record<AmbientTone, string> = {
+  positive: 'var(--color-theme-primary)',
+  warning: 'var(--color-warning)',
+  danger: 'var(--color-danger)',
+}
+
+/** The theme variable a tone tints with, for surfaces that paint from CSS. */
+export function toneVar(tone: AmbientTone): string {
+  return TONE_VAR[tone]
+}
+
+const TONE_CLASS: Record<AmbientTone, string> = {
+  positive: 'text-theme-primary/70',
+  warning: 'text-warning/80',
+  danger: 'text-danger/80',
+}
+
+/** The text colour a tone takes on the relationship card line. */
+export function toneClass(tone: AmbientTone): string {
+  return TONE_CLASS[tone]
+}
+
 export interface AmbientLine {
+  kind: AmbientKind
   text: string
   tone: AmbientTone
 }
@@ -91,5 +114,5 @@ export function ambientLine(relationship: Relationship): AmbientLine | null {
   if (!isAmbientKind(kind)) return null
   const variants = AMBIENT_LINES[kind]
   const index = hashPair(relationship.dweller_1_id, relationship.dweller_2_id) % variants.length
-  return { text: variants[index]!, tone: toneFor(kind) }
+  return { kind, text: variants[index]!, tone: toneFor(kind) }
 }

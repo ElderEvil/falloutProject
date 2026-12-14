@@ -22,7 +22,7 @@ AmbientKind = Literal["bonding", "romance", "quiet_company", "awkward", "frictio
 def ambient_kind(
     *,
     delta: int,
-    relationship_type: RelationshipTypeEnum | str | None,
+    relationship_type: RelationshipTypeEnum | None,
     affinity: int,
     shares_room: bool,
 ) -> AmbientKind | None:
@@ -30,7 +30,9 @@ def ambient_kind(
 
     ``delta`` is the clamped change the read path reports, and ``relationship_type``
     is the stage stored on the row, so a committed pair sitting at delta-0 reads as
-    quiet company rather than a gain the tick never made.
+    quiet company rather than a gain the tick never made. A delta of 0 also covers a
+    read path that forced 0 because the pair is not both in Living Quarters, so a
+    committed pair outside them reads quiet company on a tick that never ran.
     """
     if not shares_room:
         return None

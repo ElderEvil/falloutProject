@@ -14167,7 +14167,7 @@ export interface components {
              */
             shares_room: boolean;
             /** Ambient Kind */
-            ambient_kind?: string | null;
+            ambient_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
         };
         /** VaultScenarioRead */
         VaultScenarioRead: {

@@ -5,7 +5,7 @@ import { defineComponent, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
-import { AMBIENT_LINES } from '@/modules/social/models/ambient'
+import { ambientLine, AMBIENT_LINES } from '@/modules/social/models/ambient'
 import type { Relationship } from '@/modules/social/models/relationship'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { makeDweller } from '../../helpers/dwellerFixtures'
@@ -234,7 +234,64 @@ it('names what a co-located pair is doing in the dweller band', () => {
   expect(AMBIENT_LINES.bonding).toContain(chip.text())
   expect(chip.attributes('data-tone')).toBe('positive')
   // The chip rides the existing band rather than opening a frame of its own.
-  expect(wrapper.get('.room-dwellers').find('.ambient-chip').exists()).toBe(true)
+  expect(chip.element.parentElement).toBe(wrapper.get('.room-dwellers').element)
+})
+
+const fourDwellers = () => [
+  alice,
+  { ...alice, id: 'd2', first_name: 'Bob' },
+  { ...alice, id: 'd3', first_name: 'Cara' },
+  { ...alice, id: 'd4', first_name: 'Dan' },
+]
+
+it('shows only the worst chip when a room holds a feud and a bond', () => {
+  setFilteredDwellers(fourDwellers())
+  setRelationships([
+    ambientRelationship({
+      id: 'rel-feud',
+      dweller_2_id: 'd2',
+      affinity: -70,
+      ambient_kind: 'feud',
+    }),
+    ambientRelationship({ id: 'rel-bond', dweller_1_id: 'd3', dweller_2_id: 'd4', affinity: 60 }),
+  ])
+
+  const chips = mountDwellers().findAll('.ambient-chip')
+
+  expect(chips).toHaveLength(1)
+  expect(AMBIENT_LINES.feud).toContain(chips[0]!.text())
+  expect(chips[0]!.attributes('data-tone')).toBe('danger')
+})
+
+it('shows the stronger bond when a room holds two of them', () => {
+  setFilteredDwellers(fourDwellers())
+  const stronger = ambientRelationship({
+    id: 'rel-strong',
+    dweller_1_id: 'd3',
+    dweller_2_id: 'd4',
+    affinity: 80,
+  })
+  setRelationships([ambientRelationship({ id: 'rel-weak', affinity: 30 }), stronger])
+
+  const chips = mountDwellers().findAll('.ambient-chip')
+
+  expect(chips).toHaveLength(1)
+  expect(chips[0]!.text()).toBe(ambientLine(stronger)?.text)
+})
+
+it('shows no chip when no pair in the room has a kind', () => {
+  setFilteredDwellers(fourDwellers())
+  setRelationships([
+    ambientRelationship({ id: 'rel-1', dweller_2_id: 'd2', ambient_kind: null }),
+    ambientRelationship({
+      id: 'rel-2',
+      dweller_1_id: 'd3',
+      dweller_2_id: 'd4',
+      ambient_kind: null,
+    }),
+  ])
+
+  expect(mountDwellers().find('.ambient-chip').exists()).toBe(false)
 })
 
 it.each([

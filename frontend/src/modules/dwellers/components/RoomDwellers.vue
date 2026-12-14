@@ -15,7 +15,12 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
 import { hasTension } from '@/modules/social/models/relationship'
-import { ambientLine, type AmbientTone } from '@/modules/social/models/ambient'
+import {
+  ambientLine,
+  toneVar,
+  type AmbientKind,
+  type AmbientTone,
+} from '@/modules/social/models/ambient'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
@@ -74,20 +79,31 @@ const tensionLink = computed(() => ({
 }))
 
 interface AmbientChip {
-  id: string
   text: string
   tone: AmbientTone
 }
 
+/** Worst read wins, so the band names the pair the room should be read for. */
+const AMBIENT_PRIORITY: Record<AmbientKind, number> = {
+  feud: 6,
+  rivalry: 5,
+  friction: 4,
+  awkward: 3,
+  quiet_company: 2,
+  romance: 1,
+  bonding: 0,
+}
+
 /**
- * What each co-located pair in this room is doing right now. Same store as the
- * tension count — one load, no poll of its own — and the line is stable across
- * polls because the variant is hashed from both ids.
+ * The one pair this room's band names. Same store as the tension count — one
+ * load, no poll of its own — and the line is stable across polls because the
+ * variant is hashed from both ids. A four-dweller room holds six pairs, so one
+ * chip keeps the nowrap band for the avatars.
  */
-const ambientChips = computed<AmbientChip[]>(() => {
+const ambientChip = computed<AmbientChip | null>(() => {
   const residentIds = new Set(roomDwellers.value.map((dweller) => dweller.id))
-  if (residentIds.size < 2) return []
-  return relationshipStore.relationships.flatMap((relationship) => {
+  if (residentIds.size < 2) return null
+  const pairs = relationshipStore.relationships.flatMap((relationship) => {
     if (
       !relationship.shares_room ||
       !residentIds.has(relationship.dweller_1_id) ||
@@ -95,8 +111,15 @@ const ambientChips = computed<AmbientChip[]>(() => {
     )
       return []
     const line = ambientLine(relationship)
-    return line ? [{ id: relationship.id, text: line.text, tone: line.tone }] : []
+    return line ? [{ relationship, line }] : []
   })
+  pairs.sort(
+    (a, b) =>
+      AMBIENT_PRIORITY[b.line.kind] - AMBIENT_PRIORITY[a.line.kind] ||
+      Math.abs(b.relationship.affinity) - Math.abs(a.relationship.affinity)
+  )
+  const best = pairs[0]
+  return best ? { text: best.line.text, tone: best.line.tone } : null
 })
 
 // The vault is adopted asynchronously, so retry the one-time load when its id lands.
@@ -206,14 +229,13 @@ const handleDragEnd = () => {
       TENSION
     </RouterLink>
     <span
-      v-for="chip in ambientChips"
-      :key="chip.id"
+      v-if="ambientChip"
       class="ambient-chip"
-      :class="`ambient-chip--${chip.tone}`"
-      v-bind="{ 'data-tone': chip.tone }"
-      :title="chip.text"
+      :style="{ '--ambient-tone': toneVar(ambientChip.tone) }"
+      v-bind="{ 'data-tone': ambientChip.tone }"
+      :title="ambientChip.text"
     >
-      {{ chip.text }}
+      {{ ambientChip.text }}
     </span>
   </div>
 </template>
@@ -282,18 +304,6 @@ const handleDragEnd = () => {
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ambient-chip--positive {
-  --ambient-tone: var(--color-theme-primary);
-}
-
-.ambient-chip--warning {
-  --ambient-tone: var(--color-warning);
-}
-
-.ambient-chip--danger {
-  --ambient-tone: var(--color-danger);
 }
 
 .dweller-avatar {

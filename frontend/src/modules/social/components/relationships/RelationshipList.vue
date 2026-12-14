@@ -51,7 +51,7 @@
         <p
           v-if="entry.ambient"
           class="ambient-line mt-1 px-1 font-mono text-xs"
-          :class="AMBIENT_TONE_CLASS[entry.ambient.tone]"
+          :class="toneClass(entry.ambient.tone)"
           v-bind="{ 'data-tone': entry.ambient.tone }"
         >
           {{ entry.ambient.text }}
@@ -86,7 +86,7 @@ import {
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import RelationshipCard from './RelationshipCard.vue'
-import { ambientLine, type AmbientLine, type AmbientTone } from '../../models/ambient'
+import { ambientLine, toneClass, type AmbientLine } from '../../models/ambient'
 import { childrenOfCouple, generationOf } from '../../models/dwellerFamily'
 import { pregnancyForCouple } from '../../models/pregnancy'
 import type { Pregnancy } from '../../models/pregnancy'
@@ -127,13 +127,6 @@ interface ResolvedRelationship {
   dweller2: DwellerShort
   /** What the pair is doing in its shared room; null when apart or idle. */
   ambient: AmbientLine | null
-}
-
-/** Tone tint for the card line; the copy carries the meaning, colour only groups it. */
-const AMBIENT_TONE_CLASS: Record<AmbientTone, string> = {
-  positive: 'text-theme-primary/70',
-  warning: 'text-warning/80',
-  danger: 'text-danger/80',
 }
 
 /**

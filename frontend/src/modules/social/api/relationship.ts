@@ -1,6 +1,7 @@
 import { api, apiGet, apiPost, apiPut } from '@/core/utils/api'
 import type { components } from '@/core/types/api.generated'
 import type { CompatibilityScore, Relationship, RelationshipCreate } from '../models/relationship'
+import { isAmbientKind } from '../models/ambient'
 
 export interface VaultBreedingStats {
   relationships_updated: number
@@ -43,7 +44,8 @@ function toRelationship(row: RelationshipRead | VaultRelationshipRead): Relation
     tension_tier: row.tension_tier,
     tension_next_at: row.tension_next_at,
     shares_room: row.shares_room,
-    ambient_kind: row.ambient_kind,
+    // A kind the catalog does not know arrives from a newer backend; drop it here.
+    ambient_kind: isAmbientKind(row.ambient_kind) ? row.ambient_kind : null,
   }
 }
 

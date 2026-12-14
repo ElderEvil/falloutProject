@@ -3,13 +3,14 @@ import pytest
 from app.core.enums import RelationshipTypeEnum
 from app.options.ambient import ambient_kind
 
-ACQUAINTANCE, FRIEND, ROMANTIC, PARTNER, MARRIED, RIVAL = (
+ACQUAINTANCE, FRIEND, ROMANTIC, PARTNER, MARRIED, RIVAL, EX = (
     RelationshipTypeEnum.ACQUAINTANCE,
     RelationshipTypeEnum.FRIEND,
     RelationshipTypeEnum.ROMANTIC,
     RelationshipTypeEnum.PARTNER,
     RelationshipTypeEnum.MARRIED,
     RelationshipTypeEnum.RIVAL,
+    RelationshipTypeEnum.EX,
 )
 
 
@@ -30,12 +31,19 @@ ACQUAINTANCE, FRIEND, ROMANTIC, PARTNER, MARRIED, RIVAL = (
         (4, 40, FRIEND, True, "bonding"),
         (1, 0, ROMANTIC, True, "romance"),
         (2, 20, ROMANTIC, True, "romance"),
+        # Rival and ex stages are no exception: only the romantic stage reads romance.
+        (4, 30, RIVAL, True, "bonding"),
+        (2, 10, EX, True, "bonding"),
         # Losing ground while still above zero is awkward, not friction.
         (-1, 0, ACQUAINTANCE, True, "awkward"),
         (-3, 20, FRIEND, True, "awkward"),
+        (-2, 40, MARRIED, True, "awkward"),
         # Committed pairs floor at zero affinity, so a stalled tick is quiet company.
         (0, 0, PARTNER, True, "quiet_company"),
         (0, 40, MARRIED, True, "quiet_company"),
+        # A capped gain clamps to zero, so the ceiling stalls instead of bonding.
+        (0, 100, FRIEND, True, None),
+        (0, 100, MARRIED, True, "quiet_company"),
         # First contact and uncommitted stalls read as nothing yet.
         (0, 0, ACQUAINTANCE, True, None),
         (0, 10, ROMANTIC, True, None),

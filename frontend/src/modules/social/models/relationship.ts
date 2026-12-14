@@ -2,6 +2,8 @@
  * TypeScript models for dweller relationships
  */
 
+import type { components } from '@/core/types/api.generated'
+
 export type RelationshipType =
   | 'acquaintance'
   | 'friend'
@@ -89,7 +91,7 @@ export interface Relationship {
   tension_next_at?: number | null
   shares_room?: boolean
   /** What the tick names the pair doing in its shared room; null when apart or idle. */
-  ambient_kind?: string | null
+  ambient_kind?: components['schemas']['VaultRelationshipRead']['ambient_kind']
   created_at?: string
   updated_at?: string
 }

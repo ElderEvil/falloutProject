@@ -92,6 +92,9 @@ export interface Relationship {
   shares_room?: boolean
   /** What the tick names the pair doing in its shared room; null when apart or idle. */
   ambient_kind?: components['schemas']['VaultRelationshipRead']['ambient_kind']
+  /** What the pair was last seen doing, and when; null when they have never interacted. */
+  ambient_last_kind?: components['schemas']['VaultRelationshipRead']['ambient_last_kind']
+  ambient_last_at?: components['schemas']['VaultRelationshipRead']['ambient_last_at']
   created_at?: string
   updated_at?: string
 }

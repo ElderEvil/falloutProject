@@ -1,5 +1,6 @@
 """Pydantic schemas for relationship management."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -50,6 +51,8 @@ class VaultRelationshipRead(RelationshipRead):
     tension_next_at: int | None = None
     shares_room: bool = False
     ambient_kind: AmbientKind | None = None
+    ambient_last_kind: AmbientKind | None = None
+    ambient_last_at: datetime | None = None
 
 
 class CompatibilityScore(SQLModel):

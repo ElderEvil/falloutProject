@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -18,6 +19,7 @@ from app.core.enums import (
 )
 from app.core.game_config import game_config
 from app.crud.relationship import relationship_crud
+from app.crud.social_event import canonical_pair, social_event_crud
 from app.models.dweller import Dweller
 from app.models.relationship import Relationship
 from app.models.vault import Vault
@@ -66,12 +68,13 @@ def _stub_dweller(
     )
 
 
-def _stub_progress(monkeypatch, relationships, living, *, by_ids=None) -> None:
+def _stub_progress(monkeypatch, relationships, living, *, by_ids=None, last_events=None) -> None:
     monkeypatch.setattr(relationship_crud, "get_by_vault", AsyncMock(return_value=relationships))
     monkeypatch.setattr(crud.dweller, "get_living_quarters_dwellers", AsyncMock(return_value=living))
     monkeypatch.setattr(
         crud.dweller, "get_by_ids_in_vault", AsyncMock(return_value=by_ids if by_ids is not None else living)
     )
+    monkeypatch.setattr(social_event_crud, "get_latest_by_vault", AsyncMock(return_value=last_events or {}))
 
 
 async def _seed(session: AsyncSession, first, second, kind=None, affinity=None) -> Relationship:
@@ -284,6 +287,52 @@ async def test_vault_relationship_progress_names_the_ambient_interaction(monkeyp
     progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
     assert [item.ambient_kind for item in progress] == ["bonding", "quiet_company", "feud", None]
     assert progress[-1].shares_room is False
+
+
+async def test_vault_relationship_progress_fills_ambient_last_fields(monkeypatch):
+    """ambient_last_kind/at come from the pair's newest journal row; no history reads as both None."""
+    room, far_room = uuid4(), uuid4()
+    first, second = _stub_dweller(room_id=room, charisma=10), _stub_dweller(room_id=room, charisma=10)
+    apart_peer = _stub_dweller(room_id=far_room)
+    together = Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=40)
+    apart = Relationship(dweller_1_id=first.id, dweller_2_id=apart_peer.id, affinity=40)
+    historyless = Relationship(dweller_1_id=second.id, dweller_2_id=apart_peer.id, affinity=10)
+    journaled_at = datetime.now(UTC)
+    _stub_progress(
+        monkeypatch,
+        [together, apart, historyless],
+        [first, second, apart_peer],
+        by_ids=[first, second, apart_peer],
+        last_events={
+            canonical_pair(first.id, second.id): SimpleNamespace(kind="bonding", created_at=journaled_at),
+            canonical_pair(first.id, apart_peer.id): SimpleNamespace(kind="friction", created_at=journaled_at),
+        },
+    )
+    progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
+
+    # The apart pair reads ambient_kind None this tick but keeps its last journal kind.
+    assert [item.ambient_kind for item in progress] == ["bonding", None, None]
+    assert (progress[0].ambient_last_kind, progress[0].ambient_last_at) == ("bonding", journaled_at)
+    assert (progress[1].ambient_last_kind, progress[1].ambient_last_at) == ("friction", journaled_at)
+    assert progress[2].ambient_last_kind is None
+    assert progress[2].ambient_last_at is None
+
+
+async def test_disabled_flag_skips_the_journal_read(monkeypatch):
+    """With SOCIAL_EVENTS_ENABLED off, the read path issues no social_event query."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SOCIAL_EVENTS_ENABLED", False)
+    first, second = _stub_dweller(room_id=uuid4()), _stub_dweller(room_id=uuid4())
+    _stub_progress(
+        monkeypatch,
+        [Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=40)],
+        [first, second],
+    )
+    progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
+
+    social_event_crud.get_latest_by_vault.assert_not_called()
+    assert [item.ambient_last_kind for item in progress] == [None]
 
 
 def test_affinity_change_same_race_beats_cross_race():

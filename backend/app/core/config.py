@@ -239,6 +239,11 @@ class Settings(BaseSettings):
     NOTIFICATION_UNREAD_RETENTION_DAYS: int = Field(default=90, ge=1)
     CLEANUP_BATCH_SIZE: int = Field(default=500, ge=1, le=10_000)
 
+    # Ambient social journal (Tier 1). Rows are written only when a pair's ambient kind changes, so
+    # a week is a season of memory rather than an archive; the read path shows the newest one per pair.
+    SOCIAL_EVENTS_ENABLED: bool = True
+    SOCIAL_EVENT_RETENTION_DAYS: int = Field(default=7, ge=1)
+
     # Crafting is wall-clock-driven (``advance_orders`` only detects completion), so the checker can run every Nth
     # tick without changing completion times.
     CRAFTING_ADVANCE_EVERY_N_TICKS: int = Field(default=5, ge=1)

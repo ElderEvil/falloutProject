@@ -763,7 +763,6 @@ body {
 
 /* Keep the illustrated production equipment consistent across terminal themes. */
 .production-room {
-  --color-room-shadow: #00100c;
   --color-room-outage: #031022;
   --color-room-display: #061514;
   --color-room-dim: #08141a;

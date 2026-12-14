@@ -37,7 +37,7 @@ const fit = computed(() => {
     ceiling: `translate(0 ${split}) scale(1 ${(split - 4) / (split - top)}) translate(0 ${-split})`,
   }
 })
-const showWorker = ref(false)
+const showFloor = ref(false)
 const screenTransform = computed(() => {
   if (!layout.value.screen) return
   const [x, y, w, h, skew = 0] = layout.value.screen
@@ -155,7 +155,7 @@ watch([room, tier, size, mode], () => {
         >
       </div>
       <label class="flex cursor-pointer items-center gap-2 text-sm">
-        <input v-model="showWorker" class="accent-theme-primary" type="checkbox" />
+        <input v-model="showFloor" class="accent-theme-primary" type="checkbox" />
         Show floor reference
       </label>
     </header>
@@ -446,22 +446,15 @@ watch([room, tier, size, mode], () => {
             <use href="#production-art" :transform="fit.ceiling" />
           </svg>
         </g>
-        <!-- The last 10 pixels of the 150 × 300 poster are transparent below the boots. -->
-        <g
-          v-if="showWorker"
-          :transform="`translate(${width / 2} ${floor}) scale(0.128)`"
-          :opacity="mode === 'Power outage' ? 0.45 : 1"
+        <path
+          v-if="showFloor"
+          :d="`M4 ${floor}H${width - 4}`"
+          stroke="var(--color-theme-primary)"
+          stroke-width="1.5"
+          stroke-dasharray="5 3"
+          vector-effect="non-scaling-stroke"
           aria-hidden="true"
-        >
-          <ellipse cy="-2" rx="64" ry="9" fill="var(--color-room-shadow)" opacity=".55" />
-          <image
-            href="/assets/dwellers/idle_work-poster.webp"
-            x="-75"
-            y="-290"
-            width="150"
-            height="300"
-          />
-        </g>
+        />
       </svg>
     </div>
     <div

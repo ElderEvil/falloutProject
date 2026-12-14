@@ -33,9 +33,8 @@ describe('Production room preview', () => {
         const bounds = frame.attributes('viewBox')
         const width = { 3: 127, 6: 255, 9: 383 }[size]
         expect(bounds).toBe(`0 0 ${width} 83`)
-        expect(frame.get('g[aria-hidden]').attributes('transform')).toContain(
-          `translate(${width! / 2} 77)`
-        )
+        expect(frame.get('path[aria-hidden]').attributes('d')).toBe(`M4 77H${width! - 4}`)
+        expect(frame.find('image[href*="/dwellers/"]').exists()).toBe(false)
         if (slug.startsWith('water-') && size === 6) {
           const fit = frame.get('image').element.parentElement!.getAttribute('transform')
           const axes = fit?.match(/scale\(([.\d]+) ([.\d]+)\)/)

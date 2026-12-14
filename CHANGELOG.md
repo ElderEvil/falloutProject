@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.114.0 (2026-12-14)
+
+### Features
+
+* **social:** tier 2 — dweller room-seeking phase + socialization bubbles ([#1862](https://github.com/ElderEvil/falloutProject/issues/1862)) 5ae2ac0, closes #1860
+
 ## 3.113.0 (2026-12-14)
 
 ### Features

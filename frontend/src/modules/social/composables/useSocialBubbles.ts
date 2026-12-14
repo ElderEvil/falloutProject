@@ -10,7 +10,7 @@
  * each RoomDwellers instance claims queued bubbles for its own dwellers.
  */
 
-import { ref, watch } from 'vue'
+import { effectScope, ref, watch } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import type { Relationship } from '../models/relationship'
 import {
@@ -40,7 +40,7 @@ const MAX_QUEUED = 8
 export const BUBBLE_HOLD_MS = 4000
 
 let nextId = 0
-let watching = false
+let scope: ReturnType<typeof effectScope> | null = null
 const lastKinds = new Map<string, string | null>()
 
 function pairKey(relationship: Relationship): string {
@@ -83,18 +83,32 @@ function diffRelationships(relationships: Relationship[]): void {
   }
 }
 
-/** Shared bubble source: one watcher, one queue, every room band reads from it. */
+/**
+ * Shared bubble source: one watcher, one queue, every room band reads from it.
+ *
+ * The watcher lives in a root (detached) effect scope created once per module, not during
+ * RoomDwellers' setup, so unmounting the first room band that happened to call this does not
+ * stop it — otherwise navigating to Relationships and back kills bubbles.
+ */
 export function useSocialBubbles() {
-  if (!watching) {
-    watching = true
-    const store = useRelationshipStore()
-    watch(
-      () => store.relationships,
-      (relationships) => diffRelationships(relationships),
-      { deep: true, immediate: true }
-    )
+  if (!scope) {
+    scope = effectScope(true)
+    scope.run(() => {
+      const store = useRelationshipStore()
+      watch(
+        () => store.relationships,
+        (relationships) => diffRelationships(relationships),
+        { deep: true, immediate: true }
+      )
+    })
   }
   return { queue, muted }
+}
+
+/** Test hook: tear down the shared detached scope so a suite starts with a fresh watcher. */
+export function disposeSocialBubbles(): void {
+  scope?.stop()
+  scope = null
 }
 
 /** Test hook: forget every pair and drop the backlog, so a test starts clean. */

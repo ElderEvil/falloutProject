@@ -144,20 +144,37 @@ const shownBubble = ref<SocialBubbleEvent | null>(null)
 const roomMemberIds = computed(() => new Set(roomDwellers.value.map((dweller) => dweller.id)))
 let bubbleTimer: ReturnType<typeof setTimeout> | null = null
 
-watch([bubbleQueue, roomMemberIds], ([events, members]) => {
+function clearBubbleTimer() {
+  if (bubbleTimer) {
+    clearTimeout(bubbleTimer)
+    bubbleTimer = null
+  }
+}
+
+function dismissBubble() {
+  clearBubbleTimer()
+  shownBubble.value = null
+}
+
+function claimBubble() {
   if (shownBubble.value) return
-  const index = events.findIndex(
-    (event) => members.has(event.dweller1Id) && members.has(event.dweller2Id)
+  const index = bubbleQueue.value.findIndex(
+    (event) =>
+      roomMemberIds.value.has(event.dweller1Id) && roomMemberIds.value.has(event.dweller2Id)
   )
   if (index === -1) return
-  shownBubble.value = events.splice(index, 1)[0]
-  bubbleTimer = setTimeout(() => {
-    shownBubble.value = null
-  }, BUBBLE_HOLD_MS)
-})
+  shownBubble.value = bubbleQueue.value.splice(index, 1)[0]
+  // Drop any stale timer before arming a fresh one, or the old callback clears the new bubble early.
+  clearBubbleTimer()
+  bubbleTimer = setTimeout(dismissBubble, BUBBLE_HOLD_MS)
+}
+
+// Deep so queue.push()/splice() (same array ref) trigger a claim, and shownBubble so clearing
+// the current bubble claims the next queued event without waiting for another store/roster event.
+watch([bubbleQueue, roomMemberIds, shownBubble], claimBubble, { deep: true, immediate: true })
 
 onBeforeUnmount(() => {
-  if (bubbleTimer) clearTimeout(bubbleTimer)
+  clearBubbleTimer()
 })
 
 const failedPetImages = reactive(new Set<string>())
@@ -262,7 +279,7 @@ const handleDragEnd = () => {
       :key="shownBubble.id"
       :text="shownBubble.text"
       :tone="shownBubble.tone"
-      @dismiss="shownBubble = null"
+      @dismiss="dismissBubble"
     />
     <span
       v-if="ambientChip"

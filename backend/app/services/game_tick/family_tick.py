@@ -53,11 +53,7 @@ _social_sweep_state = {"countdown": _SOCIAL_SWEEP_EVERY_N_VAULT_TICKS}
 
 def _should_enqueue_voice_line(kind: str | None) -> bool:
     """Gate the async voice-line enqueue: dark flag + kind allowlist + a real kind."""
-    return (
-        settings.SOCIAL_VOICE_LINES_ENABLED
-        and kind is not None
-        and kind in settings.SOCIAL_VOICE_KINDS
-    )
+    return settings.SOCIAL_VOICE_LINES_ENABLED and kind is not None and kind in settings.SOCIAL_VOICE_KINDS
 
 
 _pending_voice_events: dict[UUID, list[UUID]] = {}

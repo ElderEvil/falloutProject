@@ -65,6 +65,7 @@ async def dweller_2_fixture(async_session, vault):
 
 # ── T2: generate_milestone_line ────────────────────────────────────────────
 
+
 async def test_gate_off_returns_none_before_any_io(
     async_session, db_connection, vault, dweller, dweller_2, monkeypatch
 ):
@@ -203,6 +204,7 @@ async def test_memo_skips_a_second_call_for_the_same_pair_and_kind(
 
 # ── T3: enqueue on the journal writer ──────────────────────────────────────
 
+
 def test_should_enqueue_gate():
     """The pure gate: dark flag, kind allowlist and a real kind all needed."""
     assert not family_tick._should_enqueue_voice_line(None)
@@ -298,8 +300,11 @@ def test_pending_events_are_drained_once():
 
 # ── T3: the actor ──────────────────────────────────────────────────────────
 
+
 async def _seed_event(session, vault, d1, d2, *, kind="bonding", voice_line=None) -> SocialEvent:
-    event = SocialEvent(vault_id=vault.id, dweller_1_id=d1.id, dweller_2_id=d2.id, kind=kind, delta=2, affinity_after=50)
+    event = SocialEvent(
+        vault_id=vault.id, dweller_1_id=d1.id, dweller_2_id=d2.id, kind=kind, delta=2, affinity_after=50
+    )
     if voice_line is not None:
         event.voice_line = voice_line
     session.add(event)
@@ -366,6 +371,7 @@ async def test_actor_failure_leaves_row_untouched_and_raises_nothing(
 
 # ── T4: read path ──────────────────────────────────────────────────────────
 
+
 def mock_return(value):
     from unittest.mock import AsyncMock
 
@@ -406,9 +412,13 @@ async def test_read_reports_voice_line_when_present(async_session, monkeypatch):
     monkeypatch.setattr(
         social_event_crud,
         "get_latest_by_vault",
-        mock_return({canonical_pair(d1.id, d2.id): SimpleNamespace(kind="bonding",
-                                                                  created_at=None,
-                                                                  voice_line="Bunks of a feather.")}),
+        mock_return(
+            {
+                canonical_pair(d1.id, d2.id): SimpleNamespace(
+                    kind="bonding", created_at=None, voice_line="Bunks of a feather."
+                )
+            }
+        ),
     )
 
     progress = await RelationshipService.get_vault_relationships_with_progress(async_session, uuid4())

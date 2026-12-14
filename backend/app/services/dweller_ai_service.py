@@ -803,7 +803,7 @@ class DwellerAIService:
                 ),
                 instructions=instructions,
             )
-        except (ModelHTTPError, UnexpectedModelBehavior):
+        except ModelHTTPError, UnexpectedModelBehavior:
             logger.debug(
                 "Milestone line provider failed for pair %s↔%s; catalog fallback",
                 dweller1.id,

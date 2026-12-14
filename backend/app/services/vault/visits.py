@@ -17,6 +17,17 @@ def _key(vault_id: UUID) -> str:
     return f"vault:visit:{vault_id}"
 
 
+# Delete the pass only if it still holds the matched token: two concurrent visits cannot both win,
+# and a wrong guess must not let a stranger destroy the owner's live link.
+_BURN_IF_MATCH = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    redis.call('DEL', KEYS[1])
+    return 1
+end
+return 0
+"""
+
+
 async def invite(redis: Redis, vault_id: UUID) -> VaultPass:
     guest = VaultPass(token=secrets.token_urlsafe(32))
     await redis.set(_key(vault_id), guest.token, ex=3600)
@@ -31,8 +42,8 @@ async def visit(db_session: AsyncSession, redis: Redis, vault_id: UUID, guest: V
     expected = await redis.get(_key(vault_id))
     if not isinstance(expected, str) or not secrets.compare_digest(expected, guest.token):
         raise NotFoundException(detail="This vault invitation is invalid or has expired.")
-    # Burn only on a match: a wrong guess must not let a stranger destroy the owner's live link.
-    await redis.delete(_key(vault_id))
+    if not await redis.eval(_BURN_IF_MATCH, 1, _key(vault_id), guest.token):
+        raise NotFoundException(detail="This vault invitation is invalid or has expired.")
     vault = await vault_crud.get(db_session, vault_id)
     rooms = await room_crud.get_all_by_vault(db_session, vault_id)
     return VaultVisitRead(

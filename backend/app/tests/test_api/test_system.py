@@ -38,10 +38,19 @@ class TestChangelogEndpoint:
 @pytest.mark.asyncio
 class TestFeaturesEndpoint:
     async def test_anonymous_callers_do_not_see_switched_off_features(self, async_client) -> None:
-        """Only enabled switches are advertised before sign-in; a disabled one is not named at all."""
+        """Before sign-in every disabled switch reads false, so an unreleased one is not advertised.
+
+        The response keeps the full shape: clients parse all five keys unconditionally.
+        """
         response = await async_client.get("/system/features")
         assert response.status_code == 200
-        assert response.json() == {"race_mechanics": True}
+        assert response.json() == {
+            "race_mechanics": True,
+            "faction_mechanics": False,
+            "world_events": False,
+            "vault_diplomacy": False,
+            "combat_zone": False,
+        }
 
     async def test_signed_in_callers_receive_the_full_matrix(self, async_client, normal_user_token_headers) -> None:
         response = await async_client.get("/system/features", headers=normal_user_token_headers)

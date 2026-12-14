@@ -57,9 +57,9 @@ function lineFor(
   const ambient = ambientLine(relationship)
   const text = bubbleLine(relationship)
   if (text) {
-    const seenKind = (previous ?? relationship.ambient_last_kind ?? ambient?.kind) as
-      | AmbientKind
-      | null
+    const seenKind = (previous ??
+      relationship.ambient_last_kind ??
+      ambient?.kind) as AmbientKind | null
     return { text, tone: ambient?.tone ?? (seenKind ? toneFor(seenKind) : 'positive') }
   }
   // The kind just ended (e.g. feud → null): the catalog still speaks through the last-seen line.

@@ -62,14 +62,12 @@ export function useVoiceLines(vaultId: string): UseVoiceLines {
         () => stream.event.value,
         (evt) => {
           if (!evt || evt.event !== 'tick') return
-          const data = evt.data as
-            | {
-                type?: string
-                dweller_1_id?: string
-                dweller_2_id?: string
-                line?: string
-              }
-            | null
+          const data = evt.data as {
+            type?: string
+            dweller_1_id?: string
+            dweller_2_id?: string
+            line?: string
+          } | null
           if (data?.type !== 'voice_line' || !data.line) return
           if (!data.dweller_1_id || !data.dweller_2_id) return
           applyLine(data.dweller_1_id, data.dweller_2_id, data.line)

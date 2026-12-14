@@ -4,8 +4,9 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
-from app.api.deps import CurrentSuperuser, DBSession
+from app.api.deps import CurrentSuperuser, DBSession, OptionalCurrentUser
 from app.core.config import settings
 from app.core.game_config import game_config
 from app.schemas.console import ConsoleManifest, ConsoleRequest, ConsoleResult
@@ -69,12 +70,19 @@ async def get_latest_changelog() -> ChangelogEntry:
 
 
 @router.get("/features", response_model=FeaturesResponse)
-async def get_features() -> FeaturesResponse:
-    """Get the feature switches clients use to hide what is switched off."""
-    return FeaturesResponse(
+async def get_features(user: OptionalCurrentUser) -> FeaturesResponse | JSONResponse:
+    """Get the feature switches clients use to hide what is switched off.
+
+    Anonymous callers receive only the switches that are on, so unreleased systems are not
+    advertised before login; a signed-in caller receives the full matrix the frontend reads.
+    """
+    features = FeaturesResponse(
         race_mechanics=game_config.features.race_mechanics,
         faction_mechanics=game_config.features.faction_mechanics,
         world_events=game_config.features.world_events,
         vault_diplomacy=game_config.features.vault_diplomacy,
         combat_zone=game_config.combat_zone.enabled,
     )
+    if user is None:
+        return JSONResponse(content={name: enabled for name, enabled in features.model_dump().items() if enabled})
+    return features

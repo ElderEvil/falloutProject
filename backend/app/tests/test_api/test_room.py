@@ -363,6 +363,6 @@ async def test_room_remodel_requires_ownership(async_client, async_session, vaul
         json={"other_room_id": str(source.id)} if action == "merge" else {},
         headers=headers,
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
     await async_session.refresh(source)
     assert source.size == 6

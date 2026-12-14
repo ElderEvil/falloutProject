@@ -31,6 +31,8 @@ async def visit(db_session: AsyncSession, redis: Redis, vault_id: UUID, guest: V
     expected = await redis.get(_key(vault_id))
     if not isinstance(expected, str) or not secrets.compare_digest(expected, guest.token):
         raise NotFoundException(detail="This vault invitation is invalid or has expired.")
+    # Burn only on a match: a wrong guess must not let a stranger destroy the owner's live link.
+    await redis.delete(_key(vault_id))
     vault = await vault_crud.get(db_session, vault_id)
     rooms = await room_crud.get_all_by_vault(db_session, vault_id)
     return VaultVisitRead(

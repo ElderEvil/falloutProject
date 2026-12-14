@@ -110,7 +110,7 @@ async def test_continuous_training_setting_rejects_foreign_vault(
     response = await async_client.put(
         f"/vaults/{vault.id}", headers=normal_user_token_headers, json={"continuous_training": True}
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
     await async_session.refresh(vault)
     assert vault.continuous_training is False
 
@@ -305,7 +305,7 @@ async def test_training_goal_is_saved_and_owner_only(
     training = await training_service.start_training(async_session, dweller.id, room.id)
     url = f"/training/{training.id}/goal"
     forbidden = await async_client.patch(url, headers=normal_user_token_headers, json={"goal_stat_value": 7})
-    assert forbidden.status_code == 403
+    assert forbidden.status_code == 404
     await async_session.refresh(training)
     assert training.goal_stat_value == 10
     for goal, status in [(11, 422), (5, 400), (7, 200)]:

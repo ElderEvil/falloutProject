@@ -85,7 +85,7 @@ class TestTextChat:
                 response = await async_client.post(
                     f"chat/{dweller_id}", headers=normal_user_token_headers, json={"message": "Hi"}
                 )
-        assert response.status_code == (404 if missing else 403)
+        assert response.status_code == 404
 
     @pytest.mark.parametrize("kind", ["missing", "value"])
     async def test_chat_endpoint_surfaces_domain_errors(self, kind) -> None:

@@ -23,7 +23,7 @@ async def test_relay_requires_a_friendly_line_and_recipient_ownership(
     inbox = f"/vaults/{other.id}/envoy/holotapes"
     tape = {"target_vault_id": str(other.id), "pcm": "gICA" * 1000}
     assert (await async_client.post(send, json=tape)).status_code == 409
-    assert (await async_client.post(inbox, json=tape)).status_code == 403
+    assert (await async_client.post(inbox, json=tape)).status_code == 404
     line = await vault_relation.get_or_create(async_session, vault_id=vault.id, other_vault_id=other.id)
     for status in (VaultRelationStatus.WAR, VaultRelationStatus.CEASEFIRE):
         line.status = status
@@ -35,7 +35,7 @@ async def test_relay_requires_a_friendly_line_and_recipient_ownership(
         assert (await async_client.post(send, json={**tape, "pcm": bad})).status_code == 422
     assert (await async_client.post(send, json=tape)).status_code == 204
     assert (await async_client.post(send, json=tape)).status_code == 409
-    assert (await async_client.get(inbox)).status_code == 403
+    assert (await async_client.get(inbox)).status_code == 404
     app.dependency_overrides[get_current_active_user] = lambda: recipient
     response = await async_client.get(inbox)
     assert "no-store" in response.headers["cache-control"]
@@ -46,7 +46,7 @@ async def test_relay_requires_a_friendly_line_and_recipient_ownership(
     assert 0 < await _shared_fake_redis.ttl(f"vault:tapes:{other.id}:0") <= 86400
     url = f"{inbox}/{received['id']}"
     app.dependency_overrides[get_current_active_user] = lambda: user
-    assert (await async_client.delete(url)).status_code == 403
+    assert (await async_client.delete(url)).status_code == 404
     app.dependency_overrides[get_current_active_user] = lambda: recipient
     assert (await async_client.delete(url)).status_code == 204
     assert (await async_client.get(inbox)).json() == []

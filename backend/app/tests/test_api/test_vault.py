@@ -286,7 +286,7 @@ async def test_auto_assign_crafting_rejects_foreign_vault(async_client, normal_u
     response = await async_client.post(
         f"/vaults/{vault.id}/dwellers/auto-assign-crafting", headers=normal_user_token_headers
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 @pytest.mark.smoke

@@ -386,11 +386,7 @@ async def test_get_exploration_party_returns_slot_ordered_members(
     assert data[0]["status"] == "assigned"
 
 
-@pytest.mark.parametrize(
-    ("as_superuser", "foreign_vault", "expected"),
-    [(True, False, 404), (True, True, 404), (False, False, 403)],
-)
-async def test_get_exploration_party_rejects_missing_run_or_foreign_access(
+async def test_get_exploration_party_answers_404_for_a_missing_run_or_a_foreign_vault(
     async_client,
     async_session,
     vault,
@@ -399,22 +395,19 @@ async def test_get_exploration_party_rejects_missing_run_or_foreign_access(
     superuser,
     superuser_token_headers,
     normal_user_token_headers,
-    as_superuser,
-    foreign_vault,
-    expected,
 ) -> None:
     run = await _make_exploration(async_session, vault, dweller)
-    target_vault = vault
-    if foreign_vault:
-        target_vault = await crud.vault.create(
-            async_session, obj_in=VaultCreateWithUserID(**vault_data, user_id=superuser.id)
-        )
-    run_id = uuid4() if not foreign_vault and as_superuser else run.id
-    response = await async_client.get(
-        f"/explorations/vault/{target_vault.id}/{run_id}/party",
-        headers=superuser_token_headers if as_superuser else normal_user_token_headers,
+    foreign_vault = await crud.vault.create(
+        async_session, obj_in=VaultCreateWithUserID(**vault_data, user_id=superuser.id)
     )
-    assert response.status_code == expected
+    missing = await async_client.get(f"/explorations/vault/{vault.id}/{uuid4()}/party", headers=superuser_token_headers)
+    elsewhere = await async_client.get(
+        f"/explorations/vault/{foreign_vault.id}/{run.id}/party", headers=superuser_token_headers
+    )
+    foreign = await async_client.get(
+        f"/explorations/vault/{vault.id}/{run.id}/party", headers=normal_user_token_headers
+    )
+    assert (missing.status_code, elsewhere.status_code, foreign.status_code) == (404, 404, 404)
 
 
 async def test_get_exploration_party_empty_for_free_roam_run(
@@ -454,7 +447,7 @@ async def test_complete_and_recall_finished_exploration_returns_400(
         assert "not active" in response.json()["detail"].lower()
 
 
-@pytest.mark.parametrize(("missing_run", "headers", "expected"), [(True, "superuser", 404), (False, "owner", 403)])
+@pytest.mark.parametrize(("missing_run", "headers", "expected"), [(True, "superuser", 404), (False, "owner", 404)])
 async def test_sell_overflow_bulk_guards_missing_run_and_foreign_vault(
     async_client,
     async_session,
@@ -466,7 +459,7 @@ async def test_sell_overflow_bulk_guards_missing_run_and_foreign_vault(
     headers,
     expected,
 ) -> None:
-    """The bulk sale shares the single-item access guard: 404 for an unknown run, 403 for a foreign vault."""
+    """The bulk sale shares the single-item access guard: an unknown run and a foreign vault both answer 404."""
     run = await _make_exploration(async_session, vault, dweller)
     run_id = uuid4() if missing_run else run.id
     response = await async_client.post(

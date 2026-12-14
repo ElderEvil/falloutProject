@@ -116,9 +116,7 @@ async def process_seeking(db_session: AsyncSession, vault_id: UUID) -> SeekingSt
         if seeker.id in vault_cooldowns:
             stats["skipped_cooldown"] += 1
             continue
-        target = _best_room(
-            affinity_to.get(seeker.id, {}), rooms, occupants_by_room, apprentices_by_room
-        )
+        target = _best_room(affinity_to.get(seeker.id, {}), rooms, occupants_by_room, apprentices_by_room)
         if target is None:
             stats["skipped_no_capacity"] += 1
             continue
@@ -183,11 +181,7 @@ def _best_room(
             continue
         occupants = occupants_by_room.get(room_id, [])
         apprentices = apprentices_by_room.get(room_id, set())
-        worker_count = (
-            len(occupants) - len(apprentices)
-            if room.category == RoomTypeEnum.PRODUCTION
-            else len(occupants)
-        )
+        worker_count = len(occupants) - len(apprentices) if room.category == RoomTypeEnum.PRODUCTION else len(occupants)
         if worker_count >= capacity:
             continue
         pull = sum(affinity.get(occupant, 0) for occupant in occupants)

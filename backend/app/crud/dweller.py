@@ -623,9 +623,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             col(self.model.room_id),
             col(self.model.id),
             col(self.model.apprentice_started_at).is_not(None).label("is_apprentice"),
-        ).where(
-            *self._living_conditions(vault_id), col(self.model.room_id).is_not(None)
-        )
+        ).where(*self._living_conditions(vault_id), col(self.model.room_id).is_not(None))
         return (await db_session.execute(query)).all()
 
     async def get_unassigned_adults(

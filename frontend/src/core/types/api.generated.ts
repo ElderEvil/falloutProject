@@ -14168,6 +14168,10 @@ export interface components {
             shares_room: boolean;
             /** Ambient Kind */
             ambient_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
+            /** Ambient Last Kind */
+            ambient_last_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
+            /** Ambient Last At */
+            ambient_last_at?: string | null;
         };
         /** VaultScenarioRead */
         VaultScenarioRead: {

@@ -128,6 +128,39 @@ describe('RelationshipList', () => {
     expect(wrapper.find('.ambient-line').exists()).toBe(false)
   })
 
+  it('remembers the last interaction when the pair has no live cue', async () => {
+    allDwellers.push(dweller1, dweller2)
+    const anHourAgo = new Date(Date.now() - 60 * 60_000).toISOString()
+    relationships.push(
+      relationship({ ambient_last_kind: 'bonding', ambient_last_at: anHourAgo }),
+      relationship({ id: 'r2' })
+    )
+
+    const wrapper = mountList()
+    await flushPromises()
+
+    expect(wrapper.findAll('.ambient-last-seen')).toHaveLength(1)
+    expect(wrapper.get('.ambient-last-seen').text()).toContain('last seen bonding,')
+  })
+
+  it('keeps the live ambient line alone for a co-located pair with a kind', async () => {
+    allDwellers.push(dweller1, dweller2)
+    relationships.push(
+      relationship({
+        shares_room: true,
+        ambient_kind: 'bonding',
+        ambient_last_kind: 'feud',
+        ambient_last_at: new Date(Date.now() - 60 * 60_000).toISOString(),
+      })
+    )
+
+    const wrapper = mountList()
+    await flushPromises()
+
+    expect(wrapper.find('.ambient-last-seen').exists()).toBe(false)
+    expect(wrapper.find('.ambient-line').exists()).toBe(true)
+  })
+
   it.each([
     ['neither dweller has loaded', []],
     ['only one dweller resolved', [{ ...dweller1 }]],

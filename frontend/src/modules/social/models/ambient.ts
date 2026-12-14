@@ -44,6 +44,21 @@ export const AMBIENT_LINES: Record<AmbientKind, readonly string[]> = {
   feud: ['not speaking', 'a cold war of glares'],
 }
 
+/**
+ * One stable label per kind, for sentences that name the activity (the last-seen
+ * memory line). Deliberately distinct from the `AMBIENT_LINES` variants, which
+ * describe the pair *doing* it — memory reads as a fact, not a scene.
+ */
+export const AMBIENT_KIND_LABEL: Record<AmbientKind, string> = {
+  bonding: 'bonding',
+  romance: 'romance',
+  quiet_company: 'quiet company',
+  awkward: 'an awkward silence',
+  friction: 'a sharp exchange',
+  rivalry: 'a standoff',
+  feud: 'not speaking',
+}
+
 /** Tone the chip takes: the tension kinds reuse the danger the triage already owns. */
 export type AmbientTone = 'positive' | 'warning' | 'danger'
 
@@ -115,4 +130,37 @@ export function ambientLine(relationship: Relationship): AmbientLine | null {
   const variants = AMBIENT_LINES[kind]
   const index = hashPair(relationship.dweller_1_id, relationship.dweller_2_id) % variants.length
   return { kind, text: variants[index]!, tone: toneFor(kind) }
+}
+
+/**
+ * How long ago a moment was, at the coarseness the memory line needs: under
+ * two minutes reads as "just now", then minutes, hours, days, and finally the
+ * date itself for anything older than a week. No dependency — eight lines.
+ */
+export function relativeTime(at: string, now: Date = new Date()): string {
+  const then = new Date(at).getTime()
+  if (Number.isNaN(then)) return ''
+  const minutes = Math.floor((now.getTime() - then) / 60_000)
+  if (minutes < 2) return 'just now'
+  if (minutes < 60) return `${minutes} minutes ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return hours === 1 ? 'an hour ago' : `${hours} hours ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return days === 1 ? 'a day ago' : `${days} days ago`
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(then)
+}
+
+/**
+ * The memory line for a pair no longer doing the thing: "last seen bonding, an
+ * hour ago". Null when either half is missing, the kind is unknown to this
+ * catalog, or the timestamp is unparseable — a half-remembered cue is no cue.
+ */
+export function lastSeenLine(
+  kind: string | null | undefined,
+  at: string | null | undefined,
+  now: Date = new Date()
+): string | null {
+  if (!isAmbientKind(kind) || at == null) return null
+  const ago = relativeTime(at, now)
+  return ago === '' ? null : `last seen ${AMBIENT_KIND_LABEL[kind]}, ${ago}`
 }

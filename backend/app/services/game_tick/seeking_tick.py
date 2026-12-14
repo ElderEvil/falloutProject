@@ -17,7 +17,7 @@ from app.crud import room as crud_room
 from app.crud.relationship import relationship_crud
 from app.services.game_tick.tick_results import SeekingStats
 from app.services.room_assignment_policy import calculate_room_capacity
-from app.utils.exceptions import ResourceConflictException
+from app.utils.exceptions import ResourceConflictException, ValidationException
 
 if TYPE_CHECKING:
     from app.models.room import Room
@@ -87,13 +87,17 @@ async def process_seeking(db_session: AsyncSession, vault_id: UUID) -> SeekingSt
         if target is None:
             stats["skipped_no_capacity"] += 1
             continue
+        if target == seeker.room_id:
+            # Already in the best room — moving would change nothing.
+            continue
         try:
             from app.services.dweller_service import dweller_service
 
             await dweller_service.move_to_room(db_session, seeker.id, target, commit=False)
-        except ResourceConflictException as exc:
-            # Another writer took the slot between scan and move (or validation refused the room);
-            # the room's own lock decided, so the capacity contract still holds.
+        except (ResourceConflictException, ValidationException) as exc:
+            # Another writer took the slot between scan and move, or validation refused the
+            # room for this dweller (e.g. a non-reasoning adult toward a WORK room); the room's
+            # own lock decided, so the capacity contract still holds.
             logger.debug("Seeking move refused for dweller %s: %s", seeker.id, exc.detail)
             stats["skipped_no_capacity"] += 1
             continue

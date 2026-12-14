@@ -153,6 +153,33 @@ async def test_batch_bound(async_session, vault, dweller, monkeypatch):
     assert assigned == 1
 
 
+async def test_validation_refusal_is_skipped_not_raised(async_session, vault, dweller, monkeypatch):
+    """A non-reasoning adult whose best room refuses them (feral ghoul → PRODUCTION) is skipped, not raised."""
+    _enable(monkeypatch, seeking_happiness_threshold=40)
+    _retire_fixture_dweller(dweller)
+    room = await _room(
+        async_session, vault, name="Diner", category=RoomTypeEnum.PRODUCTION, ability=SPECIALEnum.CHARISMA, size=3
+    )
+    await _dweller(async_session, vault, room=room, happiness=90, status="RESTING")
+    seeker = await _dweller(
+        async_session,
+        vault,
+        happiness=10,
+        status="IDLE",
+        room_id=None,
+        visual_attributes={"race": "ghoul", "state_of_being": "feral"},
+    )
+    await async_session.commit()
+
+    stats = await process_seeking(async_session, vault.id)
+
+    assert stats["moved"] == 0
+    assert stats["skipped_no_capacity"] == 1
+    await async_session.refresh(seeker)
+    assert seeker.room_id is None
+    assert cooldown_remaining(seeker.id) == 0
+
+
 async def test_seeking_move_lands_in_same_tick_ambient_journal(async_session, vault, dweller, monkeypatch):
     """A seeking move into Living Quarters produces a co-location journal row on the same tick."""
     from app.services.relationship_service import relationship_service

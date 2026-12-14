@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import type { DwellerShort } from '../models/dweller'
@@ -154,6 +154,10 @@ watch([bubbleQueue, roomMemberIds], ([events, members]) => {
   bubbleTimer = setTimeout(() => {
     shownBubble.value = null
   }, BUBBLE_HOLD_MS)
+})
+
+onBeforeUnmount(() => {
+  if (bubbleTimer) clearTimeout(bubbleTimer)
 })
 
 const failedPetImages = reactive(new Set<string>())

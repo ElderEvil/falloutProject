@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAxiosMock } from '../../helpers/mocks'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, nextTick } from 'vue'
@@ -15,6 +15,11 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { TooltipProvider } from '@/core/components/ui/tooltip'
 import axios from '@/core/plugins/axios'
 import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
+import {
+  BUBBLE_HOLD_MS,
+  resetSocialBubbles,
+  useSocialBubbles,
+} from '@/modules/social/composables/useSocialBubbles'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
@@ -327,4 +332,75 @@ it('ignores a roster loaded for a different vault', () => {
   const wrapper = mountDwellers()
 
   expect(wrapper.find('.dweller-avatar').exists()).toBe(false)
+})
+
+const twoInRoom = () => [
+  { ...alice, id: 'd1', room_id: 'r1' },
+  { ...alice, id: 'd2', room_id: 'r1' },
+]
+const bubbleQueue = () => useSocialBubbles().queue
+const pushBubble = (id: number, text: string) =>
+  bubbleQueue().value.push({ id, dweller1Id: 'd1', dweller2Id: 'd2', text, tone: 'positive' })
+
+describe('ambient bubble claiming', () => {
+  beforeEach(() => {
+    resetSocialBubbles()
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    resetSocialBubbles()
+  })
+
+  it('claims a bubble pushed onto an unchanged roster queue', async () => {
+    setFilteredDwellers(twoInRoom())
+    const wrapper = mountDwellers()
+    await nextTick()
+    expect(wrapper.find('.social-bubble').exists()).toBe(false)
+
+    pushBubble(1, 'hello')
+    await nextTick()
+
+    expect(wrapper.find('.social-bubble').text()).toBe('hello')
+  })
+
+  it('shows the second queued event after the first expires', async () => {
+    setFilteredDwellers(twoInRoom())
+    const wrapper = mountDwellers()
+    await nextTick()
+    pushBubble(1, 'first')
+    pushBubble(2, 'second')
+    await nextTick()
+    expect(wrapper.find('.social-bubble').text()).toBe('first')
+
+    vi.advanceTimersByTime(BUBBLE_HOLD_MS)
+    await nextTick()
+
+    expect(wrapper.find('.social-bubble').text()).toBe('second')
+  })
+
+  it('dismissing cancels the hold timer so a later claim is not cleared early', async () => {
+    setFilteredDwellers(twoInRoom())
+    const wrapper = mountDwellers()
+    await nextTick()
+    pushBubble(1, 'first')
+    await nextTick()
+    expect(wrapper.find('.social-bubble').text()).toBe('first')
+
+    // Dismiss partway through the first bubble's hold.
+    vi.advanceTimersByTime(1000)
+    await wrapper.get('.social-bubble').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.social-bubble').exists()).toBe(false)
+
+    // A second claim arms a fresh timer; the dismissed one's old timer must not clear it.
+    pushBubble(2, 'second')
+    await nextTick()
+    expect(wrapper.find('.social-bubble').text()).toBe('second')
+
+    // Advance past the first bubble's original deadline: only 1000ms of the new hold have elapsed.
+    vi.advanceTimersByTime(BUBBLE_HOLD_MS - 1000)
+    await nextTick()
+    expect(wrapper.find('.social-bubble').text()).toBe('second')
+  })
 })

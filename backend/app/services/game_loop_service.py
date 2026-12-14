@@ -24,7 +24,7 @@ from app.models.relationship import Relationship
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_effect_for_name
 from app.services.combat.arena_service import arena_service
-from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, storage_tick
+from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, seeking_tick, storage_tick
 from app.services.game_tick.guard import recover_session
 from app.services.game_tick.tick_results import (
     AgeStats,
@@ -233,6 +233,15 @@ class GameLoopService:
                 boundary_advanced=boundary_advanced,
                 dry_seconds=dry_seconds,
             )
+
+        # Room-seeking runs between dwellers and happiness so a same-tick move is visible to the
+        # co-location grouping and the ambient journal.
+        with tick_phase("seeking"):
+            results["updates"]["seeking"] = await seeking_tick.process_seeking(db_session, vault_id)
+            # The seeking moves flush into the shared tick transaction; a later recoverable phase
+            # (storage, vitals, arena) rolls that back and would silently undo them. Commit here,
+            # as radio does, and let finish_seeking apply cooldowns only once the commit succeeds.
+            await seeking_tick.finish_seeking(db_session, vault_id)
 
         with tick_phase("apprenticeships"):
             results["updates"]["apprenticeships"] = await self._process_apprenticeships(db_session, vault_id)

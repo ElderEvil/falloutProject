@@ -46,6 +46,7 @@ class TestFeaturesEndpoint:
             "world_events": False,
             "vault_diplomacy": False,
             "combat_zone": False,
+            "dweller_room_seeking": False,
         }
 
     async def test_get_features_follows_switch_changes(self, async_client, monkeypatch) -> None:

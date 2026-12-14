@@ -284,6 +284,29 @@ async def test_silent_kind_skips_enqueue(async_session, vault, monkeypatch):
     assert sent == []
 
 
+def test_enqueue_waits_for_the_vault_commit(monkeypatch):
+    """The row is committed only at the end of the vault tick, so the enqueue must be delayed.
+
+    An immediate consumer reads a row that does not exist yet and silently skips the line;
+    the delay lets the tick commit land first.
+    """
+    from app.api import tasks
+
+    calls: list[dict] = []
+
+    class _Actor:
+        def send_with_options(self, *, args, delay):
+            calls.append({"args": args, "delay": delay})
+
+    monkeypatch.setattr(tasks, "generate_social_voice_line", _Actor())
+    event_id = uuid4()
+
+    family_tick._enqueue_voice_line(event_id)
+
+    assert calls == [{"args": (str(event_id),), "delay": 5000}]
+    assert calls[0]["delay"] >= 3000, "delay must exceed typical vault tick duration"
+
+
 # ── T3: the actor ──────────────────────────────────────────────────────────
 
 async def _seed_event(session, vault, d1, d2, *, kind="bonding", voice_line=None) -> SocialEvent:

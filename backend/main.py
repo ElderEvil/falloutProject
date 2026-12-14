@@ -12,6 +12,7 @@ from sqladmin import Admin
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette import status
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse
@@ -157,12 +158,11 @@ app = FastAPI(
     version=settings.API_VERSION,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     lifespan=lifespan,
-    # Request hardening, owned by FastAPI (0.164+ body ceiling, 0.165+ multipart bounds) instead of a
-    # hand-registered starlette middleware. The limiter sits outside every user middleware, so an
-    # oversized body is rejected before CORS, sessions or routing touch it; a 413 therefore carries
-    # no CORS headers, which is FastAPI's own ordering guarantee. File parts stream to spooled
-    # storage and are bounded by max_body_size, while max_part_size only caps text parts.
-    max_body_size=settings.MAX_REQUEST_BODY_BYTES,
+    # Multipart parse bounds stay on the app (0.165+): the routing layer reads them, they are not a
+    # middleware. The body ceiling itself is registered below as user middleware, because FastAPI
+    # places its own copy ahead of every user middleware — and a 413 raised there bypasses CORS and
+    # the request id, leaving the browser unable to read the error it caused. Starlette's limiter is
+    # the very class FastAPI wraps, so nothing is hand-rolled; only its position in the stack differs.
     form_limits={
         "max_fields": settings.MAX_FORM_FIELDS,
         "max_files": settings.MAX_FORM_FILES,
@@ -222,8 +222,16 @@ admin = Admin(
     templates_dir=str(Path(__file__).resolve().parent / "app" / "admin" / "templates"),
 )
 
-# The request body ceiling and multipart parse bounds are declared on the FastAPI() app above, so
-# the limiter runs ahead of every middleware registered here.
+# Compress JSON above 1 KiB. Starlette's default exclusion list already skips text/event-stream,
+# audio and images, so SSE and voice bytes pass through untouched.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# Body ceiling. It must reject before routing and before the body is parsed, but inside CORS and the
+# request id, so an oversized upload gets a readable 413 instead of an opaque network error, and a
+# correlatable one. Starlette inserts each middleware at position 0, so the order registered below is
+# the reverse of the order requests meet: RequestId -> CORS -> body limit -> GZip.
+app.add_middleware(RequestBodyLimitMiddleware, max_body_size=settings.MAX_REQUEST_BODY_BYTES)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.BACKEND_CORS_ORIGINS,
@@ -232,13 +240,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Compress JSON above 1 KiB. Starlette's default exclusion list already skips text/event-stream,
-# audio and images, so SSE and voice bytes pass through untouched.
-app.add_middleware(GZipMiddleware, minimum_size=1024)
-
-# Added last, so it is the outermost middleware: guard rejections (429/403 auto-ban) and CORS
-# failures also carry a correlation id. Starlette inserts each middleware at position 0, so the
-# last one added runs first.
+# Added last, so it is the outermost middleware: guard rejections (429/403 auto-ban), CORS and
+# body-limit rejections all carry a correlation id.
 app.add_middleware(RequestIdMiddleware)
 
 

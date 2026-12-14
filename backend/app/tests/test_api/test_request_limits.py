@@ -1,13 +1,17 @@
-"""The app-level request body ceiling and form-parse bounds wired from Settings."""
+"""The request body ceiling and multipart parse bounds wired from Settings."""
 
 import pytest
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.config import settings
+from app.middleware.request_id import RequestIdMiddleware
 from main import app
 
 
 class TestRequestBodyLimit:
-    """FastAPI owns the limiter (0.164+): the ceiling must reject before routing."""
+    """The ceiling must reject before routing, yet inside CORS and the request id."""
 
     async def test_oversized_body_is_rejected_before_routing(self, async_client) -> None:
         oversized = b"x" * (settings.MAX_REQUEST_BODY_BYTES + 1)
@@ -19,6 +23,21 @@ class TestRequestBodyLimit:
         )
 
         assert response.status_code == 413
+
+    async def test_rejection_carries_cors_and_a_request_id(self, async_client) -> None:
+        """The limit sits inside CORS and the request id, so the browser and the logs can see it."""
+        origin = settings.BACKEND_CORS_ORIGINS[0]
+        oversized = b"x" * (settings.MAX_REQUEST_BODY_BYTES + 1)
+
+        response = await async_client.post(
+            "/auth/login",
+            content=oversized,
+            headers={"content-type": "application/json", "origin": origin},
+        )
+
+        assert response.status_code == 413
+        assert response.headers["access-control-allow-origin"] == origin
+        assert response.headers["x-request-id"]
 
     async def test_body_under_the_ceiling_reaches_the_route(self, async_client) -> None:
         response = await async_client.post(
@@ -35,7 +54,16 @@ class TestFormLimits:
     """0.165+ parse bounds come from Settings rather than starlette's defaults."""
 
     def test_wiring_matches_settings(self) -> None:
-        assert app.max_body_size == settings.MAX_REQUEST_BODY_BYTES
+        limiters = [middleware for middleware in app.user_middleware if middleware.cls is RequestBodyLimitMiddleware]
+        assert len(limiters) == 1
+        assert limiters[0].kwargs["max_body_size"] == settings.MAX_REQUEST_BODY_BYTES
+
+        # user_middleware is outermost-first, so the limiter must sit inside CORS (a 413 keeps its
+        # headers) and inside the request id, while staying outside routing and body parsing.
+        stack = [middleware.cls for middleware in app.user_middleware]
+        assert stack[0] is RequestIdMiddleware
+        assert stack.index(CORSMiddleware) < stack.index(RequestBodyLimitMiddleware)
+        assert stack.index(GZipMiddleware) > stack.index(RequestBodyLimitMiddleware)
         assert app.router.form_limits == {
             "max_fields": settings.MAX_FORM_FIELDS,
             "max_files": settings.MAX_FORM_FILES,

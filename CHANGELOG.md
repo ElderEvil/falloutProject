@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.111.0 (2026-12-14)
+
+### Features
+
+* **social:** ambient social interactions — tier 0 read-side projection ([#1853](https://github.com/ElderEvil/falloutProject/issues/1853)) 8884567, closes #1851 #1851 #1851
+
+### Documentation
+
+* **plans:** triage the five suggestions from [#1834](https://github.com/ElderEvil/falloutProject/issues/1834) ([#1843](https://github.com/ElderEvil/falloutProject/issues/1843)) 9c28c3d, closes 1838-#1842
+
 ## 3.110.1 (2026-12-13)
 
 ### Bug Fixes

@@ -760,3 +760,65 @@ body {
     80% { transform: translateY(1px) scale(0.98); }
     100% { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* Keep the illustrated production equipment consistent across terminal themes. */
+.production-room {
+  --color-room-shadow: #00100c;
+  --color-room-outage: #031022;
+  --color-room-display: #061514;
+  --color-room-dim: #08141a;
+  --color-room-plate-shadow: #152437;
+  --color-room-reel-hole: #211d19;
+  --color-room-arc: #2ccaff;
+  --color-room-patina: #334c43;
+  --color-room-meter: #371c0b;
+  --color-room-reel-edge: #372f28;
+  --color-room-steel: #374444;
+  --color-room-scope: #38ff54;
+  --color-room-trace: #459464;
+  --color-room-coffee: #4a281f;
+  --color-room-roller: #514d43;
+  --color-room-patty: #5a281c;
+  --color-room-pipe: #69aec1;
+  --color-room-hub: #6b704b;
+  --color-room-mug-edge: #74362d;
+  --color-room-signal: #74ffa4;
+  --color-room-lettuce: #7faf35;
+  --color-room-axle: #817e58;
+  --color-room-reel: #827868;
+  --color-room-vane: #82b76b;
+  --color-room-needle: #841412;
+  --color-room-nozzle: #86a391;
+  --color-room-rim: #86bcc0;
+  --color-room-reflection: #88edff;
+  --color-room-leaf: #92c94e;
+  --color-room-toast: #9a4421;
+  --color-room-spoke: #9a9b83;
+  --color-room-brass: #9db9b0;
+  --color-room-charge: #adfaff;
+  --color-room-crust: #b75e2c;
+  --color-room-beam: #baff96;
+  --color-room-spray: #c2f6ff;
+  --color-room-roller-mark: #d7c9a6;
+  --color-room-dial: #dbefdc;
+  --color-room-glass: #dbfaff;
+  --color-room-reel-pin: #e0d9bf;
+  --color-room-bun: #e59038;
+  --color-room-foam: #e6fffe;
+  --color-room-cup: #e74b35;
+  --color-room-ceramic: #efefe3;
+  --color-room-plate: #f5edcc;
+  --color-room-alarm: #ff5527;
+  --color-room-flame: #ff6920;
+  --color-room-ember: #ff7064;
+  --color-room-warm: #ffb649;
+  --color-room-lamp: #ffbe70;
+  --color-room-cheese: #ffcb37;
+  --color-room-amber: #ffcc65;
+  --color-room-spark: #ffdf79;
+  --color-room-bread: #ffe3a0;
+  --color-room-cream: #fff0d3;
+  --color-room-sesame: #fff4bb;
+  --color-room-steam: #fffbee;
+  --color-room-spotlight: #fffed5;
+}

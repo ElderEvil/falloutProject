@@ -1,10 +1,12 @@
 """Room-seeking tick phase: threshold, capacity, cooldown, batch bound, flag off, journal integration."""
 
+import copy
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -17,9 +19,16 @@ from app.models.social_event import SocialEvent
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.services.game_loop_service import game_loop_service
-from app.services.game_tick.seeking_tick import cooldown_remaining, process_seeking, reset_cooldowns
+from app.services.game_tick.seeking_tick import (
+    cooldown_remaining,
+    finish_seeking,
+    process_seeking,
+    reset_cooldowns,
+)
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room
+from app.tests.factory.vaults import create_fake_vault
+from app.utils.time import utcnow
 
 _LQ = {"name": "Living Quarters", "category": RoomTypeEnum.CAPACITY, "ability": SPECIALEnum.CHARISMA}
 
@@ -58,15 +67,27 @@ def _clean_cooldowns():
     reset_cooldowns()
 
 
-async def test_flag_off_is_a_noop_without_queries(async_session, vault, dweller, monkeypatch):
+async def test_flag_off_is_a_noop_without_queries(async_session, db_connection, vault, dweller, monkeypatch):
     dweller.happiness = 0
     async_session.add(dweller)
     await async_session.commit()
-    execute = AsyncMock(wraps=async_session.execute)
-    with patch.object(async_session, "execute", execute):
+
+    # Count real cursor executions instead of swapping out the session layer.
+    engine = db_connection.engine.sync_engine
+    queries = 0
+
+    def _count(conn, cursor, statement, parameters, context, executemany):
+        nonlocal queries
+        queries += 1
+
+    event.listen(engine, "before_cursor_execute", _count)
+    try:
         stats = await process_seeking(async_session, vault.id)
+    finally:
+        event.remove(engine, "before_cursor_execute", _count)
+
     assert stats == {"moved": 0, "skipped_no_capacity": 0, "skipped_cooldown": 0}
-    execute.assert_not_awaited()
+    assert queries == 0
 
 
 async def test_threshold_boundary(async_session, vault, dweller, monkeypatch):
@@ -79,8 +100,8 @@ async def test_threshold_boundary(async_session, vault, dweller, monkeypatch):
     await async_session.commit()
 
     stats = await process_seeking(async_session, vault.id)
-
     assert stats["moved"] == 1
+    await finish_seeking(async_session, vault.id)
     await async_session.refresh(at_threshold)
     await async_session.refresh(above)
     assert at_threshold.room_id is not None
@@ -101,6 +122,7 @@ async def test_capacity_is_never_overfilled(async_session, vault, dweller, monke
 
     assert stats["moved"] == 1
     assert stats["skipped_no_capacity"] == 1
+    await finish_seeking(async_session, vault.id)
     occupants = await crud.dweller.count_in_room(async_session, room.id)
     assert occupants == 2
     moved, stayed = (first, second) if first.room_id == room.id else (second, first)
@@ -120,14 +142,15 @@ async def test_cooldown_blocks_back_to_back_moves(async_session, vault, dweller,
 
     first = await process_seeking(async_session, vault.id)
     assert first["moved"] == 1
-    assert cooldown_remaining(seeker.id) == 2
+    await finish_seeking(async_session, vault.id)
+    assert cooldown_remaining(vault.id, seeker.id) == 2
 
     seeker.room_id = None  # free the dweller again so a second move would be visible
     async_session.add(seeker)
     await async_session.commit()
     second = await process_seeking(async_session, vault.id)
     assert second == {"moved": 0, "skipped_no_capacity": 0, "skipped_cooldown": 1}
-    assert cooldown_remaining(seeker.id) == 1
+    assert cooldown_remaining(vault.id, seeker.id) == 1
 
 
 async def test_batch_bound(async_session, vault, dweller, monkeypatch):
@@ -143,6 +166,7 @@ async def test_batch_bound(async_session, vault, dweller, monkeypatch):
 
     assert stats["moved"] == 1
     assert stats["skipped_no_capacity"] == 0
+    await finish_seeking(async_session, vault.id)
     assigned = (
         await async_session.execute(
             select(func.count())
@@ -177,7 +201,148 @@ async def test_validation_refusal_is_skipped_not_raised(async_session, vault, dw
     assert stats["skipped_no_capacity"] == 1
     await async_session.refresh(seeker)
     assert seeker.room_id is None
-    assert cooldown_remaining(seeker.id) == 0
+    assert cooldown_remaining(vault.id, seeker.id) == 0
+
+
+async def test_assignment_during_scan_is_not_undone(async_session, vault, dweller, monkeypatch):
+    """A player assignment flipping the seeker to WORKING between scan and move is not undone."""
+    _enable(monkeypatch, seeking_happiness_threshold=40)
+    _retire_fixture_dweller(dweller)
+    room = await _room(async_session, vault, **_LQ, size=6)
+    await _dweller(async_session, vault, room=room, happiness=90, status="RESTING")
+    seeker = await _dweller(async_session, vault, happiness=10, status="IDLE", room_id=None)
+    await async_session.commit()
+
+    # The locked re-read sees WORKING (as a concurrent player assignment would): skip the move.
+    working = copy.copy(seeker)
+    working.status = "WORKING"
+    monkeypatch.setattr(crud.dweller, "get_for_update", AsyncMock(return_value=working))
+
+    stats = await process_seeking(async_session, vault.id)
+
+    assert stats == {"moved": 0, "skipped_no_capacity": 0, "skipped_cooldown": 0}
+    await async_session.refresh(seeker)
+    assert seeker.room_id is None
+
+
+async def test_freed_slot_visible_to_later_seeker_same_batch(async_session, vault, dweller, monkeypatch):
+    """A mover leaves room A; the next seeker in the same batch sees A's freed worker slot."""
+    from app.services.relationship_service import relationship_service
+
+    _enable(monkeypatch, seeking_happiness_threshold=40)
+    _retire_fixture_dweller(dweller)
+    room_a = await _room(async_session, vault, name="LQ A", category=RoomTypeEnum.CAPACITY, size=3)  # capacity 2
+    room_c = await _room(async_session, vault, name="LQ C", category=RoomTypeEnum.CAPACITY, size=9)
+    host = await _dweller(async_session, vault, room=room_a, happiness=90, status="RESTING")
+    mover = await _dweller(async_session, vault, happiness=5, status="IDLE", room_id=room_a.id)
+    next_seeker = await _dweller(async_session, vault, happiness=6, status="IDLE", room_id=None)
+    rel = await relationship_service.get_or_create_relationship(async_session, host.id, next_seeker.id)
+    rel.affinity = 50  # a real pull toward the freed room A
+    async_session.add(rel)
+    await async_session.commit()
+
+    stats = await process_seeking(async_session, vault.id)
+
+    assert stats["moved"] == 2
+    await finish_seeking(async_session, vault.id)
+    await async_session.refresh(mover)
+    await async_session.refresh(next_seeker)
+    assert mover.room_id == room_c.id
+    # The affinity pull wins only because A's freed slot is visible in this batch's scan.
+    assert next_seeker.room_id == room_a.id
+
+
+async def test_production_room_apprentice_does_not_consume_worker_slot(async_session, vault, dweller, monkeypatch):
+    """A production room's apprentice sits outside worker capacity, so a seeking adult still fits."""
+    _enable(monkeypatch, seeking_happiness_threshold=40)
+    _retire_fixture_dweller(dweller)
+    room = await _room(
+        async_session, vault, name="Diner", category=RoomTypeEnum.PRODUCTION, ability=SPECIALEnum.CHARISMA, size=3
+    )  # capacity 2
+    await _dweller(async_session, vault, room=room, happiness=90, status="RESTING")  # real worker
+    apprentice = await _dweller(
+        async_session, vault, room=room, happiness=90, status="RESTING", age_group=AgeGroupEnum.TEEN
+    )
+    apprentice.apprentice_started_at = utcnow()
+    apprentice.apprentice_stat = SPECIALEnum.CHARISMA
+    async_session.add(apprentice)
+    seeker = await _dweller(async_session, vault, happiness=10, status="IDLE", room_id=None)
+    await async_session.commit()
+
+    stats = await process_seeking(async_session, vault.id)
+
+    assert stats["moved"] == 1
+    await finish_seeking(async_session, vault.id)
+    await async_session.refresh(seeker)
+    assert seeker.room_id == room.id
+
+
+async def test_cooldowns_are_vault_scoped(async_session, vault, dweller, monkeypatch):
+    """Vault B's ticks must not clear (or modify) vault A's cooldown; A's own tick decrements it."""
+    from app.schemas.vault import VaultCreateWithUserID
+
+    _enable(monkeypatch, seeking_cooldown_ticks=5)
+    _retire_fixture_dweller(dweller)
+    room = await _room(async_session, vault, **_LQ, size=6)
+    seeker = await _dweller(async_session, vault, happiness=10, status="IDLE", room_id=None)
+    # A second vault: the game loop runs many vaults through one process_seeking age step.
+    vault_b = await crud.vault.create(
+        async_session,
+        obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=vault.user_id),
+    )
+    await async_session.commit()
+
+    stats = await process_seeking(async_session, vault.id)
+    assert stats["moved"] == 1
+    await finish_seeking(async_session, vault.id)
+    assert cooldown_remaining(vault.id, seeker.id) == 5
+
+    for _ in range(3):
+        await process_seeking(async_session, vault_b.id)
+
+    assert cooldown_remaining(vault.id, seeker.id) == 5
+    assert cooldown_remaining(vault_b.id, seeker.id) == 0
+
+    # A's next tick ages its own entry down.
+    await process_seeking(async_session, vault.id)
+    assert cooldown_remaining(vault.id, seeker.id) == 4
+
+
+async def test_finish_seeking_commits_move_then_sets_cooldown(async_session, vault, dweller, monkeypatch):
+    """Moves only become durable (and cooldown-assigned) once finish_seeking commits."""
+    _enable(monkeypatch, seeking_cooldown_ticks=3)
+    _retire_fixture_dweller(dweller)
+    room = await _room(async_session, vault, **_LQ, size=6)
+    seeker = await _dweller(async_session, vault, happiness=10, status="IDLE", room_id=None)
+    await async_session.commit()
+
+    stats = await process_seeking(async_session, vault.id)
+    assert stats["moved"] == 1
+    assert cooldown_remaining(vault.id, seeker.id) == 0  # not yet applied before the commit
+
+    await finish_seeking(async_session, vault.id)
+
+    assert cooldown_remaining(vault.id, seeker.id) == 3
+    await async_session.refresh(seeker)
+    assert seeker.room_id == room.id
+
+
+async def test_failed_finish_seeking_commit_leaves_no_cooldown(async_session, vault, dweller, monkeypatch):
+    """A failed commit consumes the parked ids but must not leave a phantom cooldown."""
+    _enable(monkeypatch, seeking_cooldown_ticks=3)
+    _retire_fixture_dweller(dweller)
+    await _room(async_session, vault, **_LQ, size=6)
+    seeker = await _dweller(async_session, vault, happiness=10, status="IDLE", room_id=None)
+    await async_session.commit()
+
+    stats = await process_seeking(async_session, vault.id)
+    assert stats["moved"] == 1
+
+    monkeypatch.setattr(async_session, "commit", AsyncMock(side_effect=SQLAlchemyError("boom")))
+    with pytest.raises(SQLAlchemyError):
+        await finish_seeking(async_session, vault.id)
+
+    assert cooldown_remaining(vault.id, seeker.id) == 0
 
 
 async def test_seeking_move_lands_in_same_tick_ambient_journal(async_session, vault, dweller, monkeypatch):
@@ -198,6 +363,7 @@ async def test_seeking_move_lands_in_same_tick_ambient_journal(async_session, va
 
     stats = await process_seeking(async_session, vault.id)
     assert stats["moved"] == 1
+    await finish_seeking(async_session, vault.id)
     await async_session.refresh(seeker)
     assert seeker.room_id == room.id
 

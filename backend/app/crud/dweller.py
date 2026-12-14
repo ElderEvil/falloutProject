@@ -612,12 +612,18 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         return list((await db_session.execute(query)).scalars().all())
 
     async def get_room_occupancy(self, db_session: AsyncSession, vault_id: UUID) -> list[Row]:
-        """One (room_id, dweller_id) row per living assigned dweller.
+        """One (room_id, dweller_id, is_apprentice) row per living assigned dweller.
 
         The candidate-room capacity scan reads this once per tick instead of one count per room;
-        the room column matches ``count_in_room`` semantics (apprentices included, they sleep there too).
+        ``is_apprentice`` mirrors ``count_in_room``'s ``include_apprentices`` rule so the scan can
+        exclude apprentices from a production room's worker capacity while still scoring affinity
+        on every occupant.
         """
-        query = select(col(self.model.room_id), col(self.model.id)).where(
+        query = select(
+            col(self.model.room_id),
+            col(self.model.id),
+            col(self.model.apprentice_started_at).is_not(None).label("is_apprentice"),
+        ).where(
             *self._living_conditions(vault_id), col(self.model.room_id).is_not(None)
         )
         return (await db_session.execute(query)).all()

@@ -238,6 +238,10 @@ class GameLoopService:
         # co-location grouping and the ambient journal.
         with tick_phase("seeking"):
             results["updates"]["seeking"] = await seeking_tick.process_seeking(db_session, vault_id)
+            # The seeking moves flush into the shared tick transaction; a later recoverable phase
+            # (storage, vitals, arena) rolls that back and would silently undo them. Commit here,
+            # as radio does, and let finish_seeking apply cooldowns only once the commit succeeds.
+            await seeking_tick.finish_seeking(db_session, vault_id)
 
         with tick_phase("apprenticeships"):
             results["updates"]["apprenticeships"] = await self._process_apprenticeships(db_session, vault_id)

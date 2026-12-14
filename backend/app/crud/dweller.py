@@ -592,6 +592,36 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         result = await db_session.execute(select(func.count(self.model.id)).where(and_(*conditions)))
         return int(result.scalar_one())
 
+    async def get_seek_candidates(
+        self,
+        db_session: AsyncSession,
+        vault_id: UUID,
+        *,
+        statuses: Sequence[DwellerStatusEnum],
+        max_happiness: int,
+    ) -> Sequence[Dweller]:
+        """Living dwellers in the given statuses at or below the happiness threshold (seeking pool)."""
+        query = (
+            self._vault_query(vault_id, *self._living_conditions())
+            .where(
+                col(self.model.status).in_(statuses),
+                col(self.model.happiness) <= max_happiness,
+            )
+            .order_by(col(self.model.happiness).asc())
+        )
+        return list((await db_session.execute(query)).scalars().all())
+
+    async def get_room_occupancy(self, db_session: AsyncSession, vault_id: UUID) -> list[Row]:
+        """One (room_id, dweller_id) row per living assigned dweller.
+
+        The candidate-room capacity scan reads this once per tick instead of one count per room;
+        the room column matches ``count_in_room`` semantics (apprentices included, they sleep there too).
+        """
+        query = select(col(self.model.room_id), col(self.model.id)).where(
+            *self._living_conditions(vault_id), col(self.model.room_id).is_not(None)
+        )
+        return (await db_session.execute(query)).all()
+
     async def get_unassigned_adults(
         self, db_session: AsyncSession, vault_id: UUID, age_group: AgeGroupEnum | None = None
     ) -> Sequence[Dweller]:

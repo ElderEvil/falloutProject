@@ -1399,6 +1399,22 @@ class FeatureConfig(BaseSettings):
             "'Wasteland Site' archetype so it can be dispatched. Off keeps such places narrative-only."
         ),
     )
+    dweller_room_seeking: bool = Field(
+        default=False,
+        description=(
+            "Unhappy idle/resting dwellers autonomously move toward company each tick. Ships dark until "
+            "the first playtest wave; the tuning knobs stay live without it."
+        ),
+    )
+    seeking_happiness_threshold: int = Field(
+        default=40, ge=0, le=100, description="Dwellers at or below this happiness seek company"
+    )
+    seeking_cooldown_ticks: int = Field(
+        default=10, ge=0, description="Ticks a dweller waits after a seeking move before seeking again"
+    )
+    seeking_max_moves_per_tick: int = Field(
+        default=5, ge=1, description="Most seeking moves a single vault tick performs"
+    )
 
 
 class ExitConfig(BaseSettings):

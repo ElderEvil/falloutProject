@@ -22,6 +22,11 @@ class CRUDSocialEvent:
     """CRUD operations for ambient social journal rows."""
 
     @staticmethod
+    async def get(db_session: AsyncSession, event_id: UUID) -> SocialEvent | None:
+        """Load one journal row by id; None when it has been swept or never existed."""
+        return await db_session.get(SocialEvent, event_id)
+
+    @staticmethod
     async def create(
         db_session: AsyncSession,
         *,

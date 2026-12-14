@@ -2,7 +2,7 @@
 
 from pydantic_ai import Agent, RunContext
 
-from app.agents.deps import BackstoryDeps, ExtendBioDeps, VisualAttributesDeps
+from app.agents.deps import BackstoryDeps, ExtendBioDeps, MilestoneLineDeps, VisualAttributesDeps
 from app.core.enums import GenderEnum
 from app.schemas.dweller import DwellerVisualAttributes
 from app.schemas.dweller_ai import DwellerBackstory, ExtendedBio
@@ -132,4 +132,20 @@ def visual_attributes_instructions(ctx: RunContext[VisualAttributesDeps]) -> str
         "Use the available options to create a believable Fallout character appearance. "
         "IMPORTANT: For the 'build' field, use lore-appropriate options based on the dweller's race. "
         "For the 'skin_tone' field, use options appropriate to the dweller's race."
+    )
+
+
+# Social milestone voice-line agent
+milestone_line_agent = Agent(model=model, output_type=str, deps_type=MilestoneLineDeps)
+
+
+@milestone_line_agent.instructions
+def milestone_line_instructions(ctx: RunContext[MilestoneLineDeps]) -> str:
+    return (
+        f"{ctx.deps.dweller1_name} and {ctx.deps.dweller2_name} share {ctx.deps.room_name or 'a room'} "
+        f"and just moved {ctx.deps.direction} ({ctx.deps.kind}). "
+        f"SPECIAL for {ctx.deps.dweller1_name}: {ctx.deps.dweller1_special}. "
+        f"SPECIAL for {ctx.deps.dweller2_name}: {ctx.deps.dweller2_special}. "
+        "Speak ONE line in either dweller's voice. Output the line only — no quotes, "
+        "no stage directions, no commentary, 14 words or fewer."
     )

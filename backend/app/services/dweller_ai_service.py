@@ -1,5 +1,7 @@
 import asyncio
+import json
 import logging
+import time
 from math import ceil
 from typing import Any
 from uuid import UUID
@@ -7,14 +9,19 @@ from uuid import UUID
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.agents.deps import BackstoryDeps, ExtendBioDeps, VisualAttributesDeps
-from app.agents.dweller_agents import backstory_agent, bio_extension_agent, visual_attributes_agent
+from app.agents.deps import BackstoryDeps, ExtendBioDeps, MilestoneLineDeps, VisualAttributesDeps
+from app.agents.dweller_agents import (
+    backstory_agent,
+    bio_extension_agent,
+    milestone_line_agent,
+    visual_attributes_agent,
+)
 from app.core.config import settings
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.llm_interaction import llm_interaction as llm_interaction_crud
-from app.models import User
+from app.models import User, Vault
 from app.models.base import SPECIALModel
-from app.models.dweller import BIO_MAX_CHARS
+from app.models.dweller import BIO_MAX_CHARS, Dweller
 from app.options.races import RaceOption, passes_as_human, race_of
 from app.schemas.dweller import DwellerReadFull, DwellerUpdate, DwellerVisualAttributes
 from app.schemas.llm_interaction import LLMInteractionCreate
@@ -45,6 +52,22 @@ from app.utils.voice_cast import ResolvedVoice, cast_cache_key, conditions_for, 
 logger = logging.getLogger(__name__)
 
 BIO_MAX_LENGTH = 900
+
+#: How long a generated (pair, kind) line is kept, so a re-transition does not re-pay tokens.
+VOICE_LINE_MEMO_TTL_SECONDS = 24 * 3600
+
+
+def _pair_id_key(first: UUID, second: UUID) -> str:
+    """Stable pair key: the two dweller ids ordered, so order never matters."""
+    return "|".join(sorted((str(first), str(second))))
+
+
+def reset_milestone_memo() -> None:
+    """Test hook: forget every voiced (pair, kind) so a suite starts clean."""
+    _VOICE_MEMO.clear()
+
+
+_VOICE_MEMO: dict[tuple[str, str], float] = {}
 
 
 def _require_image_bytes(data: bytes | str) -> bytes:
@@ -730,6 +753,81 @@ class DwellerAIService:
                 text=visual_attributes_input.voice_line_text,
             )
         return dweller_obj
+
+    async def generate_milestone_line(
+        self,
+        db_session: AsyncSession,
+        *,
+        vault_id: UUID,
+        dweller1: Dweller,
+        dweller2: Dweller,
+        kind: str,
+        delta: int,
+        room_name: str,
+    ) -> str | None:
+        """Voice one social milestone transition for a co-located pair.
+
+        Gated behind ``SOCIAL_VOICE_LINES_ENABLED`` plus the kind allowlist, and
+        memoized per (pair, kind) so a re-transition does not re-pay tokens within
+        the TTL. Provider failures are swallowed and return ``None`` — the catalog
+        copy is the product of record; this line is the upgrade on top.
+        """
+        if not settings.SOCIAL_VOICE_LINES_ENABLED:
+            return None
+        if kind not in settings.SOCIAL_VOICE_KINDS:
+            return None
+        memo_key = (_pair_id_key(dweller1.id, dweller2.id), kind)
+        if _VOICE_MEMO.get(memo_key, 0.0) > time.monotonic():
+            return None
+        vault = await db_session.get(Vault, vault_id)
+        if vault is None or vault.user_id is None:
+            return None
+        user = await db_session.get(User, vault.user_id)
+        if user is None:
+            return None
+        try:
+            instructions, prompt_id, instructions_hash = await get_instructions(db_session, "milestone_line")
+            provider, model = await get_provider_model_snapshot(db_session)
+            result = await milestone_line_agent.run(
+                f"Voice this moment between {dweller1.first_name} and {dweller2.first_name}.",
+                deps=MilestoneLineDeps(
+                    dweller1_name=dweller1.first_name,
+                    dweller2_name=dweller2.first_name,
+                    dweller1_special=SPECIALModel.format_special_stats(dweller1),
+                    dweller2_special=SPECIALModel.format_special_stats(dweller2),
+                    kind=kind,
+                    direction="closer together" if delta >= 0 else "apart",
+                    room_name=room_name,
+                ),
+                instructions=instructions,
+            )
+        except (ModelHTTPError, UnexpectedModelBehavior):
+            logger.debug(
+                "Milestone line provider failed for pair %s↔%s; catalog fallback",
+                dweller1.id,
+                dweller2.id,
+                exc_info=True,
+            )
+            return None
+        line = (result.output or "").strip()
+        if not line:
+            return None
+        _VOICE_MEMO[memo_key] = time.monotonic() + VOICE_LINE_MEMO_TTL_SECONDS
+        await self._record_llm_interaction(
+            db_session,
+            user=user,
+            parameters=json.dumps({"kind": kind, "delta": delta, "room_name": room_name}),
+            response=line,
+            usage="generate_milestone_line",
+            provider=provider,
+            model=model,
+            prompt_id=prompt_id,
+            instructions_hash=instructions_hash,
+            instructions=instructions,
+            result=result,
+            agent_name="milestone_line",
+        )
+        return line
 
     def _has_substantial_visual_attributes(self, visual_attributes: dict | None) -> bool:
         """Check if visual_attributes has meaningful content beyond identity defaults."""

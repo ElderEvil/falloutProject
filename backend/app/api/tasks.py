@@ -13,6 +13,7 @@ import dramatiq
 import periodiq
 from dramatiq.middleware import CurrentMessage
 from redis.asyncio import Redis
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 import app.api.arena_tasks  # ruff: ignore[unused-import] - registers the arena_tick watchdog cron
 import app.api.combat_zone_tasks  # ruff: ignore[unused-import] - registers the combat_zone_tick cron
@@ -22,6 +23,7 @@ from app.core.async_runtime import run_async
 from app.core.config import settings
 from app.core.event_bus import event_bus
 from app.core.game_config import game_config
+from app.core.stream_manager import sse_manager
 from app.core.tick_chain import claim_tick_chain
 from app.core.tick_profiling import (
     TickProfile,
@@ -452,6 +454,82 @@ def cleanup_old_records():
     else:
         logger.info(f"Cleanup completed: {result}")
         return result
+
+
+async def _run_generate_social_voice_line(session: AsyncSession, event_id: UUID) -> None:
+    """Generate and store one journal transition's voice line, then surface it on the tick stream.
+
+    Idempotent: a row that already carries a ``voice_line`` is skipped. Never raises:
+    the catalog copy is the product of record, so a missing dweller, a silent kind or
+    an SSE publish failure all degrade to a no-op here.
+    """
+    from app.crud.dweller import dweller as dweller_crud
+    from app.crud.social_event import social_event_crud
+    from app.services.dweller_ai_service import dweller_ai
+
+    try:
+        event = await social_event_crud.get(session, event_id)
+        if event is None or event.voice_line:
+            return
+        if event.kind not in settings.SOCIAL_VOICE_KINDS:
+            return
+        dweller1 = await dweller_crud.get(session, event.dweller_1_id)
+        dweller2 = await dweller_crud.get(session, event.dweller_2_id)
+        if dweller1 is None or dweller2 is None:
+            return
+        room_name = ""
+        if event.room_id:
+            from app.models import Room
+
+            room = await session.get(Room, event.room_id)
+            room_name = room.name if room else ""
+        line = await dweller_ai.generate_milestone_line(
+            session,
+            vault_id=event.vault_id,
+            dweller1=dweller1,
+            dweller2=dweller2,
+            kind=event.kind,
+            delta=event.delta,
+            room_name=room_name,
+        )
+        if not line:
+            return
+        event.voice_line = line
+        session.add(event)
+        await session.commit()
+    except Exception:
+        logger.exception("Milestone line generation failed for event %s", event_id)
+        return
+    try:
+        await sse_manager.publish(
+            event.vault_id,
+            "game_ticks",
+            {
+                "type": "voice_line",
+                "event_id": str(event.id),
+                "vault_id": str(event.vault_id),
+                "dweller_1_id": str(event.dweller_1_id),
+                "dweller_2_id": str(event.dweller_2_id),
+                "kind": event.kind,
+                "line": line,
+            },
+        )
+    except Exception:
+        logger.exception("Failed to publish voice_line SSE for event %s", event.id)
+
+
+@dramatiq.actor(actor_name="generate_social_voice_line", max_retries=1)
+def generate_social_voice_line(event_id: str) -> None:
+    """Generate a dweller-voice line for one allowed social-event transition (best-effort)."""
+
+    async def run() -> None:
+        async with task_session() as session:
+            await _run_generate_social_voice_line(session, UUID(event_id))
+
+    try:
+        run_async(run())
+    except Exception:
+        logger.exception("generate_social_voice_line failed for event %s", event_id)
 
 
 # Periodiq schedule; run with: periodiq app.core.dramatiq app.api.tasks

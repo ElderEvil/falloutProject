@@ -9691,6 +9691,8 @@ export interface components {
             vault_diplomacy: boolean;
             /** Combat Zone */
             combat_zone: boolean;
+            /** Dweller Room Seeking */
+            dweller_room_seeking: boolean;
         };
         /**
          * GameBalanceResponse

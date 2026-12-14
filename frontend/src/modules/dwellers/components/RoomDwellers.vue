@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import type { DwellerShort } from '../models/dweller'
@@ -15,6 +15,12 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
 import { hasTension } from '@/modules/social/models/relationship'
+import SocialBubble from '@/modules/social/components/SocialBubble.vue'
+import {
+  BUBBLE_HOLD_MS,
+  useSocialBubbles,
+  type SocialBubbleEvent,
+} from '@/modules/social/composables/useSocialBubbles'
 import {
   ambientLine,
   toneVar,
@@ -131,6 +137,25 @@ watch(
   { immediate: true }
 )
 
+// Socialization bubbles: claim the next queued moment whose pair sits in this
+// room, show it for its hold, then free the band for the one behind it.
+const { queue: bubbleQueue } = useSocialBubbles()
+const shownBubble = ref<SocialBubbleEvent | null>(null)
+const roomMemberIds = computed(() => new Set(roomDwellers.value.map((dweller) => dweller.id)))
+let bubbleTimer: ReturnType<typeof setTimeout> | null = null
+
+watch([bubbleQueue, roomMemberIds], ([events, members]) => {
+  if (shownBubble.value) return
+  const index = events.findIndex(
+    (event) => members.has(event.dweller1Id) && members.has(event.dweller2Id)
+  )
+  if (index === -1) return
+  shownBubble.value = events.splice(index, 1)[0]
+  bubbleTimer = setTimeout(() => {
+    shownBubble.value = null
+  }, BUBBLE_HOLD_MS)
+})
+
 const failedPetImages = reactive(new Set<string>())
 const petImageUrl = (pet: NonNullable<DwellerShort['pet']>): string | null =>
   getStaticImageUrl(pet.image_url)
@@ -228,6 +253,13 @@ const handleDragEnd = () => {
       <Icon icon="mdi:alert-outline" class="tension-chip-icon" :ariaHidden="true" />
       TENSION
     </RouterLink>
+    <SocialBubble
+      v-if="shownBubble"
+      :key="shownBubble.id"
+      :text="shownBubble.text"
+      :tone="shownBubble.tone"
+      @dismiss="shownBubble = null"
+    />
     <span
       v-if="ambientChip"
       class="ambient-chip"

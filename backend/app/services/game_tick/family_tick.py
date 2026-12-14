@@ -60,17 +60,22 @@ def _should_enqueue_voice_line(kind: str | None) -> bool:
     )
 
 
-def _enqueue_voice_line(event_id: UUID) -> None:
-    """Best-effort enqueue, delayed past the tick's commit.
+_pending_voice_events: dict[UUID, list[UUID]] = {}
 
-    The journal row is created in the vault tick's session but committed only at the end
-    of the tick, so an immediate consumer would read a row that does not exist yet and
-    silently skip the line. The delay lets the commit land first; the actor stays a
-    silent no-op if anything else goes missing later.
+
+def _queue_voice_event(vault_id: UUID, event_id: UUID) -> None:
+    """Record a journal transition whose line should be generated after this tick commits.
+
+    The service layer must not import ``app.api``, and the row does not exist for other
+    sessions until the tick commits, so the API-layer tick entrypoint drains this and
+    dispatches the actor after the commit.
     """
-    from app.api.tasks import generate_social_voice_line
+    _pending_voice_events.setdefault(vault_id, []).append(event_id)
 
-    generate_social_voice_line.send_with_options(args=(str(event_id),), delay=5000)
+
+def drain_pending_voice_events(vault_id: UUID) -> list[UUID]:
+    """Pop the voice-line event ids a tick recorded; the caller owns dispatching them."""
+    return _pending_voice_events.pop(vault_id, [])
 
 
 def social_sweep_due() -> bool:
@@ -361,7 +366,7 @@ async def record_ambient_events(
             room_id=dweller1.room_id if dweller1 else None,
         )
         if _should_enqueue_voice_line(kind):
-            _enqueue_voice_line(last_events[pair].id)
+            _queue_voice_event(vault_id, last_events[pair].id)
         written += 1
     return written
 

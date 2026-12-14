@@ -24,7 +24,9 @@ from app.tests.factory.dwellers import create_fake_dweller
 @pytest.fixture(autouse=True)
 def _voice_cleanup():
     reset_milestone_memo()
+    family_tick._pending_voice_events.clear()
     yield
+    family_tick._pending_voice_events.clear()
     reset_milestone_memo()
 
 
@@ -224,8 +226,6 @@ async def test_allowable_kind_fires_enqueue(async_session, vault, monkeypatch):
     async_session.add(rel)
     await async_session.commit()
 
-    sent: list[UUID] = []
-    monkeypatch.setattr(family_tick, "_enqueue_voice_line", lambda eid: sent.append(eid))
     last_events = {}
     await family_tick.record_ambient_events(
         async_session,
@@ -236,7 +236,9 @@ async def test_allowable_kind_fires_enqueue(async_session, vault, monkeypatch):
     )
 
     pair = canonical_pair(d1.id, d2.id)
-    assert sent == [last_events[pair].id]
+    assert family_tick.drain_pending_voice_events(vault.id) == [last_events[pair].id]
+    # Drained ids are consumed: a second drain finds nothing to re-dispatch.
+    assert family_tick.drain_pending_voice_events(vault.id) == []
 
 
 async def test_flag_off_skips_enqueue(async_session, vault, monkeypatch):
@@ -248,8 +250,6 @@ async def test_flag_off_skips_enqueue(async_session, vault, monkeypatch):
     async_session.add(rel)
     await async_session.commit()
 
-    sent: list[UUID] = []
-    monkeypatch.setattr(family_tick, "_enqueue_voice_line", lambda eid: sent.append(eid))
     await family_tick.record_ambient_events(
         async_session,
         vault.id,
@@ -258,7 +258,7 @@ async def test_flag_off_skips_enqueue(async_session, vault, monkeypatch):
         {d1.id: d1, d2.id: d2},
     )
 
-    assert sent == []
+    assert family_tick.drain_pending_voice_events(vault.id) == []
 
 
 async def test_silent_kind_skips_enqueue(async_session, vault, monkeypatch):
@@ -271,8 +271,6 @@ async def test_silent_kind_skips_enqueue(async_session, vault, monkeypatch):
     async_session.add(rel)
     await async_session.commit()
 
-    sent: list[UUID] = []
-    monkeypatch.setattr(family_tick, "_enqueue_voice_line", lambda eid: sent.append(eid))
     await family_tick.record_ambient_events(
         async_session,
         vault.id,
@@ -281,30 +279,21 @@ async def test_silent_kind_skips_enqueue(async_session, vault, monkeypatch):
         {d1.id: d1, d2.id: d2},
     )
 
-    assert sent == []
+    assert family_tick.drain_pending_voice_events(vault.id) == []
 
 
-def test_enqueue_waits_for_the_vault_commit(monkeypatch):
-    """The row is committed only at the end of the vault tick, so the enqueue must be delayed.
+def test_pending_events_are_drained_once():
+    """A recorded id is popped by the first drain; the API layer dispatches from there.
 
-    An immediate consumer reads a row that does not exist yet and silently skips the line;
-    the delay lets the tick commit land first.
+    The row is uncommitted during the tick and services may not import ``app.api``, so the
+    dispatch belongs to the API-layer entrypoint after the commit — never re-drained twice.
     """
-    from app.api import tasks
+    vault_id = uuid4()
+    first, second = uuid4(), uuid4()
+    family_tick._pending_voice_events.setdefault(vault_id, []).extend([first, second])
 
-    calls: list[dict] = []
-
-    class _Actor:
-        def send_with_options(self, *, args, delay):
-            calls.append({"args": args, "delay": delay})
-
-    monkeypatch.setattr(tasks, "generate_social_voice_line", _Actor())
-    event_id = uuid4()
-
-    family_tick._enqueue_voice_line(event_id)
-
-    assert calls == [{"args": (str(event_id),), "delay": 5000}]
-    assert calls[0]["delay"] >= 3000, "delay must exceed typical vault tick duration"
+    assert family_tick.drain_pending_voice_events(vault_id) == [first, second]
+    assert family_tick.drain_pending_voice_events(vault_id) == []
 
 
 # ── T3: the actor ──────────────────────────────────────────────────────────

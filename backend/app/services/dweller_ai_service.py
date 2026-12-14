@@ -19,7 +19,9 @@ from app.agents.dweller_agents import (
 from app.core.config import settings
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.llm_interaction import llm_interaction as llm_interaction_crud
-from app.models import User, Vault
+from app.crud.user import user as user_crud
+from app.crud.vault import vault as vault_crud
+from app.models import User
 from app.models.base import SPECIALModel
 from app.models.dweller import BIO_MAX_CHARS, Dweller
 from app.options.races import RaceOption, passes_as_human, race_of
@@ -779,10 +781,10 @@ class DwellerAIService:
         memo_key = (_pair_id_key(dweller1.id, dweller2.id), kind)
         if _VOICE_MEMO.get(memo_key, 0.0) > time.monotonic():
             return None
-        vault = await db_session.get(Vault, vault_id)
+        vault = await vault_crud.get(db_session, vault_id)
         if vault is None or vault.user_id is None:
             return None
-        user = await db_session.get(User, vault.user_id)
+        user = await user_crud.get(db_session, vault.user_id)
         if user is None:
             return None
         try:

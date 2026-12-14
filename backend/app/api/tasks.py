@@ -38,6 +38,7 @@ from app.models.vault import Vault
 from app.services.cleanup_service import cleanup_service
 from app.services.family.death_service import death_service
 from app.services.game_loop_service import game_loop_service
+from app.services.game_tick.family_tick import drain_pending_voice_events
 from app.services.game_tick.guard import recover_session
 from app.services.game_tick.tick_results import VaultTickResult
 from app.utils.exceptions import ResourceNotFoundException
@@ -204,7 +205,12 @@ async def _run_vault_tick(vault_id: str, tick_id: str | None) -> VaultTickResult
             await session.connection()
             profile.add("engine_session", (time.perf_counter() - engine_started) * 1000)
         with tick_phase("service"):
-            return await game_loop_service.process_vault_tick(session, UUID(vault_id), tick_id)
+            result = await game_loop_service.process_vault_tick(session, UUID(vault_id), tick_id)
+    # The journal row is committed by now. Services may not import this layer, so the tick
+    # records voice-line ids and the actor dispatch happens here, after the commit.
+    for event_id in drain_pending_voice_events(UUID(vault_id)):
+        generate_social_voice_line.send(str(event_id))
+    return result
 
 
 async def _process_vault_tick_async(vault_id: str, redis: Redis, tick_id: str | None = None) -> VaultTickResult:

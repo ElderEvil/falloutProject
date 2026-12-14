@@ -122,6 +122,7 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
             "shares_room": False,
             "ambient_kind": None,
             "ambient_last_kind": "friction",
+            "ambient_line": None,
             "ambient_last_at": datetime.now(UTC),
         },
     )

@@ -17,7 +17,7 @@ describe('Production room preview', () => {
     ['Science Lab', 'science-lab'],
   ])('keeps %s aligned and shows effects only while operating', async (name, slug) => {
     const wrapper = mount(ProductionRoomPreview)
-    await wrapper.get('input').setValue(true)
+    await wrapper.get('[data-slot="switch"]').trigger('click')
     const select = (label: string) =>
       wrapper
         .findAll('button')

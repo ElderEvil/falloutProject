@@ -7,6 +7,7 @@ import WaterFlow from '../components/WaterFlow.vue'
 import LabEquipment from '../components/LabEquipment.vue'
 import DinerService from '../components/DinerService.vue'
 import { Button } from '@/core/components/ui/button'
+import { Switch } from '@/core/components/ui/switch'
 import { productionLayouts, rooms, sizes, tiers, type RoomArt } from '../models/productionLayouts'
 
 const initial = new URLSearchParams(window.location.search).get('room')
@@ -154,8 +155,12 @@ watch([room, tier, size, mode], () => {
           >{{ option }}</Button
         >
       </div>
-      <label class="flex cursor-pointer items-center gap-2 text-sm">
-        <input v-model="showFloor" class="accent-theme-primary" type="checkbox" />
+      <label class="flex items-center gap-2 text-sm">
+        <Switch
+          :checked="showFloor"
+          aria-label="Show floor reference"
+          @update:checked="showFloor = $event"
+        />
         Show floor reference
       </label>
     </header>

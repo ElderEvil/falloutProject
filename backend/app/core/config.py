@@ -244,6 +244,13 @@ class Settings(BaseSettings):
     SOCIAL_EVENTS_ENABLED: bool = True
     SOCIAL_EVENT_RETENTION_DAYS: int = Field(default=7, ge=1)
 
+    # Tier 3: LLM-voiced lines for social milestone transitions (dark). When on, the
+    # tick writer enqueues one background generation per allowed kind; the frontend
+    # prefers the voiced line and falls back to the catalog copy until it lands.
+    SOCIAL_VOICE_LINES_ENABLED: bool = False
+    # Kinds the LLM may voice. Silent kinds (quiet_company/awkward/null) never cost tokens.
+    SOCIAL_VOICE_KINDS: list[str] = ["bonding", "romance", "friction", "rivalry", "feud"]
+
     # Crafting is wall-clock-driven (``advance_orders`` only detects completion), so the checker can run every Nth
     # tick without changing completion times.
     CRAFTING_ADVANCE_EVERY_N_TICKS: int = Field(default=5, ge=1)

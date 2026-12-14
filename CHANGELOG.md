@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.112.0 (2026-12-14)
+
+### Features
+
+* **social:** ambient social tier 1 — persisted event journal ([#1856](https://github.com/ElderEvil/falloutProject/issues/1856)) 60997d4, closes #1855
+
 ## 3.111.0 (2026-12-14)
 
 ### Features

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.113.0 (2026-12-14)
+
+### Features
+
+* **social:** surface last-seen ambient cues on relationship cards ([#1859](https://github.com/ElderEvil/falloutProject/issues/1859)) af6b62e, closes #1855
+
 ## 3.112.0 (2026-12-14)
 
 ### Features

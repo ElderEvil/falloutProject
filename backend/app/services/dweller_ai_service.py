@@ -804,11 +804,14 @@ class DwellerAIService:
                 ),
                 instructions=instructions,
             )
-        except ModelHTTPError, UnexpectedModelBehavior:
+        except (ModelHTTPError, UnexpectedModelBehavior) as exc:
+            # The `as exc` binding is load-bearing: ruff-format 0.17.x corrupts a
+            # tuple-except that has no binding into the Python 2 form and breaks the file.
             logger.debug(
-                "Milestone line provider failed for pair %s↔%s; catalog fallback",
+                "Milestone line provider failed for pair %s↔%s (%s); catalog fallback",
                 dweller1.id,
                 dweller2.id,
+                exc,
                 exc_info=True,
             )
             return None

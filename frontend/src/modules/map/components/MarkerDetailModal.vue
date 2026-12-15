@@ -179,7 +179,7 @@ const reclearCountdown = computed(() =>
 const lootTableLabel = computed(() => clearState.value?.loot_table ?? '')
 const missingPiece = computed(() => {
   const site = props.location
-  if (!site || !isKnownLocation(site)) return
+  if (!site || !isKnownLocation(site)) return null
   return mapStore.collectibleSets
     .flatMap((set) => set.items ?? [])
     .find((item) => !item.found && item.location_id === site.id)

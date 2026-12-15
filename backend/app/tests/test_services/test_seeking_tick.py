@@ -156,6 +156,35 @@ async def test_seeker_without_affinity_seeks_company_not_the_emptiest_room(
     assert await crud.dweller.count_in_room(async_session, empty.id) == 0
 
 
+async def test_seeker_is_only_ranked_into_rooms_it_may_occupy(async_session, vault, dweller, monkeypatch):
+    """A feral ghoul cannot WORK, so busier production company must not outrank Living Quarters."""
+    _enable(monkeypatch)
+    _retire_fixture_dweller(dweller)
+    diner = await _room(
+        async_session, vault, name="Diner", category=RoomTypeEnum.PRODUCTION, ability=SPECIALEnum.CHARISMA, size=6
+    )
+    quarters = await _room(async_session, vault, **_LQ, size=6)
+    for _ in range(2):
+        await _dweller(async_session, vault, room=diner, happiness=90, status="WORKING")
+    await _dweller(async_session, vault, room=quarters, happiness=90, status="RESTING")
+    feral = await _dweller(
+        async_session,
+        vault,
+        happiness=10,
+        status="IDLE",
+        room_id=None,
+        visual_attributes={"race": "ghoul", "state_of_being": "feral"},
+    )
+    await async_session.commit()
+
+    stats = await process_seeking(async_session, vault.id)
+    await finish_seeking(async_session, vault.id)
+
+    assert stats["moved"] == 1
+    await async_session.refresh(feral)
+    assert feral.room_id == quarters.id
+
+
 async def test_cooldown_blocks_back_to_back_moves(async_session, vault, dweller, monkeypatch):
     _enable(monkeypatch, seeking_cooldown_ticks=2)
     _retire_fixture_dweller(dweller)

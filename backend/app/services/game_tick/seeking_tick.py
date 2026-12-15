@@ -19,10 +19,12 @@ from app.crud import dweller as crud_dweller
 from app.crud import room as crud_room
 from app.crud.relationship import relationship_crud
 from app.services.game_tick.tick_results import SeekingStats
-from app.services.room_assignment_policy import calculate_room_capacity
+from app.services.room_assignment_policy import calculate_room_capacity, room_assignment_action
+from app.utils.dweller_availability import purposeful_action_error
 from app.utils.exceptions import ResourceConflictException, ValidationException
 
 if TYPE_CHECKING:
+    from app.models.dweller import Dweller
     from app.models.room import Room
 
 logger = logging.getLogger(__name__)
@@ -116,7 +118,7 @@ async def process_seeking(db_session: AsyncSession, vault_id: UUID) -> SeekingSt
         if seeker.id in vault_cooldowns:
             stats["skipped_cooldown"] += 1
             continue
-        target = _best_room(seeker.id, affinity_to.get(seeker.id, {}), rooms, occupants_by_room, apprentices_by_room)
+        target = _best_room(seeker, affinity_to.get(seeker.id, {}), rooms, occupants_by_room, apprentices_by_room)
         if target is None:
             stats["skipped_no_capacity"] += 1
             continue
@@ -163,7 +165,7 @@ async def process_seeking(db_session: AsyncSession, vault_id: UUID) -> SeekingSt
 
 
 def _best_room(
-    seeker_id: UUID,
+    seeker: "Dweller",
     affinity: dict[UUID, int],
     rooms: dict[UUID, "Room"],
     occupants_by_room: dict[UUID, list[UUID]],
@@ -172,12 +174,16 @@ def _best_room(
     """Pick the room with the most affinity pull, then the most company, then free capacity; None when full.
 
     Company (occupants other than the seeker) outranks free space so a seeker with no ties drifts
-    toward people instead of into the emptiest room. Capacity mirrors ``count_in_room``'s
+    toward people instead of into the emptiest room. An adult is only ranked into rooms whose action
+    it may take (``validate_room_assignment``'s adult gate), so a feral ghoul is never sent to a
+    WORK room it would be refused. Capacity mirrors ``count_in_room``'s
     worker-slot rule: apprentices sit outside a production room's worker capacity but every other
     room counts all occupants. Affinity scoring still weighs every occupant.
     """
     best: tuple[tuple[int, int, int], UUID] | None = None
     for room_id, room in rooms.items():
+        if seeker.is_mature and purposeful_action_error(seeker, room_assignment_action(room)) is not None:
+            continue
         capacity = calculate_room_capacity(room.size if room.size is not None else room.size_min)
         if capacity <= 0:
             continue
@@ -187,7 +193,7 @@ def _best_room(
         if worker_count >= capacity:
             continue
         pull = sum(affinity.get(occupant, 0) for occupant in occupants)
-        company = sum(1 for occupant in occupants if occupant != seeker_id)
+        company = sum(1 for occupant in occupants if occupant != seeker.id)
         score = (pull, company, capacity - worker_count)
         if best is None or score > best[0]:
             best = (score, room_id)

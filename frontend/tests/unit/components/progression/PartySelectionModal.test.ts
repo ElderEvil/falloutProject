@@ -359,4 +359,52 @@ describe('PartySelectionModal', () => {
     expect(wrapper.find('[data-slot="badge"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Just some flavour text')
   })
+
+  describe('quest outlook', () => {
+    const fighter = (combatPower: number) =>
+      ({ ...questRoster[0], combat_power: combatPower }) as DwellerShort
+    const encounter = { min_party: 1, required_power: 10, complete_power: 13 }
+
+    const mountWithParty = async (
+      party: DwellerShort[],
+      questEncounter: typeof encounter | null
+    ) => {
+      const questStore = useQuestStore()
+      vi.spyOn(questStore, 'getEligibleDwellers').mockResolvedValue(clearedForQuest)
+      const wrapper = mount(PartySelectionModal, {
+        props: {
+          modelValue: false,
+          quest: { id: 'quest-1', title: 'Raid', encounter: questEncounter } as VaultQuest,
+          vaultId: 'vault-1',
+          dwellers: party,
+          currentParty: party,
+        },
+        global: { stubs: { Teleport: { template: '<div><slot /></div>' } } },
+      })
+      await wrapper.setProps({ modelValue: true })
+      await flushPromises()
+      return wrapper
+    }
+
+    // Only a clean band completes a quest, so anything below the clean line reads as a failure.
+    it.each([
+      [13, 'CLEAN', 'Expected to succeed'],
+      [11, 'COSTLY', 'the quest fails and the party comes home injured'],
+      [4, 'REPELLED', 'the quest fails and the party comes home badly hurt'],
+    ])('reads a party of power %s as %s', async (power, band, message) => {
+      const text = (await mountWithParty([fighter(power)], encounter)).text()
+
+      expect(text).toContain('QUEST OUTLOOK')
+      expect(text).toContain(`${band} — `)
+      expect(text).toContain(message)
+      expect(text).toContain('Succeeds at ~13')
+      expect(text).not.toContain('Required')
+    })
+
+    it('stays hidden for a quest that cannot fail on strength', async () => {
+      const wrapper = await mountWithParty([fighter(1)], null)
+
+      expect(wrapper.text()).not.toContain('QUEST OUTLOOK')
+    })
+  })
 })

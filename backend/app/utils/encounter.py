@@ -1,8 +1,10 @@
 """Deterministic danger bands for map clearance (no RNG)."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Any, Protocol
 
-from app.core.enums import EncounterBand
+from app.core.enums import EncounterBand, RequirementType
 from app.core.game_config import game_config
 
 BASELINE_SPECIAL = 5
@@ -63,3 +65,26 @@ def quest_profile(ref_level: int, min_party: int) -> EncounterProfile:
         required_power=budget,
         complete_power=budget * game_config.exploration.dispatch.complete_mult,
     )
+
+
+class _Requirement(Protocol):
+    requirement_type: Any
+    requirement_data: dict[str, Any]
+    is_mandatory: bool
+
+
+def quest_encounter_profile(
+    category: str | None, chain_id: str | None, chain_order: int | None, requirements: Iterable[_Requirement]
+) -> EncounterProfile | None:
+    """The profile a combat quest resolves against: its hardest mandatory level requirement.
+
+    None for non-combat quests, the training opener and quests without a level requirement; those never fail.
+    """
+    if category != "combat" or (chain_id == "vault_tec_training" and chain_order == 1):
+        return None
+    profiles = [
+        quest_profile(int(req.requirement_data.get("level", 1)), int(req.requirement_data.get("count", 1)))
+        for req in requirements
+        if req.requirement_type == RequirementType.LEVEL and req.is_mandatory
+    ]
+    return max(profiles, key=lambda profile: profile.required_power, default=None)

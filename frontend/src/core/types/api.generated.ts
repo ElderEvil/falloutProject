@@ -11958,6 +11958,18 @@ export interface components {
              */
             chain_order: number;
         };
+        /**
+         * QuestEncounterRead
+         * @description Party-power thresholds a combat quest resolves against; only a clean band succeeds.
+         */
+        QuestEncounterRead: {
+            /** Min Party */
+            min_party: number;
+            /** Required Power */
+            required_power: number;
+            /** Complete Power */
+            complete_power: number;
+        };
         /** QuestPartyAssign */
         QuestPartyAssign: {
             /** Dweller Ids */
@@ -12071,6 +12083,8 @@ export interface components {
             quest_requirements?: components["schemas"]["QuestRequirementRead"][] | null;
             /** Quest Rewards */
             quest_rewards?: components["schemas"]["QuestRewardRead"][] | null;
+            /** @description Thresholds the start-time band is computed from, for a party outlook. None means the quest cannot fail on party strength; it can still suffer the baseline mishap. */
+            encounter?: components["schemas"]["QuestEncounterRead"] | null;
             /**
              * Rush Price Bottles
              * @description The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. None means it is not rushable (feature off, no live leg, or a window outside the NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price.

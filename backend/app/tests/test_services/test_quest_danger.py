@@ -82,6 +82,12 @@ async def test_clean_party_completes_a_combat_quest(async_session: AsyncSession,
     quest, link, dweller = await _started_combat_quest(async_session, vault, special=10, level=5)
     assert link.encounter_snapshot is not None
     assert link.encounter_snapshot["band"] == "clean"
+    # The party outlook reads the very thresholds the start snapshot banded against.
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest.id, vault_id=vault.id)
+    snapshot = link.encounter_snapshot
+    assert read.encounter.model_dump() == {
+        key: snapshot[key] for key in ("min_party", "required_power", "complete_power")
+    }
 
     await _arrive(async_session, quest, link, vault)
     await async_session.refresh(dweller)
@@ -113,6 +119,8 @@ async def test_legacy_non_combat_quest_skips_the_band(async_session: AsyncSessio
         async_session, vault, special=1, level=1, quest_category="collection"
     )
     assert link.encounter_snapshot is None
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest.id, vault_id=vault.id)
+    assert read.encounter is None
 
     await _arrive(async_session, quest, link, vault)
 

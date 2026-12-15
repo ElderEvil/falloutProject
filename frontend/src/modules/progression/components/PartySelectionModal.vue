@@ -13,6 +13,8 @@ import { usePartySelection } from '../composables/usePartySelection'
 import PartySlots from './party/PartySlots.vue'
 import AvailableDwellers from './party/AvailableDwellers.vue'
 import SupplySliders from './party/SupplySliders.vue'
+import PartyOutlook from '@/modules/map/components/PartyOutlook.vue'
+import { getClearanceOutlook, sumCombatPower } from '@/modules/map/utils/clearanceOutlook'
 
 interface Props {
   modelValue: boolean
@@ -133,6 +135,41 @@ const selectionBlocker = computed(() => {
   return 'Select a dweller to continue.'
 })
 
+// Combat quests band the party at start exactly like a map clearance, but only CLEAN succeeds.
+const encounter = computed(() => quest?.encounter ?? null)
+const partyPower = computed<number | null>(() => {
+  const powers = selectedDwellers.value.map((dweller) => dweller.combat_power)
+  if (powers.length !== selectedDwellerIds.value.length) return null
+  if (powers.some((power) => typeof power !== 'number' || !Number.isFinite(power))) return null
+  return sumCombatPower(powers as number[])
+})
+const outlook = computed(() => {
+  if (!encounter.value || partyPower.value === null || !selectedDwellerIds.value.length) return null
+  return getClearanceOutlook({
+    partyCount: selectedDwellerIds.value.length,
+    partyPower: partyPower.value,
+    minParty: encounter.value.min_party,
+    requiredPower: encounter.value.required_power,
+    completePower: encounter.value.complete_power,
+  })
+})
+const outlookMessage = computed(() => {
+  switch (outlook.value?.band) {
+    case 'clean':
+      return 'Expected to succeed, though a small chance of a mishap remains.'
+    case 'costly':
+      return 'Too weak: the quest fails and the party comes home injured.'
+    case 'repelled':
+      return 'Far too weak: the quest fails and the party comes home badly hurt.'
+    case 'blocked': {
+      const shortfall = outlook.value.shortfall
+      return `Need ${shortfall} more dweller${shortfall === 1 ? '' : 's'}.`
+    }
+    default:
+      return ''
+  }
+})
+
 const close = () => {
   emit('update:modelValue', false)
 }
@@ -204,6 +241,16 @@ const handleAssignAndStart = () => {
           :selected-count="selectedDwellerIds.length"
           :max-party-size="maxPartySize"
           @remove="toggleDweller"
+        />
+
+        <PartyOutlook
+          v-if="outlook"
+          title="QUEST OUTLOOK"
+          :band="outlook.band"
+          :message="outlookMessage"
+          :party-power="partyPower"
+          :complete-power="encounter?.complete_power ?? null"
+          complete-label="Succeeds at"
         />
 
         <AvailableDwellers

@@ -77,6 +77,11 @@ export function toneFor(kind: AmbientKind): AmbientTone {
   return TONE_BY_KIND[kind]
 }
 
+/** Tone for a possibly-unknown kind string; null when the value is not an ambient kind. */
+export function toneForKind(kind: string | null | undefined): AmbientTone | null {
+  return isAmbientKind(kind) ? toneFor(kind) : null
+}
+
 const TONE_VAR: Record<AmbientTone, string> = {
   positive: 'var(--color-theme-primary)',
   warning: 'var(--color-warning)',
@@ -130,6 +135,22 @@ export function ambientLine(relationship: Relationship): AmbientLine | null {
   const variants = AMBIENT_LINES[kind]
   const index = hashPair(relationship.dweller_1_id, relationship.dweller_2_id) % variants.length
   return { kind, text: variants[index]!, tone: toneFor(kind) }
+}
+
+/**
+ * The line a pair reads as, preferring the LLM-voiced `ambient_line` when the newest
+ * journal row describes the pair's current kind, and falling back to the catalog copy
+ * otherwise (e.g. `initiate_romance` changes the kind without writing a journal row).
+ */
+export function bubbleLine(relationship: Relationship): string | null {
+  return voicedLine(relationship) ?? ambientLine(relationship)?.text ?? null
+}
+
+/** The LLM-voiced line, only while the newest journal row still describes the current kind. */
+export function voicedLine(relationship: Relationship): string | null {
+  const voiced = relationship.ambient_line
+  const kind = relationship.ambient_last_kind
+  return voiced && kind != null && kind === relationship.ambient_kind ? voiced : null
 }
 
 /**

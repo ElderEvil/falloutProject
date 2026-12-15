@@ -34,6 +34,7 @@ from app.core.tick_profiling import (
 from app.db.session import task_session
 from app.models.vault import Vault
 from app.services.cleanup_service import cleanup_service
+from app.services.dweller_ai_service import dweller_ai
 from app.services.family.death_service import death_service
 from app.services.game_loop_service import game_loop_service
 from app.services.game_tick.guard import recover_session
@@ -45,6 +46,8 @@ INCIDENT_TICK_CHAIN_KEY: Final = "fallout:incident-tick:chain"
 VAULT_TICK_LOCK_PREFIX: Final = "fallout:vault-tick:"
 VAULT_TICK_LOCK_TTL_SECONDS: Final = game_config.game_loop.tick_interval - 5
 VAULT_TICK_LOCK_RENEW_INTERVAL_SECONDS: Final = 15
+VOICE_LINES_LOCK_PREFIX: Final = "fallout:voice-lines:"
+VOICE_LINES_LOCK_TTL_SECONDS: Final = 300
 VAULT_TICK_LOCK_RELEASE_SCRIPT: Final = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])
@@ -202,7 +205,10 @@ async def _run_vault_tick(vault_id: str, tick_id: str | None) -> VaultTickResult
             await session.connection()
             profile.add("engine_session", (time.perf_counter() - engine_started) * 1000)
         with tick_phase("service"):
-            return await game_loop_service.process_vault_tick(session, UUID(vault_id), tick_id)
+            result = await game_loop_service.process_vault_tick(session, UUID(vault_id), tick_id)
+    # After the tick's commit, so the actor reads the journal rows it wrote.
+    dispatch_vault_voice_lines(UUID(vault_id))
+    return result
 
 
 async def _process_vault_tick_async(vault_id: str, redis: Redis, tick_id: str | None = None) -> VaultTickResult:
@@ -452,6 +458,54 @@ def cleanup_old_records():
     else:
         logger.info(f"Cleanup completed: {result}")
         return result
+
+
+def dispatch_vault_voice_lines(vault_id: UUID) -> None:
+    """Enqueue the vault's voice-line pass; call only after the tick has committed.
+
+    The enqueue failure is the one swallowed error: it must never fail a committed tick, and the
+    next tick re-dispatches while the row is inside the candidate window.
+    """
+    if not settings.SOCIAL_VOICE_LINES_ENABLED:
+        return
+    try:
+        generate_social_voice_lines.send(str(vault_id))
+    except Exception:
+        logger.exception("Failed to enqueue voice-line work for vault %s", vault_id)
+
+
+async def _acquire_voice_lines_lock(redis: Redis, vault_id: str) -> str | None:
+    token = uuid4().hex
+    acquired = await redis.set(f"{VOICE_LINES_LOCK_PREFIX}{vault_id}", token, nx=True, ex=VOICE_LINES_LOCK_TTL_SECONDS)
+    return token if acquired else None
+
+
+async def _release_voice_lines_lock(redis: Redis, vault_id: str, token: str) -> None:
+    await redis.eval(VAULT_TICK_LOCK_RELEASE_SCRIPT, 1, f"{VOICE_LINES_LOCK_PREFIX}{vault_id}", token)
+
+
+async def _generate_social_voice_lines(vault_id: UUID) -> int:
+    """Run one vault's voice pass under a non-blocking lease; TTL covers a slow pass."""
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    try:
+        token = await _acquire_voice_lines_lock(redis, str(vault_id))
+        if token is None:
+            return 0
+        try:
+            async with task_session() as session:
+                return await dweller_ai.voice_vault_lines(session, vault_id)
+        finally:
+            await _release_voice_lines_lock(redis, str(vault_id), token)
+    finally:
+        await redis.aclose()
+
+
+# No retries: provider misses are swallowed in the service and the next tick re-dispatches,
+# so any other error fails this message loudly (dramatiq logs it) instead of being swallowed.
+@dramatiq.actor(actor_name="generate_social_voice_lines", max_retries=0)
+def generate_social_voice_lines(vault_id: str) -> int:
+    """Voice one vault's fresh, unvoiced social-journal transitions (best-effort upgrade)."""
+    return run_async(_generate_social_voice_lines(UUID(vault_id)))
 
 
 # Periodiq schedule; run with: periodiq app.core.dramatiq app.api.tasks

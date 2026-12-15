@@ -3,8 +3,9 @@
  *
  * Watches the relationship store and enqueues a transient bubble whenever a
  * pair's `ambient_kind` changes between reads — a new kind, a different kind,
- * or a kind ending (feud → null reads as the last-seen line). Zero backend
- * change: this rides whatever merge puts the store's rows in front of us.
+ * or a kind ending (feud → null reads as the last-seen line) — and once more when
+ * the worker's voiced line lands for an unchanged kind. This rides whatever merge
+ * puts the store's rows in front of us.
  *
  * State is module-scoped so every room band shares one watcher and one queue;
  * each RoomDwellers instance claims queued bubbles for its own dwellers.
@@ -15,9 +16,11 @@ import { useLocalStorage } from '@vueuse/core'
 import type { Relationship } from '../models/relationship'
 import {
   ambientLine,
+  bubbleLine,
   isAmbientKind,
   lastSeenLine,
-  toneFor,
+  toneForKind,
+  voicedLine,
   type AmbientTone,
 } from '../models/ambient'
 import { useRelationshipStore } from '../stores/relationship'
@@ -41,7 +44,7 @@ export const BUBBLE_HOLD_MS = 4000
 
 let nextId = 0
 let scope: ReturnType<typeof effectScope> | null = null
-const lastKinds = new Map<string, string | null>()
+const lastSeen = new Map<string, { kind: string | null; voiced: string | null }>()
 
 function pairKey(relationship: Relationship): string {
   return [relationship.dweller_1_id, relationship.dweller_2_id].sort().join('|')
@@ -51,35 +54,48 @@ function lineFor(
   relationship: Relationship,
   previous: string | null
 ): { text: string; tone: AmbientTone } | null {
-  const fresh = ambientLine(relationship)
-  if (fresh) return { text: fresh.text, tone: fresh.tone }
+  const ambient = ambientLine(relationship)
+  const text = bubbleLine(relationship)
+  if (text) {
+    // A voiced line carries no tone of its own; borrow the live read's, else the remembered kind.
+    const kind = previous ?? relationship.ambient_last_kind ?? ambient?.kind ?? null
+    return { text, tone: ambient?.tone ?? toneForKind(kind) ?? 'positive' }
+  }
   // The kind just ended (e.g. feud → null): the catalog still speaks through the last-seen line.
   const seen = previous != null ? lastSeenLine(previous, relationship.ambient_last_at) : null
-  return seen ? { text: seen, tone: toneFor(previous as never) } : null
+  return seen ? { text: seen, tone: toneForKind(previous) ?? 'positive' } : null
+}
+
+/** Identity of the voiced line on screen: its journal row's timestamp plus the text. */
+function voicedKey(relationship: Relationship): string | null {
+  const voiced = voicedLine(relationship)
+  return voiced ? `${relationship.ambient_last_at ?? ''}|${voiced}` : null
 }
 
 function diffRelationships(relationships: Relationship[]): void {
   for (const relationship of relationships) {
     const key = pairKey(relationship)
-    const seenBefore = lastKinds.has(key)
-    const previous = lastKinds.get(key) ?? null
+    const before = lastSeen.get(key)
     const kind = relationship.ambient_kind ?? null
-    lastKinds.set(key, kind)
-    // A pair met for the first time is context, not a moment; only changes bubble.
-    if (!seenBefore || kind === previous) continue
-    if (!muted.value && (isAmbientKind(kind) || isAmbientKind(previous))) {
-      const line = lineFor(relationship, previous)
-      if (line) {
-        if (queue.value.length >= MAX_QUEUED) queue.value.shift()
-        queue.value.push({
-          id: ++nextId,
-          dweller1Id: relationship.dweller_1_id,
-          dweller2Id: relationship.dweller_2_id,
-          text: line.text,
-          tone: line.tone,
-        })
-      }
-    }
+    const voiced = voicedKey(relationship)
+    lastSeen.set(key, { kind, voiced })
+    // A pair met for the first time is context, not a moment. A kind change bubbles, and so does a
+    // voiced line landing for an unchanged kind — the worker writes it a tick after the change — once.
+    if (!before || muted.value) continue
+    const previous = before.kind
+    const kindChanged = kind !== previous && (isAmbientKind(kind) || isAmbientKind(previous))
+    const newlyVoiced = kind === previous && voiced !== null && voiced !== before.voiced
+    if (!kindChanged && !newlyVoiced) continue
+    const line = lineFor(relationship, previous)
+    if (!line) continue
+    if (queue.value.length >= MAX_QUEUED) queue.value.shift()
+    queue.value.push({
+      id: ++nextId,
+      dweller1Id: relationship.dweller_1_id,
+      dweller2Id: relationship.dweller_2_id,
+      text: line.text,
+      tone: line.tone,
+    })
   }
 }
 
@@ -114,6 +130,6 @@ export function disposeSocialBubbles(): void {
 /** Test hook: forget every pair and drop the backlog, so a test starts clean. */
 export function resetSocialBubbles(): void {
   queue.value = []
-  lastKinds.clear()
+  lastSeen.clear()
   nextId = 0
 }

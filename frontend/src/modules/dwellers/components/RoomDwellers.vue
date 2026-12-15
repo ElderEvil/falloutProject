@@ -23,6 +23,7 @@ import {
 } from '@/modules/social/composables/useSocialBubbles'
 import {
   ambientLine,
+  bubbleLine,
   toneVar,
   type AmbientKind,
   type AmbientTone,
@@ -125,7 +126,10 @@ const ambientChip = computed<AmbientChip | null>(() => {
       Math.abs(b.relationship.affinity) - Math.abs(a.relationship.affinity)
   )
   const best = pairs[0]
-  return best ? { text: best.line.text, tone: best.line.tone } : null
+  if (!best) return null
+  // The persisted ambient_line (voiced in the worker) when it matches this kind, else catalog copy.
+  const text = bubbleLine(best.relationship)
+  return text ? { text, tone: best.line.tone } : null
 })
 
 // The vault is adopted asynchronously, so retry the one-time load when its id lands.

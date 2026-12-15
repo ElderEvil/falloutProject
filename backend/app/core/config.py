@@ -244,6 +244,13 @@ class Settings(BaseSettings):
     SOCIAL_EVENTS_ENABLED: bool = True
     SOCIAL_EVENT_RETENTION_DAYS: int = Field(default=7, ge=1)
 
+    # Tier 3: LLM-voiced lines for social milestone transitions (dark). When on, the
+    # tick writer enqueues one background generation per allowed kind; the frontend
+    # prefers the voiced line and falls back to the catalog copy until it lands.
+    SOCIAL_VOICE_LINES_ENABLED: bool = False
+    # Kinds the LLM may voice. Silent kinds (quiet_company/awkward/null) never cost tokens.
+    SOCIAL_VOICE_KINDS: list[str] = ["bonding", "romance", "friction", "rivalry", "feud"]
+
     # Crafting is wall-clock-driven (``advance_orders`` only detects completion), so the checker can run every Nth
     # tick without changing completion times.
     CRAFTING_ADVANCE_EVERY_N_TICKS: int = Field(default=5, ge=1)
@@ -419,3 +426,12 @@ def is_allowed_avatar_url(avatar_url: str) -> bool:
 
 
 settings = Settings()
+
+
+def voice_line_kind_allowed(kind: str | None) -> bool:
+    """Whether a journal transition earns an LLM line: dark flag plus the kind allowlist.
+
+    The single answer to that question; the tick writer, the generator and the actor's
+    eligibility check all defer to it so the rule cannot drift between them.
+    """
+    return settings.SOCIAL_VOICE_LINES_ENABLED and kind is not None and kind in settings.SOCIAL_VOICE_KINDS

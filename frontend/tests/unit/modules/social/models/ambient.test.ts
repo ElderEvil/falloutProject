@@ -4,6 +4,7 @@ import {
   AMBIENT_KIND_LABEL,
   AMBIENT_LINES,
   ambientLine,
+  bubbleLine,
   isAmbientKind,
   lastSeenLine,
   relativeTime,
@@ -11,7 +12,12 @@ import {
 } from '@/modules/social/models/ambient'
 import type { Relationship } from '@/modules/social/models/relationship'
 
-const pair = (ambient_kind?: string | null, a = 'dweller-a', b = 'dweller-b'): Relationship => ({
+const pair = (
+  ambient_kind?: string | null,
+  a = 'dweller-a',
+  b = 'dweller-b',
+  ambient_last_kind: string | null = ambient_kind ?? null
+): Relationship => ({
   id: 'rel-1',
   dweller_1_id: a,
   dweller_2_id: b,
@@ -19,6 +25,7 @@ const pair = (ambient_kind?: string | null, a = 'dweller-a', b = 'dweller-b'): R
   affinity: 40,
   shares_room: true,
   ambient_kind,
+  ambient_last_kind,
 })
 
 describe('toneFor', () => {
@@ -88,6 +95,34 @@ describe('ambientLine', () => {
     ['a kind the catalog does not know', pair('picnic')],
   ])('returns null for %s', (_name, relationship) => {
     expect(ambientLine(relationship)).toBeNull()
+  })
+})
+
+describe('bubbleLine', () => {
+  it('prefers the LLM-voiced ambient_line over the catalog copy', () => {
+    const relationship = { ...pair('bonding'), ambient_line: 'Bunks of a feather.' }
+
+    expect(bubbleLine(relationship)).toBe('Bunks of a feather.')
+  })
+
+  it('ignores a voiced line whose journal kind is no longer the current kind', () => {
+    // initiate_romance flips the kind without writing a journal row.
+    const relationship = {
+      ...pair('romance', 'dweller-a', 'dweller-b', 'bonding'),
+      ambient_line: 'Bunks of a feather.',
+    }
+
+    expect(bubbleLine(relationship)).toBe(ambientLine(relationship)!.text)
+  })
+
+  it('falls back to the catalog copy when no line has landed', () => {
+    const relationship = pair('bonding')
+
+    expect(bubbleLine(relationship)).toBe(ambientLine(relationship)!.text)
+  })
+
+  it('returns null when there is neither a line nor a known kind', () => {
+    expect(bubbleLine(pair(null))).toBeNull()
   })
 })
 

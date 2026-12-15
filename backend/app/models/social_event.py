@@ -26,6 +26,8 @@ class SocialEventBase(SQLModel):
     affinity_after: int = Field(default=0)
     # Where they were when it happened, or None if they were apart.
     room_id: UUID | None = Field(default=None, foreign_key="room.id", ondelete="SET NULL", index=True)
+    # Optional LLM-voiced line for this transition; null until the async actor fills it.
+    voice_line: str | None = Field(default=None, sa_column=sa.Column(sa.Text(), nullable=True))
 
 
 class SocialEvent(BaseUUIDModel, SocialEventBase, TimeStampMixin, table=True):

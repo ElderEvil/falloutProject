@@ -53,6 +53,7 @@ class VaultRelationshipRead(RelationshipRead):
     ambient_kind: AmbientKind | None = None
     ambient_last_kind: AmbientKind | None = None
     ambient_last_at: datetime | None = None
+    ambient_line: str | None = None
 
 
 class CompatibilityScore(SQLModel):

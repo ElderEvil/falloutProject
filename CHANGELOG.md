@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.118.1 (2026-12-15)
+
+### Bug Fixes
+
+* **social:** stop the voice-lines actor returning its count ([#1880](https://github.com/ElderEvil/falloutProject/issues/1880)) 13d2256
+
 ## 3.118.0 (2026-12-15)
 
 ### Features

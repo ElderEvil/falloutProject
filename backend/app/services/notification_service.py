@@ -582,9 +582,10 @@ class NotificationService:
         vault_id: UUID,
         quest_id: UUID,
         quest_title: str,
+        scene: str,
         meta_data: dict[str, Any] | None = None,
     ):
-        """Notify user that a quest party has returned and rewards are claimable."""
+        """Notify user that a quest party has returned, telling its scene, and rewards are claimable."""
         return await NotificationService.create_and_send(
             db,
             user_id=user_id,
@@ -592,7 +593,7 @@ class NotificationService:
             notification_type=NotificationType.QUEST_COMPLETE,
             priority=NotificationPriority.HIGH,
             title="Quest Party Returned",
-            message=f"'{quest_title}' party has returned! Rewards are ready to claim.",
+            message=f"'{quest_title}': {scene} Rewards are ready to claim.",
             meta_data={
                 "quest_id": str(quest_id),
                 "vault_id": str(vault_id),

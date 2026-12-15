@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.119.0 (2026-12-15)
+
+### Features
+
+* **quests:** tell a short scene when a quest party comes home ([#1884](https://github.com/ElderEvil/falloutProject/issues/1884)) 55c0668
+
+### Documentation
+
+* archive the finished 3.0 UTC migration and AI layer records ([#1886](https://github.com/ElderEvil/falloutProject/issues/1886)) 524a712
+
 ## 3.118.2 (2026-12-15)
 
 ### Bug Fixes

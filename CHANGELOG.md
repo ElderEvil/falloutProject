@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.120.0 (2026-12-15)
+
+### Features
+
+* **quests:** show the party's outlook before a combat quest starts ([#1889](https://github.com/ElderEvil/falloutProject/issues/1889)) b40b9b6
+
 ## 3.119.0 (2026-12-15)
 
 ### Features

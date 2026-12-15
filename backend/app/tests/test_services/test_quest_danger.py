@@ -1,12 +1,14 @@
 from datetime import timedelta
 
 import pytest
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import DwellerStatusEnum, RequirementType
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
+from app.models.notification import Notification
 from app.models.quest_requirement import QuestRequirement
 from app.models.room import Room
 from app.schemas.quest import QuestCreate
@@ -15,6 +17,7 @@ from app.services.team_service import team_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.rooms import create_overseers_office
 from app.utils.exceptions import ValidationException
+from app.utils.quest_scene import quest_scene
 from app.utils.time import utcnow
 
 SPECIAL = ("strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck")
@@ -207,3 +210,24 @@ async def test_failed_arrival_rolls_back_damage_on_late_commit_failure(
     await async_session.refresh(link)
     assert dweller.health == 100
     assert link.is_reward_ready is False
+
+
+async def _arrival_message(async_session: AsyncSession, vault) -> str:
+    rows = (await async_session.execute(select(Notification).where(Notification.vault_id == vault.id))).scalars().all()
+    [message] = [row.message for row in rows if (row.meta_data or {}).get("phase") in {"returned", "failed"}]
+    return message
+
+
+@pytest.mark.parametrize("mishap", [False, True])
+async def test_arrival_tells_the_quest_scene(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch, mishap: bool
+) -> None:
+    """The arrival toast carries the quest's scene: its setup line and the outcome that happened."""
+    monkeypatch.setattr(game_config.exploration.dispatch, "quest_mishap_chance", 1.0 if mishap else 0.0)
+    quest, link, _dweller = await _started_combat_quest(async_session, vault, special=10, level=5)
+
+    await _arrive(async_session, quest, link, vault)
+    message = await _arrival_message(async_session, vault)
+
+    assert quest_scene(quest.id, "combat", success=not mishap) in message
+    assert "repelled" not in message

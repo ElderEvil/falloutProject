@@ -333,7 +333,7 @@ describe('Quest Store', () => {
       ).toBe(true)
     })
 
-    it('says plainly that a repelled party still spent the bottles', async () => {
+    it('says plainly that a failed party still spent the bottles', async () => {
       const store = useQuestStore()
       store.vaultQuests = [vaultQuest({ title: 'Quest 1' })]
       store.questPartyMap = { '1': [{ id: 'party-1', quest_id: '1' } as never] }
@@ -348,7 +348,7 @@ describe('Quest Store', () => {
       expect(store.questPartyMap).toEqual({})
       const [toast] = toasts()
       expect(toast.variant).toBe('warning')
-      expect(toast.message).toContain('repelled')
+      expect(toast.message).toContain('failed')
       expect(toast.message).toContain('2 Nuka-Cola spent')
       expect(toasts().some((entry) => entry.variant === 'success')).toBe(false)
     })

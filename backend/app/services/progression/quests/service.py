@@ -59,6 +59,7 @@ from app.utils.quest_duration import (
     quest_return_leg_minutes,
 )
 from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
+from app.utils.quest_scene import quest_scene
 from app.utils.reward_delivery import defer_reward_delivery
 from app.utils.time import utcnow
 
@@ -595,6 +596,7 @@ class QuestService:
                     vault_id=vault_id,
                     quest_id=quest.id,
                     quest_title=quest.title,
+                    scene=quest_scene(quest.id, quest.quest_category, success=True),
                 )
         except Exception:
             logger.exception(f"Failed to send quest arrival notification for '{quest.title}'")
@@ -610,7 +612,10 @@ class QuestService:
                     notification_type=NotificationType.QUEST_COMPLETE,
                     priority=NotificationPriority.HIGH,
                     title="Quest Failed",
-                    message=f"'{quest.title}' was repelled. The party is home and the quest can be retried.",
+                    message=(
+                        f"'{quest.title}': {quest_scene(quest.id, quest.quest_category, success=False)} "
+                        "The party is home and the quest can be retried."
+                    ),
                     meta_data={
                         "quest_id": str(quest.id),
                         "vault_id": str(vault_id),
@@ -625,7 +630,7 @@ class QuestService:
     async def _announce_arrival_outcome(
         self, db_session: AsyncSession, quest: Quest, vault_id: UUID, *, claimable: bool
     ) -> None:
-        """Arrival feedback after the transaction closed: claimable, or repelled and retryable."""
+        """Arrival feedback after the transaction closed: claimable, or failed and retryable."""
         if claimable:
             await self._announce_quest_arrival(db_session, quest, vault_id)
         else:

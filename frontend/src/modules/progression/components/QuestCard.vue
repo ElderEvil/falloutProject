@@ -232,7 +232,7 @@ const rushButtonText = computed(() => {
 
 const rushTooltip = computed(() =>
   canAffordRush.value
-    ? `Spend ${rushBottlesLabel(rushPrice.value ?? 0)} to finish this leg now. A repelled party still spends them.`
+    ? `Spend ${rushBottlesLabel(rushPrice.value ?? 0)} to finish this leg now. A party that fails still spends them.`
     : 'Collect Nuka-Cola from storage before you can rush this quest.'
 )
 

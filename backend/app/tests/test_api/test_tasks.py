@@ -185,6 +185,31 @@ def test_process_vault_tick_actor_discards_the_internal_result(monkeypatch: pyte
     process.assert_awaited_once_with("vault-1", ANY, None)
 
 
+@pytest.mark.parametrize("seeking_on", [True, False])
+def test_process_vault_tick_actor_logs_seeking_counts(monkeypatch: pytest.MonkeyPatch, caplog, seeking_on) -> None:
+    """Production ticks run per vault, so the per-vault completion line carries the seeking counts."""
+    from app.core.game_config import game_config
+
+    monkeypatch.delenv("TICK_PROFILE", raising=False)
+    monkeypatch.setattr(game_config.features, "dweller_room_seeking", seeking_on)
+    seeking = {"moved": 2, "skipped_no_capacity": 1, "skipped_cooldown": 3}
+    with (
+        patch(
+            "app.api.tasks._process_vault_tick_async",
+            new=AsyncMock(return_value={"vault_id": "vault-1", "updates": {"seeking": seeking}}),
+        ),
+        caplog.at_level("INFO", logger="app.api.tasks"),
+    ):
+        process_vault_tick.fn("vault-1")
+
+    completed = [record.getMessage() for record in caplog.records if "tick completed" in record.getMessage()]
+    assert len(completed) == 1
+    if seeking_on:
+        assert completed[0].endswith("; seeking: 2 moved, 1 no capacity, 3 cooldown")
+    else:
+        assert "seeking" not in completed[0]
+
+
 def test_process_vault_tick_actor_still_raises_for_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     """Returning None must not swallow failures Dramatiq needs to retry."""
     monkeypatch.delenv("TICK_PROFILE", raising=False)

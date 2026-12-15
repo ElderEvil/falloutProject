@@ -286,7 +286,21 @@ def process_vault_tick(vault_id: str, tick_id: str | None = None, enqueued_at: f
         logger.info(f"Vault {vault_id} tick {result['status']}")
     else:
         elapsed_ms = (time.perf_counter() - start) * 1000
-        logger.info(f"Vault {vault_id} tick completed in {elapsed_ms:.1f}ms")
+        logger.info(f"Vault {vault_id} tick completed in {elapsed_ms:.1f}ms{_seeking_suffix(result)}")
+
+
+def _seeking_suffix(result: VaultTickResult) -> str:
+    """Room-seeking counts for the per-vault tick line while the flag is on; empty otherwise.
+
+    Workers tick vaults one by one, so this line is where a playtest reads seeking moves.
+    """
+    if not game_config.features.dweller_room_seeking:
+        return ""
+    seeking = result.get("updates", {}).get("seeking", {})
+    return (
+        f"; seeking: {seeking.get('moved', 0)} moved, {seeking.get('skipped_no_capacity', 0)} no capacity, "
+        f"{seeking.get('skipped_cooldown', 0)} cooldown"
+    )
 
 
 async def _check_permanent_deaths() -> int:

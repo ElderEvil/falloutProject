@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.117.1 (2026-12-15)
+
+### Bug Fixes
+
+* **tests:** pin quest durations to real speed in the test settings ([#1877](https://github.com/ElderEvil/falloutProject/issues/1877)) 44bd0d9
+
 ## 3.117.0 (2026-12-15)
 
 ### Features

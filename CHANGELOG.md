@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.116.0 (2026-12-15)
+
+### Features
+
+* **game-loop:** report seeking counts on the per-vault tick line ([#1874](https://github.com/ElderEvil/falloutProject/issues/1874)) 11256a6
+
 ## 3.115.1 (2026-12-15)
 
 ### Bug Fixes

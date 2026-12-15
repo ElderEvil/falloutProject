@@ -31,6 +31,9 @@ settings.ENABLE_RATE_LIMITING = False
 # Enable quota enforcement for tests (override .env setting)
 settings.QUOTA_DISABLED = False
 
+# Quest timings are asserted at real speed; a local .env may shorten them for playtesting.
+settings.QUEST_DURATION_MULTIPLIER = 1.0
+
 # Mock storage service before importing main
 mock_storage_module = MagicMock()
 mock_instance = MagicMock()

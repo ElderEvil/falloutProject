@@ -76,16 +76,6 @@ async def get_item_vault_id(db_session: AsyncSession, item: Weapon | Outfit | Ju
 class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, UpdateSchemaType: SQLModel](
     CRUDBase[ModelType, CreateSchemaType, UpdateSchemaType]
 ):
-    async def count_in_storage_by_name(self, db_session: AsyncSession, storage_id: UUID, name: str) -> int:
-        """Count items of this type in one storage matching the name case-insensitively."""
-        from sqlalchemy import func
-
-        query = select(func.count(self.model.id)).where(
-            self.model.storage_id == storage_id,
-            func.lower(self.model.name) == name.lower(),
-        )
-        return int((await db_session.execute(query)).scalar_one())
-
     async def count_equipped(self, db_session: AsyncSession, vault_id: UUID, name: str | None = None) -> int:
         from sqlalchemy import func
 

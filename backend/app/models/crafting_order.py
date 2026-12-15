@@ -53,9 +53,6 @@ class CraftingOrderBase(SQLModel):
     def is_completed(self) -> bool:
         return self.status == CraftingOrderStatus.COMPLETED
 
-    def is_collected(self) -> bool:
-        return self.status == CraftingOrderStatus.COLLECTED
-
     def is_cancelled(self) -> bool:
         return self.status == CraftingOrderStatus.CANCELLED
 

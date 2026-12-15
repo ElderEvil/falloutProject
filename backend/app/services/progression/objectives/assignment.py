@@ -175,23 +175,6 @@ class ObjectiveAssignmentService:
             return objective
         return None
 
-    async def assign_all_objectives(self, vault_id: UUID) -> dict[str, list[Objective]]:
-        daily = await self.assign_daily_objectives(vault_id)
-        weekly = await self.assign_weekly_objectives(vault_id)
-        achievements = await self.assign_achievement_objectives(vault_id)
-
-        return {
-            "daily": daily,
-            "weekly": weekly,
-            "achievements": achievements,
-        }
-
-    async def clear_daily_objectives(self, vault_id: UUID) -> int:
-        return await self._clear_category_objectives(vault_id, ObjectiveCategoryEnum.DAILY)
-
-    async def clear_weekly_objectives(self, vault_id: UUID) -> int:
-        return await self._clear_category_objectives(vault_id, ObjectiveCategoryEnum.WEEKLY)
-
     async def refresh_daily_objectives(self, vault_id: UUID, *, auto_commit: bool = True) -> list[Objective]:
         return await self._refresh_category_objectives(
             vault_id, ObjectiveCategoryEnum.DAILY, self.DAILY_COUNT, auto_commit

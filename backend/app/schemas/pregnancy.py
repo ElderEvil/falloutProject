@@ -7,7 +7,7 @@ from sqlmodel.main import SQLModelConfig
 
 from app.core.enums import PregnancyStatusEnum
 from app.models.pregnancy import PregnancyBase
-from app.utils.serialize_types import OptionalUTCDateTimeJSON, UTCDateTimeJSON
+from app.utils.serialize_types import OptionalUTCDateTimeJSON
 
 
 class PregnancyCreate(SQLModel):
@@ -33,22 +33,6 @@ class PregnancyRead(PregnancyBase):
     is_due: bool
 
     model_config = SQLModelConfig(from_attributes=True, use_enum_values=True)
-
-
-class PregnancyProgress(SQLModel):
-    """Pregnancy progress information."""
-
-    id: UUID
-    mother_id: UUID
-    father_id: UUID
-    status: PregnancyStatusEnum
-    conceived_at: UTCDateTimeJSON
-    due_at: UTCDateTimeJSON
-    progress_percentage: float
-    time_remaining_seconds: int
-    is_due: bool
-
-    model_config = SQLModelConfig(use_enum_values=True)
 
 
 class DeliveredChild(SQLModel):

@@ -112,24 +112,6 @@ def setup_logging(
     logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
-def get_logger(name: str) -> logging.Logger:
-    """
-    Get a logger instance for the given name.
-
-    Args:
-        name: Logger name (typically __name__)
-
-    Returns:
-        Configured logger instance
-    """
-    return logging.getLogger(name)
-
-
 def set_request_id(request_id: str) -> None:
     """Set request ID in context for current async task."""
     request_id_ctx_var.set(request_id)
-
-
-def get_request_id() -> str | None:
-    """Get current request ID from context."""
-    return request_id_ctx_var.get()

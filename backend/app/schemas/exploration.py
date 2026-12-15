@@ -193,12 +193,6 @@ class ExpeditionDispatchRequest(SQLModel):
     purpose: ExplorationPurpose = Field(default=ExplorationPurpose.CLEAR, description="clear or trade")
 
 
-class ExplorationRecallRequest(SQLModel):
-    """Schema for recalling a dweller from wasteland."""
-
-    exploration_id: UUID
-
-
 class ExplorationCompleteResponse(SQLModel):
     """Schema for completed exploration response."""
 

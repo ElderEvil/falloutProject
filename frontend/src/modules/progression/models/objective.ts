@@ -7,8 +7,6 @@
 import type { components } from '@/core/types/api.generated'
 
 type ObjectiveRead = components['schemas']['ObjectiveRead']
-export type ObjectiveCategory = ObjectiveRead['category']
-export type ObjectiveType = NonNullable<ObjectiveRead['objective_type']>
 
 /** Vault-scoped presentation data; progress and rewards come from the API. */
 export type Objective = Omit<ObjectiveRead, 'target_amount'> & {
@@ -147,9 +145,9 @@ export function summarizeObjectiveRewards(rewards: string[]): string | null {
     const text = reward.trim()
     if (text.includes(':')) {
       const segments = text.split(':')
-      const kind = segments[0]!.toLowerCase()
-      if (kind === 'weapon' || kind === 'outfit') items.push(segments[segments.length - 1]!.trim())
-      else if (kind === 'dweller') dwellers.push(segments[segments.length - 1]!.trim())
+      const kind = segments[0].toLowerCase()
+      if (kind === 'weapon' || kind === 'outfit') items.push(segments[segments.length - 1].trim())
+      else if (kind === 'dweller') dwellers.push(segments[segments.length - 1].trim())
       else other.push(text)
       continue
     }

@@ -122,13 +122,7 @@ export interface CompatibilityScore {
   level_score: number
   proximity_score: number
 }
-
 export interface RelationshipCreate {
   dweller_1_id: string
   dweller_2_id: string
-}
-
-export interface RelationshipUpdate {
-  relationship_type?: RelationshipType
-  affinity?: number
 }

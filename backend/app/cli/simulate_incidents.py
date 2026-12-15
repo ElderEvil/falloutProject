@@ -141,9 +141,6 @@ class Incident:
     def elapsed(self, now: int) -> int:
         return now - self.start_time
 
-    def is_external(self) -> bool:
-        return self.incident_type in EXTERNAL_INCIDENTS
-
 
 @dataclasses.dataclass
 class VaultState:

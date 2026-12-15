@@ -13,7 +13,7 @@ from app.core.enums import ExpeditionRunStatus, ExplorationPurpose, ExplorationS
 from app.models.base import BaseUUIDModel, TimeStampMixin
 from app.utils import exploration_carry
 from app.utils.serialize import serialize_naive_utc_datetime
-from app.utils.time import as_utc, utcnow
+from app.utils.time import utcnow
 from app.utils.types import UTCDateTime
 
 # The trip home takes half the time the dweller spent exploring.
@@ -273,18 +273,6 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
         # Settle the distance here, with the rest of the terminal outcome: the report is built from
         # it, and a spatial run would otherwise arrive home claiming 0 miles.
         self.total_distance = self.journey_distance()
-
-    def should_generate_event(self, last_event_time: datetime | None = None) -> bool:
-        """Check if a new event should be generated (every ~10 minutes)."""
-        if not self.is_active():
-            return False
-
-        if not last_event_time:
-            # First event should happen after 5-10 minutes
-            return self.elapsed_time_seconds() >= 300
-
-        time_since_last_event = (as_utc(utcnow()) - as_utc(last_event_time)).total_seconds()
-        return time_since_last_event >= 600  # 10 minutes
 
     def complete(self) -> None:
         """Mark exploration as completed."""

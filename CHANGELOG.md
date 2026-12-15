@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.120.1 (2026-12-15)
+
+### Bug Fixes
+
+* **quests:** toast a failed quest arrival instead of leaving it bell-only ([#1890](https://github.com/ElderEvil/falloutProject/issues/1890)) 616b3a2, closes #1605 #1879
+
 ## 3.120.0 (2026-12-15)
 
 ### Features

@@ -261,32 +261,53 @@ async def test_vault_relationship_progress_names_the_tension_tier(monkeypatch):
     assert item.shares_room is True
 
 
-async def test_vault_relationship_progress_names_the_ambient_interaction(monkeypatch):
-    """Each pair is labelled from the delta and band the read already computed — no extra reads."""
-    room, far_room = uuid4(), uuid4()
-    first, second = _stub_dweller(room_id=room, charisma=10), _stub_dweller(room_id=room, charisma=10)
+async def test_vault_relationship_progress_names_the_ambient_interaction(async_session, vault):
+    """Persisted stages, vault scoping and Living Quarters selection feed the ambient label."""
+    from app.core.enums import RoomTypeEnum
+    from app.schemas.room import RoomCreate
+    from app.tests.factory.dwellers import create_fake_dweller
+    from app.tests.factory.rooms import create_fake_room
+
+    async def room(name: str, category: RoomTypeEnum):
+        data = create_fake_room() | {"name": name, "category": category, "size": 9}
+        return await crud.room.create(async_session, RoomCreate(**data, vault_id=vault.id))
+
+    async def member(room_id, *, race: str = "human", **fields) -> Dweller:
+        # The _stub_dweller baseline: compatibility reads every stat, so random factory values could flip a pair.
+        baseline = dict.fromkeys(SPECIAL_STATS, 5) | {"level": 5, "happiness": 60}
+        data = create_fake_dweller() | {"age_group": AgeGroupEnum.ADULT, "gender": GenderEnum.MALE} | baseline | fields
+        data["visual_attributes"] = {"race": race}
+        created = await crud.dweller.create(async_session, DwellerCreate(**data, vault_id=vault.id))
+        created.room_id = room_id
+        async_session.add(created)
+        return created
+
+    quarters = (await room("Living Quarters", RoomTypeEnum.CAPACITY)).id
+    far = (await room("Weight Room", RoomTypeEnum.TRAINING)).id
+    first, second = await member(quarters, charisma=10), await member(quarters, charisma=10)
     # Poor chemistry on both sides: a mixed-race pair with nothing else in common drifts
     # negative, which the committed floor clamps to a zero tick.
-    dull = _stub_dweller(
-        room_id=room, charisma=1, race="ghoul", happiness=100, level=1, strength=1, endurance=1, agility=1, luck=1
+    dull = await member(
+        quarters, race="ghoul", charisma=1, happiness=100, level=1, strength=1, endurance=1, agility=1, luck=1
     )
-    dull_peer = _stub_dweller(
-        room_id=room, charisma=1, happiness=0, level=20, strength=10, endurance=10, agility=10, luck=10
+    dull_peer = await member(
+        quarters, charisma=1, happiness=0, level=20, strength=10, endurance=10, agility=10, luck=10
     )
-    rival, rival_peer = _stub_dweller(room_id=far_room), _stub_dweller(room_id=far_room)
-    bonding = Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=40)
-    quiet = Relationship(dweller_1_id=dull.id, dweller_2_id=dull_peer.id, affinity=0)
-    quiet.relationship_type = MARRIED
-    feud = Relationship(dweller_1_id=rival.id, dweller_2_id=rival_peer.id, affinity=-60)
-    apart = Relationship(dweller_1_id=first.id, dweller_2_id=rival.id, affinity=40)
-    _stub_progress(
-        monkeypatch,
-        [bonding, quiet, feud, apart],
-        [first, second, dull, dull_peer, rival, rival_peer],
-    )
-    progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
-    assert [item.ambient_kind for item in progress] == ["bonding", "quiet_company", "feud", None]
-    assert progress[-1].shares_room is False
+    rival, rival_peer = await member(far), await member(far)
+    await async_session.commit()
+    assert affinity_change(first, second) > 0
+    assert affinity_change(dull, dull_peer) < 0
+
+    expected = {
+        (await _seed(async_session, first, second, affinity=40)).id: "bonding",
+        (await _seed(async_session, dull, dull_peer, kind=MARRIED, affinity=0)).id: "quiet_company",
+        (await _seed(async_session, rival, rival_peer, affinity=-60)).id: "feud",
+        (await _seed(async_session, first, rival, affinity=40)).id: None,
+    }
+
+    progress = await RelationshipService.get_vault_relationships_with_progress(async_session, vault.id)
+
+    assert {item.id: item.ambient_kind for item in progress} == expected
 
 
 async def test_vault_relationship_progress_fills_ambient_last_fields(monkeypatch):

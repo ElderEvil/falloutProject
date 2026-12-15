@@ -82,6 +82,17 @@ const router = createRouter({
             component: () => import('@/core/views/AnimationGalleryView.vue'),
           },
           {
+            path: '/dev/generator',
+            name: 'generator-preview',
+            meta: {
+              public: true,
+              devTitle: 'Production rooms',
+              devDescription:
+                'Compare room artwork, production effects and Rush across tiers and sizes.',
+            },
+            component: () => import('@/modules/rooms/views/ProductionRoomPreview.vue'),
+          },
+          {
             path: '/dev/wasteland-scenes',
             name: 'wasteland-scenes-preview',
             meta: {

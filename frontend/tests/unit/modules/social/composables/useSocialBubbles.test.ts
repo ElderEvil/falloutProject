@@ -10,6 +10,7 @@ interface TestRelationship {
   dweller_2_id: string
   ambient_kind: string | null
   ambient_last_at: string | null
+  ambient_last_kind?: string | null
   ambient_line?: string | null
 }
 
@@ -87,6 +88,45 @@ describe('useSocialBubbles', () => {
       text: 'Bunks of a feather.',
       tone: 'positive',
     })
+  })
+
+  it('bubbles a voiced line that lands after the kind change, exactly once', async () => {
+    const at = new Date().toISOString()
+    const changed = { ambient_kind: 'bonding', ambient_last_kind: 'bonding', ambient_last_at: at }
+    await seed([pair('r1', 'd1', 'd2')])
+    // The kind changes while the worker has not voiced the row yet: catalog copy bubbles.
+    store().relationships.splice(0, 1, pair('r1', 'd1', 'd2', changed))
+    await nextTick()
+    expect(bubbles.queue.value).toHaveLength(1)
+
+    // A later fetch carries the voiced line for the same, unchanged kind; repeats must not re-bubble.
+    for (let fetch = 0; fetch < 3; fetch++) {
+      store().relationships.splice(
+        0,
+        1,
+        pair('r1', 'd1', 'd2', { ...changed, ambient_line: 'Bunks of a feather.' })
+      )
+      await nextTick()
+    }
+
+    expect(bubbles.queue.value.map((b) => b.text)).toEqual([
+      ambientLine({ ...pair('r1', 'd1', 'd2', changed) } as unknown as Relationship)!.text,
+      'Bunks of a feather.',
+    ])
+  })
+
+  it('stays silent for a voiced line already present at first sighting', async () => {
+    const voiced = {
+      ambient_kind: 'bonding',
+      ambient_last_kind: 'bonding',
+      ambient_line: 'Bunks of a feather.',
+    }
+    await seed([pair('r1', 'd1', 'd2', voiced)])
+
+    store().relationships.splice(0, 1, pair('r1', 'd1', 'd2', voiced))
+    await nextTick()
+
+    expect(bubbles.queue.value).toHaveLength(0)
   })
 
   it('stays silent when the kind is unchanged across ticks', async () => {

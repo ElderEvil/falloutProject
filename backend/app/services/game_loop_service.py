@@ -337,6 +337,10 @@ class GameLoopService:
             self.logger.exception("Failed to build dweller snapshot for vault %s", vault_id)
             snapshot_ok = False
 
+        with tick_phase("tick_commit"):
+            await db_session.commit()
+
+        # After the commit: a client that refetches on this event must read the tick's state, not the pre-commit one.
         if snapshot_ok:
             try:
                 with tick_phase("sse"):
@@ -352,9 +356,6 @@ class GameLoopService:
                     )
             except Exception:
                 self.logger.exception(f"Failed to publish SSE tick for vault {vault_id}")
-
-        with tick_phase("tick_commit"):
-            await db_session.commit()
 
         # Production workers call process_vault_tick, not process_game_tick, so settle this
         # vault's due raids here while diplomacy is live. While it ships dark there is no

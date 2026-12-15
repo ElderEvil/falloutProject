@@ -143,16 +143,14 @@ export function ambientLine(relationship: Relationship): AmbientLine | null {
  * otherwise (e.g. `initiate_romance` changes the kind without writing a journal row).
  */
 export function bubbleLine(relationship: Relationship): string | null {
+  return voicedLine(relationship) ?? ambientLine(relationship)?.text ?? null
+}
+
+/** The LLM-voiced line, only while the newest journal row still describes the current kind. */
+export function voicedLine(relationship: Relationship): string | null {
   const voiced = relationship.ambient_line
-  if (
-    voiced &&
-    relationship.ambient_last_kind != null &&
-    relationship.ambient_last_kind === relationship.ambient_kind
-  ) {
-    return voiced
-  }
-  const ambient = ambientLine(relationship)
-  return ambient ? ambient.text : null
+  const kind = relationship.ambient_last_kind
+  return voiced && kind != null && kind === relationship.ambient_kind ? voiced : null
 }
 
 /**

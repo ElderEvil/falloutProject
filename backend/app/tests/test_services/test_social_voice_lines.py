@@ -1,7 +1,8 @@
-"""Tier 3 voice lines: gating, generation, enqueue, actor behavior, and the read surface."""
+"""Tier 3 voice lines: gating, generation, the per-vault voice pass, dispatch, and the read surface."""
 
+from datetime import timedelta
 from types import SimpleNamespace
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -13,28 +14,21 @@ from pydantic_ai.exceptions import (
     UsageLimitExceeded,
 )
 from sqlalchemy import event
+from sqlmodel import select
 
 from app import crud
 from app.core.config import settings
 from app.core.enums import RelationshipTypeEnum
 from app.crud.relationship import relationship_crud
 from app.crud.social_event import canonical_pair, social_event_crud
+from app.models.llm_interaction import LLMInteraction
 from app.models.relationship import Relationship
 from app.models.social_event import SocialEvent
 from app.schemas.dweller import DwellerCreate
-from app.services.dweller_ai_service import dweller_ai, reset_milestone_memo
-from app.services.game_tick import family_tick
+from app.services.dweller_ai_service import dweller_ai
 from app.services.relationship_service import RelationshipService
 from app.tests.factory.dwellers import create_fake_dweller
-
-
-@pytest.fixture(autouse=True)
-def _voice_cleanup():
-    reset_milestone_memo()
-    family_tick._pending_voice_events.clear()
-    yield
-    family_tick._pending_voice_events.clear()
-    reset_milestone_memo()
+from app.utils.time import utcnow
 
 
 def _gate(monkeypatch, *, enabled: bool, kinds: list[str] | None = None) -> None:
@@ -224,38 +218,7 @@ async def test_owner_row_is_not_locked_across_the_provider_call(async_session, v
     assert order == ["provider", "lock"]
 
 
-async def test_memo_skips_a_second_call_for_the_same_pair_and_kind(
-    async_session, vault, dweller, dweller_2, monkeypatch
-):
-    _gate(monkeypatch, enabled=True)
-    fake, calls = _fake_run("Once is enough.")
-    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
-
-    first = await dweller_ai.generate_milestone_line(
-        async_session,
-        vault_id=vault.id,
-        dweller1=dweller,
-        dweller2=dweller_2,
-        kind="bonding",
-        delta=2,
-        room_name="Living Quarters",
-    )
-    second = await dweller_ai.generate_milestone_line(
-        async_session,
-        vault_id=vault.id,
-        dweller1=dweller_2,
-        dweller2=dweller,
-        kind="bonding",
-        delta=2,
-        room_name="Living Quarters",
-    )
-
-    assert first == "Once is enough."
-    assert second is None
-    assert calls["n"] == 1
-
-
-# ── T3: enqueue on the journal writer ──────────────────────────────────────
+# ── T3: the per-vault voice pass, read from committed rows ────────────────
 
 
 def test_voice_line_gate():
@@ -274,149 +237,118 @@ def test_voice_line_gate():
         assert voice_line_kind_allowed("romance")
 
 
-async def test_allowable_kind_fires_enqueue(async_session, vault, monkeypatch):
-    _gate(monkeypatch, enabled=True)
-    d1 = await _create_dweller(async_session, vault)
-    d2 = await _create_dweller(async_session, vault, first_name="Jane")
-    rel = await RelationshipService.get_or_create_relationship(async_session, d1.id, d2.id)
-    rel.affinity = 50
-    async_session.add(rel)
-    await async_session.commit()
-
-    last_events = {}
-    await family_tick.record_ambient_events(
-        async_session,
-        vault.id,
-        [(d1.id, d2.id, 2, rel)],
-        last_events,
-        {d1.id: d1, d2.id: d2},
-    )
-
-    pair = canonical_pair(d1.id, d2.id)
-    assert family_tick.drain_pending_voice_events(vault.id) == [last_events[pair].id]
-    # Drained ids are consumed: a second drain finds nothing to re-dispatch.
-    assert family_tick.drain_pending_voice_events(vault.id) == []
-
-
-async def test_flag_off_skips_enqueue(async_session, vault, monkeypatch):
-    _gate(monkeypatch, enabled=False)
-    d1 = await _create_dweller(async_session, vault)
-    d2 = await _create_dweller(async_session, vault, first_name="Jane")
-    rel = await RelationshipService.get_or_create_relationship(async_session, d1.id, d2.id)
-    rel.affinity = 50
-    async_session.add(rel)
-    await async_session.commit()
-
-    await family_tick.record_ambient_events(
-        async_session,
-        vault.id,
-        [(d1.id, d2.id, 2, rel)],
-        {},
-        {d1.id: d1, d2.id: d2},
-    )
-
-    assert family_tick.drain_pending_voice_events(vault.id) == []
-
-
-async def test_silent_kind_skips_enqueue(async_session, vault, monkeypatch):
-    """awkward is not in the default allowlist, so the writer never enqueues for it."""
-    _gate(monkeypatch, enabled=True)
-    d1 = await _create_dweller(async_session, vault)
-    d2 = await _create_dweller(async_session, vault, first_name="Jane")
-    rel = await RelationshipService.get_or_create_relationship(async_session, d1.id, d2.id)
-    rel.affinity = 0
-    async_session.add(rel)
-    await async_session.commit()
-
-    await family_tick.record_ambient_events(
-        async_session,
-        vault.id,
-        [(d1.id, d2.id, -2, rel)],
-        {},
-        {d1.id: d1, d2.id: d2},
-    )
-
-    assert family_tick.drain_pending_voice_events(vault.id) == []
-
-
-def test_pending_events_are_drained_once():
-    """A recorded id is popped by the first drain; the API layer dispatches from there.
-
-    The row is uncommitted during the tick and services may not import ``app.api``, so the
-    dispatch belongs to the API-layer entrypoint after the commit — never re-drained twice.
-    """
-    vault_id = uuid4()
-    first, second = uuid4(), uuid4()
-    family_tick._pending_voice_events.setdefault(vault_id, []).extend([first, second])
-
-    assert family_tick.drain_pending_voice_events(vault_id) == [first, second]
-    assert family_tick.drain_pending_voice_events(vault_id) == []
-
-
-# ── T3: the actor ──────────────────────────────────────────────────────────
-
-
-async def _seed_event(session, vault, d1, d2, *, kind="bonding", voice_line=None) -> SocialEvent:
+async def _seed_event(session, vault, d1, d2, *, kind="bonding", voice_line=None, age_s=0) -> SocialEvent:
     event = SocialEvent(
-        vault_id=vault.id, dweller_1_id=d1.id, dweller_2_id=d2.id, kind=kind, delta=2, affinity_after=50
+        vault_id=vault.id,
+        dweller_1_id=d1.id,
+        dweller_2_id=d2.id,
+        kind=kind,
+        delta=2,
+        affinity_after=50,
+        voice_line=voice_line,
+        created_at=utcnow() - timedelta(seconds=age_s),
     )
-    if voice_line is not None:
-        event.voice_line = voice_line
     session.add(event)
     await session.commit()
     return event
 
 
-async def test_actor_skips_an_already_voiced_event(async_session, vault, dweller, dweller_2, monkeypatch):
-    from app.api import tasks
+async def _milestone_rows(session) -> int:
+    rows = await session.execute(select(LLMInteraction).where(LLMInteraction.usage == "generate_milestone_line"))
+    return len(rows.all())
 
+
+async def test_vault_pass_voices_a_fresh_row_once(async_session, vault, dweller, dweller_2, monkeypatch):
+    """The line and its usage row commit together; a second pass finds the row voiced and pays nothing."""
     _gate(monkeypatch, enabled=True)
-    fake, calls = _fake_run("should not run")
+    vault_id = vault.id  # a rollback expires the fixture rows
+    fake, calls = _fake_run("Bunks of a feather.")
     monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
-    event = await _seed_event(async_session, vault, dweller, dweller_2, voice_line="Already blue.")
+    event = await _seed_event(async_session, vault, dweller, dweller_2)
 
-    await tasks._run_generate_social_voice_line(async_session, event.id)
+    assert await dweller_ai.voice_vault_lines(async_session, vault_id) == 1
+    await async_session.rollback()
+    await async_session.refresh(event)
+    assert event.voice_line == "Bunks of a feather."
+    assert await _milestone_rows(async_session) == 1
 
+    assert await dweller_ai.voice_vault_lines(async_session, vault_id) == 0
+    assert calls["n"] == 1
+
+
+async def test_vault_pass_skips_ineligible_rows(async_session, vault, dweller, dweller_2, monkeypatch):
+    """Voiced, silent-kind, stale and superseded rows are never sent to the provider."""
+    _gate(monkeypatch, enabled=True)
+    fake, calls = _fake_run("never reached")
+    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
+    d3 = await _create_dweller(async_session, vault)
+    d4 = await _create_dweller(async_session, vault)
+    await _seed_event(async_session, vault, dweller, dweller_2, voice_line="Already blue.")
+    await _seed_event(async_session, vault, dweller, d3, kind="awkward")
+    await _seed_event(async_session, vault, dweller_2, d3, age_s=3600)
+    await _seed_event(async_session, vault, dweller, d4, age_s=60)
+    await _seed_event(async_session, vault, dweller, d4, kind=None)
+
+    assert await dweller_ai.voice_vault_lines(async_session, vault.id) == 0
     assert calls["n"] == 0
 
 
-async def test_actor_stores_the_line(async_session, vault, dweller, dweller_2, monkeypatch):
-    from app.api import tasks
-
+async def test_vault_pass_does_not_repay_a_repeated_kind(async_session, vault, dweller, dweller_2, monkeypatch):
+    """A pair voiced for this kind within the repeat span re-transitions silently (the committed memo)."""
     _gate(monkeypatch, enabled=True)
-    fake, _ = _fake_run("Bunks of a feather.")
+    fake, calls = _fake_run("Once is enough.")
     monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
-    event = await _seed_event(async_session, vault, dweller, dweller_2)
+    await _seed_event(async_session, vault, dweller, dweller_2, voice_line="Once is enough.", age_s=3600)
+    await _seed_event(async_session, vault, dweller, dweller_2)
 
-    await tasks._run_generate_social_voice_line(async_session, event.id)
-
-    await async_session.refresh(event)
-    assert event.voice_line == "Bunks of a feather."
+    assert await dweller_ai.voice_vault_lines(async_session, vault.id) == 0
+    assert calls["n"] == 0
 
 
-async def test_actor_failure_leaves_row_untouched_and_raises_nothing(
+async def test_vault_pass_retries_a_provider_miss_on_the_next_pass(
     async_session, vault, dweller, dweller_2, monkeypatch
 ):
-    from app.api import tasks
-
+    """A failed call stores nothing and bills nothing; the next tick's pass voices the same row."""
     _gate(monkeypatch, enabled=True)
+    vault_id = vault.id  # a rollback expires the fixture rows
+    failing, _ = _fake_run(ModelTimeoutError("dweller-ai-test", "read timed out"))
+    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", failing)
     event = await _seed_event(async_session, vault, dweller, dweller_2)
 
-    async def explode(*_a, **_k):
-        raise RuntimeError("provider exploded")
-
-    monkeypatch.setattr(dweller_ai, "generate_milestone_line", explode)
-
-    await tasks._run_generate_social_voice_line(async_session, event.id)
-
+    assert await dweller_ai.voice_vault_lines(async_session, vault_id) == 0
+    await async_session.rollback()
     await async_session.refresh(event)
     assert event.voice_line is None
+    assert await _milestone_rows(async_session) == 0
+
+    working, _ = _fake_run("Second time lucky.")
+    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", working)
+    assert await dweller_ai.voice_vault_lines(async_session, vault_id) == 1
+
+
+async def test_vault_pass_ignores_a_rolled_back_tick(async_session, vault, dweller, dweller_2, monkeypatch):
+    """A tick that rolls back leaves no row, so there is nothing queued to leak or voice."""
+    _gate(monkeypatch, enabled=True)
+    vault_id = vault.id  # a rollback expires the fixture rows
+    fake, calls = _fake_run("never reached")
+    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
+    pair = canonical_pair(dweller.id, dweller_2.id)
+    await social_event_crud.create(
+        async_session,
+        vault_id=vault_id,
+        dweller_1_id=pair[0],
+        dweller_2_id=pair[1],
+        kind="bonding",
+        delta=2,
+        affinity_after=50,
+    )
     await async_session.rollback()
 
+    assert await dweller_ai.voice_vault_lines(async_session, vault_id) == 0
+    assert calls["n"] == 0
 
-async def test_actor_skips_when_owner_quota_exhausted(async_session, vault, dweller, dweller_2, monkeypatch):
-    from app.api import tasks
 
+async def test_vault_pass_skips_when_owner_quota_exhausted(async_session, vault, dweller, dweller_2, monkeypatch):
     _gate(monkeypatch, enabled=True)
     fake, calls = _fake_run("Bunks of a feather.")
     monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
@@ -427,29 +359,28 @@ async def test_actor_skips_when_owner_quota_exhausted(async_session, vault, dwel
     monkeypatch.setattr("app.services.dweller_ai_service.quota_service.check_quota", exhausted)
     event = await _seed_event(async_session, vault, dweller, dweller_2)
 
-    await tasks._run_generate_social_voice_line(async_session, event.id)
-
+    assert await dweller_ai.voice_vault_lines(async_session, vault.id) == 0
     await async_session.refresh(event)
     assert event.voice_line is None
     assert calls["n"] == 0
-    await async_session.rollback()
 
 
-def test_dispatch_failure_does_not_raise(monkeypatch):
-    """A broker outage after the tick commit loses one line, never the committed tick."""
+def test_dispatch_is_flag_gated_and_never_raises(monkeypatch):
+    """Flag off sends nothing; a broker outage after the tick commit costs a line, never the tick."""
     from app.api import tasks
 
-    vault_id = uuid4()
-    family_tick._queue_voice_event(vault_id, uuid4())
+    sent: list[str] = []
+    monkeypatch.setattr(tasks.generate_social_voice_lines, "send", sent.append)
+    _gate(monkeypatch, enabled=False)
+    tasks.dispatch_vault_voice_lines(uuid4())
+    assert sent == []
 
     def boom(*_a, **_k):
         raise RuntimeError("broker down")
 
-    monkeypatch.setattr(tasks.generate_social_voice_line, "send", boom)
-
-    tasks.dispatch_pending_voice_lines(vault_id)
-
-    assert family_tick.drain_pending_voice_events(vault_id) == []
+    _gate(monkeypatch, enabled=True)
+    monkeypatch.setattr(tasks.generate_social_voice_lines, "send", boom)
+    tasks.dispatch_vault_voice_lines(uuid4())
 
 
 # ── T4: read path ──────────────────────────────────────────────────────────

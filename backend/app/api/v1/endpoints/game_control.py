@@ -15,7 +15,7 @@ from app.api.deps import (
 )
 from app.api.tasks import (
     acquire_vault_tick_lock,
-    dispatch_pending_voice_lines,
+    dispatch_vault_voice_lines,
     release_vault_tick_lock,
 )
 from app.core.enums import IncidentType
@@ -237,9 +237,8 @@ async def manual_tick(
     finally:
         await release_vault_tick_lock(redis, str(vault.id), lease)
 
-    # The tick has committed: dispatch the voice-line work it recorded (the service layer
-    # may not import the api layer, and the actor needs the committed journal row).
-    dispatch_pending_voice_lines(vault.id)
+    # After the tick's commit, so the actor reads the journal rows it wrote.
+    dispatch_vault_voice_lines(vault.id)
 
     return {
         "message": "Manual tick processed successfully",

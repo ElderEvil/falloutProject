@@ -13,7 +13,6 @@ import dramatiq
 import periodiq
 from dramatiq.middleware import CurrentMessage
 from redis.asyncio import Redis
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 import app.api.arena_tasks  # ruff: ignore[unused-import] - registers the arena_tick watchdog cron
 import app.api.combat_zone_tasks  # ruff: ignore[unused-import] - registers the combat_zone_tick cron
@@ -38,7 +37,6 @@ from app.services.cleanup_service import cleanup_service
 from app.services.dweller_ai_service import dweller_ai
 from app.services.family.death_service import death_service
 from app.services.game_loop_service import game_loop_service
-from app.services.game_tick.family_tick import drain_pending_voice_events
 from app.services.game_tick.guard import recover_session
 from app.services.game_tick.tick_results import VaultTickResult
 from app.utils.exceptions import ResourceNotFoundException
@@ -206,9 +204,8 @@ async def _run_vault_tick(vault_id: str, tick_id: str | None) -> VaultTickResult
             profile.add("engine_session", (time.perf_counter() - engine_started) * 1000)
         with tick_phase("service"):
             result = await game_loop_service.process_vault_tick(session, UUID(vault_id), tick_id)
-    # The journal row is committed by now. Services may not import this layer, so the tick
-    # records voice-line ids and the actor dispatch happens here, after the commit.
-    dispatch_pending_voice_lines(UUID(vault_id))
+    # After the tick's commit, so the actor reads the journal rows it wrote.
+    dispatch_vault_voice_lines(UUID(vault_id))
     return result
 
 
@@ -461,46 +458,31 @@ def cleanup_old_records():
         return result
 
 
-async def _run_generate_social_voice_line(session: AsyncSession, event_id: UUID) -> None:
-    """Best-effort: voice one unvoiced journal transition and store the line.
+def dispatch_vault_voice_lines(vault_id: UUID) -> None:
+    """Enqueue the vault's voice-line pass; call only after the tick has committed.
 
-    Never raises — the catalog copy is the product of record, so every miss (voiced row,
-    silent kind, vanished dweller, exhausted quota, provider failure) degrades to a no-op.
+    The enqueue failure is the one swallowed error: it must never fail a committed tick, and the
+    next tick re-dispatches while the row is inside the candidate window.
     """
+    if not settings.SOCIAL_VOICE_LINES_ENABLED:
+        return
     try:
-        voiced = await dweller_ai.voice_journal_event(session, event_id)
-        if voiced is None:
-            return
-        await session.commit()
+        generate_social_voice_lines.send(str(vault_id))
     except Exception:
-        logger.exception("Voice line generation failed for event %s", event_id)
+        logger.exception("Failed to enqueue voice-line work for vault %s", vault_id)
 
 
-def dispatch_pending_voice_lines(vault_id: UUID) -> None:
-    """Send the tick's recorded voice-line work now that its commit has landed.
-
-    Enqueue failures must never fail an already-committed tick, so each send is isolated
-    and logged; a lost id costs one line, not the tick.
-    """
-    for event_id in drain_pending_voice_events(vault_id):
-        try:
-            generate_social_voice_line.send(str(event_id))
-        except Exception:
-            logger.exception("Failed to enqueue voice-line work for event %s", event_id)
+async def _generate_social_voice_lines(vault_id: UUID) -> int:
+    async with task_session() as session:
+        return await dweller_ai.voice_vault_lines(session, vault_id)
 
 
-@dramatiq.actor(actor_name="generate_social_voice_line", max_retries=1)
-def generate_social_voice_line(event_id: str) -> None:
-    """Generate a dweller-voice line for one allowed social-event transition (best-effort)."""
-
-    async def run() -> None:
-        async with task_session() as session:
-            await _run_generate_social_voice_line(session, UUID(event_id))
-
-    try:
-        run_async(run())
-    except Exception:
-        logger.exception("generate_social_voice_line failed for event %s", event_id)
+# No retries: provider misses are swallowed in the service and the next tick re-dispatches,
+# so any other error fails this message loudly (dramatiq logs it) instead of being swallowed.
+@dramatiq.actor(actor_name="generate_social_voice_lines", max_retries=0)
+def generate_social_voice_lines(vault_id: str) -> int:
+    """Voice one vault's fresh, unvoiced social-journal transitions (best-effort upgrade)."""
+    return run_async(_generate_social_voice_lines(UUID(vault_id)))
 
 
 # Periodiq schedule; run with: periodiq app.core.dramatiq app.api.tasks

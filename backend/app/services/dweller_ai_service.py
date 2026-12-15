@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-import time
+from datetime import timedelta
 from math import ceil
 from typing import Any
 from uuid import UUID
@@ -52,27 +52,17 @@ from app.utils.exceptions import (
 )
 from app.utils.narration_keys import elevenlabs_voice_id, narration_cache_key
 from app.utils.speech_text import speech_text
+from app.utils.time import utcnow
 from app.utils.voice_cast import ResolvedVoice, cast_cache_key, conditions_for, resolve_voice
 
 logger = logging.getLogger(__name__)
 
 BIO_MAX_LENGTH = 900
 
-#: How long a generated (pair, kind) line is kept, so a re-transition does not re-pay tokens.
-VOICE_LINE_MEMO_TTL_SECONDS = 24 * 3600
-
-
-def _pair_id_key(first: UUID, second: UUID) -> str:
-    """Stable pair key: the two dweller ids ordered, so order never matters."""
-    return "|".join(sorted((str(first), str(second))))
-
-
-def reset_milestone_memo() -> None:
-    """Test hook: forget every voiced (pair, kind) so a suite starts clean."""
-    _VOICE_MEMO.clear()
-
-
-_VOICE_MEMO: dict[tuple[str, str], float] = {}
+#: A pair voiced for a kind within this span is not re-paid when it re-transitions to that kind.
+VOICE_LINE_REPEAT_SECONDS = 24 * 3600
+#: Rows younger than this are voice candidates; a provider miss is retried each tick until it closes.
+VOICE_LINE_WINDOW_SECONDS = 5 * 60
 
 
 def _require_image_bytes(data: bytes | str) -> bytes:
@@ -772,15 +762,11 @@ class DwellerAIService:
     ) -> str | None:
         """Voice one social milestone transition for a co-located pair.
 
-        Gated behind ``SOCIAL_VOICE_LINES_ENABLED`` plus the kind allowlist, and
-        memoized per (pair, kind) so a re-transition does not re-pay tokens within
-        the TTL. Provider failures are swallowed and return ``None`` — the catalog
-        copy is the product of record; this line is the upgrade on top.
+        Gated behind ``SOCIAL_VOICE_LINES_ENABLED`` plus the kind allowlist. Provider
+        failures are swallowed and return ``None`` — the catalog copy is the product of
+        record; this line is the upgrade on top. Usage is staged; the caller commits.
         """
         if not voice_line_kind_allowed(kind):
-            return None
-        memo_key = (_pair_id_key(dweller1.id, dweller2.id), kind)
-        if _VOICE_MEMO.get(memo_key, 0.0) > time.monotonic():
             return None
         vault = await vault_crud.get(db_session, vault_id)
         if vault is None or vault.user_id is None:
@@ -817,7 +803,6 @@ class DwellerAIService:
         line = (result.output or "").strip()
         if not line:
             return None
-        _VOICE_MEMO[memo_key] = time.monotonic() + VOICE_LINE_MEMO_TTL_SECONDS
         # Serialize usage writes per owner; the caller's commit releases the lock.
         await user_crud.get_for_update(db_session, user.id)
         await self._record_llm_interaction(
@@ -836,25 +821,50 @@ class DwellerAIService:
         )
         return line
 
-    async def voice_journal_event(self, db_session: AsyncSession, event_id: UUID) -> tuple[SocialEvent, str] | None:
-        """Voice one journal transition; the caller owns the commit and the publish.
+    async def voice_vault_lines(self, db_session: AsyncSession, vault_id: UUID) -> int:
+        """Voice a vault's fresh journal transitions from committed rows; commits once per voiced row.
 
-        Returns the event and its new line, or ``None`` when there is nothing to say:
-        a missing or already-voiced row, a silent kind, a vanished dweller, or a
-        provider miss. The line is staged on the row, not committed.
+        Candidates are each pair's newest row written within ``VOICE_LINE_WINDOW_SECONDS``,
+        still unvoiced, of an allowed kind, whose pair has no voiced row of that kind within
+        ``VOICE_LINE_REPEAT_SECONDS``. Reading the database rather than a hand-off queue means a
+        rolled-back tick leaves nothing to voice and a deleted vault has no rows. The per-row
+        commit releases the owner lock taken to record usage before the next provider call.
+        Returns the number of rows voiced.
         """
-        event = await social_event_crud.get(db_session, event_id)
-        if event is None or event.voice_line:
-            return None
-        kind = event.kind
-        if kind is None or not voice_line_kind_allowed(kind):
-            return None
+        if not settings.SOCIAL_VOICE_LINES_ENABLED:
+            return 0
+        now = utcnow()
+        repeat_cutoff = now - timedelta(seconds=VOICE_LINE_REPEAT_SECONDS)
+        seen: set[tuple[UUID, UUID]] = set()
+        voiced = 0
+        for event in await social_event_crud.get_since(
+            db_session, vault_id, now - timedelta(seconds=VOICE_LINE_WINDOW_SECONDS)
+        ):
+            pair = (event.dweller_1_id, event.dweller_2_id)
+            if pair in seen:
+                continue
+            seen.add(pair)
+            if event.voice_line or event.kind is None or not voice_line_kind_allowed(event.kind):
+                continue
+            if await social_event_crud.has_voiced_since(db_session, event, repeat_cutoff):
+                continue
+            line = await self._milestone_line_for(db_session, event, event.kind)
+            if not line:
+                continue
+            event.voice_line = line
+            db_session.add(event)
+            await db_session.commit()
+            voiced += 1
+        return voiced
+
+    async def _milestone_line_for(self, db_session: AsyncSession, event: SocialEvent, kind: str) -> str | None:
+        """Load the event's pair and room, then voice it; ``None`` when a dweller has vanished."""
         dweller1 = await dweller_crud.get(db_session, event.dweller_1_id)
         dweller2 = await dweller_crud.get(db_session, event.dweller_2_id)
         if dweller1 is None or dweller2 is None:
             return None
         room = await room_crud.get(db_session, event.room_id) if event.room_id else None
-        line = await self.generate_milestone_line(
+        return await self.generate_milestone_line(
             db_session,
             vault_id=event.vault_id,
             dweller1=dweller1,
@@ -863,11 +873,6 @@ class DwellerAIService:
             delta=event.delta,
             room_name=room.name if room else "",
         )
-        if not line:
-            return None
-        event.voice_line = line
-        db_session.add(event)
-        return event, line
 
     def _has_substantial_visual_attributes(self, visual_attributes: dict | None) -> bool:
         """Check if visual_attributes has meaningful content beyond identity defaults."""

@@ -71,6 +71,33 @@ class CRUDSocialEvent:
         return {(row.dweller_1_id, row.dweller_2_id): row for row in result.scalars().all()}
 
     @staticmethod
+    async def get_since(db_session: AsyncSession, vault_id: UUID, since: datetime) -> list[SocialEvent]:
+        """One vault's rows written since the cutoff, newest first — the voice-line actor's read."""
+        result = await db_session.execute(
+            select(SocialEvent)
+            .where(SocialEvent.vault_id == vault_id, col(SocialEvent.created_at) >= since)
+            .order_by(col(SocialEvent.created_at).desc())
+        )
+        return list(result.scalars().all())
+
+    @staticmethod
+    async def has_voiced_since(db_session: AsyncSession, event: SocialEvent, since: datetime) -> bool:
+        """Whether the event's pair already has a voiced row of the same kind since the cutoff."""
+        result = await db_session.execute(
+            select(SocialEvent.id)
+            .where(
+                SocialEvent.vault_id == event.vault_id,
+                SocialEvent.dweller_1_id == event.dweller_1_id,
+                SocialEvent.dweller_2_id == event.dweller_2_id,
+                SocialEvent.kind == event.kind,
+                col(SocialEvent.voice_line).is_not(None),
+                col(SocialEvent.created_at) >= since,
+            )
+            .limit(1)
+        )
+        return result.first() is not None
+
+    @staticmethod
     async def get_older_than(db_session: AsyncSession, cutoff: datetime, limit: int) -> list[SocialEvent]:
         """A batch of rows older than the cutoff, oldest first — the cleanup sweep's read."""
         result = await db_session.execute(

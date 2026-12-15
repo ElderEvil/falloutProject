@@ -138,14 +138,19 @@ export function ambientLine(relationship: Relationship): AmbientLine | null {
 }
 
 /**
- * The line a pair reads as, preferring the LLM-voiced `ambient_line` when one
- * exists and falling back to the catalog copy otherwise. The reader prefers this
- * over `ambientLine` whenever it needs a string; `useVoiceLines` supplies the
- * live lines (from `voice_line` SSE events) that land after the read row.
+ * The line a pair reads as, preferring the LLM-voiced `ambient_line` when the newest
+ * journal row describes the pair's current kind, and falling back to the catalog copy
+ * otherwise (e.g. `initiate_romance` changes the kind without writing a journal row).
  */
 export function bubbleLine(relationship: Relationship): string | null {
   const voiced = relationship.ambient_line
-  if (voiced) return voiced
+  if (
+    voiced &&
+    relationship.ambient_last_kind != null &&
+    relationship.ambient_last_kind === relationship.ambient_kind
+  ) {
+    return voiced
+  }
   const ambient = ambientLine(relationship)
   return ambient ? ambient.text : null
 }

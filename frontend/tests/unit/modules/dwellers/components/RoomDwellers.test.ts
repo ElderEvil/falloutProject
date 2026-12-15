@@ -10,8 +10,6 @@ const state = vi.hoisted(() => {
     vaultId: 'vault-1',
     queueRef: ref([] as unknown[]),
     muted: ref(false) as unknown,
-    lineFor: () => null as string | null,
-    voiceVersion: ref(0),
   }
 })
 
@@ -33,12 +31,6 @@ vi.mock('@/modules/vault/stores/vault', () => ({
 vi.mock('@/modules/social/composables/useSocialBubbles', () => ({
   useSocialBubbles: () => ({ queue: state.queueRef, muted: state.muted }),
   BUBBLE_HOLD_MS: 4000,
-}))
-vi.mock('@/modules/social/composables/useVoiceLines', () => ({
-  useVoiceLines: () => ({
-    lineFor: (a: string, b: string) => state.lineFor(a, b),
-    version: state.voiceVersion,
-  }),
 }))
 vi.mock('@/core/components/ui/tooltip', () => ({
   Tooltip: { template: '<div><slot /></div>' },
@@ -70,91 +62,55 @@ const dweller = (id: string, roomId = 'room-1') => ({
   happiness: 60,
 })
 
+const pair = (overrides: Record<string, unknown> = {}) => ({
+  id: 'r1',
+  dweller_1_id: 'd1',
+  dweller_2_id: 'd2',
+  relationship_type: 'friend',
+  affinity: 40,
+  shares_room: true,
+  ambient_kind: 'bonding',
+  ambient_last_kind: 'bonding',
+  ambient_last_at: null,
+  ambient_line: null,
+  ...overrides,
+})
+
 function mountRoom() {
   return mount(RoomDwellers, { props: { roomId: 'room-1' }, attachTo: document.body })
 }
 
-describe('RoomDwellers voice-line upgrade', () => {
+async function popBubble() {
+  ;(state.queueRef.value as unknown[]).push({
+    id: 1,
+    dweller1Id: 'd1',
+    dweller2Id: 'd2',
+    text: 'sharing a joke',
+    tone: 'positive',
+  })
+  await nextTick()
+}
+
+describe('RoomDwellers bubbles', () => {
   beforeEach(() => {
     state.rosterRef.value = []
     state.relationships = []
     state.queueRef.value = []
     state.vaultId = 'vault-1'
-    state.lineFor = () => null
-    state.voiceVersion.value = 0
   })
 
   afterEach(() => {
     document.body.innerHTML = ''
   })
 
-  it('applies a voiced line to a queued bubble the moment it pops', async () => {
+  it('renders the queued bubble text and tone', async () => {
     state.rosterRef.value = [dweller('d1'), dweller('d2')]
-    state.relationships = [
-      {
-        id: 'r1',
-        dweller_1_id: 'd1',
-        dweller_2_id: 'd2',
-        relationship_type: 'friend',
-        affinity: 40,
-        shares_room: true,
-        ambient_kind: 'bonding',
-        ambient_last_at: null,
-      },
-    ]
-    state.lineFor = (a: string, b: string) =>
-      [a, b].sort().join('|') === 'd1|d2' ? 'Bunks of a feather.' : null
+    state.relationships = [pair({ ambient_line: 'Bunks of a feather.' })]
 
     const wrapper = mountRoom()
-    ;(state.queueRef.value as unknown[]).push({
-      id: 1,
-      dweller1Id: 'd1',
-      dweller2Id: 'd2',
-      text: 'sharing a joke',
-      tone: 'positive',
-    })
-    await nextTick()
+    await popBubble()
 
-    const bubble = wrapper.find('[data-test="bubble"]')
-    expect(bubble.exists()).toBe(true)
-    expect(bubble.text()).toBe('Bunks of a feather.')
-    wrapper.unmount()
-  })
-
-  it('upgrades the visible bubble text when a line arrives mid-hold', async () => {
-    state.rosterRef.value = [dweller('d1'), dweller('d2')]
-    state.relationships = [
-      {
-        id: 'r1',
-        dweller_1_id: 'd1',
-        dweller_2_id: 'd2',
-        relationship_type: 'friend',
-        affinity: 40,
-        shares_room: true,
-        ambient_kind: 'bonding',
-        ambient_last_at: null,
-      },
-    ]
-
-    const wrapper = mountRoom()
-    ;(state.queueRef.value as unknown[]).push({
-      id: 7,
-      dweller1Id: 'd1',
-      dweller2Id: 'd2',
-      text: 'sharing a joke',
-      tone: 'positive',
-    })
-    await nextTick()
     expect(wrapper.find('[data-test="bubble"]').text()).toBe('sharing a joke')
-
-    // A voice line lands for the shown pair.
-    state.lineFor = (a: string, b: string) =>
-      [a, b].sort().join('|') === 'd1|d2' ? 'Bunks of a feather.' : null
-    state.voiceVersion.value++
-    await nextTick()
-    await nextTick()
-
-    expect(wrapper.find('[data-test="bubble"]').text()).toBe('Bunks of a feather.')
     wrapper.unmount()
   })
 })

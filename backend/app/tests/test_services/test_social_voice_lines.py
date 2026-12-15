@@ -10,6 +10,7 @@ from sqlalchemy import event
 
 from app import crud
 from app.core.config import settings
+from app.core.enums import RelationshipTypeEnum
 from app.crud.relationship import relationship_crud
 from app.crud.social_event import canonical_pair, social_event_crud
 from app.models.relationship import Relationship
@@ -327,28 +328,18 @@ async def test_actor_skips_an_already_voiced_event(async_session, vault, dweller
     assert calls["n"] == 0
 
 
-async def test_actor_stores_the_line_and_publishes(async_session, vault, dweller, dweller_2, monkeypatch):
+async def test_actor_stores_the_line(async_session, vault, dweller, dweller_2, monkeypatch):
     from app.api import tasks
 
     _gate(monkeypatch, enabled=True)
     fake, _ = _fake_run("Bunks of a feather.")
     monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
     event = await _seed_event(async_session, vault, dweller, dweller_2)
-    published: list = []
-
-    async def publish(vault_key, topic, payload):
-        published.append((vault_key, topic, payload))
-
-    monkeypatch.setattr(tasks.sse_manager, "publish", publish)
 
     await tasks._run_generate_social_voice_line(async_session, event.id)
 
     await async_session.refresh(event)
     assert event.voice_line == "Bunks of a feather."
-    assert published
-    assert published[0][1] == "game_ticks"
-    assert published[0][2]["type"] == "voice_line"
-    assert published[0][2]["line"] == "Bunks of a feather."
 
 
 async def test_actor_failure_leaves_row_untouched_and_raises_nothing(
@@ -371,77 +362,82 @@ async def test_actor_failure_leaves_row_untouched_and_raises_nothing(
     await async_session.rollback()
 
 
+async def test_actor_skips_when_owner_quota_exhausted(async_session, vault, dweller, dweller_2, monkeypatch):
+    from app.api import tasks
+
+    _gate(monkeypatch, enabled=True)
+    fake, calls = _fake_run("Bunks of a feather.")
+    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
+
+    async def exhausted(*_a, **_k):
+        return SimpleNamespace(allowed=False, used=10, limit=10)
+
+    monkeypatch.setattr("app.services.dweller_ai_service.quota_service.check_quota", exhausted)
+    event = await _seed_event(async_session, vault, dweller, dweller_2)
+
+    await tasks._run_generate_social_voice_line(async_session, event.id)
+
+    await async_session.refresh(event)
+    assert event.voice_line is None
+    assert calls["n"] == 0
+    await async_session.rollback()
+
+
+def test_dispatch_failure_does_not_raise(monkeypatch):
+    """A broker outage after the tick commit loses one line, never the committed tick."""
+    from app.api import tasks
+
+    vault_id = uuid4()
+    family_tick._queue_voice_event(vault_id, uuid4())
+
+    def boom(*_a, **_k):
+        raise RuntimeError("broker down")
+
+    monkeypatch.setattr(tasks.generate_social_voice_line, "send", boom)
+
+    tasks.dispatch_pending_voice_lines(vault_id)
+
+    assert family_tick.drain_pending_voice_events(vault_id) == []
+
+
 # ── T4: read path ──────────────────────────────────────────────────────────
 
 
-def mock_return(value):
-    from unittest.mock import AsyncMock
-
-    return AsyncMock(return_value=value)
-
-
-def _stub_dweller(room_id, charisma=10):
-    """A bare read-path dweller: only the fields the progress reader touches."""
-    return SimpleNamespace(
-        id=uuid4(),
-        room_id=room_id,
-        level=5,
-        happiness=60,
-        gender="male",
-        age_group="ADULT",
-        visual_attributes={"race": "human"},
-        charisma=charisma,
-        strength=5,
-        perception=5,
-        endurance=5,
-        intelligence=5,
-        agility=5,
-        luck=5,
+async def _seed_pair(async_session, vault, d1, d2, *, kind="bonding", voice_line=None) -> Relationship:
+    """A real relationship row plus the journal transition it describes."""
+    rel = Relationship(
+        vault_id=vault.id,
+        dweller_1_id=d1.id,
+        dweller_2_id=d2.id,
+        relationship_type=RelationshipTypeEnum.ACQUAINTANCE,
+        affinity=40,
     )
-
-
-async def test_read_reports_voice_line_when_present(async_session, monkeypatch):
-    """ambient_line follows the newest journal row's voice_line."""
-    from app.services.relationship_service import RelationshipService
-
-    room = uuid4()
-    d1 = _stub_dweller(room)
-    d2 = _stub_dweller(room)
-    rel = Relationship(dweller_1_id=d1.id, dweller_2_id=d2.id, affinity=40)
-    monkeypatch.setattr(relationship_crud, "get_by_vault", mock_return([rel]))
-    monkeypatch.setattr(crud.dweller, "get_living_quarters_dwellers", mock_return([d1, d2]))
-    monkeypatch.setattr(crud.dweller, "get_by_ids_in_vault", mock_return([d1, d2]))
-    monkeypatch.setattr(
-        social_event_crud,
-        "get_latest_by_vault",
-        mock_return(
-            {
-                canonical_pair(d1.id, d2.id): SimpleNamespace(
-                    kind="bonding", created_at=None, voice_line="Bunks of a feather."
-                )
-            }
-        ),
+    event = SocialEvent(
+        vault_id=vault.id, dweller_1_id=d1.id, dweller_2_id=d2.id, kind=kind, delta=2, affinity_after=42
     )
+    if voice_line is not None:
+        event.voice_line = voice_line
+    async_session.add_all([rel, event])
+    await async_session.commit()
+    return rel
 
-    progress = await RelationshipService.get_vault_relationships_with_progress(async_session, uuid4())
 
-    assert progress[0].ambient_line == "Bunks of a feather."
-    assert progress[0].ambient_last_kind == "bonding"
+async def test_read_reports_voice_line_when_present(async_session, vault, dweller, dweller_2):
+    """ambient_line follows the newest journal row's stored voice_line, from real rows."""
+    await _seed_pair(async_session, vault, dweller, dweller_2, voice_line="Bunks of a feather.")
+
+    progress = await RelationshipService.get_vault_relationships_with_progress(async_session, vault.id)
+
+    row = next(r for r in progress if {r.dweller_1_id, r.dweller_2_id} == {dweller.id, dweller_2.id})
+    assert row.ambient_line == "Bunks of a feather."
+    assert row.ambient_last_kind == "bonding"
 
 
-async def test_read_reports_null_when_no_line(async_session, monkeypatch):
+async def test_read_reports_null_when_no_line(async_session, vault, dweller, dweller_2):
     """A journal row without a voice_line surfaces ambient_line None."""
-    from app.services.relationship_service import RelationshipService
+    await _seed_pair(async_session, vault, dweller, dweller_2, voice_line=None)
 
-    room = uuid4()
-    d1 = _stub_dweller(room)
-    d2 = _stub_dweller(room)
-    rel = Relationship(dweller_1_id=d1.id, dweller_2_id=d2.id, affinity=40)
-    monkeypatch.setattr(relationship_crud, "get_by_vault", mock_return([rel]))
-    monkeypatch.setattr(crud.dweller, "get_living_quarters_dwellers", mock_return([d1, d2]))
-    monkeypatch.setattr(crud.dweller, "get_by_ids_in_vault", mock_return([d1, d2]))
-    monkeypatch.setattr(social_event_crud, "get_latest_by_vault", mock_return({}))
+    progress = await RelationshipService.get_vault_relationships_with_progress(async_session, vault.id)
 
-    progress = await RelationshipService.get_vault_relationships_with_progress(async_session, uuid4())
-
-    assert progress[0].ambient_line is None
+    row = next(r for r in progress if {r.dweller_1_id, r.dweller_2_id} == {dweller.id, dweller_2.id})
+    assert row.ambient_line is None

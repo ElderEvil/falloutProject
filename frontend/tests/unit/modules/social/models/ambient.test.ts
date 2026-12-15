@@ -12,7 +12,12 @@ import {
 } from '@/modules/social/models/ambient'
 import type { Relationship } from '@/modules/social/models/relationship'
 
-const pair = (ambient_kind?: string | null, a = 'dweller-a', b = 'dweller-b'): Relationship => ({
+const pair = (
+  ambient_kind?: string | null,
+  a = 'dweller-a',
+  b = 'dweller-b',
+  ambient_last_kind: string | null = ambient_kind ?? null
+): Relationship => ({
   id: 'rel-1',
   dweller_1_id: a,
   dweller_2_id: b,
@@ -20,6 +25,7 @@ const pair = (ambient_kind?: string | null, a = 'dweller-a', b = 'dweller-b'): R
   affinity: 40,
   shares_room: true,
   ambient_kind,
+  ambient_last_kind,
 })
 
 describe('toneFor', () => {
@@ -97,6 +103,16 @@ describe('bubbleLine', () => {
     const relationship = { ...pair('bonding'), ambient_line: 'Bunks of a feather.' }
 
     expect(bubbleLine(relationship)).toBe('Bunks of a feather.')
+  })
+
+  it('ignores a voiced line whose journal kind is no longer the current kind', () => {
+    // initiate_romance flips the kind without writing a journal row.
+    const relationship = {
+      ...pair('romance', 'dweller-a', 'dweller-b', 'bonding'),
+      ambient_line: 'Bunks of a feather.',
+    }
+
+    expect(bubbleLine(relationship)).toBe(ambientLine(relationship)!.text)
   })
 
   it('falls back to the catalog copy when no line has landed', () => {

@@ -788,6 +788,10 @@ class DwellerAIService:
         user = await user_crud.get(db_session, vault.user_id)
         if user is None:
             return None
+        quota_result = await quota_service.check_quota(user.id, db_session)
+        if not quota_result.allowed:
+            logger.info("Milestone line skipped for vault %s: owner token quota exhausted", vault_id)
+            return None
         try:
             instructions, prompt_id, instructions_hash = await get_instructions(db_session, "milestone_line")
             provider, model = await get_provider_model_snapshot(db_session)
@@ -807,12 +811,8 @@ class DwellerAIService:
         except (ModelHTTPError, UnexpectedModelBehavior) as exc:
             # The `as exc` binding is load-bearing: ruff-format 0.17.x corrupts a
             # tuple-except that has no binding into the Python 2 form and breaks the file.
-            logger.debug(
-                "Milestone line provider failed for pair %s↔%s (%s); catalog fallback",
-                dweller1.id,
-                dweller2.id,
-                exc,
-                exc_info=True,
+            logger.exception(
+                "Milestone line provider failed for pair %s↔%s; catalog fallback", dweller1.id, dweller2.id
             )
             return None
         line = (result.output or "").strip()

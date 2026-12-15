@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 import { nextTick } from 'vue'
-import {
-  useSocialBubbles,
-  resetSocialBubbles,
-} from '@/modules/social/composables/useSocialBubbles'
+import { useSocialBubbles, resetSocialBubbles } from '@/modules/social/composables/useSocialBubbles'
 import { ambientLine, lastSeenLine, toneFor } from '@/modules/social/models/ambient'
 import type { Relationship } from '@/modules/social/models/relationship'
 
@@ -79,7 +76,7 @@ describe('useSocialBubbles', () => {
     await seed([pair('r1', 'd1', 'd2')])
 
     const next = {
-      ...pair('r1', 'd1', 'd2', { ambient_kind: 'bonding' }),
+      ...pair('r1', 'd1', 'd2', { ambient_kind: 'bonding', ambient_last_kind: 'bonding' }),
       ambient_line: 'Bunks of a feather.',
     }
     store().relationships.splice(0, 1, next)
@@ -114,11 +111,7 @@ describe('useSocialBubbles', () => {
   it('bubbles when a kind changes from one to another', async () => {
     await seed([pair('r1', 'd1', 'd2', { ambient_kind: 'bonding' })])
 
-    store().relationships.splice(
-      0,
-      1,
-      pair('r1', 'd1', 'd2', { ambient_kind: 'friction' })
-    )
+    store().relationships.splice(0, 1, pair('r1', 'd1', 'd2', { ambient_kind: 'friction' }))
     await nextTick()
 
     expect(bubbles.queue.value).toHaveLength(1)

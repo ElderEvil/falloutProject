@@ -23,7 +23,6 @@ from app.core.async_runtime import run_async
 from app.core.config import settings
 from app.core.event_bus import event_bus
 from app.core.game_config import game_config
-from app.core.stream_manager import sse_manager
 from app.core.tick_chain import claim_tick_chain
 from app.core.tick_profiling import (
     TickProfile,
@@ -34,7 +33,6 @@ from app.core.tick_profiling import (
     tick_phase,
 )
 from app.db.session import task_session
-from app.models.social_event import SocialEvent
 from app.models.vault import Vault
 from app.services.cleanup_service import cleanup_service
 from app.services.dweller_ai_service import dweller_ai
@@ -464,46 +462,31 @@ def cleanup_old_records():
 
 
 async def _run_generate_social_voice_line(session: AsyncSession, event_id: UUID) -> None:
-    """Best-effort: voice one unvoiced journal transition, then surface it on the tick stream.
+    """Best-effort: voice one unvoiced journal transition and store the line.
 
     Never raises — the catalog copy is the product of record, so every miss (voiced row,
-    silent kind, vanished dweller, provider failure, dead stream) degrades to a no-op.
+    silent kind, vanished dweller, exhausted quota, provider failure) degrades to a no-op.
     """
     try:
         voiced = await dweller_ai.voice_journal_event(session, event_id)
         if voiced is None:
             return
-        event, line = voiced
         await session.commit()
-        await _publish_voice_line(event, line)
     except Exception:
         logger.exception("Voice line generation failed for event %s", event_id)
 
 
 def dispatch_pending_voice_lines(vault_id: UUID) -> None:
-    """Send the tick's recorded voice-line work now that its commit has landed."""
+    """Send the tick's recorded voice-line work now that its commit has landed.
+
+    Enqueue failures must never fail an already-committed tick, so each send is isolated
+    and logged; a lost id costs one line, not the tick.
+    """
     for event_id in drain_pending_voice_events(vault_id):
-        generate_social_voice_line.send(str(event_id))
-
-
-async def _publish_voice_line(event: SocialEvent, line: str) -> None:
-    """Put the line on the tick stream; a listener-less publish is never an error."""
-    try:
-        await sse_manager.publish(
-            event.vault_id,
-            "game_ticks",
-            {
-                "type": "voice_line",
-                "event_id": str(event.id),
-                "vault_id": str(event.vault_id),
-                "dweller_1_id": str(event.dweller_1_id),
-                "dweller_2_id": str(event.dweller_2_id),
-                "kind": event.kind,
-                "line": line,
-            },
-        )
-    except Exception:
-        logger.warning("Voice-line SSE publish failed for event %s", event.id, exc_info=True)
+        try:
+            generate_social_voice_line.send(str(event_id))
+        except Exception:
+            logger.exception("Failed to enqueue voice-line work for event %s", event_id)
 
 
 @dramatiq.actor(actor_name="generate_social_voice_line", max_retries=1)

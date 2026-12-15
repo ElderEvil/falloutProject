@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   getRoomSegmentCount,
   getTrainingRoomCapacity,
+  hasFreeWorkerSlot,
   isRoomAtRowEnd,
   getMergeCandidates,
 } from '@/modules/rooms/utils/room'
@@ -86,5 +87,34 @@ describe('manual merge candidates', () => {
     const right = { ...segment, id: 'right', coordinate_x: 10 }
 
     expect(getMergeCandidates([left, right], segment).map((r) => r.id)).toEqual(['right'])
+  })
+})
+
+describe('hasFreeWorkerSlot', () => {
+  const placed = (room_id: string, apprentice_stat: string | null = null) => ({
+    room_id,
+    apprentice_stat,
+  })
+  const rooms = [
+    { id: 'quarters', name: 'Living Quarters', size: 3, size_min: 3 },
+    { id: 'lift', name: 'Elevator', size: 1, size_min: 1 },
+  ] as Room[]
+
+  it('finds the free slot in a room below its worker capacity', () => {
+    expect(hasFreeWorkerSlot(rooms, [placed('quarters')])).toBe(true)
+  })
+
+  it('reports a full vault once every worker slot is taken', () => {
+    expect(hasFreeWorkerSlot(rooms, [placed('quarters'), placed('quarters')])).toBe(false)
+  })
+
+  it('never counts an elevator as somewhere to stand', () => {
+    expect(hasFreeWorkerSlot(rooms.slice(1), [])).toBe(false)
+  })
+
+  it('leaves the apprentice out of the worker count', () => {
+    expect(hasFreeWorkerSlot(rooms, [placed('quarters'), placed('quarters', 'strength')])).toBe(
+      true
+    )
   })
 })

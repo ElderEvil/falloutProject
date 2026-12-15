@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings, settings
-from app.services.ai_service import AIService, ChatCompletionResult, get_ai_service, is_ai_available, is_using_gateway
+from app.services.ai_service import AIService, ChatCompletionResult, get_ai_service
 
 pytestmark = pytest.mark.asyncio(scope="module")
 
@@ -27,14 +27,6 @@ def _svc(**attrs) -> AIService:
 def _image_svc(*, b64_json=None, url=None, using_gateway: bool = False) -> AIService:
     svc = _svc(_client=MagicMock(), _using_gateway=using_gateway)
     svc._client.images.generate.return_value = MagicMock(data=[MagicMock(b64_json=b64_json, url=url)])
-    return svc
-
-
-def _chat_svc(content) -> AIService:
-    svc = _svc(_client=MagicMock())
-    svc._client.chat.completions.create.return_value = MagicMock(
-        choices=[MagicMock(message=MagicMock(content=content))]
-    )
     return svc
 
 
@@ -240,41 +232,6 @@ class TestGenerateAudio:
         )
 
 
-class TestGenerateCompletion:
-    async def test_generate_completion_success(self) -> None:
-        svc = _chat_svc("Hello, world!")
-        assert await svc.generate_completion(messages=MESSAGES) == "Hello, world!"
-        svc._client.chat.completions.create.assert_called_once_with(model="gpt-3.5-turbo", messages=MESSAGES)
-
-    async def test_generate_completion_empty_content_raises(self) -> None:
-        with pytest.raises(RuntimeError, match="Failed to generate completion"):
-            await _chat_svc(None).generate_completion(messages=MESSAGES)
-
-
-class TestGenerateCompletionJson:
-    async def test_generate_completion_json_success(self) -> None:
-        svc = _chat_svc('{"key": "value"}')
-        assert await svc.generate_completion_json(prompt="make json") == '{"key": "value"}'
-        call = svc._client.chat.completions.create.call_args[1]
-        assert call["model"] == "gpt-3.5-turbo"
-        assert len(call["messages"]) == 2
-        assert call["messages"][0]["role"] == "system"
-
-    async def test_generate_completion_json_empty_content_raises(self) -> None:
-        with pytest.raises(RuntimeError, match="Failed to generate JSON completion"):
-            await _chat_svc(None).generate_completion_json(prompt="make json")
-
-
-class TestGenerateSpeechFromText:
-    async def test_generate_speech_from_text_success(self) -> None:
-        svc = _svc(_client=MagicMock())
-        response = svc._client.audio.speech.create.return_value
-        result = await svc.generate_speech_from_text(text_input="Hello", speech_file_path="/tmp/speech.mp3")
-        assert result == "/tmp/speech.mp3"
-        svc._client.audio.speech.create.assert_called_once_with(model="tts-1", voice="echo", input="Hello")
-        response.write_to_file.assert_called_once_with("/tmp/speech.mp3")
-
-
 class TestTranscribeAudio:
     async def test_transcribe_audio_propagates_exception(self) -> None:
         svc = _svc(_transcription_client=MagicMock())
@@ -360,12 +317,6 @@ class TestTranscriptionProviderSettings:
 
 
 class TestChatCompletion:
-    async def test_chat_completion_delegates_to_with_usage(self) -> None:
-        svc = _svc(_model=MagicMock())
-        with patch("pydantic_ai.Agent") as agent_cls:
-            agent_cls.return_value = _agent_run("Hello from agent", _usage(5, 7))
-            assert await svc.chat_completion(messages=MESSAGES) == "Hello from agent"
-
     async def test_chat_completion_with_usage_uses_instructions(self) -> None:
         svc = _svc(_model=MagicMock())
         messages = [{"role": "system", "content": "You are helpful."}, *MESSAGES]
@@ -401,14 +352,6 @@ class TestModuleLevelFunctions:
         svc = get_ai_service()
         assert isinstance(svc, AIService)
         assert svc is AIService()
-
-    def test_is_ai_available_when_model_set(self) -> None:
-        _svc(_model="fake_model")
-        assert is_ai_available() is True
-
-    def test_is_using_gateway_true(self) -> None:
-        _svc(_using_gateway=True)
-        assert is_using_gateway() is True
 
 
 class TestChatCompletionResult:

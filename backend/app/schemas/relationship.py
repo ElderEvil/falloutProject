@@ -66,9 +66,3 @@ class CompatibilityScore(SQLModel):
     happiness_score: float
     level_score: float
     proximity_score: float
-
-
-class RelationshipAction(SQLModel):
-    """Action to perform on a relationship."""
-
-    action: str  # 'romance', 'partner', 'break_up'

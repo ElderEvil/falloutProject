@@ -121,12 +121,6 @@ export function useSocialBubbles() {
   return { queue, muted }
 }
 
-/** Test hook: tear down the shared detached scope so a suite starts with a fresh watcher. */
-export function disposeSocialBubbles(): void {
-  scope?.stop()
-  scope = null
-}
-
 /** Test hook: forget every pair and drop the backlog, so a test starts clean. */
 export function resetSocialBubbles(): void {
   queue.value = []

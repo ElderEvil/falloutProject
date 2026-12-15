@@ -75,47 +75,6 @@ def service(mock_db: AsyncMock) -> ObjectiveAssignmentService:
 
 
 @pytest.mark.asyncio
-async def test_aggregates_all_three_categories(async_session, vault) -> None:
-    objectives = [
-        Objective(
-            challenge=f"{category} task", reward="10 caps", category=category, objective_type="collect", target_amount=5
-        )
-        for category in ("daily", "weekly", "achievement")
-    ]
-    async_session.add_all(objectives)
-    await async_session.commit()
-    result = await ObjectiveAssignmentService(async_session).assign_all_objectives(vault.id)
-    assert set(result) == {"daily", "weekly", "achievements"}
-    assert all(len(rows) == 1 for rows in result.values())
-    assert {link.objective_id for link in await objective_crud.get_links_for_vault(async_session, vault.id)} == {
-        o.id for o in objectives
-    }
-
-
-@pytest.mark.asyncio
-async def test_no_links_returns_zero(service: ObjectiveAssignmentService, mock_db: AsyncMock) -> None:
-    mock_db.execute = AsyncMock(return_value=_make_exec_result([]))
-
-    result = await service.clear_daily_objectives(_VAULT_ID)
-
-    assert result == 0
-    assert mock_db.delete.await_count == 0
-    assert mock_db.commit.await_count == 0
-
-
-@pytest.mark.asyncio
-async def test_clears_existing_links(service: ObjectiveAssignmentService, mock_db: AsyncMock) -> None:
-    link = MagicMock(spec=VaultObjectiveProgressLink)
-    link.objective_id = _O1
-    with _catalog([_make_objective()], [link]) as mock_delete:
-        result = await service.clear_weekly_objectives(_VAULT_ID)
-
-    assert result == 1
-    mock_delete.assert_awaited_once()
-    assert mock_db.commit.await_count == 1
-
-
-@pytest.mark.asyncio
 async def test_no_objectives_available_returns_empty(service: ObjectiveAssignmentService, mock_db: AsyncMock) -> None:
     old_link = MagicMock(spec=VaultObjectiveProgressLink)
     with _catalog([], [old_link]) as mock_delete:
@@ -161,5 +120,5 @@ async def test_daily_reset_preserves_earned_unclaimed_rewards() -> None:
     unfinished = VaultObjectiveProgressLink(vault_id=_VAULT_ID, objective_id=_O2, progress=1, total=5)
     service = ObjectiveAssignmentService(session)
     with _catalog([_make_objective(_O1), _make_objective(_O2)], [earned, unfinished]) as delete:
-        assert await service.clear_daily_objectives(_VAULT_ID) == 1
+        assert await service._clear_category_objectives(_VAULT_ID, ObjectiveCategoryEnum.DAILY) == 1
         assert delete.call_args.args[1] == [unfinished]

@@ -391,18 +391,6 @@ class WeaponSubtypeEnum(CaseInsensitiveEnum):
     FLAMER = "flamer"
 
 
-class AIModelType(CaseInsensitiveEnum):
-    CHATGPT = "ChatGPT"
-    DALLE = "DALL-E"
-    OTHER = "Other"
-
-
-class ObjectiveKindEnum(StrEnum):
-    ANY = "Any"
-    ASSIGN = "assign"
-    COLLECT = "collect"
-
-
 class PlaceKindEnum(StrEnum):
     """Canonical world-registry entry kind, used as the PostgreSQL `placekind` type."""
 

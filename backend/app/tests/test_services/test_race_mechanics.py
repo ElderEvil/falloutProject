@@ -33,7 +33,6 @@ from app.options.races import (
     state_combat_modifiers_for,
     state_of_being_of,
     state_stat_deltas_for,
-    visual_vs_real_age,
 )
 from app.services.resource_manager_service import ResourceManager
 from app.utils.combat import combat_power
@@ -172,17 +171,6 @@ class TestAgelessRaces:
         assert is_ageless(RaceOption.SYNTH) is True
         assert is_ageless(None) is False
         assert is_ageless("reptilian") is False
-
-    def test_visual_vs_real_age_keeps_ghoul_birth_date(self) -> None:
-        ghoul = SimpleNamespace(
-            visual_attributes={"race": "ghoul", "state_of_being": "sane"},
-            age_group="adult",
-            birth_date=datetime(1800, 1, 1),
-        )
-        view = visual_vs_real_age(ghoul, now=datetime(2000, 1, 1))
-        assert view["visual"] == "adult"
-        assert view["real_years"] == pytest.approx(200.0, abs=1.0)
-        assert view["ageless"] is True
 
     def test_pregen_non_humans_never_spawn_as_elders(self) -> None:
         from app.utils.dweller_generation import create_random_common_dweller

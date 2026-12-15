@@ -89,12 +89,6 @@ class QuestRushResponse(SQLModel):
     bottles_remaining: int
 
 
-class QuestReadShort(SQLModel):
-    id: UUID
-    title: str
-    short_description: str
-
-
 class QuestPartyMemberRead(SQLModel):
     """Quest party member read schema."""
 

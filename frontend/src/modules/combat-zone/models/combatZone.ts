@@ -63,10 +63,6 @@ export function isPartyDeployed(party: CombatZonePartyRead | null): boolean {
   return party !== null && party.status !== 'home'
 }
 
-export function stanceLabel(stance: CombatZoneStance): string {
-  return STANCE_OPTIONS.find((option) => option.value === stance)?.label ?? stance
-}
-
 /** Seconds until an ISO timestamp, floored at zero. */
 export function secondsUntil(iso: string | null | undefined, nowMs: number): number {
   if (!iso) return 0

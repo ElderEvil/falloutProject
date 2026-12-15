@@ -29,7 +29,7 @@ class DeathStatsResponse(BaseModel):
 
 
 if TYPE_CHECKING:
-    from app.schemas.vault import VaultRead
+    pass
 
 
 class UserCreate(UserBase):
@@ -50,16 +50,6 @@ class UserWithTokens(UserRead):
     token_type: str
 
 
-class UserReadWithVaults(UserRead):
-    vaults: list["VaultRead"] = Field(default_factory=list)
-
-
 @optional()
 class UserUpdate(UserBase):
     password: str | None
-
-
-class UserAdminUpdate(UserBase):
-    """Schema for admin-only updates including quota management."""
-
-    monthly_token_limit: int | None = None

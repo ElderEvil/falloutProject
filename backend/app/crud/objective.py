@@ -307,22 +307,5 @@ class CRUDObjective(CRUDBase[Objective, ObjectiveCreate, ObjectiveUpdate]):
         )
         return result.scalar_one_or_none()
 
-    async def get_multi_complete(
-        self, db_session: AsyncSession, skip: int = 0, limit: int = 100
-    ) -> Sequence[Objective]:
-        """Objectives with all fields required for completion tracking: objective_type set and
-        target_amount >= 1 (target_entity may be None for types like assign).
-        """
-        query = (
-            select(self.model)
-            .where(col(self.model.objective_type).is_not(None))
-            .where(col(self.model.target_entity).is_not(None))
-            .where(self.model.target_amount > 1)
-            .offset(skip)
-            .limit(limit)
-        )
-        response = await db_session.execute(query)
-        return response.scalars().all()
-
 
 objective_crud = CRUDObjective(Objective, VaultObjectiveProgressLink)

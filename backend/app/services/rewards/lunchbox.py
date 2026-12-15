@@ -65,7 +65,7 @@ async def open_lunchbox(db_session: AsyncSession, vault_id: UUID, item_id: UUID)
 
     item = await get_unopened_lunchbox(db_session, item_id, vault_id)
     item = ensure_found(item, Item, item_id)
-    storage_obj = await items._ensure_storage(db_session, vault_id, _LUNCHBOX_ITEM_COUNT - 1)
+    storage_obj = await items.ensure_storage(db_session, vault_id, _LUNCHBOX_ITEM_COUNT - 1)
     async with defer_reward_delivery(db_session):
         await db_session.delete(item)
         granted_items, granted_dweller = await _roll_lunchbox_contents(db_session, vault_id, storage_obj.id)

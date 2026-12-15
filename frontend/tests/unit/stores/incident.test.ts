@@ -652,7 +652,7 @@ describe('Incident Store', () => {
 
     it('should handle spawn failure', async () => {
       spawnApi.mockRejectedValueOnce(new Error('Spawn failed'))
-      await expect(store.spawnDebugIncident('vault-1', 'token')).rejects.toThrow()
+      await expect(store.spawnDebugIncident('vault-1', 'token')).rejects.toThrow('Spawn failed')
       expect(store.incidents.size).toBe(0)
       expect(store.activeIncidentIds).toEqual([])
       expect(sseMock.toast.success).not.toHaveBeenCalled()

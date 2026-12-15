@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { isTauri } from '@tauri-apps/api/core'
-import { isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification'
+import { isPermissionGranted } from '@tauri-apps/plugin-notification'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { initializeDesktop, openExternalUrl } from '@/core/utils/desktop'

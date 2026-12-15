@@ -6,7 +6,6 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import DwellerDetailView from '@/modules/dwellers/views/DwellerDetailView.vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
-import { useVaultStore } from '@/modules/vault/stores/vault'
 import type { Dweller } from '@/modules/dwellers/models/dweller'
 
 // Mock Iconify
@@ -63,13 +62,11 @@ describe('DwellerDetailView deep-link (?tab / ?stat)', () => {
   let router: ReturnType<typeof createRouter>
   let dwellerStore: ReturnType<typeof useDwellerStore>['filter']
   let authStore: ReturnType<typeof useAuthStore>
-  let vaultStore: ReturnType<typeof useVaultStore>
 
   beforeEach(async () => {
     setActivePinia(createPinia())
     dwellerStore = useDwellerStore().filter
     authStore = useAuthStore()
-    vaultStore = useVaultStore()
 
     vi.spyOn(dwellerStore, 'fetchDwellerDetails').mockImplementation(async (id: string) => {
       dwellerStore.detailedDwellers[id] = fakeDweller

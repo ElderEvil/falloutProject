@@ -1,6 +1,5 @@
 import random
 from collections import Counter
-from datetime import datetime
 from functools import lru_cache
 
 import pytest
@@ -17,6 +16,7 @@ from app.utils import bios
 from app.utils.bios import maybe_zone_rumor, render_adopted_child_bio, render_bio, render_newborn_bio
 from app.utils.dweller_generation import (
     _PLACE_POOL,
+    SEEDED_EPOCH,
     _procedural_bio_places,
     create_dweller_from_template,
     create_random_common_dweller,
@@ -164,7 +164,7 @@ def test_template_keeps_an_explicitly_wounded_health() -> None:
 
 
 def test_create_random_common_dweller_states_and_elders() -> None:
-    seeded_now = datetime(2000, 1, 1)
+    seeded_now = SEEDED_EPOCH
     threshold = _calendar_years_ago(seeded_now, game_config.dweller.elder_age_years)
     groups = set()
     for seed in range(300):
@@ -184,7 +184,7 @@ def test_create_random_common_dweller_states_and_elders() -> None:
 
 def test_legendary_spawns_stay_adult_past_the_common_elder_age() -> None:
     """A legendary old enough to be an elder by common rules still spawns ADULT: rarity buys longevity."""
-    seeded_now = datetime(2000, 1, 1)
+    seeded_now = SEEDED_EPOCH
     common_threshold = elder_birth_threshold(seeded_now, RarityEnum.COMMON)
     checked = 0
     for seed in range(300):
@@ -196,7 +196,7 @@ def test_legendary_spawns_stay_adult_past_the_common_elder_age() -> None:
 
 
 def test_spawn_birth_dates_lean_under_thirty() -> None:
-    now = datetime(2000, 1, 1)
+    now = SEEDED_EPOCH
     ages = [(now - roll_spawn_birth_date(now, random.Random(seed))).days // 365 for seed in range(1000)]
     assert sum(1 for age in ages if age < 30) / len(ages) > 0.6
     assert sum(1 for age in ages if age >= game_config.dweller.elder_age_years) / len(ages) < 0.1

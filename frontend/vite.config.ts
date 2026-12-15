@@ -12,7 +12,34 @@ const appVersion = packageJson.version
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
-  lint: { options: { typeAware: true, typeCheck: false } },
+  lint: {
+    options: { typeAware: true, typeCheck: false },
+    categories: { correctness: 'error' },
+    plugins: ['vue', 'vitest', 'import', 'promise', 'typescript'],
+    env: { browser: true, es2021: true },
+    globals: { NodeJS: 'readonly' },
+    ignorePatterns: ['node_modules', 'dist', '.pnpm-store', '*.config.*'],
+    overrides: [
+      {
+        // A generic parameter on every vi.fn() is noise; the mock's shape comes from its type.
+        files: ['tests/**'],
+        rules: {
+          'vitest/require-mock-type-parameters': 'off',
+          // Setup- and assertion-style tests await fixtures in a loop on purpose; the rule targets
+          // shipped request paths, not spec helpers.
+          'no-await-in-loop': 'off',
+          // ~87 existing specs branch on fixture state before asserting. Kept visible as warnings
+          // while the suite is migrated, rather than failing the lint gate.
+          'vitest/no-conditional-expect': 'warn',
+          'vitest/expect-expect': 'warn',
+          // Specs share `tsconfig.vitest.json` with vue-tsc, but the linter type-checks them under
+          // the app program, where generated `components['schemas'][...]` aliases surface as error
+          // types. `pnpm run typecheck` is the authority for those unions.
+          'typescript/no-redundant-type-constituents': 'off',
+        },
+      },
+    ],
+  },
   fmt: {
     printWidth: 100,
     tabWidth: 2,
@@ -33,7 +60,7 @@ export default defineConfig(({ mode }) => ({
   },
   staged: {
     '*.{js,ts,tsx,vue}': [
-      'vp lint --fix --import-plugin --promise-plugin',
+      'vp lint --fix --no-error-on-unmatched-pattern',
       'vp fmt --no-error-on-unmatched-pattern',
     ],
     '*.{json,md,css,html}': 'vp fmt --no-error-on-unmatched-pattern',

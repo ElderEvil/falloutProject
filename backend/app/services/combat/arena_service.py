@@ -733,7 +733,6 @@ class ArenaService:
             if now - state.fight_started_at < timedelta(seconds=game_config.game_loop.arena_countdown_seconds):
                 continue
             state = await arena_state_crud.get_or_create(db_session, room.id)
-            mode = state.mode or ArenaMode.DUEL
             team_a, team_b = await self._teams_from_state(db_session, room, state)
             if not team_a or not team_b:
                 await self._release_fighters(db_session, state)

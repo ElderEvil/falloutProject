@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -82,7 +82,7 @@ class QuotaService:
         quota_limit = user.monthly_token_limit if user.monthly_token_limit is not None else DEFAULT_QUOTA_LIMIT
 
         now = utcnow()
-        current_month_start = datetime(now.year, now.month, 1)
+        current_month_start = datetime(now.year, now.month, 1, tzinfo=UTC)
 
         quota_used = await llm_interaction_crud.total_tokens_since(db_session, user_id, current_month_start)
 

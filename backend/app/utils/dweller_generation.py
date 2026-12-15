@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from app.core.enums import AgeGroupEnum, ContentProvenanceEnum, GenderEnum, RarityEnum
@@ -33,6 +33,9 @@ if TYPE_CHECKING:
     from faker import Faker
 
     from app.schemas.dweller_catalog import DwellerArchetype
+
+# Frozen clock for seeded generation: the same seed must reproduce the same dweller forever.
+SEEDED_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 
 # : Deterministic pool of wasteland place names used in procedural bios. Kept out
 # : of ``GENERIC_ORIGIN_SKIP`` (no "", "wasteland", "unknown") so every picked
@@ -108,7 +111,7 @@ def create_random_common_dweller(
 
     gender = gender or rng.choice(list(GenderEnum))
     stats = get_stats_by_rarity(rarity, rng)
-    now = utcnow() if seed is None else datetime(2000, 1, 1)
+    now = utcnow() if seed is None else SEEDED_EPOCH
     birth_date = roll_spawn_birth_date(now, rng)
     identity = _roll_identity(rng)
     # Non-humans never senesce: visual freezes at adult while birth_date keeps the real span for future feral-pressure
@@ -189,7 +192,7 @@ def create_dweller_from_template(
     elif va is not None and hasattr(va, "model_dump"):
         data["visual_attributes"] = va.model_dump(exclude_none=False)  # type: ignore[union-attr]
     rng = random.Random(seed) if seed is not None else random
-    now = utcnow() if seed is None else datetime(2000, 1, 1)
+    now = utcnow() if seed is None else SEEDED_EPOCH
     if data.get("birth_date") is None:
         data["birth_date"] = roll_spawn_birth_date(now, rng)
     data.setdefault("age_group", AgeGroupEnum.ADULT)

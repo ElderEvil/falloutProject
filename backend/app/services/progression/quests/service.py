@@ -1,4 +1,5 @@
 import logging
+import random
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from datetime import datetime, timedelta
@@ -65,6 +66,19 @@ logger = logging.getLogger(__name__)
 
 
 class QuestService:
+    @staticmethod
+    def _roll_mishap(quest: Quest, snapshot: dict | None) -> dict | None:
+        """Baseline setback: even a strong party fails ``quest_mishap_chance`` of the time.
+
+        Rolled once at start and stored with the band, so a rush, reload or retried arrival cannot re-roll it.
+        The training chain is exempt.
+        """
+        if quest.chain_id == "vault_tec_training":
+            return snapshot
+        if random.random() >= game_config.exploration.dispatch.quest_mishap_chance:
+            return snapshot
+        return (snapshot or {"rules_version": 1, "band": EncounterBand.CLEAN.value, "damage": {}}) | {"mishap": True}
+
     def _danger_snapshot(self, quest: Quest, party: list) -> dict | None:
         """Start-time band for a combat quest; None keeps legacy quests resolution-free."""
         if quest.quest_category != "combat":
@@ -278,7 +292,7 @@ class QuestService:
             dweller.status = DwellerStatusEnum.QUESTING
             dweller.room_id = None
 
-        link.encounter_snapshot = self._danger_snapshot(quest, party_dwellers)
+        link.encounter_snapshot = self._roll_mishap(quest, self._danger_snapshot(quest, party_dwellers))
         link.started_at = utcnow()
         link.is_reward_ready = False
         link.duration_minutes = effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier)
@@ -450,7 +464,7 @@ class QuestService:
                 damage = int(snapshot["damage"].get(str(dweller.id), 0))
                 if damage:
                     dweller.health = max(1, dweller.health - damage)
-            if EncounterBand(snapshot["band"]) is not EncounterBand.CLEAN:
+            if snapshot.get("mishap") or EncounterBand(snapshot["band"]) is not EncounterBand.CLEAN:
                 self._release_dwellers(dwellers)
                 link.started_at = None
                 link.duration_minutes = None

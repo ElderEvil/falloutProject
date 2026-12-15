@@ -24,6 +24,7 @@ from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.core.game_config import game_config
 
 # Disable rate limiting for tests before importing main
 settings.ENABLE_RATE_LIMITING = False
@@ -33,6 +34,9 @@ settings.QUOTA_DISABLED = False
 
 # Quest timings are asserted at real speed; a local .env may shorten them for playtesting.
 settings.QUEST_DURATION_MULTIPLIER = 1.0
+
+# The baseline quest mishap is random; tests that exercise it set the chance themselves.
+game_config.exploration.dispatch.quest_mishap_chance = 0.0
 
 # Mock storage service before importing main
 mock_storage_module = MagicMock()

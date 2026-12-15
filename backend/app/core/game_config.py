@@ -1073,6 +1073,9 @@ class DispatchConfig(BaseSettings):
     # are non-lethal).
     lethal_tier: int = Field(default=2, ge=0, description="Tier at which dispatch damage can kill")
     complete_mult: float = Field(default=1.3, gt=1.0, description="CLEAN threshold over the reference budget")
+    quest_mishap_chance: float = Field(
+        default=0.05, ge=0.0, le=1.0, description="Baseline chance any quest party comes home empty-handed"
+    )
     band_damage_pct: dict[str, float] = Field(
         default_factory=lambda: {"clean": 0.0, "costly": 0.25, "repelled": 0.40},
         description="Per-band damage as a fraction of each member's max HP",

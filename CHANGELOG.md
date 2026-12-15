@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.115.0 (2026-12-15)
+
+### Features
+
+* **ambient:** tier 3 — LLM dweller-voice milestone lines ([#1865](https://github.com/ElderEvil/falloutProject/issues/1865)) aebc8dd, closes #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864
+
 ## 3.114.0 (2026-12-14)
 
 ### Features

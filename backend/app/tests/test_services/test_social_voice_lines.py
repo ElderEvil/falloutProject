@@ -500,3 +500,17 @@ async def test_read_reports_null_when_no_line(async_session, vault, dweller, dwe
 
     row = next(r for r in progress if {r.dweller_1_id, r.dweller_2_id} == {dweller.id, dweller_2.id})
     assert row.ambient_line is None
+
+
+def test_voice_lines_actor_discards_the_internal_count(monkeypatch):
+    """Dramatiq warns on every non-None actor return without a Results backend; the count stays internal."""
+    from unittest.mock import AsyncMock
+
+    from app.api import tasks
+
+    vault_id = uuid4()
+    inner = AsyncMock(return_value=3)
+    monkeypatch.setattr(tasks, "_generate_social_voice_lines", inner)
+
+    assert tasks.generate_social_voice_lines.fn(str(vault_id)) is None
+    inner.assert_awaited_once_with(vault_id)

@@ -517,9 +517,12 @@ async def _generate_social_voice_lines(vault_id: UUID) -> int:
 # No retries: provider misses are swallowed in the service and the next tick re-dispatches,
 # so any other error fails this message loudly (dramatiq logs it) instead of being swallowed.
 @dramatiq.actor(actor_name="generate_social_voice_lines", max_retries=0)
-def generate_social_voice_lines(vault_id: str) -> int:
-    """Voice one vault's fresh, unvoiced social-journal transitions (best-effort upgrade)."""
-    return run_async(_generate_social_voice_lines(UUID(vault_id)))
+def generate_social_voice_lines(vault_id: str) -> None:
+    """Voice one vault's fresh, unvoiced social-journal transitions (best-effort upgrade).
+
+    Returns None: without a Results backend dramatiq warns on every non-None return.
+    """
+    run_async(_generate_social_voice_lines(UUID(vault_id)))
 
 
 # Periodiq schedule; run with: periodiq app.core.dramatiq app.api.tasks

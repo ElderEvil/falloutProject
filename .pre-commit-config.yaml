@@ -73,6 +73,10 @@ repos:
 # sets up .pre-commit-ci.yaml to ensure pre-commit dependencies stay up to date
 ci:
   autoupdate_schedule: weekly
+  # pre-commit.ci titles its autoupdate PR with this message, and the Validate Pull Request Title
+  # check requires a Conventional Commit.
+  autoupdate_commit_msg: "chore(deps): pre-commit autoupdate"
+  autofix_commit_msg: "chore: pre-commit autofix"
   # Go tool installation is owned by our GitHub Actions job, not pre-commit.ci.
   skip: [ty, frontend-lint-format, frontend-hardcoded-colors, actionlint, gitleaks]
   submodules: false

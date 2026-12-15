@@ -16,7 +16,9 @@ import {
   type DwellerShort,
 } from '../models/dweller'
 import { eligibleDwellers } from '../models/eligibility'
-import { useVaultRoster } from '../composables/useVaultRoster'
+import { useVaultRoster, useVaultRosterComplete } from '../composables/useVaultRoster'
+import { useRoomStore } from '@/modules/rooms/stores/room'
+import { hasFreeWorkerSlot } from '@/modules/rooms/utils/room'
 import DwellerAgeBadge from './DwellerAgeBadge.vue'
 import DwellerGenderBadge from './DwellerGenderBadge.vue'
 import DwellerRarityBadge from './DwellerRarityBadge.vue'
@@ -72,6 +74,21 @@ const assignableDwellers = computed(
 )
 
 const hasAnyUnassigned = computed(() => assignableDwellers.value.length > 0)
+
+// Waiting dwellers in a vault with no free slot need a new room, not a drag: say so.
+// Slot counts are only trusted from the whole vault's roster.
+const roomStore = useRoomStore()
+const rosterComplete = useVaultRosterComplete()
+const vaultIsFull = computed(
+  () =>
+    hasAnyUnassigned.value &&
+    rosterComplete.value &&
+    roomStore.rooms.length > 0 &&
+    !hasFreeWorkerSlot(
+      roomStore.rooms,
+      roster.value.filter((dweller) => dweller.status !== 'dead')
+    )
+)
 
 // Use the unfiltered roster, not the server-filtered page: a persisted race, status or
 // other roster filter must not hide an assignable dweller from this tray. Ordered by the
@@ -237,6 +254,10 @@ const handleDropZoneDrop = async (event: DragEvent) => {
       <div class="header-row">
         <p class="panel-subtitle text-theme-primary">
           {{ hintText }}
+        </p>
+        <p v-if="vaultIsFull" class="panel-subtitle text-warning" role="status">
+          <Icon icon="mdi:home-alert" class="inline h-4 w-4" :ariaHidden="true" />
+          Every room is full. Build or expand a room to place them.
         </p>
 
         <!-- Shared filter controls; age and sorting come from the Dwellers view -->

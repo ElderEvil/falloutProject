@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.118.0 (2026-12-15)
+
+### Features
+
+* **quests:** give every quest a 5% baseline chance to fail 2495936
+* **quests:** give every quest a 5% baseline chance to fail ([#1879](https://github.com/ElderEvil/falloutProject/issues/1879)) 5b4b4cb
+
 ## 3.117.1 (2026-12-15)
 
 ### Bug Fixes

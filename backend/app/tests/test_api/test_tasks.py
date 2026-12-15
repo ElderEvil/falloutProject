@@ -174,6 +174,26 @@ async def test_process_vault_tick_passes_the_dispatch_id_to_the_service(redis) -
     assert await redis.get(f"fallout:vault-tick:{vault_id}") is None
 
 
+def test_every_actor_is_declared_to_return_none() -> None:
+    """Without a Results backend dramatiq warns on each non-None return, once per run of every job.
+
+    The annotation is the contract; ty then rejects a body that returns a value.
+    """
+    import typing
+
+    import app.api.arena_tasks
+    import app.api.combat_zone_tasks
+    import app.api.tasks
+    import app.api.world_event_tasks
+
+    not_none = sorted(
+        name
+        for name in broker.get_declared_actors()
+        if typing.get_type_hints(broker.get_actor(name).fn).get("return", object) is not type(None)
+    )
+    assert not_none == []
+
+
 def test_process_vault_tick_actor_discards_the_internal_result(monkeypatch: pytest.MonkeyPatch) -> None:
     """Dramatiq Results must never receive the internal VaultTickResult payload."""
     monkeypatch.delenv("TICK_PROFILE", raising=False)
@@ -288,7 +308,7 @@ def test_advance_world_event_actor_runs_the_impl_and_logs() -> None:
     ):
         result = advance_world_event.fn()
     advance.assert_awaited_once()
-    assert result == "completed"
+    assert result is None
     log.assert_called_once()
 
 

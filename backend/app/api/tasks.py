@@ -70,13 +70,6 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 
-@dramatiq.actor(actor_name="create_task")
-def create_task(task_time: int):
-    """Test actor: sleep task_time seconds, then return True."""
-    time.sleep(task_time)
-    return True
-
-
 async def _dispatch_game_tick(tick_id: str) -> dict[str, int | float]:
     async with task_session() as session:
         vault_ids = await game_loop_service.get_active_vault_ids(session)
@@ -86,7 +79,7 @@ async def _dispatch_game_tick(tick_id: str) -> dict[str, int | float]:
 
 
 @dramatiq.actor(actor_name="game_tick", max_retries=3, min_backoff=60000)
-def game_tick():
+def game_tick() -> None:
     """Dispatch one vault tick per active vault. Scheduled every 60 seconds."""
     start = time.perf_counter()
     message = CurrentMessage.get_current_message()
@@ -100,7 +93,6 @@ def game_tick():
         raise
     stats["dispatch_time"] = round(time.perf_counter() - start, 3)
     logger.info("Game tick dispatched: %s tick_id=%s", stats, tick_id)
-    return stats
 
 
 async def _run_incident_tick(chain_token: str | None) -> tuple[str | None, dict[str, int] | None]:
@@ -131,7 +123,7 @@ async def _run_incident_tick(chain_token: str | None) -> tuple[str | None, dict[
 
 
 @dramatiq.actor(actor_name="incident_tick", max_retries=0)
-def incident_tick(chain_token: str | None = None):
+def incident_tick(chain_token: str | None = None) -> None:
     """Fast incident-combat tick; self-reschedules every incident_tick_seconds.
 
     A Redis lease plus short-TTL heartbeat lets the periodiq cron below watchdog
@@ -312,8 +304,8 @@ async def _check_permanent_deaths() -> int:
 
 
 @dramatiq.actor(actor_name="check_permanent_deaths", max_retries=3, min_backoff=3600000)
-def check_permanent_deaths():
-    """Mark dead dwellers past the revival window permanently dead; return the count."""
+def check_permanent_deaths() -> None:
+    """Mark dead dwellers past the revival window permanently dead."""
     try:
         count = run_async(_check_permanent_deaths())
     except Exception:
@@ -321,7 +313,6 @@ def check_permanent_deaths():
         raise
     else:
         logger.info(f"Permanent death check completed: {count} dwellers marked as permanently dead")
-        return {"marked_permanently_dead": count}
 
 
 async def _check_quest_completion() -> int:
@@ -335,8 +326,8 @@ async def _check_quest_completion() -> int:
 
 
 @dramatiq.actor(actor_name="check_quest_completion", max_retries=3, min_backoff=300000)
-def check_quest_completion():
-    """Auto-complete quests past their duration; return the count."""
+def check_quest_completion() -> None:
+    """Auto-complete quests past their duration."""
     try:
         count = run_async(_check_quest_completion())
     except Exception:
@@ -344,7 +335,6 @@ def check_quest_completion():
         raise
     else:
         logger.info(f"Quest completion check completed: {count} quests auto-completed")
-        return {"quests_completed": count}
 
 
 async def _check_location_reclears() -> int:
@@ -360,8 +350,8 @@ async def _check_location_reclears() -> int:
 
 
 @dramatiq.actor(actor_name="check_location_reclears", max_retries=3, min_backoff=300000)
-def check_location_reclears():
-    """Sweep map points whose reclear window elapsed and notify owners; return the count."""
+def check_location_reclears() -> None:
+    """Sweep map points whose reclear window elapsed and notify owners."""
     try:
         count = run_async(_check_location_reclears())
     except Exception:
@@ -369,7 +359,6 @@ def check_location_reclears():
         raise
     else:
         logger.info(f"Location reclear check completed: {count} points ready")
-        return {"reclears_swept": count}
 
 
 async def _refresh_objectives() -> dict:
@@ -395,7 +384,7 @@ async def _refresh_objectives() -> dict:
 
 
 @dramatiq.actor(actor_name="refresh_daily_objectives", max_retries=3, min_backoff=3600000)
-def refresh_daily_objectives():
+def refresh_daily_objectives() -> None:
     """Refresh daily objectives for all vaults."""
     try:
         result = run_async(_refresh_objectives())
@@ -404,11 +393,10 @@ def refresh_daily_objectives():
         raise
     else:
         logger.info(f"Daily objectives refresh completed: {result}")
-        return result
 
 
 @dramatiq.actor(actor_name="refresh_weekly_objectives", max_retries=3, min_backoff=3600000)
-def refresh_weekly_objectives():
+def refresh_weekly_objectives() -> None:
     """Refresh weekly objectives for all vaults."""
     try:
         result = run_async(_refresh_objectives())
@@ -417,7 +405,6 @@ def refresh_weekly_objectives():
         raise
     else:
         logger.info(f"Weekly objectives refresh completed: {result}")
-        return result
 
 
 async def _refresh_quest_rotation() -> dict:
@@ -443,11 +430,10 @@ async def _refresh_quest_rotation() -> dict:
 
 
 @dramatiq.actor(actor_name="refresh_quest_rotation", max_retries=3, min_backoff=3600000)
-def refresh_quest_rotation():
+def refresh_quest_rotation() -> None:
     """Rotate daily and weekly quests for all vaults."""
     result = run_async(_refresh_quest_rotation())
     logger.info("Quest rotation completed: %s", result)
-    return result
 
 
 async def _cleanup_old_records() -> dict:
@@ -462,7 +448,7 @@ async def _cleanup_old_records() -> dict:
 
 
 @dramatiq.actor(actor_name="cleanup_old_records", max_retries=3, min_backoff=3600000)
-def cleanup_old_records():
+def cleanup_old_records() -> None:
     """Delete old incidents and notifications per retention settings."""
     try:
         result = run_async(_cleanup_old_records())
@@ -471,7 +457,6 @@ def cleanup_old_records():
         raise
     else:
         logger.info(f"Cleanup completed: {result}")
-        return result
 
 
 def dispatch_vault_voice_lines(vault_id: UUID) -> None:

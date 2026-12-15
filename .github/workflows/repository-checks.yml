@@ -39,4 +39,8 @@ jobs:
 
       - name: Audit workflows with zizmor
         working-directory: backend
+        env:
+          # Without a token zizmor skips its online audits (impostor-commit, known-vulnerable-actions,
+          # ref-confusion). The workflow's contents: read token is enough for public action repos.
+          GH_TOKEN: ${{ github.token }}
         run: uv run --locked --only-group lint zizmor --no-progress --min-severity high ..

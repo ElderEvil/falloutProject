@@ -132,6 +132,30 @@ async def test_capacity_is_never_overfilled(async_session, vault, dweller, monke
     assert stayed.room_id is None
 
 
+@pytest.mark.parametrize("starts_in_company", [False, True])
+async def test_seeker_without_affinity_seeks_company_not_the_emptiest_room(
+    async_session, vault, dweller, monkeypatch, starts_in_company
+):
+    """Zero pull everywhere must break toward occupied rooms; free space alone isolates the seeker."""
+    _enable(monkeypatch)
+    _retire_fixture_dweller(dweller)
+    company = await _room(async_session, vault, **_LQ, size=6)  # capacity 4
+    empty = await _room(async_session, vault, name="Living Quarters II", category=RoomTypeEnum.CAPACITY, size=6)
+    for _ in range(2):
+        await _dweller(async_session, vault, room=company, happiness=90, status="RESTING")
+    seeker = await _dweller(
+        async_session, vault, room=company if starts_in_company else None, happiness=10, status="IDLE"
+    )
+    await async_session.commit()
+
+    await process_seeking(async_session, vault.id)
+    await finish_seeking(async_session, vault.id)
+
+    await async_session.refresh(seeker)
+    assert seeker.room_id == company.id
+    assert await crud.dweller.count_in_room(async_session, empty.id) == 0
+
+
 async def test_cooldown_blocks_back_to_back_moves(async_session, vault, dweller, monkeypatch):
     _enable(monkeypatch, seeking_cooldown_ticks=2)
     _retire_fixture_dweller(dweller)
@@ -234,11 +258,14 @@ async def test_freed_slot_visible_to_later_seeker_same_batch(async_session, vaul
     room_a = await _room(async_session, vault, name="LQ A", category=RoomTypeEnum.CAPACITY, size=3)  # capacity 2
     room_c = await _room(async_session, vault, name="LQ C", category=RoomTypeEnum.CAPACITY, size=9)
     host = await _dweller(async_session, vault, room=room_a, happiness=90, status="RESTING")
+    friend = await _dweller(async_session, vault, room=room_c, happiness=90, status="RESTING")
     mover = await _dweller(async_session, vault, happiness=5, status="IDLE", room_id=room_a.id)
     next_seeker = await _dweller(async_session, vault, happiness=6, status="IDLE", room_id=None)
-    rel = await relationship_service.get_or_create_relationship(async_session, host.id, next_seeker.id)
-    rel.affinity = 50  # a real pull toward the freed room A
-    async_session.add(rel)
+    # Real pulls: the mover toward its friend in C, the next seeker toward the host in A.
+    for a, b in ((host.id, next_seeker.id), (friend.id, mover.id)):
+        rel = await relationship_service.get_or_create_relationship(async_session, a, b)
+        rel.affinity = 50
+        async_session.add(rel)
     await async_session.commit()
 
     stats = await process_seeking(async_session, vault.id)

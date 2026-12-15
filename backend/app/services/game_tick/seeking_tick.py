@@ -116,7 +116,7 @@ async def process_seeking(db_session: AsyncSession, vault_id: UUID) -> SeekingSt
         if seeker.id in vault_cooldowns:
             stats["skipped_cooldown"] += 1
             continue
-        target = _best_room(affinity_to.get(seeker.id, {}), rooms, occupants_by_room, apprentices_by_room)
+        target = _best_room(seeker.id, affinity_to.get(seeker.id, {}), rooms, occupants_by_room, apprentices_by_room)
         if target is None:
             stats["skipped_no_capacity"] += 1
             continue
@@ -163,18 +163,20 @@ async def process_seeking(db_session: AsyncSession, vault_id: UUID) -> SeekingSt
 
 
 def _best_room(
+    seeker_id: UUID,
     affinity: dict[UUID, int],
     rooms: dict[UUID, "Room"],
     occupants_by_room: dict[UUID, list[UUID]],
     apprentices_by_room: dict[UUID, set[UUID]],
 ) -> UUID | None:
-    """Pick the room with the most affinity pull, worker capacity as the tie-break; None when full.
+    """Pick the room with the most affinity pull, then the most company, then free capacity; None when full.
 
-    Capacity mirrors ``count_in_room``'s worker-slot rule: apprentices sit outside a production
-    room's worker capacity but every other room counts all occupants. Affinity scoring still weighs
-    every occupant.
+    Company (occupants other than the seeker) outranks free space so a seeker with no ties drifts
+    toward people instead of into the emptiest room. Capacity mirrors ``count_in_room``'s
+    worker-slot rule: apprentices sit outside a production room's worker capacity but every other
+    room counts all occupants. Affinity scoring still weighs every occupant.
     """
-    best: tuple[tuple[int, int], UUID] | None = None
+    best: tuple[tuple[int, int, int], UUID] | None = None
     for room_id, room in rooms.items():
         capacity = calculate_room_capacity(room.size if room.size is not None else room.size_min)
         if capacity <= 0:
@@ -185,7 +187,8 @@ def _best_room(
         if worker_count >= capacity:
             continue
         pull = sum(affinity.get(occupant, 0) for occupant in occupants)
-        score = (pull, capacity - worker_count)
+        company = sum(1 for occupant in occupants if occupant != seeker_id)
+        score = (pull, company, capacity - worker_count)
         if best is None or score > best[0]:
             best = (score, room_id)
     if best is None:

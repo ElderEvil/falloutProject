@@ -26,7 +26,6 @@ from app.crud.vault import vault as vault_crud
 from app.models import User
 from app.models.base import SPECIALModel
 from app.models.dweller import BIO_MAX_CHARS, Dweller
-from app.models.social_event import SocialEvent
 from app.options.races import RaceOption, passes_as_human, race_of
 from app.schemas.dweller import DwellerReadFull, DwellerUpdate, DwellerVisualAttributes
 from app.schemas.llm_interaction import LLMInteractionCreate
@@ -771,43 +770,47 @@ class DwellerAIService:
         vault = await vault_crud.get(db_session, vault_id)
         if vault is None or vault.user_id is None:
             return None
-        user = await user_crud.get(db_session, vault.user_id)
+        user_id = vault.user_id
+        user = await user_crud.get(db_session, user_id)
         if user is None:
             return None
         # No row lock here: it would be held across the provider call. The lock is taken to record usage.
-        quota_result = await quota_service.check_quota(user.id, db_session, lock=False)
+        quota_result = await quota_service.check_quota(user_id, db_session, lock=False)
         if not quota_result.allowed:
             logger.info("Milestone line skipped for vault %s: owner token quota exhausted", vault_id)
             return None
+        dweller1_id, dweller2_id = dweller1.id, dweller2.id
+        prompt = f"Voice this moment between {dweller1.first_name} and {dweller2.first_name}."
+        deps = MilestoneLineDeps(
+            dweller1_name=dweller1.first_name,
+            dweller2_name=dweller2.first_name,
+            dweller1_special=SPECIALModel.format_special_stats(dweller1),
+            dweller2_special=SPECIALModel.format_special_stats(dweller2),
+            kind=kind,
+            direction="closer together" if delta >= 0 else "apart",
+            room_name=room_name,
+        )
+        instructions, prompt_id, instructions_hash = await get_instructions(db_session, "milestone_line")
+        provider, model = await get_provider_model_snapshot(db_session)
+        # No pending writes: end the transaction so the connection is not idle in transaction during the call.
+        await db_session.rollback()
         try:
-            instructions, prompt_id, instructions_hash = await get_instructions(db_session, "milestone_line")
-            provider, model = await get_provider_model_snapshot(db_session)
-            result = await milestone_line_agent.run(
-                f"Voice this moment between {dweller1.first_name} and {dweller2.first_name}.",
-                deps=MilestoneLineDeps(
-                    dweller1_name=dweller1.first_name,
-                    dweller2_name=dweller2.first_name,
-                    dweller1_special=SPECIALModel.format_special_stats(dweller1),
-                    dweller2_special=SPECIALModel.format_special_stats(dweller2),
-                    kind=kind,
-                    direction="closer together" if delta >= 0 else "apart",
-                    room_name=room_name,
-                ),
-                instructions=instructions,
-            )
+            result = await milestone_line_agent.run(prompt, deps=deps, instructions=instructions)
         except AgentRunError:  # every provider failure: HTTP, connection/timeout, bad output, usage limits
             logger.exception(
-                "Milestone line provider failed for pair %s↔%s; catalog fallback", dweller1.id, dweller2.id
+                "Milestone line provider failed for pair %s↔%s; catalog fallback", dweller1_id, dweller2_id
             )
             return None
         line = (result.output or "").strip()
         if not line:
             return None
         # Serialize usage writes per owner; the caller's commit releases the lock.
-        await user_crud.get_for_update(db_session, user.id)
+        locked_user = await user_crud.get_for_update(db_session, user_id)
+        if locked_user is None:
+            return None
         await self._record_llm_interaction(
             db_session,
-            user=user,
+            user=locked_user,
             parameters=json.dumps({"kind": kind, "delta": delta, "room_name": room_name}),
             response=line,
             usage="generate_milestone_line",
@@ -835,21 +838,45 @@ class DwellerAIService:
             return 0
         now = utcnow()
         repeat_cutoff = now - timedelta(seconds=VOICE_LINE_REPEAT_SECONDS)
+        # Plain tuples: the provider call rolls back, which expires the ORM rows.
+        rows = await social_event_crud.get_since(
+            db_session, vault_id, now - timedelta(seconds=VOICE_LINE_WINDOW_SECONDS)
+        )
+        candidates = [
+            (row.id, row.vault_id, row.dweller_1_id, row.dweller_2_id, row.kind, row.delta, row.room_id, row.voice_line)
+            for row in rows
+        ]
         seen: set[tuple[UUID, UUID]] = set()
         voiced = 0
-        for event in await social_event_crud.get_since(
-            db_session, vault_id, now - timedelta(seconds=VOICE_LINE_WINDOW_SECONDS)
-        ):
-            pair = (event.dweller_1_id, event.dweller_2_id)
+        for event_id, event_vault_id, dweller_1_id, dweller_2_id, kind, delta, room_id, voice_line in candidates:
+            pair = (dweller_1_id, dweller_2_id)
             if pair in seen:
                 continue
             seen.add(pair)
-            if event.voice_line or event.kind is None or not voice_line_kind_allowed(event.kind):
+            if voice_line or kind is None or not voice_line_kind_allowed(kind):
                 continue
-            if await social_event_crud.has_voiced_since(db_session, event, repeat_cutoff):
+            if await social_event_crud.has_voiced_since(
+                db_session,
+                vault_id=event_vault_id,
+                dweller_1_id=dweller_1_id,
+                dweller_2_id=dweller_2_id,
+                kind=kind,
+                since=repeat_cutoff,
+            ):
                 continue
-            line = await self._milestone_line_for(db_session, event, event.kind)
+            line = await self._milestone_line_for(
+                db_session,
+                vault_id=event_vault_id,
+                dweller_1_id=dweller_1_id,
+                dweller_2_id=dweller_2_id,
+                kind=kind,
+                delta=delta,
+                room_id=room_id,
+            )
             if not line:
+                continue
+            event = await social_event_crud.get_fresh(db_session, event_id)
+            if event is None or event.voice_line:
                 continue
             event.voice_line = line
             db_session.add(event)
@@ -857,20 +884,30 @@ class DwellerAIService:
             voiced += 1
         return voiced
 
-    async def _milestone_line_for(self, db_session: AsyncSession, event: SocialEvent, kind: str) -> str | None:
-        """Load the event's pair and room, then voice it; ``None`` when a dweller has vanished."""
-        dweller1 = await dweller_crud.get(db_session, event.dweller_1_id)
-        dweller2 = await dweller_crud.get(db_session, event.dweller_2_id)
+    async def _milestone_line_for(
+        self,
+        db_session: AsyncSession,
+        *,
+        vault_id: UUID,
+        dweller_1_id: UUID,
+        dweller_2_id: UUID,
+        kind: str,
+        delta: int,
+        room_id: UUID | None,
+    ) -> str | None:
+        """Load the pair and room, then voice the transition; ``None`` when a dweller has vanished."""
+        dweller1 = await dweller_crud.get(db_session, dweller_1_id)
+        dweller2 = await dweller_crud.get(db_session, dweller_2_id)
         if dweller1 is None or dweller2 is None:
             return None
-        room = await room_crud.get(db_session, event.room_id) if event.room_id else None
+        room = await room_crud.get(db_session, room_id) if room_id else None
         return await self.generate_milestone_line(
             db_session,
-            vault_id=event.vault_id,
+            vault_id=vault_id,
             dweller1=dweller1,
             dweller2=dweller2,
             kind=kind,
-            delta=event.delta,
+            delta=delta,
             room_name=room.name if room else "",
         )
 

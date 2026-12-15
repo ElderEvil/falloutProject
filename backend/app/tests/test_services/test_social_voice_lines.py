@@ -53,6 +53,10 @@ def _fake_run(line_or_error):
     return run, calls
 
 
+async def _noop_async(*_args, **_kwargs) -> None:
+    return None
+
+
 async def _create_dweller(session, vault, **fields):
     data = create_fake_dweller() | fields
     return await crud.dweller.create(session, DwellerCreate(**data, vault_id=vault.id))
@@ -381,6 +385,78 @@ def test_dispatch_is_flag_gated_and_never_raises(monkeypatch):
     _gate(monkeypatch, enabled=True)
     monkeypatch.setattr(tasks.generate_social_voice_lines, "send", boom)
     tasks.dispatch_vault_voice_lines(uuid4())
+
+
+async def test_vault_pass_stores_the_line_and_usage_after_the_provider_call(
+    async_session, vault, dweller, dweller_2, monkeypatch
+):
+    """The transaction closes before the provider call; the line and usage still commit together."""
+    _gate(monkeypatch, enabled=True)
+    vault_id = vault.id  # a rollback expires the fixture rows
+    in_transaction: list[bool] = []
+    fake, calls = _fake_run("Bunks of a feather.")
+
+    async def provider(*args, **kwargs):
+        in_transaction.append(async_session.in_transaction())
+        return await fake(*args, **kwargs)
+
+    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", provider)
+    event = await _seed_event(async_session, vault, dweller, dweller_2)
+
+    assert await dweller_ai.voice_vault_lines(async_session, vault_id) == 1
+    assert calls["n"] == 1
+    assert in_transaction == [False]
+    await async_session.rollback()
+    await async_session.refresh(event)
+    assert event.voice_line == "Bunks of a feather."
+    assert await _milestone_rows(async_session) == 1
+
+
+async def test_concurrent_voice_pass_is_refused_while_the_lock_is_held(
+    async_session, vault, dweller, dweller_2, session_factory, _shared_fake_redis, monkeypatch
+):
+    """A second actor for the same vault returns 0 without voicing or charging the provider."""
+    from app.api import tasks
+
+    _gate(monkeypatch, enabled=True)
+    vault_id = vault.id
+    fake, calls = _fake_run("never reached")
+    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
+    monkeypatch.setattr(tasks, "task_session", session_factory)
+    monkeypatch.setattr(tasks.Redis, "from_url", lambda *a, **k: _shared_fake_redis)
+    monkeypatch.setattr(_shared_fake_redis, "aclose", _noop_async)
+    event = await _seed_event(async_session, vault, dweller, dweller_2)
+    await _shared_fake_redis.set(f"{tasks.VOICE_LINES_LOCK_PREFIX}{vault_id}", "held", nx=True, ex=60)
+
+    assert await tasks._generate_social_voice_lines(vault_id) == 0
+
+    assert calls["n"] == 0
+    await async_session.refresh(event)
+    assert event.voice_line is None
+    assert await _milestone_rows(async_session) == 0
+    assert await _shared_fake_redis.get(f"{tasks.VOICE_LINES_LOCK_PREFIX}{vault_id}") == "held"
+
+
+async def test_voice_pass_releases_the_lock_when_it_raises(
+    async_session, vault, session_factory, _shared_fake_redis, monkeypatch
+):
+    from app.api import tasks
+
+    _gate(monkeypatch, enabled=True)
+    vault_id = vault.id
+    monkeypatch.setattr(tasks, "task_session", session_factory)
+    monkeypatch.setattr(tasks.Redis, "from_url", lambda *a, **k: _shared_fake_redis)
+    monkeypatch.setattr(_shared_fake_redis, "aclose", _noop_async)
+
+    async def boom(*_a, **_k):
+        raise RuntimeError("pass failed")
+
+    monkeypatch.setattr(tasks.dweller_ai, "voice_vault_lines", boom)
+
+    with pytest.raises(RuntimeError, match="pass failed"):
+        await tasks._generate_social_voice_lines(vault_id)
+
+    assert await _shared_fake_redis.get(f"{tasks.VOICE_LINES_LOCK_PREFIX}{vault_id}") is None
 
 
 # ── T4: read path ──────────────────────────────────────────────────────────

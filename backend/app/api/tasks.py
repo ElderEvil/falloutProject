@@ -46,6 +46,8 @@ INCIDENT_TICK_CHAIN_KEY: Final = "fallout:incident-tick:chain"
 VAULT_TICK_LOCK_PREFIX: Final = "fallout:vault-tick:"
 VAULT_TICK_LOCK_TTL_SECONDS: Final = game_config.game_loop.tick_interval - 5
 VAULT_TICK_LOCK_RENEW_INTERVAL_SECONDS: Final = 15
+VOICE_LINES_LOCK_PREFIX: Final = "fallout:voice-lines:"
+VOICE_LINES_LOCK_TTL_SECONDS: Final = 300
 VAULT_TICK_LOCK_RELEASE_SCRIPT: Final = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])
@@ -472,9 +474,30 @@ def dispatch_vault_voice_lines(vault_id: UUID) -> None:
         logger.exception("Failed to enqueue voice-line work for vault %s", vault_id)
 
 
+async def _acquire_voice_lines_lock(redis: Redis, vault_id: str) -> str | None:
+    token = uuid4().hex
+    acquired = await redis.set(f"{VOICE_LINES_LOCK_PREFIX}{vault_id}", token, nx=True, ex=VOICE_LINES_LOCK_TTL_SECONDS)
+    return token if acquired else None
+
+
+async def _release_voice_lines_lock(redis: Redis, vault_id: str, token: str) -> None:
+    await redis.eval(VAULT_TICK_LOCK_RELEASE_SCRIPT, 1, f"{VOICE_LINES_LOCK_PREFIX}{vault_id}", token)
+
+
 async def _generate_social_voice_lines(vault_id: UUID) -> int:
-    async with task_session() as session:
-        return await dweller_ai.voice_vault_lines(session, vault_id)
+    """Run one vault's voice pass under a non-blocking lease; TTL covers a slow pass."""
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    try:
+        token = await _acquire_voice_lines_lock(redis, str(vault_id))
+        if token is None:
+            return 0
+        try:
+            async with task_session() as session:
+                return await dweller_ai.voice_vault_lines(session, vault_id)
+        finally:
+            await _release_voice_lines_lock(redis, str(vault_id), token)
+    finally:
+        await redis.aclose()
 
 
 # No retries: provider misses are swallowed in the service and the next tick re-dispatches,

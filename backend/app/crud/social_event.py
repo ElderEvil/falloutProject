@@ -81,21 +81,37 @@ class CRUDSocialEvent:
         return list(result.scalars().all())
 
     @staticmethod
-    async def has_voiced_since(db_session: AsyncSession, event: SocialEvent, since: datetime) -> bool:
-        """Whether the event's pair already has a voiced row of the same kind since the cutoff."""
+    async def has_voiced_since(
+        db_session: AsyncSession,
+        *,
+        vault_id: UUID,
+        dweller_1_id: UUID,
+        dweller_2_id: UUID,
+        kind: str,
+        since: datetime,
+    ) -> bool:
+        """Whether the pair already has a voiced row of the same kind since the cutoff."""
         result = await db_session.execute(
             select(SocialEvent.id)
             .where(
-                SocialEvent.vault_id == event.vault_id,
-                SocialEvent.dweller_1_id == event.dweller_1_id,
-                SocialEvent.dweller_2_id == event.dweller_2_id,
-                SocialEvent.kind == event.kind,
+                SocialEvent.vault_id == vault_id,
+                SocialEvent.dweller_1_id == dweller_1_id,
+                SocialEvent.dweller_2_id == dweller_2_id,
+                SocialEvent.kind == kind,
                 col(SocialEvent.voice_line).is_not(None),
                 col(SocialEvent.created_at) >= since,
             )
             .limit(1)
         )
         return result.first() is not None
+
+    @staticmethod
+    async def get_fresh(db_session: AsyncSession, event_id: UUID) -> SocialEvent | None:
+        """Re-read one row, overwriting an expired identity-map copy."""
+        result = await db_session.execute(
+            select(SocialEvent).where(SocialEvent.id == event_id).execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
 
     @staticmethod
     async def get_older_than(db_session: AsyncSession, cutoff: datetime, limit: int) -> list[SocialEvent]:

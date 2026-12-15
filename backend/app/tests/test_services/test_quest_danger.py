@@ -5,6 +5,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import DwellerStatusEnum, RequirementType
+from app.core.game_config import game_config
 from app.models.dweller import Dweller
 from app.models.quest_requirement import QuestRequirement
 from app.models.room import Room
@@ -107,6 +108,47 @@ async def test_failed_combat_quest_is_retryable_and_nonlethal(
 async def test_legacy_non_combat_quest_skips_the_band(async_session: AsyncSession, vault) -> None:
     quest, link, _dweller = await _started_combat_quest(
         async_session, vault, special=1, level=1, quest_category="collection"
+    )
+    assert link.encounter_snapshot is None
+
+    await _arrive(async_session, quest, link, vault)
+
+    assert link.is_reward_ready is True
+
+
+@pytest.mark.parametrize(("category", "special"), [("collection", 1), ("combat", 10)])
+async def test_mishap_fails_any_party_without_damage(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch, category: str, special: int
+) -> None:
+    """The baseline mishap can send even a clean party home empty-handed; it is rolled once, at start."""
+    monkeypatch.setattr(game_config.exploration.dispatch, "quest_mishap_chance", 1.0)
+    quest, link, dweller = await _started_combat_quest(
+        async_session, vault, special=special, level=5, quest_category=category
+    )
+    assert link.encounter_snapshot is not None
+    assert link.encounter_snapshot["mishap"] is True
+
+    # Lowering the chance after the start cannot rescue the party: the roll is already stored.
+    monkeypatch.setattr(game_config.exploration.dispatch, "quest_mishap_chance", 0.0)
+    await _arrive(async_session, quest, link, vault)
+    await async_session.refresh(dweller)
+
+    assert (link.is_reward_ready, link.started_at, link.encounter_snapshot) == (False, None, None)
+    assert (dweller.status, dweller.health) == (DwellerStatusEnum.IDLE, 100)
+
+
+async def test_training_chain_never_mishaps(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(game_config.exploration.dispatch, "quest_mishap_chance", 1.0)
+    quest, link, _dweller = await _started_combat_quest(
+        async_session,
+        vault,
+        special=10,
+        level=5,
+        quest_category="collection",
+        chain_id="vault_tec_training",
+        chain_order=2,
     )
     assert link.encounter_snapshot is None
 

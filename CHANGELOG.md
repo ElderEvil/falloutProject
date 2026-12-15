@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.118.2 (2026-12-15)
+
+### Bug Fixes
+
+* **tests:** wait for the websocket handler's session before closing 8dce852
+* **tests:** wait for the websocket handler's session before closing ([#1881](https://github.com/ElderEvil/falloutProject/issues/1881)) ae42006, closes #1867
+* **worker:** declare every dramatiq actor to return None 333ac8f
+* **worker:** declare every dramatiq actor to return None ([#1882](https://github.com/ElderEvil/falloutProject/issues/1882)) b2c5291
+
+### Documentation
+
+* **agents:** refresh the size figures the intake policy quotes 285d012
+* **agents:** refresh the size figures the intake policy quotes ([#1883](https://github.com/ElderEvil/falloutProject/issues/1883)) 6fe1607
+
 ## 3.118.1 (2026-12-15)
 
 ### Bug Fixes

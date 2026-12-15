@@ -484,7 +484,7 @@ describe('Room Store', () => {
 
     it('should handle generic errors', async () => {
       http.post.mockRejectedValueOnce(new Error('Network error'))
-      await expect(store.upgradeRoom('room-1', 'vault-1')).rejects.toThrow()
+      await expect(store.upgradeRoom('room-1', 'vault-1')).rejects.toThrow('Network error')
     })
 
     it('should update the correct room in the array', async () => {

@@ -28,8 +28,6 @@ const dweller2 = {
   charisma: 10,
 }
 
-type CardProps = InstanceType<typeof RelationshipCard>['$props']
-
 const relationship = (overrides: Record<string, unknown> = {}) => ({
   id: '1',
   dweller_1_id: 'd1',

@@ -23,7 +23,7 @@ import {
  */
 describe('ADULT_AGE_GROUPS', () => {
   it('mirrors the backend set, elders included', () => {
-    expect([...ADULT_AGE_GROUPS].sort()).toEqual(['adult', 'elder'])
+    expect([...ADULT_AGE_GROUPS].sort((a, b) => a.localeCompare(b))).toEqual(['adult', 'elder'])
   })
 })
 

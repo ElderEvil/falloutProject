@@ -4,7 +4,6 @@ import { createExploration } from '../../helpers/explorationFixtures'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import ExplorerSummaryCard from '@/modules/exploration/components/ExplorerSummaryCard.vue'
-import type { Exploration } from '@/modules/exploration/stores/exploration'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
 

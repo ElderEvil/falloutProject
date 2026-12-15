@@ -127,8 +127,10 @@ lint.select = [
     "TC",
     "S",
     "D",
+    "DTZ",
+    "SLF",
     "T10",
-    "call-datetime-utcnow",
+    "T20",
 ]
 
 lint.preview = true
@@ -170,11 +172,9 @@ lint.ignore = [
     "unused-method-argument",  # unused-method-argument
     "suspicious-subprocess-import",    # suspicious-subprocess-import
     # Preview-only rules — previously suppressed by noqa, now surfaced
-    "undefined-name",    # undefined-name (false positives in conftest fixtures)
     "logging-exc-info",    # logging-exc-info
     "unused-lambda-argument",  # unused-lambda-argument
     "module-import-not-at-top-of-file",    # module-import-not-at-top-of-file
-    "unused-variable",    # unused-variable
     "too-many-branches", # too-many-branches
     "complex-structure",    # complex-structure
     "too-many-statements", # too-many-statements
@@ -201,10 +201,17 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["unused-import"]
-"app/tests/**" = ["unused-function-argument", "unused-import", "D", "DOC", "assert", "TC", "hardcoded-password-string", "hardcoded-password-func-arg", "hardcoded-temp-file"]
+"app/tests/**" = [
+    "unused-function-argument", "unused-import", "D", "DOC", "assert", "TC",
+    "hardcoded-password-string", "hardcoded-password-argument", "hardcoded-temp-file",
+    "private-member-access", "print", "unused-variable",
+    # Fixtures build naive datetimes on purpose to stand in for legacy rows; the aware-UTC rules
+    # guard shipped code paths, not the tests that reproduce old data.
+    "call-datetime-without-tzinfo", "call-datetime-now-without-tzinfo", "call-datetime-strptime-without-zone",
+]
 "app/admin/**" = ["D", "DOC"]
 "app/agents/**" = ["D", "DOC"]
-"app/cli/**" = ["D", "DOC", "TC"]
+"app/cli/**" = ["D", "DOC", "TC", "print", "private-member-access"]
 "app/core/**" = ["D", "DOC"]
 "app/crud/**" = ["D", "DOC"]
 "app/data/**" = ["D", "DOC"]
@@ -213,8 +220,11 @@ convention = "google"
 "app/models/**" = ["D", "DOC", "TC"]
 "app/options/**" = ["D", "DOC"]
 "app/schemas/**" = ["D", "DOC", "TC"]
-"app/utils/**" = ["D", "DOC"]
 "app/services/**" = ["D", "DOC"]
+# The tick step helpers live on GameLoopService but are called from the step modules that own each
+# phase; making them public is a game-loop refactor, tracked separately.
+"app/services/game_tick/**" = ["D", "DOC", "private-member-access"]
+"app/utils/**" = ["D", "DOC"]
 "scripts/**" = ["D", "DOC", "suspicious-non-cryptographic-random-usage", "subprocess-without-shell-equals-true", "start-process-with-partial-path", "print", "TC"]
 
 [tool.ty.environment]

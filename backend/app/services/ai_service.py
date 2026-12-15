@@ -48,16 +48,16 @@ class AIService:
     """
 
     _instance: Self | None = None
+    _initialized: bool = False
 
     def __new__(cls) -> Self:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
-            cls._instance._initialized = False
         return cls._instance
 
     def __init__(self) -> None:
         """Initialize if not already done."""
-        if getattr(self, "_initialized", False):
+        if self._initialized:
             return
 
         self._model: Any | None = None

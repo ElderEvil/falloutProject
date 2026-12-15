@@ -256,7 +256,7 @@ portable regardless of which session class the actor is given.
   (`checkfirst=True`), with a matching downgrade drop. Update `PG_ENUM_LABELS_SNAPSHOT` in
   `backend/app/tests/test_db/test_enum_drift.py` in the **same commit** and run that test.
 - Aware timestamps: use `UTCDateTime`/`DateTime(timezone=True)` and `app.utils.time.utcnow()`; add
-  the new columns to the UTC inventory/test (`docs/backend/UTC_MIGRATION.md`,
+  the new columns to the UTC inventory/test (`docs/archive/backend/UTC_MIGRATION.md`,
   `test_utc_migration_contract.py`).
 - Nullable pre-settlement HP (`party_a_health`, `party_b_health`, max HP) so live and finished
   states are distinguishable.

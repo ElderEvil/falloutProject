@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.117.0 (2026-12-15)
+
+### Features
+
+* **dwellers:** tell the player when every room is full ([#1876](https://github.com/ElderEvil/falloutProject/issues/1876)) c65c588
+
 ## 3.116.0 (2026-12-15)
 
 ### Features

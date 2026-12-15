@@ -548,6 +548,30 @@ describe('NotificationBell SSE watcher null-safety', () => {
     await openBell(wrapper)
     expect(wrapper.text()).toContain('Quest Party Returned')
   })
+  // A failed arrival is a quest outcome too (progression red line), so it must not stay bell-only.
+  it('toasts a failed quest arrival as a warning', async () => {
+    await deliver({
+      id: 'n6',
+      notification_type: 'quest_complete',
+      title: 'Quest Failed',
+      message:
+        "'Raider Camp': The overpass was occupied. The party is home and the quest can be retried.",
+      priority: 'high',
+      created_at: '2026-08-11T12:00:00',
+      vault_id: 'vault-1',
+      meta_data: {
+        quest_id: 'quest-1',
+        quest_title: 'Raider Camp',
+        phase: 'failed',
+        ready_to_claim: false,
+        vault_id: 'vault-1',
+      },
+    })
+
+    const toast = useToast().toasts.value.find((entry) => entry.message.includes('Raider Camp'))
+    expect(toast?.variant).toBe('warning')
+    expect(toast?.message).toContain('The overpass was occupied.')
+  })
   it('does not throw on the watcher getter when unauthenticated', async () => {
     fetchMock.mockResolvedValue(createMockResponse([], { hang: true }))
     await settle()

@@ -83,7 +83,7 @@ class TrainingService:
 
         # Youth focus play, not SPECIAL drills: training is maturity-gated like equipment; apprenticeship is the
         # separate youth learning path. Elders are mature adults.
-        if error := purposeful_action_error(dweller, DwellerAction.TRAIN):
+        if purposeful_action_error(dweller, DwellerAction.TRAIN):
             if not dweller.is_mature:
                 return (
                     False,

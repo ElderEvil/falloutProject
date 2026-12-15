@@ -22,6 +22,9 @@ from app.utils.time import as_utc, utcnow
 
 logger = logging.getLogger(__name__)
 
+# OAuth2 token-type field; a scheme label, not a credential.
+BEARER_SCHEME = "bearer"
+
 
 class AuthService:
     """Service for authentication and token management."""
@@ -62,7 +65,7 @@ class AuthService:
                 expires_delta=refresh_token_expires,
                 redis_client=redis_client,
             ),
-            token_type="bearer",  # ruff: ignore[hardcoded-password-func-arg]
+            token_type=BEARER_SCHEME,
         )
 
     async def refresh_token(
@@ -92,7 +95,7 @@ class AuthService:
         return Token(
             access_token=new_access_token,
             refresh_token=new_refresh_token,
-            token_type="bearer",  # ruff: ignore[hardcoded-password-func-arg]
+            token_type=BEARER_SCHEME,
         )
 
     async def logout(self, redis_client: Redis, user_id: str) -> None:

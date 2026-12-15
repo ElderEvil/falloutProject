@@ -400,7 +400,6 @@ class RelationshipService:
             msg = "Relationship not found between dwellers"
             raise ValidationException(detail=msg)
 
-        config = game_config.relationship
         floor = 0 if relationship.relationship_type in PARTNER_LINKED_STAGES else _AFFINITY_MIN
         new_affinity = max(floor, relationship.affinity - amount)
         demoted_from = relationship.relationship_type

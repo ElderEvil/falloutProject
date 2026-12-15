@@ -1,7 +1,7 @@
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -52,6 +52,14 @@ from app.tests.factory.vaults import random_vault_number
 from app.tests.utils.user import authentication_token_from_email
 from app.tests.utils.utils import get_superuser_token_headers
 from main import app
+
+if TYPE_CHECKING:
+    from app.models.dweller import Dweller
+    from app.models.outfit import Outfit
+    from app.models.room import Room
+    from app.models.user import User
+    from app.models.vault import Vault
+    from app.models.weapon import Weapon
 
 # Cheap password hashing for the test session only. Argon2's production cost is
 # deliberately high and is paid on every fixture-created user and login; lower

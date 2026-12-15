@@ -88,3 +88,18 @@ def quest_encounter_profile(
         if req.requirement_type == RequirementType.LEVEL and req.is_mandatory
     ]
     return max(profiles, key=lambda profile: profile.required_power, default=None)
+
+
+PARTY_COUNT_GATES = (RequirementType.LEVEL, RequirementType.ATTACK, RequirementType.STAT)
+
+
+def mandatory_party_floor(requirements: Iterable[_Requirement]) -> int:
+    """Smallest party quest start can accept: the largest count any mandatory per-dweller gate asks for."""
+    return max(
+        (
+            int(req.requirement_data.get("count", 1))
+            for req in requirements
+            if req.requirement_type in PARTY_COUNT_GATES and req.is_mandatory
+        ),
+        default=1,
+    )

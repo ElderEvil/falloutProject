@@ -16,6 +16,7 @@ from app.services.progression.quests.service import quest_service
 from app.services.team_service import team_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.rooms import create_overseers_office
+from app.utils.encounter import quest_profile
 from app.utils.exceptions import ValidationException
 from app.utils.quest_scene import quest_scene
 from app.utils.time import utcnow
@@ -239,3 +240,29 @@ async def test_arrival_tells_the_quest_scene(
 
     assert quest_scene(quest.id, "combat", success=not mishap) in message
     assert "repelled" not in message
+
+
+async def test_outlook_party_floor_counts_every_mandatory_gate(async_session: AsyncSession, vault) -> None:
+    # Start refuses a party short of any mandatory count, so the outlook's floor must not undercount it.
+    quest = await crud.quest_crud.create(async_session, obj_in=_quest_in())
+    gates = [
+        (RequirementType.LEVEL, {"level": 4, "count": 2}, True),
+        (RequirementType.LEVEL, {"level": 1, "count": 3}, True),
+        (RequirementType.STAT, {"stat": "strength", "value": 3, "count": 4}, True),
+        (RequirementType.ATTACK, {"attack": 5, "count": 6}, False),
+    ]
+    async_session.add_all(
+        QuestRequirement(quest_id=quest.id, requirement_type=kind, requirement_data=data, is_mandatory=mandatory)
+        for kind, data, mandatory in gates
+    )
+    await crud.quest_crud.assign_to_vault(async_session, quest.id, vault.id, is_visible=True)
+    await async_session.commit()
+
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest.id, vault_id=vault.id)
+
+    strongest = quest_profile(4, 2)
+    assert read.encounter.model_dump() == {
+        "min_party": 4,
+        "required_power": strongest.required_power,
+        "complete_power": strongest.complete_power,
+    }

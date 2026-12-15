@@ -29,7 +29,7 @@ from app.schemas.quest import (
     QuestUpdate,
 )
 from app.utils.dweller_availability import DwellerAction, available_dweller_conditions, purposeful_action_error
-from app.utils.encounter import quest_encounter_profile
+from app.utils.encounter import mandatory_party_floor, quest_encounter_profile
 from app.utils.quest_duration import STATE_QUEST_CATEGORIES, effective_quest_duration_minutes
 from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
 from app.utils.time import utcnow
@@ -82,8 +82,11 @@ def _encounter_for_read(quest: Quest, requirements: Sequence[QuestRequirement]) 
     profile = quest_encounter_profile(quest.quest_category, quest.chain_id, quest.chain_order, requirements)
     if profile is None:
         return None
+    # Power comes from the strongest profile; the floor from every gate start enforces.
     return QuestEncounterRead(
-        min_party=profile.min_party, required_power=profile.required_power, complete_power=profile.complete_power
+        min_party=max(profile.min_party, mandatory_party_floor(requirements)),
+        required_power=profile.required_power,
+        complete_power=profile.complete_power,
     )
 
 

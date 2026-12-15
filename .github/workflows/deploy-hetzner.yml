@@ -236,8 +236,10 @@ jobs:
 
       - name: Prepare maintenance and database backup
         if: ${{ inputs.maintenance_mode && !inputs.preflight_only }}
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
-          ssh -o BatchMode=yes hetzner-prod << 'SHELL'
+          ssh -o BatchMode=yes hetzner-prod "IMAGE_TAG=$(printf '%q' "$IMAGE_TAG") bash -s" << 'SHELL'
             set -euo pipefail
             test "${{ inputs.run_migrations }}" = "true"
             test "$(kubectl -n fallout get pvc backend-logs-pvc -o jsonpath='{.status.phase}')" = "Bound"
@@ -268,7 +270,7 @@ jobs:
               fi
             done
             mkdir -p "$HOME/fallout-backups"
-            backup="$HOME/fallout-backups/pre-${{ inputs.image_tag }}-${{ github.run_id }}.dump"
+            backup="$HOME/fallout-backups/pre-$IMAGE_TAG-${{ github.run_id }}.dump"
             # Validate a file inside PostgreSQL's pod, avoiding a second interactive
             # exec/stdin stream. Bound the client too so transport stalls restore writers.
             timeout --kill-after=10s 120s kubectl -n fallout exec "$postgres" -- sh -c '
@@ -311,8 +313,11 @@ jobs:
           probe: simple
 
       - name: Run migrations with the target image before rollout
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
         run: |
-          ssh -o BatchMode=yes hetzner-prod << 'SHELL'
+          ssh -o BatchMode=yes hetzner-prod "IMAGE_TAG=$(printf '%q' "$IMAGE_TAG") DOCKER_USERNAME=$(printf '%q' "$DOCKER_USERNAME") bash -s" << 'SHELL'
             set -euo pipefail
             touch "/tmp/fallout-deploy-${{ github.run_id }}-${{ github.run_attempt }}.migration-started"
             job="fallout-migrate-${{ github.run_id }}-${{ github.run_attempt }}"
@@ -333,7 +338,7 @@ jobs:
               "metadata": {"name": sys.argv[1], "namespace": "fallout"},
               "spec": {"backoffLimit": 0, "activeDeadlineSeconds": 300, "ttlSecondsAfterFinished": 86400,
                   "template": {"metadata": {"labels": {"app": "fallout-migration"}}, "spec": pod}}}))
-          ' "$job" '${{ secrets.DOCKER_USERNAME }}/fo-shelter-be:${{ inputs.image_tag }}' | kubectl apply -f -
+          ' "$job" "$DOCKER_USERNAME/fo-shelter-be:$IMAGE_TAG" | kubectl apply -f -
             if ! kubectl -n fallout wait --for=condition=complete "job/$job" --timeout=330s; then
               kubectl -n fallout logs "job/$job" || true
               exit 1
@@ -398,14 +403,17 @@ jobs:
       # Client-side apply preserves a live-only init container, so keep its image in sync.
       - name: Update legacy migration init container
         if: ${{ !inputs.preflight_only }}
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
         run: |
-          ssh -o BatchMode=yes hetzner-prod << 'EOF'
+          ssh -o BatchMode=yes hetzner-prod "IMAGE_TAG=$(printf '%q' "$IMAGE_TAG") DOCKER_USERNAME=$(printf '%q' "$DOCKER_USERNAME") bash -s" << 'EOF'
             set -eu
             init_containers=$(kubectl -n fallout get deployment backend \
               -o jsonpath='{.spec.template.spec.initContainers[*].name}')
             if printf '%s\n' "$init_containers" | grep -qw run-migrations; then
               kubectl set image deployment/backend -n fallout \
-                run-migrations=${{ secrets.DOCKER_USERNAME }}/fo-shelter-be:${{ inputs.image_tag }}
+                run-migrations="$DOCKER_USERNAME/fo-shelter-be:$IMAGE_TAG"
             else
               echo "No run-migrations init container; nothing to update"
             fi

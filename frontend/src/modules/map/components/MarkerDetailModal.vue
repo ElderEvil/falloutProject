@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatPower, getClearanceOutlook, sumCombatPower } from '../utils/clearanceOutlook'
+import { getClearanceOutlook, sumCombatPower } from '../utils/clearanceOutlook'
 import { riskLabel } from '../utils/dangerStyle'
 import { computed, nextTick, useId, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -22,6 +22,7 @@ import type {
 import { useMapStore } from '../stores/map'
 import { isHintLocation, isKnownLocation } from '../utils/visibility'
 import { markerTypeMeta } from '../models/markerTypeMeta'
+import PartyOutlook from './PartyOutlook.vue'
 
 interface Props {
   modelValue: boolean
@@ -359,20 +360,6 @@ const outlookMessage = computed(() => {
       return ''
   }
 })
-const outlookBadgeClass = computed(() => {
-  switch (outlookBand.value) {
-    case 'clean':
-      return 'border-theme-primary bg-theme-primary/10 text-theme-primary'
-    case 'costly':
-      return 'border-warning/60 bg-warning/10 text-warning'
-    case 'repelled':
-    case 'blocked':
-      return 'border-destructive/60 bg-destructive/10 text-destructive'
-    default:
-      return ''
-  }
-})
-
 watch(
   () => props.modelValue,
   (open) => {
@@ -677,37 +664,15 @@ function dwellerDisplayName(first: string, last: string | null) {
             :max-party-size="partyCap"
             @remove="toggleDweller"
           />
-          <section v-if="showOutlook" class="rounded border border-theme-primary/20 bg-surface p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
-                CLEARANCE OUTLOOK
-              </p>
-              <Badge :class="outlookBadgeClass">{{ outlookBand?.toUpperCase() }}</Badge>
-            </div>
-            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-theme-primary/80">
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:sword-cross" class="size-4" />
-                Estimated power {{ partyPower === null ? '—' : formatPower(partyPower) }}
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:shield-alert" class="size-4" />
-                Required {{ requiredPower === null ? '—' : formatPower(requiredPower) }}
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:shield-check" class="size-4" />
-                Clean at {{ completePower === null ? '—' : formatPower(completePower) }}
-              </span>
-            </div>
-            <p
-              class="mt-2 text-sm leading-6 text-theme-primary/80"
-              :class="{ 'sr-only': !outlookMessage }"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {{ outlookBand?.toUpperCase() }}{{ outlookMessage ? ` — ${outlookMessage}` : '' }}
-            </p>
-          </section>
+          <PartyOutlook
+            v-if="showOutlook"
+            title="CLEARANCE OUTLOOK"
+            :band="outlookBand"
+            :message="outlookMessage"
+            :party-power="partyPower"
+            :required-power="requiredPower"
+            :complete-power="completePower"
+          />
           <AvailableDwellers
             :dwellers="dwellers"
             :selected-ids="selectedDwellerIds"

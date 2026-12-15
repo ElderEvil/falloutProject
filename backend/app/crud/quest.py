@@ -20,8 +20,16 @@ from app.models.quest import Quest
 from app.models.quest_requirement import QuestRequirement
 from app.models.quest_reward import QuestReward
 from app.models.vault_quest import VaultQuestCompletionLink
-from app.schemas.quest import QuestCreate, QuestRead, QuestRequirementRead, QuestRewardRead, QuestUpdate
+from app.schemas.quest import (
+    QuestCreate,
+    QuestEncounterRead,
+    QuestRead,
+    QuestRequirementRead,
+    QuestRewardRead,
+    QuestUpdate,
+)
 from app.utils.dweller_availability import DwellerAction, available_dweller_conditions, purposeful_action_error
+from app.utils.encounter import mandatory_party_floor, quest_encounter_profile
 from app.utils.quest_duration import STATE_QUEST_CATEGORIES, effective_quest_duration_minutes
 from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
 from app.utils.time import utcnow
@@ -69,6 +77,19 @@ async def _batch_load_quest_details(
     return reqs_by_quest, rewards_by_quest
 
 
+def _encounter_for_read(quest: Quest, requirements: Sequence[QuestRequirement]) -> QuestEncounterRead | None:
+    """The thresholds ``QuestService._danger_snapshot`` will band the party against at start."""
+    profile = quest_encounter_profile(quest.quest_category, quest.chain_id, quest.chain_order, requirements)
+    if profile is None:
+        return None
+    # Power comes from the strongest profile; the floor from every gate start enforces.
+    return QuestEncounterRead(
+        min_party=max(profile.min_party, mandatory_party_floor(requirements)),
+        required_power=profile.required_power,
+        complete_power=profile.complete_power,
+    )
+
+
 def _build_quest_read(
     quest: Quest, requirements: Sequence[QuestRequirement], rewards: Sequence[QuestReward]
 ) -> QuestRead:
@@ -79,6 +100,7 @@ def _build_quest_read(
         quest_requirements=[QuestRequirementRead(**req.model_dump(exclude={"quest_id"})) for req in requirements]
         or None,
         quest_rewards=[QuestRewardRead(**rew.model_dump(exclude={"quest_id"})) for rew in rewards] or None,
+        encounter=_encounter_for_read(quest, requirements),
     )
 
 
@@ -142,6 +164,7 @@ def _build_vault_quest_read(
         completed_at=link.completed_at if link else None,
         granted_rewards=link.granted_rewards if link else None,
         rush_price_bottles=_rush_price_for_read(quest, link),
+        encounter=_encounter_for_read(quest, requirements),
         duration_minutes=link.duration_minutes
         if link and link.duration_minutes is not None
         else effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier),

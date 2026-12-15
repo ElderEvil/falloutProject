@@ -16,7 +16,6 @@ from app.core.enums import (
     NotificationPriority,
     NotificationType,
     QuestType,
-    RequirementType,
 )
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
@@ -43,7 +42,7 @@ from app.services.rewards import resources, settlement
 from app.services.team_service import team_service
 from app.utils.combat import total_combat_power
 from app.utils.dweller_availability import DwellerAction, availability_error
-from app.utils.encounter import band_damage, quest_profile
+from app.utils.encounter import band_damage, quest_encounter_profile
 from app.utils.exceptions import (
     AccessDeniedException,
     FeatureDisabledException,
@@ -82,20 +81,11 @@ class QuestService:
 
     def _danger_snapshot(self, quest: Quest, party: list) -> dict | None:
         """Start-time band for a combat quest; None keeps legacy quests resolution-free."""
-        if quest.quest_category != "combat":
+        profile = quest_encounter_profile(
+            quest.quest_category, quest.chain_id, quest.chain_order, quest.quest_requirements
+        )
+        if profile is None:
             return None
-        if quest.chain_id == "vault_tec_training" and quest.chain_order == 1:
-            return None
-        profiles = []
-        for requirement in quest.quest_requirements:
-            if requirement.requirement_type != RequirementType.LEVEL or not requirement.is_mandatory:
-                continue
-            level = int(requirement.requirement_data.get("level", 1))
-            count = int(requirement.requirement_data.get("count", 1))
-            profiles.append(quest_profile(level, count))
-        if not profiles:
-            return None
-        profile = max(profiles, key=lambda candidate: candidate.required_power)
         party_power = total_combat_power(party)
         band = profile.band(party_power)
         return {

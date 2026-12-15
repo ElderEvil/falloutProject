@@ -426,3 +426,12 @@ def is_allowed_avatar_url(avatar_url: str) -> bool:
 
 
 settings = Settings()
+
+
+def voice_line_kind_allowed(kind: str | None) -> bool:
+    """Whether a journal transition earns an LLM line: dark flag plus the kind allowlist.
+
+    The single answer to that question; the tick writer, the generator and the actor's
+    eligibility check all defer to it so the rule cannot drift between them.
+    """
+    return settings.SOCIAL_VOICE_LINES_ENABLED and kind is not None and kind in settings.SOCIAL_VOICE_KINDS

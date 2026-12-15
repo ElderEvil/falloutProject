@@ -304,8 +304,12 @@ async def test_vault_relationship_progress_fills_ambient_last_fields(monkeypatch
         [first, second, apart_peer],
         by_ids=[first, second, apart_peer],
         last_events={
-            canonical_pair(first.id, second.id): SimpleNamespace(kind="bonding", created_at=journaled_at),
-            canonical_pair(first.id, apart_peer.id): SimpleNamespace(kind="friction", created_at=journaled_at),
+            canonical_pair(first.id, second.id): SimpleNamespace(
+                kind="bonding", created_at=journaled_at, voice_line=None
+            ),
+            canonical_pair(first.id, apart_peer.id): SimpleNamespace(
+                kind="friction", created_at=journaled_at, voice_line=None
+            ),
         },
     )
     progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())

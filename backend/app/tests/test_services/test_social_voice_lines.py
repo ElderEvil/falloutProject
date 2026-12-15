@@ -205,18 +205,20 @@ async def test_memo_skips_a_second_call_for_the_same_pair_and_kind(
 # ── T3: enqueue on the journal writer ──────────────────────────────────────
 
 
-def test_should_enqueue_gate():
-    """The pure gate: dark flag, kind allowlist and a real kind all needed."""
-    assert not family_tick._should_enqueue_voice_line(None)
+def test_voice_line_gate():
+    """The one predicate both the writer and the generator use: flag + allowlist + a real kind."""
+    from app.core.config import voice_line_kind_allowed
+
+    assert not voice_line_kind_allowed(None)
     with pytest.MonkeyPatch().context() as mp:
         mp.setattr(settings, "SOCIAL_VOICE_LINES_ENABLED", False)
-        assert not family_tick._should_enqueue_voice_line("bonding")
+        assert not voice_line_kind_allowed("bonding")
     with pytest.MonkeyPatch().context() as mp:
         mp.setattr(settings, "SOCIAL_VOICE_LINES_ENABLED", True)
         mp.setattr(settings, "SOCIAL_VOICE_KINDS", ["romance", "feud"])
-        assert not family_tick._should_enqueue_voice_line("bonding")
-        assert not family_tick._should_enqueue_voice_line(None)
-        assert family_tick._should_enqueue_voice_line("romance")
+        assert not voice_line_kind_allowed("bonding")
+        assert not voice_line_kind_allowed(None)
+        assert voice_line_kind_allowed("romance")
 
 
 async def test_allowable_kind_fires_enqueue(async_session, vault, monkeypatch):

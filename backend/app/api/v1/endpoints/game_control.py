@@ -15,7 +15,7 @@ from app.api.deps import (
 )
 from app.api.tasks import (
     acquire_vault_tick_lock,
-    generate_social_voice_line,
+    dispatch_pending_voice_lines,
     release_vault_tick_lock,
 )
 from app.core.enums import IncidentType
@@ -43,7 +43,6 @@ from app.schemas.system import (
 )
 from app.services.combat.incident_service import incident_service
 from app.services.game_loop_service import game_loop_service
-from app.services.game_tick.family_tick import drain_pending_voice_events
 from app.services.vault.population import summarize as summarize_population
 from app.services.vault.vitals import get_history
 from app.utils.exceptions import ResourceConflictException
@@ -240,8 +239,7 @@ async def manual_tick(
 
     # The tick has committed: dispatch the voice-line work it recorded (the service layer
     # may not import the api layer, and the actor needs the committed journal row).
-    for event_id in drain_pending_voice_events(vault.id):
-        generate_social_voice_line.send(str(event_id))
+    dispatch_pending_voice_lines(vault.id)
 
     return {
         "message": "Manual tick processed successfully",

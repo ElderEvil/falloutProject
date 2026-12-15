@@ -34,8 +34,10 @@ from app.core.tick_profiling import (
     tick_phase,
 )
 from app.db.session import task_session
+from app.models.social_event import SocialEvent
 from app.models.vault import Vault
 from app.services.cleanup_service import cleanup_service
+from app.services.dweller_ai_service import dweller_ai
 from app.services.family.death_service import death_service
 from app.services.game_loop_service import game_loop_service
 from app.services.game_tick.family_tick import drain_pending_voice_events
@@ -208,8 +210,7 @@ async def _run_vault_tick(vault_id: str, tick_id: str | None) -> VaultTickResult
             result = await game_loop_service.process_vault_tick(session, UUID(vault_id), tick_id)
     # The journal row is committed by now. Services may not import this layer, so the tick
     # records voice-line ids and the actor dispatch happens here, after the commit.
-    for event_id in drain_pending_voice_events(UUID(vault_id)):
-        generate_social_voice_line.send(str(event_id))
+    dispatch_pending_voice_lines(UUID(vault_id))
     return result
 
 
@@ -463,49 +464,30 @@ def cleanup_old_records():
 
 
 async def _run_generate_social_voice_line(session: AsyncSession, event_id: UUID) -> None:
-    """Generate and store one journal transition's voice line, then surface it on the tick stream.
+    """Best-effort: voice one unvoiced journal transition, then surface it on the tick stream.
 
-    Idempotent: a row that already carries a ``voice_line`` is skipped. Never raises:
-    the catalog copy is the product of record, so a missing dweller, a silent kind or
-    an SSE publish failure all degrade to a no-op here.
+    Never raises — the catalog copy is the product of record, so every miss (voiced row,
+    silent kind, vanished dweller, provider failure, dead stream) degrades to a no-op.
     """
-    from app.crud.dweller import dweller as dweller_crud
-    from app.crud.social_event import social_event_crud
-    from app.services.dweller_ai_service import dweller_ai
-
     try:
-        event = await social_event_crud.get(session, event_id)
-        if event is None or event.voice_line:
+        voiced = await dweller_ai.voice_journal_event(session, event_id)
+        if voiced is None:
             return
-        if event.kind not in settings.SOCIAL_VOICE_KINDS:
-            return
-        dweller1 = await dweller_crud.get(session, event.dweller_1_id)
-        dweller2 = await dweller_crud.get(session, event.dweller_2_id)
-        if dweller1 is None or dweller2 is None:
-            return
-        room_name = ""
-        if event.room_id:
-            from app.models import Room
-
-            room = await session.get(Room, event.room_id)
-            room_name = room.name if room else ""
-        line = await dweller_ai.generate_milestone_line(
-            session,
-            vault_id=event.vault_id,
-            dweller1=dweller1,
-            dweller2=dweller2,
-            kind=event.kind,
-            delta=event.delta,
-            room_name=room_name,
-        )
-        if not line:
-            return
-        event.voice_line = line
-        session.add(event)
+        event, line = voiced
         await session.commit()
+        await _publish_voice_line(event, line)
     except Exception:
-        logger.exception("Milestone line generation failed for event %s", event_id)
-        return
+        logger.exception("Voice line generation failed for event %s", event_id)
+
+
+def dispatch_pending_voice_lines(vault_id: UUID) -> None:
+    """Send the tick's recorded voice-line work now that its commit has landed."""
+    for event_id in drain_pending_voice_events(vault_id):
+        generate_social_voice_line.send(str(event_id))
+
+
+async def _publish_voice_line(event: SocialEvent, line: str) -> None:
+    """Put the line on the tick stream; a listener-less publish is never an error."""
     try:
         await sse_manager.publish(
             event.vault_id,
@@ -521,7 +503,7 @@ async def _run_generate_social_voice_line(session: AsyncSession, event_id: UUID)
             },
         )
     except Exception:
-        logger.exception("Failed to publish voice_line SSE for event %s", event.id)
+        logger.warning("Voice-line SSE publish failed for event %s", event.id, exc_info=True)
 
 
 @dramatiq.actor(actor_name="generate_social_voice_line", max_retries=1)

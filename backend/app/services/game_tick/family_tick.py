@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.config import settings
+from app.core.config import settings, voice_line_kind_allowed
 from app.core.enums import PARTNER_LINKED_STAGES, RelationshipTypeEnum
 from app.core.game_config import game_config
 from app.crud import dweller as crud_dweller
@@ -49,11 +49,6 @@ logger = logging.getLogger(__name__)
 # The journal sweep runs once per this many vault ticks; journal rows are weekly-pruned, not per-tick pruned.
 _SOCIAL_SWEEP_EVERY_N_VAULT_TICKS = 100
 _social_sweep_state = {"countdown": _SOCIAL_SWEEP_EVERY_N_VAULT_TICKS}
-
-
-def _should_enqueue_voice_line(kind: str | None) -> bool:
-    """Gate the async voice-line enqueue: dark flag + kind allowlist + a real kind."""
-    return settings.SOCIAL_VOICE_LINES_ENABLED and kind is not None and kind in settings.SOCIAL_VOICE_KINDS
 
 
 _pending_voice_events: dict[UUID, list[UUID]] = {}
@@ -361,7 +356,7 @@ async def record_ambient_events(
             affinity_after=relationship.affinity,
             room_id=dweller1.room_id if dweller1 else None,
         )
-        if _should_enqueue_voice_line(kind):
+        if voice_line_kind_allowed(kind):
             _queue_voice_event(vault_id, last_events[pair].id)
         written += 1
     return written

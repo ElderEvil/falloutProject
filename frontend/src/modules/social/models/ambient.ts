@@ -77,6 +77,11 @@ export function toneFor(kind: AmbientKind): AmbientTone {
   return TONE_BY_KIND[kind]
 }
 
+/** Tone for a possibly-unknown kind string; null when the value is not an ambient kind. */
+export function toneForKind(kind: string | null | undefined): AmbientTone | null {
+  return isAmbientKind(kind) ? toneFor(kind) : null
+}
+
 const TONE_VAR: Record<AmbientTone, string> = {
   positive: 'var(--color-theme-primary)',
   warning: 'var(--color-warning)',

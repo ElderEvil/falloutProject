@@ -16,14 +16,17 @@ from app.agents.dweller_agents import (
     milestone_line_agent,
     visual_attributes_agent,
 )
-from app.core.config import settings
+from app.core.config import settings, voice_line_kind_allowed
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.llm_interaction import llm_interaction as llm_interaction_crud
+from app.crud.room import room as room_crud
+from app.crud.social_event import social_event_crud
 from app.crud.user import user as user_crud
 from app.crud.vault import vault as vault_crud
 from app.models import User
 from app.models.base import SPECIALModel
 from app.models.dweller import BIO_MAX_CHARS, Dweller
+from app.models.social_event import SocialEvent
 from app.options.races import RaceOption, passes_as_human, race_of
 from app.schemas.dweller import DwellerReadFull, DwellerUpdate, DwellerVisualAttributes
 from app.schemas.llm_interaction import LLMInteractionCreate
@@ -774,9 +777,7 @@ class DwellerAIService:
         the TTL. Provider failures are swallowed and return ``None`` — the catalog
         copy is the product of record; this line is the upgrade on top.
         """
-        if not settings.SOCIAL_VOICE_LINES_ENABLED:
-            return None
-        if kind not in settings.SOCIAL_VOICE_KINDS:
+        if not voice_line_kind_allowed(kind):
             return None
         memo_key = (_pair_id_key(dweller1.id, dweller2.id), kind)
         if _VOICE_MEMO.get(memo_key, 0.0) > time.monotonic():
@@ -830,6 +831,39 @@ class DwellerAIService:
             agent_name="milestone_line",
         )
         return line
+
+    async def voice_journal_event(self, db_session: AsyncSession, event_id: UUID) -> tuple[SocialEvent, str] | None:
+        """Voice one journal transition; the caller owns the commit and the publish.
+
+        Returns the event and its new line, or ``None`` when there is nothing to say:
+        a missing or already-voiced row, a silent kind, a vanished dweller, or a
+        provider miss. The line is staged on the row, not committed.
+        """
+        event = await social_event_crud.get(db_session, event_id)
+        if event is None or event.voice_line:
+            return None
+        kind = event.kind
+        if kind is None or not voice_line_kind_allowed(kind):
+            return None
+        dweller1 = await dweller_crud.get(db_session, event.dweller_1_id)
+        dweller2 = await dweller_crud.get(db_session, event.dweller_2_id)
+        if dweller1 is None or dweller2 is None:
+            return None
+        room = await room_crud.get(db_session, event.room_id) if event.room_id else None
+        line = await self.generate_milestone_line(
+            db_session,
+            vault_id=event.vault_id,
+            dweller1=dweller1,
+            dweller2=dweller2,
+            kind=kind,
+            delta=event.delta,
+            room_name=room.name if room else "",
+        )
+        if not line:
+            return None
+        event.voice_line = line
+        db_session.add(event)
+        return event, line
 
     def _has_substantial_visual_attributes(self, visual_attributes: dict | None) -> bool:
         """Check if visual_attributes has meaningful content beyond identity defaults."""

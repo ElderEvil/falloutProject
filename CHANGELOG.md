@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.115.1 (2026-12-15)
+
+### Bug Fixes
+
+* **social:** rank seekers only into rooms they may occupy 55b329e
+* **social:** seek company, not the emptiest room e442f48
+* **social:** seek company, not the emptiest room ([#1867](https://github.com/ElderEvil/falloutProject/issues/1867)) 0129c20, closes #1860 #1863
+
 ## 3.115.0 (2026-12-15)
 
 ### Features

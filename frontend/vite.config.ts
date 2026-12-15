@@ -14,7 +14,7 @@ const appVersion = packageJson.version
 export default defineConfig(({ mode }) => ({
   lint: {
     options: { typeAware: true, typeCheck: false },
-    categories: { correctness: 'error' },
+    categories: { correctness: 'error', suspicious: 'warn', perf: 'warn' },
     plugins: ['vue', 'vitest', 'import', 'promise', 'typescript'],
     env: { browser: true, es2021: true },
     globals: { NodeJS: 'readonly' },
@@ -34,8 +34,11 @@ export default defineConfig(({ mode }) => ({
           'vitest/expect-expect': 'warn',
           // Specs share `tsconfig.vitest.json` with vue-tsc, but the linter type-checks them under
           // the app program, where generated `components['schemas'][...]` aliases surface as error
-          // types. `pnpm run typecheck` is the authority for those unions.
+          // types. `pnpm run typecheck` is the authority for those unions. The same misread drives the
+          // assertion rules, and specs cast partial fixtures (`as never`) on purpose.
           'typescript/no-redundant-type-constituents': 'off',
+          'typescript/no-unsafe-type-assertion': 'off',
+          'typescript/no-unnecessary-type-assertion': 'off',
         },
       },
     ],

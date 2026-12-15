@@ -5,7 +5,13 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import (
+    ModelConnectionError,
+    ModelHTTPError,
+    ModelTimeoutError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+)
 from sqlalchemy import event
 
 from app import crud
@@ -153,9 +159,21 @@ async def test_allowed_kind_returns_short_string(async_session, vault, dweller, 
     assert line == "That's my bunkmate, no arguments."
 
 
-async def test_provider_error_returns_none(async_session, vault, dweller, dweller_2, monkeypatch):
+@pytest.mark.parametrize(
+    "error",
+    [
+        ModelHTTPError(status_code=500, model_name="dweller-ai-test"),
+        ModelTimeoutError("dweller-ai-test", "read timed out"),
+        ModelConnectionError("dweller-ai-test", "connection refused"),
+        UnexpectedModelBehavior("empty output"),
+        UsageLimitExceeded("request limit"),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+async def test_provider_error_returns_none(async_session, vault, dweller, dweller_2, monkeypatch, error):
+    """Every provider failure honors the swallow-and-return-None contract, timeouts included."""
     _gate(monkeypatch, enabled=True)
-    fake, _ = _fake_run(ModelHTTPError(status_code=500, model_name="dweller-ai-test"))
+    fake, _ = _fake_run(error)
     monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", fake)
 
     line = await dweller_ai.generate_milestone_line(
@@ -170,6 +188,40 @@ async def test_provider_error_returns_none(async_session, vault, dweller, dwelle
 
     assert line is None
     await async_session.rollback()
+
+
+async def test_owner_row_is_not_locked_across_the_provider_call(async_session, vault, dweller, dweller_2, monkeypatch):
+    """The owner's user row is locked only to record usage, after the provider has answered."""
+    from app.crud.user import user as user_crud
+
+    _gate(monkeypatch, enabled=True)
+    order: list[str] = []
+    real_lock = user_crud.get_for_update
+    fake, _ = _fake_run("Bunks of a feather.")
+
+    async def lock(*args, **kwargs):
+        order.append("lock")
+        return await real_lock(*args, **kwargs)
+
+    async def provider(*args, **kwargs):
+        order.append("provider")
+        return await fake(*args, **kwargs)
+
+    monkeypatch.setattr(user_crud, "get_for_update", lock)
+    monkeypatch.setattr("app.services.dweller_ai_service.milestone_line_agent.run", provider)
+
+    line = await dweller_ai.generate_milestone_line(
+        async_session,
+        vault_id=vault.id,
+        dweller1=dweller,
+        dweller2=dweller_2,
+        kind="bonding",
+        delta=2,
+        room_name="Living Quarters",
+    )
+
+    assert line == "Bunks of a feather."
+    assert order == ["provider", "lock"]
 
 
 async def test_memo_skips_a_second_call_for_the_same_pair_and_kind(

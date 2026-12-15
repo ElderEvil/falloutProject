@@ -6,7 +6,7 @@ from math import ceil
 from typing import Any
 from uuid import UUID
 
-from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
+from pydantic_ai.exceptions import AgentRunError, ModelHTTPError, UnexpectedModelBehavior
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.agents.deps import BackstoryDeps, ExtendBioDeps, MilestoneLineDeps, VisualAttributesDeps
@@ -788,7 +788,8 @@ class DwellerAIService:
         user = await user_crud.get(db_session, vault.user_id)
         if user is None:
             return None
-        quota_result = await quota_service.check_quota(user.id, db_session)
+        # No row lock here: it would be held across the provider call. The lock is taken to record usage.
+        quota_result = await quota_service.check_quota(user.id, db_session, lock=False)
         if not quota_result.allowed:
             logger.info("Milestone line skipped for vault %s: owner token quota exhausted", vault_id)
             return None
@@ -808,9 +809,7 @@ class DwellerAIService:
                 ),
                 instructions=instructions,
             )
-        except (ModelHTTPError, UnexpectedModelBehavior) as exc:
-            # The `as exc` binding is load-bearing: ruff-format 0.17.x corrupts a
-            # tuple-except that has no binding into the Python 2 form and breaks the file.
+        except AgentRunError:  # every provider failure: HTTP, connection/timeout, bad output, usage limits
             logger.exception(
                 "Milestone line provider failed for pair %s↔%s; catalog fallback", dweller1.id, dweller2.id
             )
@@ -819,6 +818,8 @@ class DwellerAIService:
         if not line:
             return None
         _VOICE_MEMO[memo_key] = time.monotonic() + VOICE_LINE_MEMO_TTL_SECONDS
+        # Serialize usage writes per owner; the caller's commit releases the lock.
+        await user_crud.get_for_update(db_session, user.id)
         await self._record_llm_interaction(
             db_session,
             user=user,

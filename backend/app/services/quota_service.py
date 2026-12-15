@@ -7,7 +7,7 @@ from uuid import UUID
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.ai_constants import AI_USAGE_CACHE_KEY, QUOTA_TRACKING_OPERATION
 from app.core.config import settings
@@ -63,9 +63,15 @@ class QuotaService:
         self,
         user_id: UUID,
         db_session: AsyncSession,
+        *,
+        lock: bool = True,
     ) -> QuotaCheckResult:
-        """Lock the user until the caller commits usage, then evaluate this month's quota."""
-        user = await user_crud.get_for_update(db_session, user_id)
+        """Evaluate this month's quota, by default locking the user until the caller commits usage.
+
+        ``lock=False`` is a plain read for callers that must not hold the row lock across a
+        slow external call; they lock when they record usage.
+        """
+        user = await (user_crud.get_for_update if lock else user_crud.get)(db_session, user_id)
 
         user = ensure_found(user, User, user_id)
 

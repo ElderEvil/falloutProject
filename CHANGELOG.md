@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.130.0 (2026-12-16)
+
+### Features
+
+* **preferences:** let players choose the living vault's pace ([#1925](https://github.com/ElderEvil/falloutProject/issues/1925)) d248d43
+
+### Bug Fixes
+
+* **stream:** deliver tick-driven stream events from the worker to browsers ([#1924](https://github.com/ElderEvil/falloutProject/issues/1924)) e93a2ec
+
 ## 3.129.1 (2026-12-16)
 
 ### Bug Fixes

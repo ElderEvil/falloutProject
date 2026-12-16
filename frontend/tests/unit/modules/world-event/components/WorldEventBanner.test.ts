@@ -62,4 +62,22 @@ describe('WorldEventBanner', () => {
     expect(link.text()).toContain('3 / 8')
     expect(wrapper.get('.banner-yours').text()).toContain('yours 2')
   })
+
+  it('reloads for a new vault and never shows the previous vault its share', async () => {
+    let resolveB: (value: typeof event) => void = () => {}
+    vi.mocked(worldEventService.getEvent)
+      .mockResolvedValueOnce(event)
+      .mockReturnValueOnce(new Promise((resolve) => (resolveB = resolve)))
+    const wrapper = await loadBanner(true)
+    expect(wrapper.get('.banner-yours').text()).toContain('yours 2')
+
+    await wrapper.setProps({ vaultId: 'vault-2' })
+    await flushPromises()
+    expect(worldEventService.getEvent).toHaveBeenLastCalledWith('vault-2')
+    expect(wrapper.find('.banner-yours').exists()).toBe(false)
+
+    resolveB({ ...event, contribution: 5 })
+    await flushPromises()
+    expect(wrapper.get('.banner-yours').text()).toContain('yours 5')
+  })
 })

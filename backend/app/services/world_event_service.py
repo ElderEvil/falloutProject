@@ -2,6 +2,7 @@
 
 import logging
 import random
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from operator import itemgetter
 from typing import Any
@@ -47,6 +48,13 @@ def _caps(rewards: list[dict[str, Any]]) -> int:
     return sum(int(reward.get("amount", 0)) for reward in rewards if reward.get("reward_type") == "caps")
 
 
+def _counts(week: WorldWeek | None, kind: str, incident_type: IncidentType | None) -> bool:
+    """Whether this week's bounty counts a contribution from ``kind``."""
+    if week is None or week.bounty_source != kind:
+        return False
+    return kind != "incident" or incident_type == week.win_type
+
+
 def _week_row(week: WorldWeek, starts_at: datetime) -> WorldEvent:
     return WorldEvent(
         kind=week.key,
@@ -71,6 +79,13 @@ class WorldEventService:
         event = await world_event_crud.get_active(db_session)
         return load_world_weeks().get(event.kind) if event is not None else None
 
+    async def week_at(self, db_session: AsyncSession, at: datetime) -> WorldWeek | None:
+        """The week whose window contains ``at`` (a caravan's arrival), whether or not it still runs."""
+        if not game_config.features.world_events:
+            return None
+        event = await world_event_crud.get_covering(db_session, at)
+        return load_world_weeks().get(event.kind) if event is not None else None
+
     async def record_contribution(
         self,
         db_session: AsyncSession,
@@ -88,10 +103,7 @@ class WorldEventService:
         if amount <= 0:
             return
         try:
-            week = await self.active_week(db_session)
-            if week is None or week.bounty_source != kind:
-                return
-            if kind == "incident" and incident_type != week.win_type:
+            if not _counts(await self.active_week(db_session), kind, incident_type):
                 return
 
             # Sessions run with autoflush off; flush pending work so the row-locked reload below
@@ -99,7 +111,10 @@ class WorldEventService:
             await db_session.flush()
             current = await world_event_crud.get_active(db_session)
             event = await world_event_crud.get_for_update(db_session, current.id) if current else None
+            # Re-check under the lock: the week may have rotated since the unlocked check above.
             if event is None or event.status != WorldEventStatus.ACTIVE:
+                return
+            if not _counts(load_world_weeks().get(event.kind), kind, incident_type):
                 return
 
             participation = await world_event_crud.get_participation_for_update(db_session, event.id, vault_id)
@@ -117,30 +132,43 @@ class WorldEventService:
             logger.exception("Failed to record world event contribution for vault %s (%s)", vault_id, kind)
 
     async def advance(self, db_session: AsyncSession) -> str | None:
-        """Run one lifecycle step and commit it; owns the transaction, called by the actor."""
+        """Rotate the weeks, then pay what is owed; called by the actor, owns both transactions.
+
+        Payouts commit separately, after the rotation: they lock wallets, and a purchase locks its
+        wallet before the running week, so paying under the week's row lock could deadlock.
+        """
+        changes = [
+            await self._step_transaction(db_session, self._rotate),
+            await self._step_transaction(db_session, self._pay_owed),
+        ]
+        return ",".join(change for change in changes if change) or None
+
+    async def _step_transaction(
+        self, db_session: AsyncSession, step: Callable[[AsyncSession], Awaitable[str | None]]
+    ) -> str | None:
+        """Run one step in its own transaction; its staged notifications go out only after the commit."""
         try:
-            change = await self._advance(db_session)
+            change = await step(db_session)
             await db_session.commit()
         except Exception:
             NotificationService.discard_deferred_notifications(db_session)
             await db_session.rollback()
             raise
-        # Start and payout notifications are staged inside the transaction and only pushed now, so
-        # a rolled-back advance never announces anything.
         await NotificationService.deliver_deferred_notifications(db_session)
         return change
 
     async def get_state(self, db_session: AsyncSession, vault_id: UUID) -> WorldEventRead:
         """Read-only snapshot of the running (or latest) week, this vault's standing and next week."""
         weeks = load_world_weeks()
+        event = await world_event_crud.get_current(db_session)
         scheduled = await world_event_crud.get_scheduled(db_session)
-        upcoming = weeks.get(scheduled.kind) if scheduled is not None else None
+        # A rotation committing between the two reads can return the same row twice: drop the teaser.
+        upcoming = weeks.get(scheduled.kind) if scheduled is not None and scheduled != event else None
         next_week = (
             WorldWeekTeaser(kind=upcoming.key, title=upcoming.title, starts_at=scheduled.starts_at)
             if upcoming is not None and scheduled is not None
             else None
         )
-        event = await world_event_crud.get_current(db_session)
         if event is None:
             return WorldEventRead(next_week=next_week)
 
@@ -167,7 +195,7 @@ class WorldEventService:
             next_week=next_week,
         )
 
-    async def _advance(self, db_session: AsyncSession) -> str | None:
+    async def _rotate(self, db_session: AsyncSession) -> str | None:
         now = utcnow()
         weeks = load_world_weeks()
         changes: list[str] = []
@@ -193,10 +221,13 @@ class WorldEventService:
                 db_session.add(_week_row(await self._pick_next(db_session, weeks), active.ends_at))
                 changes.append("scheduled")
 
-        for event in await world_event_crud.list_owing(db_session):
-            await self._pay(db_session, event, now)
-            changes.append("paid")
         return ",".join(changes) or None
+
+    async def _pay_owed(self, db_session: AsyncSession) -> str | None:
+        owing = await world_event_crud.list_owing(db_session)
+        for event in owing:
+            await self._pay(db_session, event, utcnow())
+        return "paid" if owing else None
 
     def _finish(self, db_session: AsyncSession, event: WorldEvent, now: datetime) -> str:
         tiered = any("at" in reward for reward in event.reward or [])
@@ -252,26 +283,30 @@ class WorldEventService:
         for participation in await world_event_crud.list_unpaid_for_update(db_session, event):
             participation.reward_claimed_at = now
             db_session.add(participation)
-            # A deleted vault forfeits its share instead of blocking every other payout.
-            if not earned or await vault_crud.get_or_none(db_session, participation.vault_id) is None:
+            # Lock the wallet: the deferred credit writes an absolute balance. A deleted vault forfeits
+            # its share instead of blocking every other payout.
+            vault = await vault_crud.get_for_update(db_session, participation.vault_id) if earned else None
+            if vault is None or vault.is_deleted:
                 continue
+            before = vault.bottle_caps
             async with defer_reward_delivery(db_session):
                 for reward in earned:
                     await settlement.grant_reward(
                         db_session, participation.vault_id, {k: v for k, v in reward.items() if k != "at"}
                     )
+            credited = vault.bottle_caps - before
             await NotificationService.notify_owner(
                 db_session,
                 participation.vault_id,
                 context=f"world week paid vault={participation.vault_id} event={event.id}",
-                sender=lambda user_id, vault_id=participation.vault_id: (
+                sender=lambda user_id, vault_id=participation.vault_id, credited=credited: (
                     NotificationService.notify_world_event_completed(
                         db_session,
                         user_id=user_id,
                         vault_id=vault_id,
                         event_id=event.id,
                         event_title=event.title,
-                        caps=_caps(earned),
+                        caps=credited,
                     )
                 ),
             )

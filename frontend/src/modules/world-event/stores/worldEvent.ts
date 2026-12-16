@@ -6,6 +6,8 @@ import { worldEventService, type WorldEvent } from '../services/worldEventServic
 
 export const useWorldEventStore = defineStore('worldEvent', () => {
   const event = ref<WorldEvent | null>(null)
+  /** The vault `event` was read for: the personal share belongs to that vault only. */
+  const vaultId = ref<string | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -21,20 +23,28 @@ export const useWorldEventStore = defineStore('worldEvent', () => {
     bountyTiers(event.value?.reward ?? [], event.value?.progress_amount ?? 0)
   )
 
-  /** Never throws: background polls pass `silent` so a flaky tick stays quiet. */
-  async function load(vaultId: string, { silent = false } = {}): Promise<void> {
-    if (!event.value) loading.value = true
+  let latest = 0
+
+  /** Never throws: background polls pass `silent` so a flaky tick stays quiet. A response for an
+   * older request (another vault) is dropped. */
+  async function load(forVault: string, { silent = false } = {}): Promise<void> {
+    const request = ++latest
+    if (!event.value || vaultId.value !== forVault) loading.value = true
     try {
-      event.value = await worldEventService.getEvent(vaultId)
+      const result = await worldEventService.getEvent(forVault)
+      if (request !== latest) return
+      event.value = result
+      vaultId.value = forVault
       error.value = null
     } catch (err) {
-      if (!silent) error.value = handleStoreError(err, 'Failed to load world event')
+      if (request === latest && !silent)
+        error.value = handleStoreError(err, 'Failed to load world event')
     } finally {
-      loading.value = false
+      if (request === latest) loading.value = false
     }
   }
 
-  return { event, hasEvent, progressPercent, tiers, loading, error, load }
+  return { event, vaultId, hasEvent, progressPercent, tiers, loading, error, load }
 })
 
 export type { WorldEvent }

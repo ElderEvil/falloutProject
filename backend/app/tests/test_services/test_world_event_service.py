@@ -256,11 +256,32 @@ async def test_late_payout_failure_rolls_back_every_payout(
     with pytest.raises(RuntimeError, match="grant failed"):
         await svc.advance(async_session)
 
+    # The rotation committed on its own; every payout rolled back and stays owed for the next tick.
     await async_session.refresh(event)
-    assert event.status == WorldEventStatus.ACTIVE
+    assert event.status == WorldEventStatus.COMPLETED
     assert (await _caps(async_session, vault), await _caps(async_session, other)) == before
-    assert await crud.world_event.list_owing(async_session) == []
+    assert [owed.id for owed in await crud.world_event.list_owing(async_session)] == [event.id]
     assert await _notified(async_session, NotificationType.WORLD_EVENT_COMPLETED) == []
+
+    monkeypatch.setattr(settlement, "grant_reward", real_grant)
+    assert await svc.advance(async_session) == "paid"
+    assert await _caps(async_session, vault) == before[0] + load_world_weeks()[GHOUL].tiers[0].caps
+
+
+async def test_payout_reports_the_caps_a_full_wallet_actually_took(async_session: AsyncSession, vault: Vault) -> None:
+    event = await _seed_week(async_session, progress=2, ends_in=timedelta(seconds=-1))
+    await _join(async_session, event, vault.id, 1)
+    vault.bottle_caps = 999_950
+    async_session.add(vault)
+    await async_session.commit()
+
+    await svc.advance(async_session)
+
+    assert await _caps(async_session, vault) == 999_999
+    result = await async_session.execute(
+        select(Notification.message).where(Notification.notification_type == NotificationType.WORLD_EVENT_COMPLETED)
+    )
+    assert "paid your vault 49 caps" in result.scalar_one()
 
 
 async def test_get_state_reports_the_week_standing_and_next_week(async_session: AsyncSession, vault: Vault) -> None:

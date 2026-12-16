@@ -1,6 +1,7 @@
 """The visiting caravan: derived schedule, one frozen shelf per window, and the purchase path."""
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -373,16 +374,72 @@ async def test_a_merchant_week_discounts_the_shelf_and_counts_purchases(
     monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
     _pin_gear_merchant(monkeypatch)
     week = load_world_weeks()["MERCHANT_WEEK"]
-    event = _week_row(week, utcnow() - timedelta(hours=1))
+    schedule = visit_service.schedule_for(caravan_vault.id, _in_town_now())
+    event = _week_row(week, schedule.arrival - timedelta(minutes=1))
     event.status = WorldEventStatus.ACTIVE
     async_session.add(event)
     await async_session.commit()
 
     visit = await _fresh_visit(async_session, caravan_vault)
-    schedule = visit_service.schedule_for(caravan_vault.id, _in_town_now())
     full_price = visit_service._stock_for(caravan_vault.id, schedule)
     assert visit.stock == visit_service._stock_for(caravan_vault.id, schedule, week.caravan_price)
     assert sum(line["unit_price"] for line in visit.stock) < sum(line["unit_price"] for line in full_price)
 
     await visit_service.buy(async_session, caravan_vault, visit.stock[0]["item_name"], 1)
     assert (await world_event_service.get_state(async_session, caravan_vault.id)).contribution == 1
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+@pytest.mark.parametrize("week_status", [WorldEventStatus.ACTIVE, WorldEventStatus.COMPLETED])
+async def test_a_caravan_keeps_the_price_of_the_week_it_arrived_in(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch, week_status
+) -> None:
+    """Arriving in a Merchant week is what counts, even when the shelf is first read after it rotated out."""
+    monkeypatch.setattr(game_config.features, "world_events", True)
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
+    schedule = visit_service.schedule_for(caravan_vault.id, _in_town_now())
+    merchant_week = _week_row(load_world_weeks()["MERCHANT_WEEK"], schedule.arrival - timedelta(days=1))
+    merchant_week.status = week_status
+    merchant_week.ends_at = schedule.arrival + timedelta(minutes=1)
+    async_session.add(merchant_week)
+    await async_session.commit()
+
+    visit = await _fresh_visit(async_session, caravan_vault)
+
+    assert visit.stock == visit_service._stock_for(caravan_vault.id, schedule, 0.7)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_merchant_week_purchase_rolls_back_with_its_bounty_on_a_late_failure(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bounty point rides the purchase's commit: a failure after it leaves no caps, sale or point."""
+    monkeypatch.setattr(game_config.features, "world_events", True)
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
+    event = _week_row(load_world_weeks()["MERCHANT_WEEK"], utcnow() - timedelta(hours=1))
+    event.status = WorldEventStatus.ACTIVE
+    async_session.add(event)
+    await async_session.commit()
+    visit = await _fresh_visit(async_session, caravan_vault)
+    before, before_sold = caravan_vault.bottle_caps, dict(visit.sold)
+    emit = AsyncMock()
+    monkeypatch.setattr(visit_service.event_bus, "emit", emit)
+    real_commit = async_session.commit
+
+    async def fail_commit() -> None:
+        raise RuntimeError("commit failed after the bounty write")
+
+    monkeypatch.setattr(async_session, "commit", fail_commit)
+    with pytest.raises(RuntimeError, match="commit failed"):
+        await visit_service.buy(async_session, caravan_vault, visit.stock[0]["item_name"], 1)
+    monkeypatch.setattr(async_session, "commit", real_commit)
+    await async_session.rollback()
+
+    await async_session.refresh(caravan_vault)
+    await async_session.refresh(visit)
+    await async_session.refresh(event)
+    assert (caravan_vault.bottle_caps, visit.sold, event.progress_amount) == (before, before_sold, 0)
+    assert (await world_event_service.get_state(async_session, caravan_vault.id)).contribution == 0
+    emit.assert_not_awaited()

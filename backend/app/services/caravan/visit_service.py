@@ -92,13 +92,13 @@ async def current_visit(db_session: AsyncSession, vault: Vault) -> CaravanVisit 
         return visit
     from app.services.world_event_service import world_event_service
 
-    week = await world_event_service.active_week(db_session)
+    week = await world_event_service.week_at(db_session, schedule.arrival)
     visit = CaravanVisit(
         vault_id=vault_id,
         merchant_id=schedule.merchant.id,
         window_start=schedule.arrival,
         window_end=schedule.departure,
-        # The week's price is frozen with the shelf, so a visit keeps the price it arrived with.
+        # The price follows the week the caravan arrived in, frozen with the shelf.
         stock=_stock_for(vault_id, schedule, week.caravan_price if week else 1),
         sold={},
     )

@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import HazardTeam, IncidentObjective, IncidentStatus, IncidentType
+from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.crud.dweller import dweller as crud_dweller
 from app.crud.user_profile import profile_crud
@@ -24,6 +25,7 @@ from app.services.notification_service import notification_service
 from app.utils.combat import combat_power
 from app.utils.damage_reductions import damage_reductions
 from app.utils.radiation import apply_radiation_gain
+from app.utils.reward_delivery import defer_reward_delivery
 from app.utils.state_exposure import expose_to_dose
 from app.utils.time import utcnow
 
@@ -207,15 +209,17 @@ async def resolve_victory(db_session: AsyncSession, incident: Incident, dwellers
     granted, held = loot_overflow_service.grant_or_hold(incident.loot.get("items", []), available_space)
 
     stored_items: list[dict] = []
-    for item in granted:
-        try:
-            await items.grant_item(db_session, incident.vault_id, item)
-        except ResourceConflictException:
-            # A full vault must not turn a win into a stuck incident: the fight still resolves and the item waits for
-            # a take/sell decision.
-            held.append(item)
-            continue
-        stored_items.append(item)
+    # Deferred: the items ride the round's single commit, and process_incident announces them after it.
+    async with defer_reward_delivery(db_session):
+        for item in granted:
+            try:
+                await items.grant_item(db_session, incident.vault_id, item)
+            except ResourceConflictException:
+                # A full vault must not turn a win into a stuck incident: the fight still resolves and the item
+                # waits for a take/sell decision.
+                held.append(item)
+                continue
+            stored_items.append(item)
     incident.loot = {**incident.loot, "items": stored_items}
     incident.unclaimed_loot = held
     if held:
@@ -385,6 +389,12 @@ async def process_incident(db_session: AsyncSession, incident: Incident, seconds
     await leveling_service.deliver_deferred_level_ups(db_session)
 
     if resolved:
+        for item in (incident.loot or {}).get("items", []):
+            await event_bus.emit(
+                GameEvent.ITEM_COLLECTED,
+                incident.vault_id,
+                {"item_type": item["item_type"], "amount": item.get("quantity", 1)},
+            )
         experience_earned = (incident.loot or {}).get("experience", 0)
         await incident_publishing.notify_resolution(
             db_session, incident, success=True, caps_earned=caps_earned, experience_earned=experience_earned

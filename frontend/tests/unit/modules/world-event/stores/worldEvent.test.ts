@@ -50,4 +50,20 @@ describe('world event store', () => {
     await expect(store.load('v1', { silent: true })).resolves.toBeUndefined()
     expect(handleStoreError).not.toHaveBeenCalled()
   })
+
+  it('drops a slow response for a vault the player already left', async () => {
+    let resolveA: (value: unknown) => void = () => {}
+    vi.mocked(worldEventService.getEvent)
+      .mockReturnValueOnce(new Promise((resolve) => (resolveA = resolve)) as never)
+      .mockResolvedValueOnce({ event_id: 'e1', contribution: 7 } as never)
+    const store = useWorldEventStore()
+
+    const first = store.load('vault-a')
+    await store.load('vault-b')
+    resolveA({ event_id: 'e1', contribution: 1 })
+    await first
+
+    expect(store.vaultId).toBe('vault-b')
+    expect(store.event?.contribution).toBe(7)
+  })
 })

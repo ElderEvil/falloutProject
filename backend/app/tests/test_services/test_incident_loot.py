@@ -1,5 +1,6 @@
 import random
 from datetime import timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlmodel import select
@@ -319,3 +320,27 @@ def test_a_week_reshapes_the_incident_mix_but_keeps_population_gates():
     small = game_config.incident.deathclaw_min_population - 1
     deathclaws = {IncidentType.DEATHCLAW_ATTACK: 1e9}
     assert IncidentType.DEATHCLAW_ATTACK not in {roll_incident_type(small, "standard", deathclaws) for _ in range(50)}
+
+
+@pytest.mark.asyncio
+async def test_a_late_failure_in_the_round_keeps_no_loot(
+    async_session: AsyncSession, room_with_dwellers: dict, monkeypatch: pytest.MonkeyPatch
+):
+    """Loot rides the round's single commit: an XP failure after the grant must not leave the item stored."""
+    room, vault, dwellers = room_with_dwellers["room"], room_with_dwellers["vault"], room_with_dwellers["dwellers"]
+    await _storage(async_session, vault.id, 100)
+    incident = await _incident(async_session, room, IncidentType.RAIDER_ATTACK, 9)
+    emit = AsyncMock()
+    monkeypatch.setattr(event_bus, "emit", emit)
+
+    async def fail_xp(*_args, **_kwargs):
+        raise RuntimeError("xp failed after the loot")
+
+    monkeypatch.setattr(incident_round, "award_combat_xp", fail_xp)
+    with pytest.raises(RuntimeError, match="xp failed"):
+        await incident_round.resolve_victory(async_session, incident, dwellers)
+    expected = incident.loot["items"][0]["name"]
+    await async_session.rollback()
+
+    assert (await async_session.exec(select(Weapon).where(Weapon.name == expected))).all() == []
+    assert not [call for call in emit.await_args_list if call.args[0] == GameEvent.ITEM_COLLECTED]

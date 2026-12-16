@@ -1,5 +1,6 @@
 """Queries for world events and per-vault participation; rules live in world_event_service."""
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func
@@ -17,6 +18,20 @@ class CRUDWorldEvent(CRUDBase[WorldEvent, None, None]):
     async def get_active(self, db_session: AsyncSession) -> WorldEvent | None:
         """The ACTIVE event; a partial unique index allows at most one."""
         result = await db_session.execute(select(self.model).where(self.model.status == WorldEventStatus.ACTIVE))
+        return result.scalar_one_or_none()
+
+    async def get_covering(self, db_session: AsyncSession, at: datetime) -> WorldEvent | None:
+        """The started event whose window contains ``at``: the week a moment belongs to."""
+        result = await db_session.execute(
+            select(self.model)
+            .where(
+                self.model.status != WorldEventStatus.SCHEDULED,
+                col(self.model.starts_at) <= at,
+                col(self.model.ends_at) > at,
+            )
+            .order_by(col(self.model.starts_at).desc())
+            .limit(1)
+        )
         return result.scalar_one_or_none()
 
     async def get_current(self, db_session: AsyncSession) -> WorldEvent | None:

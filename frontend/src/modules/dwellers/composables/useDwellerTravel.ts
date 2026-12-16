@@ -135,12 +135,14 @@ export function useDwellerTravel(
       end,
       shaft ? shaft.left + shaft.width / 2 : start.left + start.width / 2
     )
-    // Reserve time at the threshold for the cog to roll clear and reseal.
-    const duration = door ? Math.min(4000, route.duration + 400) : route.duration
-    const hold = door ? Math.min(0.3, 350 / duration) : 0
+    // The heavy cog takes its time. A leaver walks while it rolls open and reaches the
+    // threshold no sooner than it clears, then it reseals; a returner waits for it to open.
+    const walking = door ? Math.max(route.duration, leaving ? DOOR_OPEN_MS : DOOR_CLOSE_MS) : 0
+    const duration = door ? walking + (leaving ? DOOR_CLOSE_MS : DOOR_OPEN_MS) : route.duration
+    const lead = door && !leaving ? DOOR_OPEN_MS : 0
     const points = route.points.map((point) => ({
       ...point,
-      offset: point.offset * (1 - hold) + (leaving ? 0 : hold),
+      offset: door ? (lead + point.offset * walking) / duration : point.offset,
     }))
     const origin = points[0]
     const anchor = to?.getAttribute('data-onboarding')
@@ -209,13 +211,13 @@ export function useDwellerTravel(
     }
     const cog = door?.querySelector('svg')
     if (cog) {
-      const opening = Math.min(0.45, 600 / duration)
       const open = 'translateX(-85%) rotate(-135deg)'
-      const peak = leaving ? 1 - hold : hold
+      const peak = leaving ? walking / duration : DOOR_OPEN_MS / duration
+      const opening = leaving ? Math.max(0, peak - DOOR_OPEN_MS / duration) : 0
       play(cog, [
-        { offset: Math.max(0, peak - opening), transform: 'none' },
-        { offset: peak, transform: open },
-        { offset: Math.min(1, peak + opening), transform: 'none' },
+        { offset: opening, transform: 'none', easing: 'ease-in-out' },
+        { offset: peak, transform: open, easing: 'ease-in-out' },
+        { offset: Math.min(1, peak + DOOR_CLOSE_MS / duration), transform: 'none' },
       ])
     }
     // A crowded destination can fit a smaller figure. Scale around its soles.
@@ -282,11 +284,24 @@ export function useDwellerTravel(
         )
       })
     }
+    // The overlay is fixed to the viewport. Follow the anchor so a banner that collapses
+    // or a scroll during the walk moves the whole route with the grid.
+    const anchorEl = to ?? door
+    const planned = anchorEl?.getBoundingClientRect()
+    let follow = 0
+    const track = () => {
+      const now = anchorEl?.getBoundingClientRect()
+      if (now && planned)
+        corridor.style.translate = `${now.left - planned.left}px ${now.top - planned.top}px`
+      follow = requestAnimationFrame(track)
+    }
+    track()
     const observer = new MutationObserver(() => {
       if (!(to ?? door)?.isConnected) stop()
     })
     observer.observe(document.body, { childList: true, subtree: true })
     function reveal() {
+      cancelAnimationFrame(follow)
       path?.remove()
       corridor.remove()
       if (!to) return
@@ -325,6 +340,9 @@ export function useDwellerTravel(
     }, stop)
   }
 }
+
+const DOOR_OPEN_MS = 2000
+const DOOR_CLOSE_MS = 1200
 
 function drawRoute(points: { x: number; y: number }[]) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

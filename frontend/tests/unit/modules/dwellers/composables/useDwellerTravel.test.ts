@@ -219,3 +219,20 @@ it('keeps the size of an explorer returning without a room after its portrait un
   await nextTick()
   expect(document.querySelector<HTMLElement>('[inert]')?.style.height).toBe('86px')
 })
+
+it('keeps the walk on its route when the grid shifts under the fixed overlay', async () => {
+  mount(Grid, { attachTo: document.body })
+  let shift = 0
+  const rect = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      const diner = this.closest<HTMLElement>('[data-room]')?.dataset.room === 'diner'
+      return new DOMRect(diner ? 200 : 0, (diner ? 120 : 0) + shift, 20, 20)
+    })
+  await move('diner')
+  // A banner above the grid collapses mid-walk and lifts every room by 100 pixels.
+  shift = -100
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  rect.mockRestore()
+  expect(ghosts()[0]!.parentElement!.style.translate).toBe('0px -100px')
+})

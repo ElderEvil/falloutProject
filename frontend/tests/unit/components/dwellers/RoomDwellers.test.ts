@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createAxiosMock } from '../../helpers/mocks'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
-import { ambientLine, AMBIENT_LINES } from '@/modules/social/models/ambient'
+import { AMBIENT_LINES } from '@/modules/social/models/ambient'
 import type { Relationship } from '@/modules/social/models/relationship'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { makeDweller } from '../../helpers/dwellerFixtures'
@@ -15,11 +15,6 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { TooltipProvider } from '@/core/components/ui/tooltip'
 import axios from '@/core/plugins/axios'
 import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
-import {
-  BUBBLE_HOLD_MS,
-  resetSocialBubbles,
-  useSocialBubbles,
-} from '@/modules/social/composables/useSocialBubbles'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
@@ -229,99 +224,14 @@ it('keeps the worker visible while a build refresh reloads the filtered page', a
   expect(wrapper.get('.dweller-avatar').attributes('aria-label')).toContain('Alice Smith')
 })
 
-it('names what a co-located pair is doing in the dweller band', () => {
+it("keeps social copy off the room card: that is the room detail's job", () => {
   setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
   setRelationships([ambientRelationship()])
 
   const wrapper = mountDwellers()
-  const chip = wrapper.get('.ambient-chip')
 
-  expect(AMBIENT_LINES.bonding).toContain(chip.attributes('aria-label'))
-  // Only a speech mark shows in the band: the line no longer truncates beside the portraits.
-  expect(chip.text()).toBe('')
-  expect(chip.attributes('data-tone')).toBe('positive')
-  // The chip rides the existing band rather than opening a frame of its own.
-  expect(chip.element.parentElement).toBe(wrapper.get('.room-dwellers').element)
-})
-
-const fourDwellers = () => [
-  alice,
-  { ...alice, id: 'd2', first_name: 'Bob' },
-  { ...alice, id: 'd3', first_name: 'Cara' },
-  { ...alice, id: 'd4', first_name: 'Dan' },
-]
-
-it('shows only the worst chip when a room holds a feud and a bond', () => {
-  setFilteredDwellers(fourDwellers())
-  setRelationships([
-    ambientRelationship({
-      id: 'rel-feud',
-      dweller_2_id: 'd2',
-      affinity: -70,
-      ambient_kind: 'feud',
-    }),
-    ambientRelationship({ id: 'rel-bond', dweller_1_id: 'd3', dweller_2_id: 'd4', affinity: 60 }),
-  ])
-
-  const chips = mountDwellers().findAll('.ambient-chip')
-
-  expect(chips).toHaveLength(1)
-  expect(AMBIENT_LINES.feud).toContain(chips[0]!.attributes('aria-label'))
-  expect(chips[0]!.attributes('data-tone')).toBe('danger')
-})
-
-it('shows the stronger bond when a room holds two of them', () => {
-  setFilteredDwellers(fourDwellers())
-  const stronger = ambientRelationship({
-    id: 'rel-strong',
-    dweller_1_id: 'd3',
-    dweller_2_id: 'd4',
-    affinity: 80,
-  })
-  setRelationships([ambientRelationship({ id: 'rel-weak', affinity: 30 }), stronger])
-
-  const chips = mountDwellers().findAll('.ambient-chip')
-
-  expect(chips).toHaveLength(1)
-  expect(chips[0]!.attributes('aria-label')).toBe(ambientLine(stronger)?.text)
-})
-
-it('shows no chip when no pair in the room has a kind', () => {
-  setFilteredDwellers(fourDwellers())
-  setRelationships([
-    ambientRelationship({ id: 'rel-1', dweller_2_id: 'd2', ambient_kind: null }),
-    ambientRelationship({
-      id: 'rel-2',
-      dweller_1_id: 'd3',
-      dweller_2_id: 'd4',
-      ambient_kind: null,
-    }),
-  ])
-
-  expect(mountDwellers().find('.ambient-chip').exists()).toBe(false)
-})
-
-it.each([
-  ['the pair has no kind', ambientRelationship({ ambient_kind: null })],
-  ['the pair no longer shares a room', ambientRelationship({ shares_room: false })],
-  ['the kind is not in the catalog', ambientRelationship({ ambient_kind: 'picnic' })],
-])('leaves the band alone when %s', (_name, relationship) => {
-  setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
-  setRelationships([relationship])
-
-  const wrapper = mountDwellers()
-
-  expect(wrapper.find('.ambient-chip').exists()).toBe(false)
-})
-
-it('keeps a pair out of the band when its partner lives in another room', () => {
-  setFilteredDwellers([alice, bob])
-  setRelationships([ambientRelationship()])
-
-  const wrapper = mountDwellers()
-
-  expect(wrapper.findAll('.dweller-avatar')).toHaveLength(1)
-  expect(wrapper.find('.ambient-chip').exists()).toBe(false)
+  expect(wrapper.findAll('.dweller-avatar')).toHaveLength(2)
+  expect(AMBIENT_LINES.bonding.some((line) => wrapper.text().includes(line))).toBe(false)
 })
 
 it('ignores a roster loaded for a different vault', () => {
@@ -334,75 +244,4 @@ it('ignores a roster loaded for a different vault', () => {
   const wrapper = mountDwellers()
 
   expect(wrapper.find('.dweller-avatar').exists()).toBe(false)
-})
-
-const twoInRoom = () => [
-  { ...alice, id: 'd1', room_id: 'r1' },
-  { ...alice, id: 'd2', room_id: 'r1' },
-]
-const bubbleQueue = () => useSocialBubbles().queue
-const pushBubble = (id: number, text: string) =>
-  bubbleQueue().value.push({ id, dweller1Id: 'd1', dweller2Id: 'd2', text, tone: 'positive' })
-
-describe('ambient bubble claiming', () => {
-  beforeEach(() => {
-    resetSocialBubbles()
-    vi.useFakeTimers()
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-    resetSocialBubbles()
-  })
-
-  it('claims a bubble pushed onto an unchanged roster queue', async () => {
-    setFilteredDwellers(twoInRoom())
-    const wrapper = mountDwellers()
-    await nextTick()
-    expect(wrapper.find('.social-bubble').exists()).toBe(false)
-
-    pushBubble(1, 'hello')
-    await nextTick()
-
-    expect(wrapper.find('.social-bubble').attributes('title')).toBe('hello')
-  })
-
-  it('shows the second queued event after the first expires', async () => {
-    setFilteredDwellers(twoInRoom())
-    const wrapper = mountDwellers()
-    await nextTick()
-    pushBubble(1, 'first')
-    pushBubble(2, 'second')
-    await nextTick()
-    expect(wrapper.find('.social-bubble').attributes('title')).toBe('first')
-
-    vi.advanceTimersByTime(BUBBLE_HOLD_MS)
-    await nextTick()
-
-    expect(wrapper.find('.social-bubble').attributes('title')).toBe('second')
-  })
-
-  it('dismissing cancels the hold timer so a later claim is not cleared early', async () => {
-    setFilteredDwellers(twoInRoom())
-    const wrapper = mountDwellers()
-    await nextTick()
-    pushBubble(1, 'first')
-    await nextTick()
-    expect(wrapper.find('.social-bubble').attributes('title')).toBe('first')
-
-    // Dismiss partway through the first bubble's hold.
-    vi.advanceTimersByTime(1000)
-    await wrapper.get('.social-bubble').trigger('click')
-    await nextTick()
-    expect(wrapper.find('.social-bubble').exists()).toBe(false)
-
-    // A second claim arms a fresh timer; the dismissed one's old timer must not clear it.
-    pushBubble(2, 'second')
-    await nextTick()
-    expect(wrapper.find('.social-bubble').attributes('title')).toBe('second')
-
-    // Advance past the first bubble's original deadline: only 1000ms of the new hold have elapsed.
-    vi.advanceTimersByTime(BUBBLE_HOLD_MS - 1000)
-    await nextTick()
-    expect(wrapper.find('.social-bubble').attributes('title')).toBe('second')
-  })
 })

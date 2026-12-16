@@ -25,6 +25,7 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import { Button } from '@/core/components/ui/button'
 import RoomPreviewSection from './RoomPreviewSection.vue'
+import RoomRelationships from '@/modules/social/components/RoomRelationships.vue'
 import BarbershopPanel from './BarbershopPanel.vue'
 import ProductionStats from './ProductionStats.vue'
 import RoomRushDialog from './RoomRushDialog.vue'
@@ -322,6 +323,12 @@ onUnmounted(() => {
             @assign-worker="assignmentMode = 'worker'"
             @assign-apprentice="assignmentMode = 'apprentice'"
             @apply-style="handleApplyStyle"
+          />
+
+          <RoomRelationships
+            v-if="!has('barbershop') && assignedDwellers.length > 1"
+            :vault-id="vaultId"
+            :dwellers="assignedDwellers"
           />
 
           <BarbershopPanel

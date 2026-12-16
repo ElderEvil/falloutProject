@@ -131,8 +131,10 @@ async def get_user_vault_or_403(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> Vault:
-    """Return the user's vault (or any vault for a superuser)."""
-    return await access_service.get_accessible_vault(vault_id, user, db_session)
+    """Return the user's vault (or any vault for a superuser), counting the request as the owner's activity."""
+    vault = await access_service.get_accessible_vault(vault_id, user, db_session)
+    await access_service.note_owner_activity(vault.id, user, db_session)
+    return vault
 
 
 async def get_stream_user_vault_or_403(
@@ -150,7 +152,10 @@ async def verify_dweller_access(
     db_session: DBSession,
 ) -> Dweller:
     """Apply the shared dweller access policy; returns the eager-loaded dweller so callers don't re-read it."""
-    return await access_service.verify_dweller_access(dweller_id, user, db_session)
+    dweller = await access_service.verify_dweller_access(dweller_id, user, db_session)
+    if dweller.vault_id is not None:
+        await access_service.note_owner_activity(dweller.vault_id, user, db_session)
+    return dweller
 
 
 async def get_accessible_relationship(
@@ -225,3 +230,4 @@ async def verify_exploration_access(
 
     if dweller.vault_id is None or not await access_service.vault_is_accessible(dweller.vault_id, user, db_session):
         raise ResourceNotFoundException(Exploration, exploration_id)
+    await access_service.note_owner_activity(dweller.vault_id, user, db_session)

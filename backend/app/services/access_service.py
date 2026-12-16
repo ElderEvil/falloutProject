@@ -1,5 +1,6 @@
 """Shared vault ownership policy for API dependencies and domain services."""
 
+from datetime import timedelta
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -23,6 +24,17 @@ def assert_vault_owner(vault: Vault, user: User) -> None:
     """
     if not owns_vault(vault, user):
         raise ResourceNotFoundException(Vault, vault.id)
+
+
+# Activity drives the idle tick cadence, the abandoned-vault freeze and the online gates (issue 1896),
+# so every owner request counts, not just the overview's game-state read. Writes at most once a minute.
+ACTIVITY_STAMP_EVERY = timedelta(minutes=1)
+
+
+async def note_owner_activity(vault_id: UUID, user: User, db_session: AsyncSession) -> None:
+    """Commit a throttled activity stamp; called by the API dependencies before the endpoint runs."""
+    if await crud.game_state_crud.touch_owner_activity(db_session, vault_id, user.id, every=ACTIVITY_STAMP_EVERY):
+        await db_session.commit()
 
 
 async def get_accessible_vault(vault_id: UUID | None, user: User, db_session: AsyncSession) -> Vault:

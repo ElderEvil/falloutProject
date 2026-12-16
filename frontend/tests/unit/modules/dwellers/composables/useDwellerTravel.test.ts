@@ -26,7 +26,7 @@ const Grid = defineComponent({
         data-onboarding="dweller-drag-source"
         tabindex="0"
       >
-        <img class="avatar-image" />
+        <span class="portrait-clip-all"><img class="avatar-image" /></span>
       </div>
     </section>
   </div>`,
@@ -161,6 +161,10 @@ it('routes through the shaft and cleans up a detached destination immediately', 
     'translate(90px, 120px)',
     'translate(200px, 120px)',
   ])
+  const stride = animate.mock.calls[0]![0] as Keyframe[]
+  // 90 and 110 pixels produce five and six steps, separated by a planted ride.
+  expect(stride.filter((frame) => String(frame.transform).includes('rotate'))).toHaveLength(11)
+  expect(stride.slice(11, 13).map((frame) => frame.transform)).toEqual(['none', 'none'])
   const target = avatar('diner')
   target.remove()
   await nextTick()

@@ -120,12 +120,15 @@ export function useDwellerTravel(
       sync(animation)
       return animation
     }
-    const image = ghost.querySelector<HTMLElement>('.avatar-image, .portrait-fallback')
-    if (image)
+    const image = ghost.querySelector<HTMLElement>('.portrait-clip-all, .portrait-fallback')
+    if (image) {
+      ghost.classList.add('walking')
+      play(image, footfalls(points))
       play(
         image,
         points.map(({ offset, face }) => ({ offset, scale: `${face} 1`, easing: 'steps(1, end)' }))
       )
+    }
     const trip = play(
       ghost,
       points.map(({ x, y, offset, ride }) => ({
@@ -180,4 +183,24 @@ function inertCopy(from: HTMLElement): HTMLElement {
   ghost.setAttribute('inert', '')
   ghost.setAttribute('aria-hidden', 'true')
   return ghost
+}
+
+// Split each horizontal leg into whole strides, planting both feet before a ride.
+function footfalls(points: ReturnType<typeof travelRoute>['points']): Keyframe[] {
+  const frames: Keyframe[] = []
+  for (const [i, point] of points.entries()) {
+    frames.push({ offset: point.offset, transform: 'none' })
+    const next = points[i + 1]
+    if (!next || point.ride) continue
+    const steps = Math.max(1, Math.round(Math.abs(next.x - point.x) / 18))
+    for (let step = 0; step < steps; step++) {
+      const at = (phase: number) =>
+        point.offset + ((next.offset - point.offset) * (step + phase)) / steps
+      frames.push(
+        { offset: at(0.5), transform: `translateY(-3px) rotate(${step % 2 ? -3 : 3}deg)` },
+        { offset: at(0.93), transform: 'scale(1.04, .94)' }
+      )
+    }
+  }
+  return frames
 }

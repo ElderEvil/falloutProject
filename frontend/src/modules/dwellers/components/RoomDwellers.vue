@@ -94,7 +94,7 @@ const livingVault = motion?.enabled ?? useVisualEffects().livingVault
 function wanderStyle(id: string): Record<string, string> {
   let seed = 0
   for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
-  const span = 0.5 + (seed % 8) / 10
+  const span = 0.75 + (seed % 5) / 10
   const out = seed % 2 === 0 ? 1 : -1
   return {
     '--play': motion?.paused.value ? 'paused' : 'running',
@@ -264,15 +264,55 @@ const handleDragEnd = () => {
     calc(var(--wander-delay) / var(--speed)) infinite var(--play);
 }
 
-.room-dwellers--living .dweller-avatar :deep(.avatar-image) {
-  animation: dweller-face calc(var(--wander-duration) / var(--speed)) linear
-    calc(var(--wander-delay) / var(--speed)) infinite var(--play);
+.room-dwellers--living .dweller-avatar::before,
+.dweller-avatar.walking::before {
+  content: '';
+  position: absolute;
+  inset: auto 10% 0;
+  height: 6px;
+  background: radial-gradient(ellipse, var(--color-surface-sunken), transparent 70%);
+  pointer-events: none;
 }
 
-.room-dwellers--living .dweller-avatar:hover,
-.room-dwellers--living .dweller-avatar:focus-visible,
-.room-dwellers--living .dweller-avatar:hover :deep(.avatar-image) {
+.room-dwellers--living .dweller-avatar > :first-child,
+.dweller-avatar.walking > :first-child {
+  transform-origin: center bottom;
+}
+
+.room-dwellers--living .dweller-avatar > :first-child {
+  animation: dweller-face, dweller-stride;
+  animation-duration: calc(var(--wander-duration) / var(--speed));
+  animation-delay: calc(var(--wander-delay) / var(--speed));
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+  animation-play-state: var(--play);
+}
+
+.room-dwellers--living .dweller-avatar:is(:hover, :focus-visible),
+.room-dwellers--living .dweller-avatar:is(:hover, :focus-visible) > :first-child {
   animation-play-state: paused;
+}
+
+/* One short stride in each direction, planted throughout both pauses. */
+@keyframes dweller-stride {
+  0%,
+  15%,
+  45%,
+  60%,
+  90%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-3px) rotate(3deg);
+  }
+  75% {
+    transform: translateY(-3px) rotate(-3deg);
+  }
+  43%,
+  88% {
+    transform: scale(1.04, 0.94);
+  }
 }
 
 @keyframes dweller-wander {

@@ -115,18 +115,21 @@ describe('useVisualEffects', () => {
     expect(glowIntensity.value).toBe('normal')
   })
 
-  it('turns the living vault off with the other effects, on disable and on reset', () => {
+  it('defaults to living figures, respects disable and reset, and yields to reduced motion', () => {
     const { livingVault, toggleLivingVault, disableAllEffects, resetToDefaults } =
       useVisualEffects()
-
+    expect(livingVault.value).toBe(true)
     toggleLivingVault()
+    expect(livingVault.value).toBe(false)
+    resetToDefaults()
     expect(livingVault.value).toBe(true)
     disableAllEffects()
     expect(livingVault.value).toBe(false)
-
-    toggleLivingVault()
     resetToDefaults()
+    motionState.preference!.value = 'reduce'
     expect(livingVault.value).toBe(false)
+    motionState.preference!.value = 'no-preference'
+    expect(livingVault.value).toBe(true)
   })
 
   it('glowClass returns correct class for each intensity', () => {

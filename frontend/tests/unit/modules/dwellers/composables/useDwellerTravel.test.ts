@@ -26,7 +26,7 @@ const Grid = defineComponent({
         data-onboarding="dweller-drag-source"
         tabindex="0"
       >
-        <img class="avatar-image" />
+        <span class="portrait-clip-all"><img class="avatar-image" /></span>
       </div>
     </section>
   </div>`,
@@ -41,7 +41,12 @@ beforeEach(() => {
   ]
   enabled.value = true
   animate = vi.fn(
-    () => ({ finished: new Promise<void>((resolve) => (landed = resolve)) }) as unknown as Animation
+    () =>
+      ({
+        cancel: vi.fn(),
+        pause: vi.fn(),
+        finished: new Promise<void>((resolve) => (landed = resolve)),
+      }) as unknown as Animation
   )
   HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
 })
@@ -68,6 +73,14 @@ it('walks a copy of the avatar to the new room and reveals the real one when it 
   await new Promise((resolve) => setTimeout(resolve))
   expect(ghosts()).toHaveLength(0)
   expect(arrived.style.visibility).toBe('')
+  expect(animate.mock.contexts.at(-1)).toBe(arrived)
+  expect(animate.mock.calls.at(-1)![0]).toContainEqual(
+    expect.objectContaining({ scale: '1.1 .86' })
+  )
+  const settle = animate.mock.results.at(-1)!.value
+  landed()
+  await nextTick()
+  expect(settle.cancel).toHaveBeenCalledOnce()
 })
 
 it('stays still when the prototype is off, and on the first roster load', async () => {
@@ -82,6 +95,7 @@ it('stays still when the prototype is off, and on the first roster load', async 
 
   expect(ghosts()).toHaveLength(0)
   expect(animate).not.toHaveBeenCalled()
+  expect(avatar('diner').style.visibility).toBe('')
 })
 
 const move = async (amy: string) => {
@@ -135,4 +149,57 @@ it('drops walks in flight when the prototype turns off or the grid goes away', a
   expect(ghosts()).toHaveLength(1)
   wrapper.unmount()
   expect(ghosts()).toHaveLength(0)
+})
+
+it('routes through the shaft and cleans up a detached destination immediately', async () => {
+  mount(Grid, { attachTo: document.body })
+  const shaft = document.createElement('div')
+  shaft.dataset.shaft = ''
+  document.body.append(shaft)
+  const rect = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      const end = this.parentElement?.dataset.room === 'diner'
+      return new DOMRect(this === shaft ? 90 : end ? 200 : 0, end ? 120 : 0, 20, 20)
+    })
+  await move('diner')
+  rect.mockRestore()
+  expect(animate.mock.calls.at(-1)![0].map((frame: Keyframe) => frame.transform)).toEqual([
+    'translate(0px, 0px)',
+    'translate(90px, 0px)',
+    'translate(90px, 120px)',
+    'translate(200px, 120px)',
+  ])
+  const stride = animate.mock.calls[0]![0] as Keyframe[]
+  // 90 and 110 pixels produce five and six steps, separated by a planted ride.
+  expect(stride.filter((frame) => String(frame.transform).includes('rotate'))).toHaveLength(11)
+  expect(stride.some((frame) => String(frame.transform).includes('translateY'))).toBe(false)
+  expect(stride.slice(11, 13).map((frame) => frame.transform)).toEqual(['none', 'none'])
+  const target = avatar('diner')
+  target.remove()
+  await nextTick()
+  expect(ghosts()).toHaveLength(0)
+  expect(target.style.visibility).toBe('')
+})
+
+it('keeps the size of an explorer returning without a room after its portrait unmounts', async () => {
+  const explorers = ref([{ id: 'amy', status: 'exploring', room_id: null }])
+  const gate = mount(
+    defineComponent({
+      setup() {
+        useDwellerTravel(explorers, enabled)
+        return { explorers }
+      },
+      template: `<div data-vault-door><div v-if="explorers[0].status==='exploring'" data-explorer="amy"/></div>`,
+    }),
+    { attachTo: document.body }
+  )
+  const figure = gate.get('[data-explorer]').element
+  vi.spyOn(figure, 'getBoundingClientRect').mockImplementation(() =>
+    figure.isConnected ? new DOMRect(0, 0, 43, 86) : new DOMRect()
+  )
+  explorers.value[0]!.status = 'idle'
+  await nextTick()
+  await nextTick()
+  expect(document.querySelector<HTMLElement>('[inert]')?.style.height).toBe('86px')
 })

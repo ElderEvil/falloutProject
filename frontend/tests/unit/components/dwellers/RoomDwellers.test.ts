@@ -246,8 +246,9 @@ it('ignores a roster loaded for a different vault', () => {
   expect(wrapper.find('.dweller-avatar').exists()).toBe(false)
 })
 
-it('lets dwellers wander their room only when the living-vault prototype is on', () => {
+it('lets dwellers wander their room only when the living vault is on', () => {
   setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
+  localStorage.setItem('visual-effects:living-vault', 'false')
   expect(mountDwellers().find('.room-dwellers--living').exists()).toBe(false)
 
   localStorage.setItem('visual-effects:living-vault', 'true')
@@ -259,4 +260,23 @@ it('lets dwellers wander their room only when the living-vault prototype is on',
   const [first, second] = wrapper.findAll('.dweller-avatar').map((a) => a.attributes('style'))
   expect(first).toContain('--wander-span')
   expect(first).not.toBe(second)
+})
+
+it('keeps the same thumbnail and anchors the whole living figure to the floor', async () => {
+  const thumbnail_url = '/static/dweller_thumbnails/base/standing.webp'
+  setFilteredDwellers([{ ...alice, thumbnail_url }])
+  localStorage.setItem('visual-effects:living-vault', 'false')
+  const original = mountDwellers().get('img').element
+  expect(original.style.objectPosition).toBe('center top')
+  expect(original.style.objectFit).toBe('')
+
+  localStorage.removeItem('visual-effects:living-vault')
+  const avatar = mountDwellers().get('[data-dweller-id="d1"]')
+  const image = avatar.get('img').element
+  expect(image.src).toBe(original.src)
+  expect(image.style.objectPosition).toBe('center bottom')
+  expect(image.style.objectFit).toBe('contain')
+  expect(avatar.text()).toContain('3')
+  await avatar.trigger('keydown.enter')
+  expect(useDwellerTapMove().selected.value?.id).toBe('d1')
 })

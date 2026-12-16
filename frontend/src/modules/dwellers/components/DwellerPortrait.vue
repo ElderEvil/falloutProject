@@ -11,6 +11,7 @@ interface Props {
   fallbackClass?: string
   fallbackIcon?: string
   preferThumbnail?: boolean
+  fullFigure?: boolean
   zoom?: boolean
   dead?: boolean
   objectPosition?: string
@@ -79,7 +80,8 @@ const isNonHumanoidPortrait = computed(() => {
   return Boolean(source) && NON_HUMANOID_PORTRAIT_FILES.some((suffix) => source!.endsWith(suffix))
 })
 
-const usesCuratedZoom = computed(() => isCuratedPortrait.value && !isNonHumanoidPortrait.value)
+const fitFigure = computed(() => props.fullFigure || isNonHumanoidPortrait.value)
+const usesCuratedZoom = computed(() => isCuratedPortrait.value && !fitFigure.value)
 
 const clipClass = computed(() => {
   if (
@@ -99,12 +101,8 @@ const clipClass = computed(() => {
 const imageStyle = computed(() => ({
   objectPosition:
     props.objectPosition ??
-    (isNonHumanoidPortrait.value
-      ? 'center bottom'
-      : isThumbnailPreview.value
-        ? 'center top'
-        : undefined),
-  objectFit: isNonHumanoidPortrait.value ? ('contain' as const) : undefined,
+    (fitFigure.value ? 'center bottom' : isThumbnailPreview.value ? 'center top' : undefined),
+  objectFit: fitFigure.value ? ('contain' as const) : undefined,
   '--portrait-scale': String(props.scale),
   transformOrigin: props.scale > 1 ? 'center top' : undefined,
 }))

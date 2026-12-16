@@ -1,56 +1,298 @@
-import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onScopeDispose,
+  provide,
+  ref,
+  watch,
+  type InjectionKey,
+  type Ref,
+} from 'vue'
+import { travelRoute } from '../utils/travelRoute'
 
 interface Placed {
   id: string
+  status?: string
   room_id?: string | null
 }
 
-const avatarOf = (id: string) => document.querySelector<HTMLElement>(`[data-dweller-id="${id}"]`)
-
-/**
- * Living vault prototype: when a dweller changes rooms, a copy of the avatar walks from the old
- * room card to the new one instead of the portrait jumping (FLIP across containers).
- *
- * The watcher flushes before the grid re-renders, so the old avatar is still in place to measure
- * and clone; the new one is measured after the render. A straight line for now: routing through
- * elevators is the next step if the prototype earns it.
- */
-export function useDwellerTravel(roster: Ref<readonly Placed[]>, enabled: Ref<boolean>) {
-  let rooms = new Map<string, string | null>()
-  // One walk per dweller; ending one puts its avatar back exactly as it was.
-  const walks = new Map<string, () => void>()
-  const stopAll = () => [...walks.values()].forEach((stop) => stop())
-
-  watch(
-    () => roster.value.map((dweller) => `${dweller.id}:${dweller.room_id ?? ''}`).join('|'),
-    () => {
-      const before = rooms
-      rooms = new Map(roster.value.map((dweller) => [dweller.id, dweller.room_id ?? null]))
-      if (!enabled.value || before.size === 0) return
-      for (const [id, room] of rooms) {
-        const was = before.get(id)
-        if (!was || !room || was === room) continue
-        // A move undone mid-walk (a failed drop rolls back) starts from the hidden arrival:
-        // finish the old walk first so the new one starts from a visible avatar.
-        walks.get(id)?.()
-        const from = avatarOf(id)
-        if (from) walk(id, from, walks)
-      }
-    },
-    { flush: 'pre', immediate: true }
-  )
-  watch(enabled, (on) => on || stopAll())
-  onScopeDispose(stopAll)
+interface Controls {
+  paused?: Ref<boolean>
+  speed?: Ref<number>
+  debug?: Ref<boolean>
 }
 
-/** Clean up once an animation ends; a cancelled one (its node left the page) rejects, which is fine. */
-function settle(animation: Animation, cleanup: () => void): Promise<void> {
-  return animation.finished.then(cleanup, cleanup)
+export const vaultMotion: InjectionKey<{
+  enabled: Ref<boolean>
+  paused: Ref<boolean>
+  speed: Ref<number>
+}> = Symbol('vaultMotion')
+
+const outside = Symbol('wasteland')
+const roomBox = (avatar: HTMLElement | null) =>
+  avatar?.closest('.room-content, section')?.getBoundingClientRect()
+const explorerOf = (id: string) => document.querySelector<HTMLElement>(`[data-explorer="${id}"]`)
+const avatarOf = (id: string) => document.querySelector<HTMLElement>(`[data-dweller-id="${id}"]`)
+
+export function useDwellerTravel(
+  roster: Ref<readonly Placed[]>,
+  enabled: Ref<boolean>,
+  controls: Controls = {}
+) {
+  const hidden = ref(false)
+  const paused = computed(() => hidden.value || !!controls.paused?.value)
+  const speed = controls.speed ?? ref(1)
+  provide(vaultMotion, { enabled, paused, speed })
+  const walks = new Map<string, () => void>()
+  const animations = new Set<Animation>()
+  const stopAll = () => [...walks.values()].forEach((stop) => stop())
+  const visibility = () => {
+    hidden.value = document.hidden
+  }
+  watch(
+    enabled,
+    (on, _, cleanup) => {
+      if (!on) return
+      visibility()
+      document.addEventListener('visibilitychange', visibility)
+      cleanup(() => {
+        document.removeEventListener('visibilitychange', visibility)
+        stopAll()
+      })
+    },
+    { immediate: true }
+  )
+  function sync(animation: Animation) {
+    animation.playbackRate = speed.value
+    if (animation.playState === 'finished') return
+    if (paused.value) animation.pause()
+    else if (animation.playState === 'paused') animation.play()
+  }
+  watch([paused, speed], () => animations.forEach(sync))
+  onScopeDispose(stopAll)
+
+  // Measure before Vue moves the avatar, then locate the new room after the patch.
+  watch(
+    () => new Map(roster.value.map((d) => [d.id, d.status === 'exploring' ? outside : d.room_id])),
+    (rooms, before, cleanup) => {
+      if (!enabled.value || typeof HTMLElement.prototype.animate !== 'function') return
+      let stale = false
+      cleanup(() => {
+        stale = true
+      })
+      for (const [id, was] of before) {
+        const room = rooms.get(id)
+        if (room === was) continue
+        walks.get(id)?.()
+        if (!rooms.has(id)) continue
+        const leaving = room === outside
+        const returning = was === outside
+        if (!leaving && !returning && (!room || !was)) continue
+        const door =
+          leaving || returning ? document.querySelector<HTMLElement>('[data-vault-door]') : null
+        if ((leaving || returning) && !door) continue
+        const from = avatarOf(id)
+        // Keep a reference to the departing node across Vue's patch. On return,
+        // prefer the new room avatar so the traveller carries the same badges.
+        const source = from ?? explorerOf(id)
+        const startBox = source?.getBoundingClientRect()
+        const sourceRoom = roomBox(from)
+        void nextTick(() => {
+          if (stale || !enabled.value) return
+          const to = avatarOf(id)
+          const traveller = (returning ? to : from) ?? source ?? explorerOf(id)
+          if (!traveller || (!to && !door)) return
+          to?.classList.add('arriving')
+          const endBox = to?.getBoundingClientRect()
+          const threshold =
+            door && doorThreshold(door, endBox ?? startBox ?? traveller.getBoundingClientRect())
+          // An unassigned explorer crosses just the door chamber.
+          const inner =
+            threshold &&
+            new DOMRect(threshold.right + 50, threshold.top, threshold.width, threshold.height)
+          const start = returning ? threshold : (startBox ?? inner)
+          const end = endBox ?? (leaving ? threshold : inner)
+          if (!start || !end) return
+          walk(id, inertCopy(traveller), start, end, to, door, leaving, sourceRoom)
+        })
+      }
+    }
+  )
+
+  function walk(
+    id: string,
+    ghost: HTMLElement,
+    start: DOMRect,
+    end: DOMRect,
+    to: HTMLElement | null,
+    door: HTMLElement | null,
+    leaving: boolean,
+    sourceRoom?: DOMRect
+  ) {
+    const shaft = document.querySelector('[data-shaft]')?.getBoundingClientRect()
+    const route = travelRoute(
+      start,
+      end,
+      shaft ? shaft.left + shaft.width / 2 : start.left + start.width / 2
+    )
+    // Reserve time at the threshold for the cog to roll clear and reseal.
+    const duration = door ? Math.min(4000, route.duration + 400) : route.duration
+    const hold = door ? Math.min(0.3, 350 / duration) : 0
+    const points = route.points.map((point) => ({
+      ...point,
+      offset: point.offset * (1 - hold) + (leaving ? 0 : hold),
+    }))
+    const origin = points[0]
+    const anchor = to?.getAttribute('data-onboarding')
+    if (to) {
+      to.removeAttribute('data-onboarding')
+      to.style.visibility = 'hidden'
+    }
+    ghost.removeAttribute('data-explorer')
+    ghost.classList.remove('invisible')
+    ghost.classList.add('dweller-avatar')
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      left: `${start.left}px`,
+      top: `${start.top}px`,
+      width: `${start.width}px`,
+      height: `${start.height}px`,
+      margin: '0',
+      zIndex: '60',
+      pointerEvents: 'none',
+      animation: 'none',
+      transformOrigin: 'center bottom',
+      translate: 'none',
+    })
+    const corridor = document.createElement('div')
+    corridor.className = 'pointer-events-none fixed inset-0 z-[60]'
+    // A static mask leaves a narrow jamb at each crossed wall. Only the portrait moves.
+    const walls = [sourceRoom, roomBox(to)].flatMap((box, i) => {
+      if (!box) return []
+      const next = i ? points.at(-2)! : points[1]
+      const x = next.x < box.left ? box.left : box.right
+      return [cutout(x - 1, box.top, x + 1, box.bottom)]
+    })
+    if (door) {
+      const edge = door.getBoundingClientRect()
+      walls.push(
+        cutout(
+          edge.left - 24,
+          edge.bottom - start.height - 6,
+          edge.right + Math.max(0, (start.width - edge.width) / 2),
+          edge.bottom + 6
+        )
+      )
+    }
+    if (walls.length)
+      corridor.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${walls.join(',')})`
+    corridor.append(ghost)
+    document.body.append(corridor)
+    const path = import.meta.env.DEV && controls.debug?.value ? drawRoute(points) : null
+    const active: Animation[] = []
+    function play(node: Element, frames: Keyframe[], ms = duration) {
+      const animation = node.animate(frames, { duration: ms })
+      active.push(animation)
+      animations.add(animation)
+      sync(animation)
+      return animation
+    }
+    const image = ghost.querySelector<HTMLElement>('.portrait-clip-all, .portrait-fallback')
+    if (image) {
+      ghost.classList.add('walking')
+      image.style.transformOrigin = 'center bottom'
+      play(image, footfalls(points, start.height))
+      play(
+        image,
+        points.map(({ offset, face }) => ({ offset, scale: `${face} 1`, easing: 'steps(1, end)' }))
+      )
+    }
+    const cog = door?.querySelector('svg')
+    if (cog) {
+      const opening = Math.min(0.45, 600 / duration)
+      const open = 'translateX(-85%) rotate(-135deg)'
+      const peak = leaving ? 1 - hold : hold
+      play(cog, [
+        { offset: Math.max(0, peak - opening), transform: 'none' },
+        { offset: peak, transform: open },
+        { offset: Math.min(1, peak + opening), transform: 'none' },
+      ])
+    }
+    // A crowded destination can fit a smaller figure. Scale around its soles.
+    if (start.height && start.height !== end.height) {
+      play(ghost, [{ scale: '1' }, { scale: String(end.height / start.height) }])
+    }
+    const trip = play(
+      ghost,
+      (leaving ? [...points, { ...points.at(-1)!, offset: 1 }] : points).map(
+        ({ x, y, offset, ride }) => ({
+          offset,
+          transform: `translate(${x - origin.x}px, ${y - origin.y}px)`,
+          easing: ride ? 'ease-in-out' : 'linear',
+        })
+      )
+    )
+    const observer = new MutationObserver(() => {
+      if (!(to ?? door)?.isConnected) stop()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    function reveal() {
+      path?.remove()
+      corridor.remove()
+      if (!to) return
+      to.classList.remove('arriving')
+      to.style.visibility = ''
+      if (anchor != null) to.setAttribute('data-onboarding', anchor)
+    }
+    function stop() {
+      if (walks.get(id) !== stop) return
+      walks.delete(id)
+      observer.disconnect()
+      for (const animation of active) {
+        animations.delete(animation)
+        animation.cancel()
+      }
+      reveal()
+      to?.classList.remove('landed')
+    }
+    walks.set(id, stop)
+    void trip.finished.then(() => {
+      if (walks.get(id) !== stop) return undefined
+      if (!to?.isConnected || !enabled.value) return stop()
+      reveal()
+      to.classList.add('landed')
+      const settle = play(
+        to,
+        [
+          { scale: '1 1' },
+          { offset: 0.22, scale: '1.1 .86' },
+          { offset: 0.6, scale: '.97 1.04' },
+          { scale: '1 1' },
+        ],
+        360
+      )
+      return settle.finished.then(stop, stop)
+    }, stop)
+  }
+}
+
+function drawRoute(points: { x: number; y: number }[]) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('class', 'fixed inset-0 z-50 size-full pointer-events-none')
+  const path = document.createElementNS(svg.namespaceURI, 'polyline')
+  path.setAttribute('points', points.map(({ x, y }) => `${x},${y}`).join(' '))
+  path.setAttribute('fill', 'none')
+  path.setAttribute('stroke', 'var(--color-warning)')
+  path.setAttribute('stroke-dasharray', '6 3')
+  svg.append(path)
+  document.body.append(svg)
+  return svg
 }
 
 /** The walking copy is scenery: no focus stop, no onboarding anchor, no second dweller id. */
 function inertCopy(from: HTMLElement): HTMLElement {
-  const ghost = from.cloneNode(true) as HTMLElement
+  const ghost = from.cloneNode(true)
+  if (!(ghost instanceof HTMLElement)) throw new TypeError('Expected an avatar element')
   for (const node of [ghost, ...ghost.querySelectorAll<HTMLElement>('*')]) {
     node.removeAttribute('tabindex')
     node.removeAttribute('data-onboarding')
@@ -61,66 +303,36 @@ function inertCopy(from: HTMLElement): HTMLElement {
   return ghost
 }
 
-function walk(id: string, from: HTMLElement, walks: Map<string, () => void>): void {
-  const start = from.getBoundingClientRect()
-  const ghost = inertCopy(from)
-  if (typeof ghost.animate !== 'function') return
-  Object.assign(ghost.style, {
-    position: 'fixed',
-    left: `${start.left}px`,
-    top: `${start.top}px`,
-    width: `${start.width}px`,
-    height: `${start.height}px`,
-    margin: '0',
-    zIndex: '60',
-    pointerEvents: 'none',
-    animation: 'none',
-    translate: 'none',
-    visibility: '',
-  })
-  document.body.append(ghost)
-
-  // The hidden arrival must not be picked as an onboarding target while the copy walks.
-  let arrival: HTMLElement | null = null
-  let anchor: string | null = null
-  const stop = () => {
-    if (walks.get(id) !== stop) return
-    walks.delete(id)
-    ghost.remove()
-    if (!arrival) return
-    arrival.style.visibility = ''
-    if (anchor !== null) arrival.setAttribute('data-onboarding', anchor)
-  }
-  walks.set(id, stop)
-
-  void nextTick(() => {
-    if (walks.get(id) !== stop) return
-    const to = avatarOf(id)
-    if (!to) {
-      void settle(ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400 }), stop)
-      return
+// Split each horizontal leg into whole strides, planting both feet before a ride.
+function footfalls(points: ReturnType<typeof travelRoute>['points'], height: number): Keyframe[] {
+  const frames: Keyframe[] = []
+  for (const [i, point] of points.entries()) {
+    frames.push({ offset: point.offset, transform: 'none' })
+    const next = points[i + 1]
+    if (!next || point.ride) continue
+    const steps = Math.max(1, Math.round(Math.abs(next.x - point.x) / Math.max(18, height * 0.45)))
+    for (let step = 0; step < steps; step++) {
+      const at = (phase: number) =>
+        point.offset + ((next.offset - point.offset) * (step + phase)) / steps
+      frames.push(
+        { offset: at(0.5), transform: `rotate(${step % 2 ? -3 : 3}deg) scaleY(1.02)` },
+        { offset: at(0.93), transform: 'scale(1.04, .94)' }
+      )
     }
-    arrival = to
-    anchor = to.getAttribute('data-onboarding')
-    to.removeAttribute('data-onboarding')
-    to.style.visibility = 'hidden'
+  }
+  return frames
+}
 
-    const end = to.getBoundingClientRect()
-    const dx = end.left - start.left
-    const dy = end.top - start.top
-    const image = ghost.querySelector<HTMLElement>('.avatar-image')
-    if (image) Object.assign(image.style, { animation: 'none', scale: dx < 0 ? '-1 1' : '1 1' })
-    // A light step bob along the way reads as walking rather than sliding.
-    const steps = 10
-    const frames = Array.from({ length: steps + 1 }, (_, i) => ({
-      transform: `translate(${(dx * i) / steps}px, ${(dy * i) / steps - (i % 2 ? 3 : 0)}px)`,
-    }))
-    void settle(
-      ghost.animate(frames, {
-        duration: Math.min(2500, 500 + Math.hypot(dx, dy) * 1.2),
-        easing: 'linear',
-      }),
-      stop
-    )
-  })
+function doorThreshold(door: HTMLElement, figure: DOMRect) {
+  const box = door.getBoundingClientRect()
+  return new DOMRect(
+    box.left + (box.width - figure.width) / 2,
+    box.bottom - figure.height,
+    figure.width,
+    figure.height
+  )
+}
+
+function cutout(left: number, top: number, right: number, bottom: number) {
+  return `${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px, 0 0`
 }

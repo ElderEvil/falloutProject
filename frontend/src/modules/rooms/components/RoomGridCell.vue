@@ -223,7 +223,7 @@ function handleDragLeave(event: DragEvent): void {
 
       <!-- Display dwellers in room -->
       <div class="room-dwellers-container">
-        <RoomDwellers :roomId="room.id" />
+        <RoomDwellers :roomId="room.id" :room="room" />
       </div>
 
       <!-- Incident action -->
@@ -386,6 +386,10 @@ function handleDragLeave(event: DragEvent): void {
   margin-top: auto;
   padding: 5px;
   z-index: 3;
+}
+
+.room-dwellers-container:has(> .room-dwellers--living) {
+  display: contents;
 }
 
 .drop-indicator {

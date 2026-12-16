@@ -1,0 +1,54 @@
+import { expect, it, vi } from 'vite-plus/test'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import LivingVaultLab from '@/modules/dwellers/views/LivingVaultLab.vue'
+
+const templates = vi.hoisted(() => vi.fn())
+vi.mock('@/modules/dwellers/api/management', () => ({ readDwellerTemplates: templates }))
+
+it('mounts three floors and twelve fallback residents without a backend', async () => {
+  templates.mockRejectedValueOnce(new Error('offline'))
+  const wrapper = mount(LivingVaultLab, {
+    global: { plugins: [createPinia()] },
+  })
+  await flushPromises()
+  expect(wrapper.text()).toContain('Fallback portraits')
+  expect(wrapper.findAll('[data-shaft]')).toHaveLength(3)
+  expect(wrapper.findAll('[data-dweller-id]')).toHaveLength(12)
+  expect(
+    new Set(wrapper.findAll('[data-activity]').map((a) => a.attributes('data-activity')))
+  ).toEqual(new Set(['glint', 'bubble', 'rest', 'look', 'rep']))
+  const trip = wrapper.findAll('button').find((b) => b.text() === 'Send to the wasteland')!
+  await trip.trigger('click')
+  expect(wrapper.findAll('[data-dweller-id]')).toHaveLength(11)
+  expect(wrapper.find('[data-explorer="lab-0"]').exists()).toBe(true)
+  await trip.trigger('click')
+  expect(
+    wrapper.get('[data-dweller-id="lab-0"]').element.closest('section')?.textContent
+  ).toContain('Power Generator')
+  wrapper.unmount()
+})
+
+it('uses only full-figure thumbnails in the rooms and at the vault door', async () => {
+  const thumbnail_url = '/static/dweller_thumbnails/base/resident.webp'
+  templates.mockResolvedValueOnce([
+    { image_url: '/large.webp' },
+    { thumbnail_url, image_url: '/large.webp' },
+  ])
+  const wrapper = mount(LivingVaultLab, { global: { plugins: [createPinia()] } })
+  await flushPromises()
+  const figures = wrapper.findAll('[data-dweller-id] img')
+  expect(figures).toHaveLength(12)
+  for (const figure of figures) expect(figure.attributes('src')).toContain('/dweller_thumbnails/')
+  expect(wrapper.get('[data-dweller-id="lab-1"] img').attributes('src')).toContain('/child/')
+  expect(wrapper.get('[data-dweller-id="lab-7"] img').attributes('src')).toContain('Behemoth')
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === 'Send to the wasteland')!
+    .trigger('click')
+  const traveller = wrapper.get('[data-explorer] img').element
+  expect(traveller.src).toContain(thumbnail_url)
+  expect(traveller.style.objectFit).toBe('contain')
+  expect(traveller.style.objectPosition).toBe('center bottom')
+  wrapper.unmount()
+})

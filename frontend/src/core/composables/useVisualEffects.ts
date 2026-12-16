@@ -37,8 +37,7 @@ export function useVisualEffects() {
   const flickering = useLocalStorage('visual-effects:flickering', false)
   const scanlines = useLocalStorage('visual-effects:scanlines', true)
   const glowIntensity = useLocalStorage<EffectIntensity>('visual-effects:glow', 'normal')
-  // Prototype: dwellers wander in their rooms and walk between them. Off until it earns its place.
-  const livingVault = useLocalStorage('visual-effects:living-vault', false)
+  const livingVault = useLocalStorage('visual-effects:living-vault', true)
 
   // Users who request reduced motion never get the flicker animation, including
   // the JS-driven opacity loop that a CSS media query alone cannot stop.
@@ -90,6 +89,7 @@ export function useVisualEffects() {
     flickering.value = true
     scanlines.value = true
     glowIntensity.value = 'normal'
+    livingVault.value = true
   }
 
   /**
@@ -109,7 +109,7 @@ export function useVisualEffects() {
     flickering.value = false
     scanlines.value = true
     glowIntensity.value = 'normal'
-    livingVault.value = false
+    livingVault.value = true
   }
 
   /**

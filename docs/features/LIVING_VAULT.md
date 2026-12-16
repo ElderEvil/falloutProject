@@ -1,0 +1,113 @@
+# Living vault: dweller animation lab
+
+Status: shipped on by default (Preferences → Living vault; never under reduced motion). The dev lab at
+`/dev/living-vault` stays the place to tune motion and figure sizes.
+Goal: the vault should feel inhabited, so that dwellers visibly walk, ride the elevator and do their jobs,
+without new systems on the backend and without art taken from the original mobile game.
+
+## Ground rules (read first)
+
+1. **Art:** only original work. CSS, SVG, the existing AI dweller portraits, the room backgrounds the grid
+   already ships (`frontend/public/assets/room-grid`) and Iconify icons. Never the issue 1857 sprite sheets
+   or anything else extracted from the original game. If a pose needs art, draw it as SVG.
+2. **Where it lives:** the lab is `/dev/living-vault`, compiled out of production builds like the other
+   `/dev` routes in `frontend/src/router/index.ts`. Production follows the Preferences switch
+   `visual-effects:living-vault` (`useVisualEffects().livingVault`, on by default) and never runs under
+   `prefers-reduced-motion`.
+3. **Ownership:** the dwellers module owns it. Use `frontend/src/modules/dwellers/` for the view, the
+   composables and the pure helpers. Don't add a new module.
+4. **One implementation:** the lab drives the *same* composables and CSS that production uses
+   (`useDwellerTravel.ts`, the wander CSS in `RoomDwellers.vue`), so whatever looks right in the lab ships
+   by flipping the switch. Don't fork a lab-only copy of the motion code.
+5. **Performance:** animate `transform`/`opacity`/`translate`/`scale` only; no layout reads inside
+   animation frames; pause everything when `document.hidden`; the full lab scene (about 3 floors and 12
+   dwellers) must stay smooth on a mid laptop. The Web Animations API and CSS keyframes are enough; don't
+   add a dependency.
+6. **Repo rules:** single quotes, no semicolons; repo components (`Button`, `Switch`, `Card`, …), never a
+   raw `<button>` (`node scripts/check-raw-controls.mjs`); Tailwind utilities plus scoped CSS, with
+   `:style` only for per-dweller CSS custom properties; `pnpm run icons:subset` after adding icons.
+
+## Lab page: `/dev/living-vault`
+
+`frontend/src/modules/dwellers/views/LivingVaultLab.vue`, registered next to the other dev routes with
+`devTitle` and `devDescription` meta so it lists itself on `/dev`.
+
+- **Scene:** a fixture vault of three floors laid out with the real grid constants from
+  `rooms/models/grid.ts` (`UNITS_PER_ROOM`, `SHAFT_X`, room widths 1, 2 and 3), with the elevator shaft at
+  `SHAFT_X`, a vault door on the top floor and room backgrounds from `roomGridImages.json`.
+- **Rooms:** room cards render real `RoomDwellers`-style avatars with `data-dweller-id`, so
+  `useDwellerTravel` finds them exactly as it does on the real grid.
+- **Dwellers:** load portraits from `GET /api/v1/dwellers/read_data/` when the local backend is up (as
+  `AssetGalleryView.vue` does), else use `DwellerPortrait`'s fallback. About 12 fixture dwellers with
+  room, level, activity and facing.
+- **Controls:** play/pause; speed (0.5×, 1×, 2×); simulate reduced motion; "move a random dweller";
+  "move to…" for a chosen dweller; "send to the wasteland" and "come home"; "room-seeking burst" (four
+  simultaneous moves); a debug overlay that draws the route polyline.
+
+## Animation work, in priority order
+
+Each step is a separate commit, so it can be judged and kept or dropped on its own.
+
+1. **Routed walk.** Replace the straight-line ghost in `useDwellerTravel` with a route: walk along the
+   floor to the shaft, ride the elevator vertically, then walk to the target room. When the rooms share a
+   floor, walk straight along it.
+   - Put the geometry in a pure, DOM-free helper, `dwellers/utils/travelRoute.ts`, that turns from and to
+     rects plus the shaft x into waypoints. Unit-test it.
+   - Walking speed is constant in px/s; the ride is slower and has its own easing. Cap the total at about
+     4s, scaling speed up for long trips rather than lengthening them.
+   - Face the direction of travel on each leg. While riding, face forward with no bob.
+2. **Walk feel.** Make the walk read as walking:
+   - a step bob tied to distance, not time;
+   - ±3° sway;
+   - a small squash on footfall;
+   - a soft ground shadow (an SVG or CSS ellipse) that stays on the floor line while the body bobs.
+   The same feel applies to the in-room wander from the prototype.
+3. **Doors and the wasteland.** Avatars enter and leave a room through its edge, clipped by the room box,
+   not by fading in mid-room. Sending a dweller to the wasteland walks them to the vault door, which
+   opens (an SVG cog door rotating). Coming home plays the reverse.
+4. **Working idles by room type.** Small, original, CSS/SVG overlays near the avatar, at most one per
+   dweller, staggered by the id seed:
+   - production rooms: a tool glint or progress tick;
+   - training rooms: rep bounces;
+   - living quarters: a slow breathing scale and occasional "z";
+   - medbay and science: a flask bubble;
+   - idle or unassigned: looks around, turning left and right.
+   - Map room types through the existing room category data. Don't hardcode names twice.
+5. **Arrival beat.** On arrival, a one-shot settle squash and a tiny dust puff. Skip it when reduced motion
+   is simulated.
+
+Out of scope: a real frame-by-frame walk cycle, sound, and canvas or WebGL rewrites. Backend changes are
+out too: room changes already arrive through the roster (`useVaultRoster`).
+
+## Tests and checks (run in `frontend/`)
+
+- Unit tests:
+  - `travelRoute` covers same floor, cross floor (left to right and right to left), the shaft room
+    itself, and the time cap;
+  - extend `tests/unit/modules/dwellers/composables/useDwellerTravel.test.ts` for the routed path and for
+    cleanup when the destination unmounts mid-walk;
+  - a smoke test that the lab view mounts.
+- `pnpm run lint`, `pnpm run typecheck`, `pnpm run test:run --changed master`,
+  `node scripts/check-raw-controls.mjs`, then the full `pnpm run test:run` once at the end.
+- Production behavior with the switch **off** must be byte-for-byte unchanged: no new listeners, no
+  timers, no DOM nodes.
+
+## Handoff
+
+- **Branch:** work on `feat/living-vault-lab` (based on `feat/living-vault-prototype`, PR 1917). Commit per
+  step with `feat(dwellers): …` messages.
+- **Don't:** push, open PRs or merge. Claude reviews the branch, runs the checks above and the
+  acceptance list below, and hands it to the maintainer.
+
+### Acceptance list (final check)
+
+- [ ] `/dev/living-vault` is listed on `/dev` and absent from a production build (`pnpm run build`,
+  then grep the dist output for `living-vault`).
+- [ ] No asset added outside original SVG/CSS; `git diff --stat` shows no new raster files except
+  ones the maintainer approved.
+- [ ] Production with the switch off: no visual or behavioral change on the room grid.
+- [ ] Reduced motion (real or simulated): no motion at all, and moves still update instantly.
+- [ ] Twelve dwellers, a room-seeking burst at 2×: no stuck ghosts, no hidden avatars left behind, and
+  no console errors.
+- [ ] Drag-and-drop, tap-to-move and keyboard selection still work while avatars animate.
+- [ ] Full test suite, lint, typecheck and raw-control check are green.

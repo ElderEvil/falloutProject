@@ -228,6 +228,16 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
     if (notificationData.meta_data?.ready_to_claim) toast.success(notificationData.message)
     else if (notificationData.meta_data?.phase === 'failed') toast.warning(notificationData.message)
   }
+  // A world week's start and its bounty payout arrive from the server tick; never bell-only.
+  if (notificationData.notification_type === 'world_event_completed') {
+    toast.success(notificationData.message)
+  }
+  if (notificationData.notification_type === 'world_event_started') {
+    toast.info(notificationData.message, 10_000, {
+      label: 'See the week',
+      run: () => handleNotificationClick(newNotif),
+    })
+  }
   // A cleared point's loot haul is asynchronous; announce it (progression red line).
   if (notificationData.notification_type === 'location_cleared') {
     const locationName = notificationData.meta_data?.location_name

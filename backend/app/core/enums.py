@@ -558,6 +558,7 @@ class NotificationType(StrEnum):
     LOCATION_CLEARED = "location_cleared"
     LOCATION_READY = "location_ready"
     WORLD_EVENT_COMPLETED = "world_event_completed"
+    WORLD_EVENT_STARTED = "world_event_started"
 
 
 class NotificationPriority(StrEnum):

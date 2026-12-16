@@ -528,22 +528,40 @@ and hazard-team confirmations are always enabled. Every `NotificationType` must 
 
 ## World events (server co-op)
 
-`WorldEvent` is server-wide: at most one row may be `ACTIVE` (partial unique index, mirrored on SQLite).
-Each vault owns one `WorldEventParticipation` per event, unique on `(world_event_id, vault_id)`.
-Contributions come from ordinary play — the per-kind source map in `world_event_service` decides which
-game events credit — and never raise into the gameplay path. A vault claims its reward at most once:
-`reward_claimed_at` is set once and never cleared, and the claim requires the event to be `COMPLETED` and
-the vault to have reached `personal_min`. A claim targets the **newest** `COMPLETED` event the vault took
-part in (`order_by(ends_at).limit(1)`); joining two completed events does not leave the older one claimable
-in a later request, because the claim only ever resolves the newest. **Completion** stages one notification
-per participating vault through the notification stack; **claiming** commits the grant and returns it in the
-response without sending its own notification, so the two paths must not be described as one. The
-progression-visibility red line applies to both. The as-built design record is
-`docs/archive/features/WORLD_EVENTS.md`; the code and this section are the source of truth.
+World events are a rotation of server-wide **weeks** ("Week of the Ghoul", "Week of the Merchant", …), defined
+as data in `backend/app/data/vault/world_weeks.json` and validated by `WorldWeek` at load. A new week is a
+catalog entry; only a new *kind* of effect needs code. Each week has three parts:
 
-With `world_events` enabled, an empty schedule seeds a seven-day **Wasteland Relay** (100 shared expedition
-units, 5 per vault, 250 caps). A finished event gets one day off before the next relay. Existing scheduled rows
-are preserved, and a disabled flag never auto-creates events.
+- **Bane:** a multiplier on the incident *mix* (`spawn_multipliers`). It never changes the overall spawn rate,
+  and population gates still apply, so a Deathclaw week leaves small vaults alone.
+- **Boon:** extra caps and XP for beating the week's creature (`win_caps`/`win_xp`), a recruit-race bias for
+  the radio (`recruit_race`/`recruit_chance`), a pet-carrier chance on any incident win, or a caravan price
+  factor frozen with the visit's shelf.
+- **Bounty:** a shared server total fed by one source (`incident` wins of `win_type`, `pet_carrier` finds, or
+  `caravan` items bought). It has tiers. At week end, every vault with at least one contribution is paid the
+  highest tier the server reached, automatically. There is nothing to claim.
+
+`WorldEvent` stores each week: `kind` is the week key, `target_amount` is the top tier, `reward` holds the
+tiers (`{"at", "reward_type", "amount"}`), and `reward_claimed_at` on `WorldEventParticipation` marks the
+payout. At most one row is `ACTIVE` (partial unique index); the next week waits as `SCHEDULED`, so the UI can
+name it in advance. The rotation avoids the last `NO_REPEAT` kinds.
+
+`world_event_service.advance` runs every five minutes and is the only transaction owner for the lifecycle:
+
+1. Finish the week that is due: `COMPLETED` if a tier was reached, otherwise `EXPIRED`.
+2. Start the scheduled week and stage a `WORLD_EVENT_STARTED` notification for every active vault.
+3. Schedule the following week.
+4. Pay every `COMPLETED` event that still owes qualifying vaults, staging a `WORLD_EVENT_COMPLETED`
+   notification for each payout.
+
+Notifications are delivered only after the commit. Both notification types toast as well as ring the bell
+(progression red line). Contributions never raise into gameplay.
+
+Rows that predate the weeks are handled on the next advance. An `ACTIVE` event whose kind is not in the
+catalog is finished immediately. An untiered `COMPLETED` event pays its whole reward list to participants that
+reached its `personal_min`, which back-pays relays that finished under the old claim flow. With the flag off,
+the tick still finishes and pays the running week but starts no new one.
+The as-built record of the original co-op design is `docs/archive/features/WORLD_EVENTS.md`.
 
 ## Relationship affinity
 

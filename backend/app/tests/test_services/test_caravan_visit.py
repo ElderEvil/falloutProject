@@ -8,7 +8,7 @@ import pytest_asyncio
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import JunkTypeEnum
+from app.core.enums import JunkTypeEnum, WorldEventStatus
 from app.core.game_config import game_config
 from app.models.caravan_visit import CaravanVisit
 from app.models.dweller import Dweller
@@ -19,8 +19,9 @@ from app.models.storage import Storage
 from app.models.vault import Vault
 from app.models.weapon import Weapon
 from app.services.caravan import visit_service
-from app.services.catalog_service import load_junk_items, load_outfits, load_weapons
+from app.services.catalog_service import load_junk_items, load_outfits, load_weapons, load_world_weeks
 from app.services.exploration.caravan_merchants import CARAVAN_ORDER, merchants
+from app.services.world_event_service import _week_row, world_event_service
 from app.utils.exceptions import InsufficientResourcesException, ValidationException
 from app.utils.time import utcnow
 
@@ -168,7 +169,7 @@ async def test_buy_refuses_chems_when_no_dweller_can_carry_them(
     """Caps must not leave for a stimpak the vault cannot hold: the grant would drop it."""
     monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
     stimpak = {"item_name": "Stimpak", "rarity": "common", "item_type": "stimpak", "quantity": 2, "unit_price": 50}
-    monkeypatch.setattr(visit_service, "_stock_for", lambda vault_id, schedule: [dict(stimpak)])
+    monkeypatch.setattr(visit_service, "_stock_for", lambda vault_id, schedule, price_factor=1: [dict(stimpak)])
     await _fresh_visit(async_session, caravan_vault)
     before = caravan_vault.bottle_caps
 
@@ -187,7 +188,7 @@ def _stock_only_stimpaks(monkeypatch: pytest.MonkeyPatch, quantity: int = 2) -> 
         "quantity": quantity,
         "unit_price": 50,
     }
-    monkeypatch.setattr(visit_service, "_stock_for", lambda vault_id, schedule: [dict(line)])
+    monkeypatch.setattr(visit_service, "_stock_for", lambda vault_id, schedule, price_factor=1: [dict(line)])
 
 
 @pytest.mark.usefixtures("default_world_snapshot")
@@ -362,3 +363,26 @@ async def test_state_reports_the_trader_and_names_the_next_arrival(
     away = await visit_service.state(async_session, caravan_vault)
     assert (away.status, away.departure_at, away.stock) == ("away", None, [])
     assert away.next_arrival_at == in_town.next_arrival_at
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_merchant_week_discounts_the_shelf_and_counts_purchases(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(game_config.features, "world_events", True)
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch)
+    week = load_world_weeks()["MERCHANT_WEEK"]
+    event = _week_row(week, utcnow() - timedelta(hours=1))
+    event.status = WorldEventStatus.ACTIVE
+    async_session.add(event)
+    await async_session.commit()
+
+    visit = await _fresh_visit(async_session, caravan_vault)
+    schedule = visit_service.schedule_for(caravan_vault.id, _in_town_now())
+    full_price = visit_service._stock_for(caravan_vault.id, schedule)
+    assert visit.stock == visit_service._stock_for(caravan_vault.id, schedule, week.caravan_price)
+    assert sum(line["unit_price"] for line in visit.stock) < sum(line["unit_price"] for line in full_price)
+
+    await visit_service.buy(async_session, caravan_vault, visit.stock[0]["item_name"], 1)
+    assert (await world_event_service.get_state(async_session, caravan_vault.id)).contribution == 1

@@ -1,21 +1,27 @@
 import random
+from datetime import timedelta
 
 import pytest
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import IncidentStatus, IncidentType
+from app.core.enums import IncidentStatus, IncidentType, WorldEventStatus
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.crud.storage import storage as storage_crud
+from app.models.item import Item
 from app.models.junk import Junk
 from app.models.storage import Storage
 from app.models.weapon import Weapon
+from app.services.catalog_service import load_world_weeks
 from app.services.combat import incident_math, incident_round
 from app.services.combat.incident_service import incident_service
+from app.services.combat.incident_spawning import roll_incident_type
+from app.services.world_event_service import _week_row, world_event_service
 from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException, ValidationException
 from app.utils.static_data import game_data_store
+from app.utils.time import utcnow
 
 VICTORY_TYPES = (IncidentType.FERAL_GHOUL_ATTACK, IncidentType.RAIDER_ATTACK, IncidentType.DEATHCLAW_ATTACK)
 
@@ -257,3 +263,59 @@ async def test_taking_held_loot_with_no_catalog_row_is_rejected_and_kept(
     assert len(incident.unclaimed_loot) == 1
     stored = (await async_session.exec(select(Weapon).where(Weapon.storage_id == storage.id))).all()
     assert stored == []
+
+
+async def _start_week(session: AsyncSession, key: str) -> None:
+    event = _week_row(load_world_weeks()[key], utcnow() - timedelta(hours=1))
+    event.status = WorldEventStatus.ACTIVE
+    session.add(event)
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_a_creature_week_pays_more_for_its_creature_and_counts_the_win(
+    async_session: AsyncSession, room_with_dwellers: dict, monkeypatch: pytest.MonkeyPatch
+):
+    """Week of the Deathclaw: double caps and XP for a slain deathclaw, and one bounty point."""
+    monkeypatch.setattr(game_config.features, "world_events", True)
+    monkeypatch.setattr(random, "randint", lambda low, high: high)
+    room, vault, dwellers = room_with_dwellers["room"], room_with_dwellers["vault"], room_with_dwellers["dwellers"]
+    await _storage(async_session, vault.id, 100)
+    plain = await _incident(async_session, room, IncidentType.DEATHCLAW_ATTACK, 4)
+    await incident_round.resolve_victory(async_session, plain, dwellers)
+    await async_session.commit()
+
+    await _start_week(async_session, "DEATHCLAW_WEEK")
+    boosted = await _incident(async_session, room, IncidentType.DEATHCLAW_ATTACK, 4)
+    await incident_round.resolve_victory(async_session, boosted, dwellers)
+    await async_session.commit()
+
+    assert boosted.loot["caps"] == round(plain.loot["caps"] * 2)
+    assert boosted.loot["experience"] == plain.loot["experience"] * 2
+    assert (await world_event_service.get_state(async_session, vault.id)).contribution == 1
+
+
+@pytest.mark.asyncio
+async def test_a_stray_week_win_can_turn_up_a_pet_carrier(
+    async_session: AsyncSession, room_with_dwellers: dict, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(game_config.features, "world_events", True)
+    room, vault, dwellers = room_with_dwellers["room"], room_with_dwellers["vault"], room_with_dwellers["dwellers"]
+    await _storage(async_session, vault.id, 100)
+    await _start_week(async_session, "PET_WEEK")
+    monkeypatch.setattr(random, "random", lambda: 0.0)
+    incident = await _incident(async_session, room, IncidentType.FIRE, 2)
+    await incident_round.resolve_victory(async_session, incident, dwellers)
+    await async_session.commit()
+
+    carriers = (await async_session.exec(select(Item).where(Item.item_type == "pet_carrier"))).all()
+    assert len(carriers) == 1
+    assert (await world_event_service.get_state(async_session, vault.id)).contribution == 1
+
+
+def test_a_week_reshapes_the_incident_mix_but_keeps_population_gates():
+    only_ghouls = dict.fromkeys(IncidentType, 0.0) | {IncidentType.FERAL_GHOUL_ATTACK: 1.0}
+    assert {roll_incident_type(200, "standard", only_ghouls) for _ in range(20)} == {IncidentType.FERAL_GHOUL_ATTACK}
+    small = game_config.incident.deathclaw_min_population - 1
+    deathclaws = {IncidentType.DEATHCLAW_ATTACK: 1e9}
+    assert IncidentType.DEATHCLAW_ATTACK not in {roll_incident_type(small, "standard", deathclaws) for _ in range(50)}

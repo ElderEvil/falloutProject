@@ -297,6 +297,7 @@ class DwellerService:
         enforce_capacity: bool = True,
         *,
         commit: bool = True,
+        race: RaceOption | None = None,
     ) -> Dweller:
         """Create a random dweller, recording the overseer's total and registering bio places.
 
@@ -306,7 +307,9 @@ class DwellerService:
         """
         if enforce_capacity:
             await self._require_population_slot(db_session, vault_id)
-        payload = await crud.dweller.prepare_random_dweller(db_session, vault_id, obj_in, seed=seed, rarity=rarity)
+        payload = await crud.dweller.prepare_random_dweller(
+            db_session, vault_id, obj_in, seed=seed, rarity=rarity, race=race
+        )
         payload["visual_attributes"] = complete_appearance(payload, random.Random(seed))
         return await self._persist_registered_dweller(db_session, vault_id, payload, register_bio_places, commit=commit)
 

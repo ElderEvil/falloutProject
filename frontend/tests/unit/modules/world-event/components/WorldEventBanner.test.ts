@@ -8,17 +8,18 @@ import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
 vi.mock('@/modules/world-event/services/worldEventService', () => ({
-  worldEventService: { getEvent: vi.fn(), claim: vi.fn() },
+  worldEventService: { getEvent: vi.fn() },
 }))
 
 const event = {
   event_id: 'event-1',
-  title: 'Wasteland Relay',
-  target_amount: 100,
-  progress_amount: 40,
-  contribution: 5,
-  personal_min: 5,
-  can_claim: false,
+  kind: 'RAIDER_WEEK',
+  title: 'Week of the Raider',
+  target_amount: 8,
+  progress_amount: 3,
+  participant_count: 2,
+  contribution: 2,
+  reward: [],
 }
 
 /** Mount the banner with the world-event flag resolved, then let it read. */
@@ -56,7 +57,9 @@ describe('WorldEventBanner', () => {
     const wrapper = await loadBanner(true)
 
     expect(worldEventService.getEvent).toHaveBeenCalledWith('vault-1')
-    expect(wrapper.find('.event-link').text()).toContain('Wasteland Relay')
-    expect(wrapper.find('.event-link').text()).toContain('40 / 100')
+    const link = wrapper.find('.event-link')
+    expect(link.text()).toContain('Week of the Raider')
+    expect(link.text()).toContain('3 / 8')
+    expect(wrapper.get('.banner-yours').text()).toContain('yours 2')
   })
 })

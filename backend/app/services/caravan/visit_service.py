@@ -90,12 +90,16 @@ async def current_visit(db_session: AsyncSession, vault: Vault) -> CaravanVisit 
     visit = await caravan_visit_crud.get_by_window(db_session, vault_id, schedule.arrival)
     if visit is not None:
         return visit
+    from app.services.world_event_service import world_event_service
+
+    week = await world_event_service.active_week(db_session)
     visit = CaravanVisit(
         vault_id=vault_id,
         merchant_id=schedule.merchant.id,
         window_start=schedule.arrival,
         window_end=schedule.departure,
-        stock=_stock_for(vault_id, schedule),
+        # The week's price is frozen with the shelf, so a visit keeps the price it arrived with.
+        stock=_stock_for(vault_id, schedule, week.caravan_price if week else 1),
         sold={},
     )
     db_session.add(visit)
@@ -209,6 +213,9 @@ async def buy(db_session: AsyncSession, vault: Vault, item_name: str, quantity: 
     # Reassign rather than mutate: a JSON column only reports a change on assignment.
     visit.sold = {**visit.sold, item_name: sold + quantity}
     db_session.add(visit)
+    from app.services.world_event_service import world_event_service
+
+    await world_event_service.record_contribution(db_session, vault.id, quantity, kind="caravan")
     await db_session.commit()
     # The deferred grant suppressed ITEM_COLLECTED; deliver it once the caps and item are durable.
     await event_bus.emit(GameEvent.ITEM_COLLECTED, vault.id, {"item_type": line["item_type"], "amount": quantity})
@@ -263,7 +270,7 @@ def _window(vault_id: UUID, period_index: int) -> tuple[CaravanMerchant, datetim
     )
 
 
-def _stock_for(vault_id: UUID, schedule: CaravanSchedule) -> list[dict[str, Any]]:
+def _stock_for(vault_id: UUID, schedule: CaravanSchedule, price_factor: float = 1) -> list[dict[str, Any]]:
     """``stock_size`` distinct SKUs, picked by a hash of the window so a retry cannot reroll the shelf."""
     seed = f"{vault_id}|{int(schedule.arrival.timestamp())}|{schedule.merchant.id}"
     picked = sorted(_catalog(schedule.merchant.specialty), key=lambda entry: _digest(seed, str(entry["name"])))
@@ -273,7 +280,7 @@ def _stock_for(vault_id: UUID, schedule: CaravanSchedule) -> list[dict[str, Any]
             "rarity": str(entry["rarity"]).lower(),
             "item_type": str(entry["item_type"]),
             "quantity": 1 + int.from_bytes(_digest(seed, str(entry["name"]))[:4], "big") % 3,
-            "unit_price": max(1, round(int(entry["value"]) * game_config.caravan.price_multiplier)),
+            "unit_price": max(1, round(int(entry["value"]) * game_config.caravan.price_multiplier * price_factor)),
         }
         for entry in picked[: game_config.caravan.stock_size]
     ]

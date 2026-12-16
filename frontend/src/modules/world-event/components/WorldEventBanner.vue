@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
+import { weekIcon } from '../models/weeks'
 import { useWorldEventStore } from '../stores/worldEvent'
 
 const props = defineProps<{ vaultId: string }>()
@@ -21,16 +22,17 @@ onMounted(async () => {
 
 <template>
   <router-link
-    v-if="store.hasEvent"
+    v-if="store.hasEvent && store.event"
     :to="to"
     class="flex items-center gap-3 rounded border border-terminal-green/40 bg-surface-raised px-4 py-2 text-sm hover:border-terminal-green"
   >
-    <Icon icon="mdi:radio-tower" class="h-5 w-5 shrink-0" />
-    <span class="truncate font-bold">{{ store.event?.title }}</span>
+    <Icon :icon="weekIcon(store.event.kind)" class="h-5 w-5 shrink-0" />
+    <span class="truncate font-bold">{{ store.event.title }}</span>
     <span class="ml-auto whitespace-nowrap text-terminal-green/70">
-      {{ store.event?.progress_amount }} / {{ store.event?.target_amount }} ({{
-        store.progressPercent
-      }}%)
+      {{ store.event.progress_amount }} / {{ store.event.target_amount }}
+      <span v-if="store.event.contribution" class="banner-yours">
+        · yours {{ store.event.contribution }}
+      </span>
     </span>
     <Icon icon="mdi:chevron-right" class="h-4 w-4 shrink-0" />
   </router-link>

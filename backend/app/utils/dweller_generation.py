@@ -13,6 +13,7 @@ from app.options.races import RaceOption, health_multiplier_for, is_ageless
 from app.utils.appearance_roll import complete_appearance, describe_appearance, roll_appearance
 from app.utils.bios import maybe_zone_rumor, render_bio
 from app.utils.dwellers import (
+    _identity_for_race,
     _max_health_for_level,
     _roll_identity,
     elder_birth_threshold,
@@ -99,12 +100,15 @@ def _pick_archetype_for_race(race: RaceOption, rng: random.Random | ModuleType) 
 
 
 def create_random_common_dweller(
-    gender: GenderEnum | None = None, seed: int | None = None, rarity: RarityEnum = RarityEnum.COMMON
+    gender: GenderEnum | None = None,
+    seed: int | None = None,
+    rarity: RarityEnum = RarityEnum.COMMON,
+    race: RaceOption | None = None,
 ) -> dict[str, Any]:
     """Create a random common dweller for production use.
 
     With seed, the RNG and Faker instance are seeded so the same call reproduces the same
-    dweller (pregen CLI --seed).
+    dweller (pregen CLI --seed). ``race`` skips the race roll (a world week's recruits).
     """
     rng: random.Random | ModuleType = random.Random(seed) if seed is not None else random
     faker: Faker = get_seeded_faker(seed) if seed is not None else get_faker()
@@ -113,7 +117,7 @@ def create_random_common_dweller(
     stats = get_stats_by_rarity(rarity, rng)
     now = utcnow() if seed is None else SEEDED_EPOCH
     birth_date = roll_spawn_birth_date(now, rng)
-    identity = _roll_identity(rng)
+    identity = _identity_for_race(race, rng) if race is not None else _roll_identity(rng)
     # Non-humans never senesce: visual freezes at adult while birth_date keeps the real span for future feral-pressure
     # math.
     if is_ageless(_race_from_attributes(identity)):

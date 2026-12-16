@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.128.0 (2026-12-16)
+
+### Features
+
+* **dwellers:** living vault: incidents play out inside the room ([#1921](https://github.com/ElderEvil/falloutProject/issues/1921)) 5869372
+
 ## 3.127.1 (2026-12-16)
 
 ### Bug Fixes

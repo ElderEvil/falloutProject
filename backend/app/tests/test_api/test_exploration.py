@@ -482,3 +482,14 @@ async def test_sell_overflow_bulk_guards_missing_run_and_foreign_vault(
         headers=superuser_token_headers if headers == "superuser" else normal_user_token_headers,
     )
     assert response.status_code == expected
+
+
+async def test_redirect_refuses_a_run_that_is_not_a_roam_under_way(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    run = await _send(async_session, vault, dweller)
+    response = await async_client.post(
+        f"/explorations/{run.id}/redirect", json={"location_id": str(uuid4())}, headers=superuser_token_headers
+    )
+    assert response.status_code == 400
+    assert "roaming" in response.json()["detail"]

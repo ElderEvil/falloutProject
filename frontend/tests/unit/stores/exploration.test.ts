@@ -16,6 +16,7 @@ import type { UserProfile } from '@/modules/profile/models/profile'
 vi.mock('@/modules/exploration/api/exploration', () => ({
   explorationApi: {
     dispatchToLocation: vi.fn(),
+    redirect: vi.fn(),
     suggestHeading: vi.fn(),
     sendDwellerToWasteland: vi.fn(),
     getExplorationsByVault: vi.fn(),
@@ -324,6 +325,17 @@ describe('Exploration Store', () => {
       await store.dispatchToLocation('vault-1', ['dweller-1', 'dweller-2'], 'loc-1')
       expect(store.explorations).toHaveLength(1)
       expect(store.explorations[0].total_caps_found).toBe(100)
+    })
+  })
+
+  describe('redirectExploration Action', () => {
+    it('replaces the roam with the dispatch the server returns', async () => {
+      seedActive()
+      api.redirect.mockResolvedValueOnce(run({ target_location_id: 'loc-1' }))
+      await store.redirectExploration('exploration-1', 'loc-1')
+      expect(api.redirect).toHaveBeenCalledWith('exploration-1', 'loc-1')
+      expect(store.explorations).toHaveLength(1)
+      expect(store.explorations[0].target_location_id).toBe('loc-1')
     })
   })
 

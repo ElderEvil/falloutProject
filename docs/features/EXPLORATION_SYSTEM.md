@@ -1,5 +1,9 @@
 # Exploration System Documentation
 
+> **Partly stale:** most of this page predates spatial movement (position, heading, trail, targeted dispatch).
+> [`EXPEDITION_MAP_CONTRACT.md`](EXPEDITION_MAP_CONTRACT.md) owns the spatial rules. The redirect section below
+> is current.
+
 ## Overview
 
 The exploration system allows dwellers to venture into the wasteland to collect resources, encounter events, and gain experience. The system is built on a modular architecture with clean separation of concerns.
@@ -239,6 +243,23 @@ Send a dweller on exploration.
 ```
 
 **Response:** `ExplorationRead`
+
+### POST /api/v1/explorations/{id}/redirect
+Turn a roaming explorer toward a known, clearable map point (issue 1840). Body: `{"location_id": "uuid"}`.
+
+- Only a free-roam spatial run that is still outbound qualifies. Dispatches, returning runs and runs inside an
+  expedition site are refused.
+- The target must be unlocked for the vault (checked first, so the refusal reveals nothing about fogged
+  points), clearable now, unoccupied, and soloable: its danger profile's `min_party` is 1.
+- The run becomes a dispatch from the dweller's current position. It gets a one-member team, the clear tier,
+  an encounter snapshot frozen at the moment of the redirect, and random events off. Loot already in the
+  pack stays.
+- The new leg starts at a trail step marked `"redirect": true`. Movement is measured from that step, not
+  from the vault.
+- The deadline becomes the whole hours already spent plus `dispatch_travel_hours` for the new leg. A
+  point that would push the run past 24 hours is refused.
+- **Return rule:** the dweller walks straight home from wherever the run turns back, instead of retracing the
+  dogleg. `journey_distance()` measures the walked path for redirected runs.
 
 ### GET /api/v1/explorations/{id}/progress
 Get current exploration progress.

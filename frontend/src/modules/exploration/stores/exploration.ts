@@ -464,6 +464,22 @@ export const useExplorationStore = defineStore('exploration', () => {
       isLoading.value = false
     }
   }
+  async function redirectExploration(
+    explorationId: string,
+    locationId: string
+  ): Promise<Exploration> {
+    try {
+      const exploration = (await explorationApi.redirect(
+        explorationId,
+        locationId
+      )) as unknown as Exploration
+      upsertExploration(exploration)
+      return exploration
+    } catch (err) {
+      handleStoreError(err, 'Failed to redirect explorer')
+      throw err
+    }
+  }
   async function fetchExplorationsByVault(
     vaultId: string,
     activeOnly = true,
@@ -670,6 +686,7 @@ export const useExplorationStore = defineStore('exploration', () => {
     // Actions
     sendDwellerToWasteland,
     dispatchToLocation,
+    redirectExploration,
     fetchExplorationsByVault,
     fetchPartiesForActiveExplorations,
     refreshActiveExplorations,

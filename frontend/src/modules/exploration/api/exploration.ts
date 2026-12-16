@@ -39,6 +39,13 @@ export const explorationApi = {
     )
   },
 
+  /** Turn a roaming explorer toward a known clearable map point (issue 1840); the run becomes a dispatch. */
+  async redirect(explorationId: string, locationId: string): Promise<ExplorationRead> {
+    return apiPost<ExplorationRead>(`/api/v1/explorations/${explorationId}/redirect`, {
+      location_id: locationId,
+    })
+  },
+
   /** Ask the server for an auto departure heading; null when the vault has no map placement. */
   async suggestHeading(vaultId: string, seed: string, duration: number): Promise<number | null> {
     const response = await apiGet<{ heading_degrees?: number | null }>(

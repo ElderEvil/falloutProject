@@ -27,6 +27,7 @@ from app.schemas.exploration import (
     ExplorationProgress,
     ExplorationRead,
     ExplorationReadShort,
+    ExplorationRedirectRequest,
     ExplorationSendRequest,
     HeadingSuggestion,
     PendingOverflowRead,
@@ -207,6 +208,23 @@ async def recall_dweller(
         exploration=exploration,
         rewards_summary=rewards.model_dump() if rewards else None,
     )
+
+
+@router.post("/{exploration_id}/redirect", response_model=ExplorationRead)
+async def redirect_dweller(
+    exploration_id: UUID,
+    request: ExplorationRedirectRequest,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> Exploration:
+    """Turn a roaming explorer toward a known clearable map point; the run becomes a dispatch from there.
+
+    Raises:
+        ResourceNotFoundException: If the exploration or the location is unknown to this vault.
+        ValidationException: If the run is not a roam under way or the point cannot be cleared now.
+    """
+    await verify_exploration_access(exploration_id, user, db_session)
+    return await exploration_service.redirect(db_session, exploration_id, request.location_id)
 
 
 @router.post("/{exploration_id}/complete", response_model=ExplorationCompleteResponse)

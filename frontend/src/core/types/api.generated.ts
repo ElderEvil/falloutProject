@@ -1841,6 +1841,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorations/{exploration_id}/redirect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redirect Dweller
+         * @description Turn a roaming explorer toward a known clearable map point; the run becomes a dispatch from there.
+         *
+         *     Raises:
+         *         ResourceNotFoundException: If the exploration or the location is unknown to this vault.
+         *         ValidationException: If the run is not a roam under way or the point cannot be cleared now.
+         */
+        post: operations["redirect_dweller_api_v1_explorations__exploration_id__redirect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explorations/{exploration_id}/complete": {
         parameters: {
             query?: never;
@@ -9621,6 +9645,17 @@ export interface components {
             pos_y?: number | null;
         };
         /**
+         * ExplorationRedirectRequest
+         * @description Turn a roaming explorer toward a known clearable map point (issue 1840).
+         */
+        ExplorationRedirectRequest: {
+            /**
+             * Location Id
+             * Format: uuid
+             */
+            location_id: string;
+        };
+        /**
          * ExplorationSendRequest
          * @description Single departure boundary: dweller_ids (or legacy dweller_id) is the roster;
          *     target_location_id present = travel-and-clear, absent = roam (one dweller only).
@@ -17259,6 +17294,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExplorationCompleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redirect_dweller_api_v1_explorations__exploration_id__redirect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exploration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplorationRedirectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationRead"];
                 };
             };
             /** @description Validation Error */

@@ -189,6 +189,12 @@ class ExplorationSendRequest(SQLModel):
         return self
 
 
+class ExplorationRedirectRequest(SQLModel):
+    """Turn a roaming explorer toward a known clearable map point (issue 1840)."""
+
+    location_id: UUID
+
+
 class ExpeditionDispatchRequest(SQLModel):
     """Dispatch a party to a map point: clear a site, or trade with a settlement."""
 

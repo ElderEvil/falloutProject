@@ -42,8 +42,9 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
   // The bell popup is a separate, capped-at-load window that may grow past
   // RECENT_PAGE_SIZE as live notifications arrive; the page list stays paged.
   const recentRows = ref<InboxNotification[]>([])
+  // The bell lists only what is new: a read row leaves it (the full history lives on /notifications).
   const recentNotifications = computed(() =>
-    recentRows.value.map((item) => ({ ...item, is_read: isRead(item) }))
+    recentRows.value.filter((item) => !isRead(item)).map((item) => ({ ...item, is_read: false }))
   )
   const hasLoadedRecent = ref(false)
   const hasMore = ref(false)
@@ -112,7 +113,7 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     const capturedSession = currentSession()
     isRecentLoading.value = true
     try {
-      const page = await notificationService.list(null, 'all', 0, RECENT_PAGE_SIZE)
+      const page = await notificationService.list(null, 'unread', 0, RECENT_PAGE_SIZE)
       if (requestGeneration !== recentGeneration || !ownsSession(capturedSession)) return []
       rememberNotifications(page)
       const loadedIds = new Set(page.map((item) => item.id))
@@ -125,6 +126,12 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     } finally {
       if (requestGeneration === recentGeneration) isRecentLoading.value = false
     }
+  }
+
+  /** Drop a row the server folded into a newer one (a level-up digest, a fresh objectives refresh). */
+  const supersede = (id: string) => {
+    recentRows.value = recentRows.value.filter((item) => item.id !== id)
+    pageNotifications.value = pageNotifications.value.filter((item) => item.id !== id)
   }
 
   const receiveNotification = (notification: InboxNotification) => {
@@ -246,6 +253,7 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     isRecentLoading,
     loadRecent,
     receiveNotification,
+    supersede,
     hasMore,
     unreadCount,
     isLoading,

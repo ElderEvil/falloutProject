@@ -117,7 +117,7 @@ function raidRewardId(notification: InboxNotification): string | null {
 }
 
 // The same delivery path surfaces live events and unread events missed while paused.
-function processNotification(notificationData: InboxNotification) {
+function processNotification(notificationData: InboxNotification, supersedes?: string | null) {
   if (seenNotificationIds.has(notificationData.id)) return
   seenNotificationIds.add(notificationData.id)
   const sessionKey = inboxStore.sessionKey
@@ -158,8 +158,10 @@ function processNotification(notificationData: InboxNotification) {
     })
     return
   }
+  // A folded row replaces an unread one the server dismissed, so the unread count stays put.
+  if (supersedes) inboxStore.supersede(supersedes)
   inboxStore.receiveNotification(newNotif)
-  inboxStore.noteUnreadArrival()
+  if (!supersedes) inboxStore.noteUnreadArrival()
   playSound(getNotificationSound(notificationData.notification_type))
   const raidId = raidRewardId(notificationData)
   if (raidId && notificationData.vault_id) {
@@ -268,8 +270,8 @@ function processNotification(notificationData: InboxNotification) {
 
 watch(currentSseEvent, (evt) => {
   if (!evt || evt.event !== 'notification') return
-  const notification = (evt.data as { notification?: InboxNotification })?.notification
-  if (notification) processNotification(notification)
+  const data = evt.data as { notification?: InboxNotification; supersedes?: string | null }
+  if (data?.notification) processNotification(data.notification, data.supersedes)
 })
 
 const fetchNotifications = async (catchUp = false, recoverCombat = false) => {
@@ -288,7 +290,7 @@ const fetchNotifications = async (catchUp = false, recoverCombat = false) => {
             !!notification.meta_data?.combat_zone_match_id)
       )
       .reverse()
-      .forEach(processNotification)
+      .forEach((notification) => processNotification(notification))
   loaded.forEach((notification) => seenNotificationIds.add(notification.id))
 }
 
@@ -510,7 +512,7 @@ onBeforeUnmount(() => {
             class="p-8 text-center text-muted-foreground"
           >
             <Icon icon="mdi:bell-off" class="h-12 w-12 mx-auto mb-2 opacity-50" />
-            <p class="text-sm">No notifications yet</p>
+            <p class="text-sm">You're all caught up</p>
           </div>
 
           <div v-else class="divide-y divide-surface-warm-hover">
@@ -524,7 +526,6 @@ onBeforeUnmount(() => {
               :type="isActionable(notification) ? 'button' : null"
               class="block w-full border-0 p-4 text-left"
               :class="{
-                'bg-surface-warm-dark': !inboxStore.isRead(notification),
                 'cursor-pointer transition-colors hover:bg-surface-warm-hover':
                   isActionable(notification),
               }"
@@ -542,12 +543,7 @@ onBeforeUnmount(() => {
                 />
                 <div class="flex-1 min-w-0">
                   <div class="flex items-start justify-between">
-                    <p
-                      class="text-sm font-semibold"
-                      :class="
-                        inboxStore.isRead(notification) ? 'text-muted-foreground' : 'text-white'
-                      "
-                    >
+                    <p class="text-sm font-semibold text-white">
                       {{ notification.title }}
                     </p>
                     <span class="text-xs text-muted-foreground ml-2 whitespace-nowrap">
@@ -557,10 +553,6 @@ onBeforeUnmount(() => {
                   <p class="mt-1 text-xs text-muted-foreground">
                     {{ notification.message }}
                   </p>
-                  <div v-if="!inboxStore.isRead(notification)" class="mt-2 flex items-center">
-                    <div class="h-2 w-2 rounded-full bg-theme-primary"></div>
-                    <span class="ml-2 text-xs text-theme-primary">New</span>
-                  </div>
                 </div>
                 <Icon
                   v-if="isActionable(notification)"

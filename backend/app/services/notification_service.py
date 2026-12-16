@@ -20,6 +20,34 @@ from app.utils.serialize import serialize_utc_datetime
 logger = logging.getLogger(__name__)
 
 
+# A busy vault produced hundreds of these a day, mostly unread: a new one folds the vault's unread
+# entry of the same type in, so the bell keeps one row per type instead of a pile.
+_FOLDED_TYPES = frozenset({NotificationType.LEVEL_UP, NotificationType.OBJECTIVES_REFRESHED})
+_DIGEST_NAMES = 3
+
+
+def _fold(
+    previous: Notification,
+    title: str,
+    message: str,
+    meta_data: dict[str, Any] | None,
+    from_dweller_id: UUID | None,
+) -> tuple[str, str, dict[str, Any] | None, UUID | None]:
+    """Merge ``previous`` into the incoming row; a refresh simply replaces, a level-up joins the roster."""
+    if previous.notification_type != NotificationType.LEVEL_UP:
+        return title, message, meta_data, from_dweller_id
+    incoming = (meta_data or {}).get("dwellers", [])
+    ids = {entry["id"] for entry in incoming}
+    earlier = [entry for entry in (previous.meta_data or {}).get("dwellers", []) if entry["id"] not in ids]
+    dwellers = incoming + earlier
+    if len(dwellers) == 1:
+        return title, message, {**(meta_data or {}), "dwellers": dwellers}, from_dweller_id
+    named = ", ".join(f"{entry['name']} ({entry['level']})" for entry in dwellers[:_DIGEST_NAMES])
+    rest = len(dwellers) - _DIGEST_NAMES
+    summary = f"{named} and {rest} more" if rest > 0 else named
+    return f"{len(dwellers)} dwellers leveled up", f"New levels: {summary}.", {"dwellers": dwellers}, None
+
+
 class NotificationService:
     """Service for creating and sending notifications."""
 
@@ -101,6 +129,14 @@ class NotificationService:
             logger.info("Suppressed %s notification for user %s by preference", notification_type, user_id)
             return None
 
+        supersedes = None
+        if notification_type in _FOLDED_TYPES and vault_id is not None:
+            previous = await notification_crud.get_latest_unread_for_update(db, user_id, vault_id, notification_type)
+            if previous is not None:
+                title, message, meta_data, from_dweller_id = _fold(previous, title, message, meta_data, from_dweller_id)
+                await notification_crud.dismiss(db, previous.id, user_id, commit=False)
+                supersedes = str(previous.id)
+
         vault_prefix = await NotificationService._get_vault_prefix(db, vault_id)
         prefixed_message = f"{vault_prefix}{message}"
 
@@ -137,6 +173,8 @@ class NotificationService:
                 "meta_data": notification.meta_data,
                 "created_at": serialize_utc_datetime(notification.created_at),
             },
+            # The unread row this one folds in; the client drops it instead of counting a new unread.
+            "supersedes": supersedes,
         }
 
         if commit:
@@ -282,7 +320,10 @@ class NotificationService:
             priority=NotificationPriority.HIGH,
             title=f"{dweller_name} Leveled Up!",
             message=f"{dweller_name} reached level {new_level}!",
-            meta_data=meta_data,
+            meta_data={
+                **(meta_data or {}),
+                "dwellers": [{"id": str(dweller_id), "name": dweller_name, "level": new_level}],
+            },
             commit=commit,
         )
 

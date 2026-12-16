@@ -1,5 +1,6 @@
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
@@ -248,3 +249,54 @@ async def test_drain_of_empty_queue_is_noop(async_session: AsyncSession, channel
     await NotificationService.deliver_deferred_notifications(async_session)
     mock_ws.send_personal_message.assert_not_called()
     mock_sse.publish.assert_not_called()
+
+
+async def test_a_busy_vault_keeps_one_unread_level_up_and_one_objectives_refresh(
+    async_session: AsyncSession, user_with_vault: tuple, send_mocks
+):
+    """Level-ups (6,266 in 14 days, 29% read) fold into one unread digest per vault, and a newer
+    objectives refresh replaces an older unread one; the client learns which row each replaces."""
+    user, vault = user_with_vault
+    _, sse = send_mocks
+    dwellers = [uuid4() for _ in range(3)]
+
+    async def level_up(index: int, level: int):
+        return await NotificationService.notify_level_up(
+            async_session, user.id, vault.id, dwellers[index], f"Dweller {index}", level
+        )
+
+    first = await level_up(0, 2)
+    await level_up(1, 5)
+    await level_up(0, 3)  # the same dweller again: one entry, its newest level
+    digest = await level_up(2, 4)
+
+    visible = await crud.notification.get_user_notifications(async_session, user.id, unread_only=True)
+    assert [n.id for n in visible] == [digest.id]
+    assert digest.title == "3 dwellers leveled up"
+    assert [(d["name"], d["level"]) for d in digest.meta_data["dwellers"]] == [
+        ("Dweller 2", 4),
+        ("Dweller 0", 3),
+        ("Dweller 1", 5),
+    ]
+    assert digest.from_dweller_id is None
+    assert sse.await_args.args[2]["supersedes"] is not None
+    assert sse.await_args_list[0].args[2].get("supersedes") is None
+    assert first.id != digest.id
+
+    # Once read, the next level-up starts a fresh entry for that one dweller.
+    await crud.notification.mark_all_as_read(async_session, user.id)
+    fresh = await level_up(1, 6)
+    assert fresh.title == "Dweller 1 Leveled Up!"
+    assert sse.await_args.args[2].get("supersedes") is None
+
+    for day in ("Monday", "Tuesday"):
+        latest = await NotificationService.create_and_send(
+            async_session,
+            user.id,
+            NotificationType.OBJECTIVES_REFRESHED,
+            "New objectives",
+            f"{day} objectives are ready",
+            vault_id=vault.id,
+        )
+    unread = await crud.notification.get_user_notifications(async_session, user.id, unread_only=True)
+    assert [n.id for n in unread] == [latest.id, fresh.id]

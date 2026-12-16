@@ -1,4 +1,4 @@
-import type { IncidentType, Incident } from '@/modules/combat/models/incident'
+import type { IncidentAftermath, IncidentType, Incident } from '@/modules/combat/models/incident'
 import { SHAFT_X } from '@/modules/rooms/models/grid'
 
 export type RoomIncident = Pick<
@@ -36,4 +36,13 @@ export function entrySide(x: number, shaft = SHAFT_X) {
 export function fireIntensity(progress: RoomIncident['progress']) {
   const contained = progress?.target > 0 ? progress.current / progress.target : 0
   return contained >= 0.75 ? 'low' : contained >= 0.4 ? 'medium' : 'high'
+}
+
+/** What a finished incident leaves in its room: how it ended and loot still waiting. */
+export type RoomAftermath = Pick<IncidentAftermath, 'incidentId' | 'outcome' | 'unclaimed'>
+
+/** Invaders already beaten, from the fight's progress toward its target. */
+export function invadersDown(progress: RoomIncident['progress'], count: number) {
+  if (!(progress?.target > 0)) return 0
+  return Math.min(count, Math.floor((count * progress.current) / progress.target))
 }

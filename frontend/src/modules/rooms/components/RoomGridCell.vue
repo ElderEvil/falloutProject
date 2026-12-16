@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import { getIncidentIcon } from '@/modules/combat/models/incident'
-import type { Incident } from '@/modules/combat/models/incident'
+import type { Incident, IncidentAftermath } from '@/modules/combat/models/incident'
 import type { Room } from '../models/room'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl } from '@/core/utils/image'
@@ -23,6 +23,7 @@ interface Props {
   rushed?: boolean
   rushOutcome?: 'success' | 'failure' | null
   nearbyFire?: Incident
+  aftermath?: IncidentAftermath
   shaftX?: number
   incident?: Incident | null
   overseerAttentionCount?: number
@@ -231,6 +232,7 @@ function handleDragLeave(event: DragEvent): void {
           :room-x="room.coordinate_x ?? 0"
           :shaft-x="shaftX"
           :incident="incident ?? nearbyFire"
+          :aftermath="aftermath"
         />
       </div>
 

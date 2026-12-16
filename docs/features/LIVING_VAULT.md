@@ -79,6 +79,23 @@ Each step is a separate commit, so it can be judged and kept or dropped on its o
 Out of scope: a real frame-by-frame walk cycle, sound, and canvas or WebGL rewrites. Backend changes are
 out too: room changes already arrive through the roster (`useVaultRoster`).
 
+## Incidents in the room
+
+Only with the living vault on; the FIGHT badge, its click and its pulse stay as they were. All of it is
+frontend-only and reads the incident data the grid already has.
+
+- **Invaders** (`RoomIncidentLife.vue`): one to three creatures by difficulty (`invaderCount`), using the
+  existing creature art at dweller-relative scale, entering from the side away from the elevator shaft
+  (`entrySide`). Burrowers (radroaches, mole rats) rise from the floor. One falls each time progress
+  passes another share of the target (`invadersDown`).
+- **Fire**: original SVG flames and heat whose height follows containment (`fireIntensity`); rooms the fire
+  has spread next to only warm up.
+- **Residents** (`RoomDwellers.vue`): while the incident in their own room is active or spreading, they
+  stop work, face the threat and brace. After it ends, the store's aftermath record drives a short cheer
+  or slump, and a glint marks loot until it is collected.
+- **Lab**: `/dev/living-vault` starts any incident type in any room, then steps it (defeat one / contain
+  fire), resolves or fails it, and collects the loot.
+
 ## Tests and checks (run in `frontend/`)
 
 - Unit tests:

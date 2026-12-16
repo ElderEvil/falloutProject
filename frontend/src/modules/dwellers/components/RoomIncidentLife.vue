@@ -7,7 +7,13 @@ import {
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { vaultMotion } from '../composables/useDwellerTravel'
-import { fireIntensity, invaderCount, invaderKeys, type RoomIncident } from '../models/roomIncident'
+import {
+  fireIntensity,
+  invaderCount,
+  invaderKeys,
+  invadersDown,
+  type RoomIncident,
+} from '../models/roomIncident'
 
 const props = defineProps<{ incident: RoomIncident; side: 'left' | 'right'; nearby: boolean }>()
 const motion = inject(vaultMotion, null)
@@ -21,6 +27,7 @@ const invaders = computed(() => {
     getStaticImageUrl(getCreatureImagePath(key, seed + i))
   )
 })
+const down = computed(() => invadersDown(props.incident.progress, invaders.value.length))
 </script>
 
 <template>
@@ -42,7 +49,7 @@ const invaders = computed(() => {
         v-for="(url, i) in invaders"
         :key="i"
         class="invader"
-        :class="getCreatureModelSizeClass(creature)"
+        :class="[getCreatureModelSizeClass(creature), { down: i < down }]"
       >
         <img :src="url ?? undefined" alt="" draggable="false" />
       </div>
@@ -85,7 +92,6 @@ const invaders = computed(() => {
 }
 @container (max-width:190px) {
   .incident-life {
-    --floor: 13px;
     --scene-actor-height: 60%;
   }
 }
@@ -118,7 +124,13 @@ const invaders = computed(() => {
   object-fit: contain;
   object-position: center bottom;
   transform-origin: bottom;
-  animation: menace calc(2.2s / var(--tempo)) ease-in-out infinite var(--play);
+  animation:
+    menace calc(2.2s / var(--tempo)) ease-in-out infinite var(--play),
+    struck calc(1.1s / var(--tempo)) steps(1) infinite var(--play);
+}
+/* Beaten invaders keel over and fade; the rest fight on. */
+.invader.down img {
+  animation: fall calc(0.7s / var(--tempo)) ease-in forwards var(--play);
 }
 .invader:nth-child(even) img {
   animation-delay: -0.7s;
@@ -216,6 +228,24 @@ const invaders = computed(() => {
   }
   75% {
     transform: translateX(8%) rotate(8deg);
+  }
+}
+@keyframes struck {
+  0%,
+  60% {
+    filter: none;
+  }
+  62% {
+    filter: brightness(2.2);
+  }
+  66% {
+    filter: none;
+  }
+}
+@keyframes fall {
+  to {
+    transform: rotate(75deg) translateY(10%);
+    opacity: 0;
   }
 }
 @keyframes heat {

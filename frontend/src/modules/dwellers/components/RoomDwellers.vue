@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, reactive, watch } from 'vue'
+import { computed, inject, onScopeDispose, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import type { Room } from '@/modules/rooms/models/room'
@@ -13,7 +13,7 @@ import {
   orderRoomDwellers,
 } from '../models/dweller'
 import RoomIncidentLife from './RoomIncidentLife.vue'
-import { entrySide, type RoomIncident } from '../models/roomIncident'
+import { entrySide, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
 import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -30,6 +30,7 @@ import { vaultMotion } from '../composables/useDwellerTravel'
 interface Props {
   room?: Pick<Room, 'name' | 'category' | 'ability'>
   incident?: RoomIncident | null
+  aftermath?: RoomAftermath | null
   roomX?: number
   shaftX?: number
   residents?: DwellerShort[]
@@ -102,6 +103,28 @@ const motion = inject(vaultMotion, null)
 const livingVault = motion?.enabled ?? useVisualEffects().livingVault
 const scene = computed(() => (livingVault.value ? props.incident : null))
 const side = computed(() => entrySide(props.roomX ?? 0, props.shaftX))
+// Residents of the incident room drop their work and hold the line, facing the way the threat came in.
+const fighting = computed(
+  () =>
+    scene.value?.room_id === props.roomId &&
+    (scene.value.status === 'active' || scene.value.status === 'spreading')
+)
+const threatFace = computed(() => (side.value === 'left' ? -1 : 1))
+// A finished incident gets a short beat, a cheer or a slump; its loot glints until collected.
+const outcome = ref<'victory' | 'defeat' | null>(null)
+let outcomeTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => (livingVault.value ? props.aftermath?.incidentId : undefined),
+  (incidentId) => {
+    const ended = props.aftermath?.outcome
+    if (!incidentId || (ended !== 'victory' && ended !== 'defeat')) return
+    clearTimeout(outcomeTimer)
+    outcome.value = ended
+    outcomeTimer = setTimeout(() => (outcome.value = null), 1600)
+  }
+)
+onScopeDispose(() => clearTimeout(outcomeTimer))
+const lootWaiting = computed(() => livingVault.value && !!props.aftermath?.unclaimed.length)
 const showDoor = computed(
   () => livingVault.value && props.room?.name.trim().toLowerCase() === 'vault door'
 )
@@ -165,12 +188,15 @@ const handleDragEnd = () => {
 
 <template>
   <component
-    v-if="roomDwellers.length > 0 || showDoor || scene"
+    v-if="roomDwellers.length > 0 || showDoor || scene || lootWaiting"
     :is="showDoor ? VaultDoor : 'div'"
     v-bind="showDoor ? { explorers } : {}"
     class="room-dwellers"
     :class="{ 'room-dwellers--living': livingVault }"
+    :data-scene="fighting ? 'fight' : (outcome ?? undefined)"
+    :style="fighting ? { '--threat-face': threatFace } : undefined"
   >
+    <span v-if="lootWaiting" class="loot-glint" aria-hidden="true">✦</span>
     <RoomIncidentLife
       v-if="scene"
       :key="scene.id"
@@ -186,7 +212,7 @@ const handleDragEnd = () => {
           :style="livingVault ? wanderStyle(dweller) : undefined"
           v-bind="{
             'data-dweller-id': dweller.id,
-            'data-activity': livingVault ? activity(dweller) : undefined,
+            'data-activity': livingVault && !fighting ? activity(dweller) : undefined,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           :class="{
@@ -338,9 +364,11 @@ const handleDragEnd = () => {
   box-shadow: none;
 }
 
+/* One place for every body and room width: centred on the feet, resting on the floor line. */
 .dweller-avatar--figure .dweller-level {
-  right: -5px;
-  bottom: 6%;
+  right: 50%;
+  bottom: -5px;
+  translate: 50% 0;
   padding: 1px 3px;
   border-radius: 3px;
 }
@@ -361,13 +389,9 @@ const handleDragEnd = () => {
     gap: 0;
   }
   .dweller-avatar.dweller-avatar--figure {
-    margin-bottom: 13px;
     --wander-limit: 1.5px;
   }
   .dweller-avatar--figure .dweller-level {
-    right: 50%;
-    bottom: -11px;
-    translate: 50% 0;
     font-size: 9px;
     padding: 1px;
   }
@@ -456,6 +480,63 @@ const handleDragEnd = () => {
 }
 .room-dwellers--living [data-activity='look'] > :first-child {
   animation-name: look, dweller-stride;
+}
+
+/* Incident: hold ground facing the threat, lean into the fight and take hits. */
+.room-dwellers[data-scene='fight'] .dweller-avatar {
+  z-index: 1;
+  animation: none;
+}
+.room-dwellers[data-scene='fight'] .dweller-avatar > :first-child {
+  scale: var(--threat-face) 1;
+  animation: brace calc(1.1s / var(--speed)) ease-in-out calc(var(--wander-delay) / 9) infinite
+    var(--play);
+}
+.room-dwellers[data-scene='victory'] .dweller-avatar > :first-child {
+  animation: cheer calc(0.4s / var(--speed)) ease-out 3 var(--play);
+}
+.room-dwellers[data-scene='defeat'] .dweller-avatar > :first-child {
+  animation: slump calc(1.6s / var(--speed)) ease-out both var(--play);
+}
+.loot-glint {
+  position: absolute;
+  right: 12%;
+  bottom: 8px;
+  z-index: 2;
+  color: var(--color-caps);
+  font: bold 16px/1 monospace;
+  text-shadow: 0 0 6px currentColor;
+  pointer-events: none;
+  animation: glint calc(1.8s / var(--speed)) ease-in-out infinite var(--play);
+}
+@keyframes brace {
+  0%,
+  100% {
+    rotate: 0deg;
+    filter: none;
+  }
+  40% {
+    rotate: calc(var(--threat-face) * 7deg);
+  }
+  70% {
+    filter: brightness(1.8);
+  }
+  74% {
+    filter: none;
+  }
+}
+@keyframes cheer {
+  50% {
+    translate: 0 -10px;
+  }
+}
+@keyframes slump {
+  40%,
+  80% {
+    rotate: -6deg;
+    translate: 0 3px;
+    filter: grayscale(0.7);
+  }
 }
 @keyframes glint {
   0%,

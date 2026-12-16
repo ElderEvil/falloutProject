@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
   FLOOR_UNITS,
   LEFT_SLOT_STARTS,
@@ -6,18 +6,12 @@ import {
   SHAFT_X,
 } from '@/modules/rooms/models/grid'
 import { makeDweller } from '../unit/helpers/dwellerFixtures'
-import { json, mockApi, serveStatic } from './support/api'
+import { json, mockApi, serveStatic, sse } from './support/api'
 import { GRID_CONFIG, standardApi, vault } from './support/data'
 import { openAs } from './support/session'
 
-test('the actual vault starts with scaled figures and routes a move through the lift', async ({
-  page,
-}) => {
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text())
-  })
+/** The real vault page over a mocked API: a diner with a child, an adult and a behemoth. */
+async function openVault(page: Page, incidents: unknown[] = [], livingVault = true) {
   const room = (name: string, coordinate_x: number, coordinate_y: number, size: number) => ({
     id: name.toLowerCase().replaceAll(' ', '-') + coordinate_y,
     name,
@@ -55,7 +49,16 @@ test('the actual vault starts with scaled figures and routes a move through the 
     [
       ...standardApi({ vaults: [home] }),
       { path: '/api/v1/vaults/vault-1', reply: json(home) },
-      { path: '/api/v1/game/vaults/vault-1/incidents', reply: json({ incidents: [] }) },
+      {
+        path: '/api/v1/game/vaults/vault-1/incidents',
+        reply: json({ vault_id: 'vault-1', incident_count: incidents.length, incidents }),
+      },
+      {
+        prefix: '/api/v1/game/vaults/vault-1/incidents/',
+        reply: (_route, url) =>
+          json(incidents.find((i) => url.pathname.includes((i as { id: string }).id)) ?? {}),
+      },
+      { prefix: '/api/v1/stream/', reply: sse() },
       { path: '/api/v1/petition/vault/vault-1', reply: json({ cases: [] }) },
       {
         path: '/api/v1/rooms/grid-config/',
@@ -81,8 +84,25 @@ test('the actual vault starts with scaled figures and routes a move through the 
     { fallback: 'array' }
   )
   // The changelog opens on a timer for a player with no last-seen version, over the grid.
-  await page.addInitScript(() => localStorage.setItem('fallout_changelog_last_seen', '999.0.0'))
-  await openAs(page, '/vault/vault-1')
+  await page.addInitScript((living) => {
+    localStorage.setItem('fallout_changelog_last_seen', '999.0.0')
+    if (!living) localStorage.setItem('visual-effects:living-vault-choice', 'false')
+  }, livingVault)
+  await openAs(page, '/vault/vault-1', {
+    token: 'deterministic-e2e-token',
+    settle: !incidents.length,
+  })
+}
+
+test('the actual vault starts with scaled figures and routes a move through the lift', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text())
+  })
+  await openVault(page)
   await expect(page.locator('[data-vault-door] svg')).toBeVisible()
   const figure = (i: number) => page.locator(`[data-dweller-id="d${i}"]`)
   const [child, adult, mutant] = await Promise.all(
@@ -129,4 +149,61 @@ test('the actual vault starts with scaled figures and routes a move through the 
   expect(ride[1]!.y).toBeGreaterThan(ride[0]!.y)
   await expect(figure(1)).toBeVisible()
   expect(errors).toEqual([])
+})
+
+const raid = {
+  id: 'raid-1',
+  vault_id: 'vault-1',
+  room_id: 'diner0',
+  room_name: 'Diner',
+  type: 'raider_attack',
+  status: 'active',
+  difficulty: 6,
+  start_time: '2026-12-16T00:00:00Z',
+  end_time: null,
+  duration: 600,
+  elapsed_time: 30,
+  damage_dealt: 0,
+  enemies_defeated: 0,
+  loot: null,
+  unclaimed_loot: [],
+  rooms_affected: ['diner0'],
+  spread_count: 0,
+  family: 'intrusion',
+  objective: 'defeat',
+  progress: { current: 0, target: 2, label: 'Enemies defeated' },
+  risk: { kind: 'intrusion', rooms_affected: 1 },
+  response: { label: 'Respond to active incidents' },
+  events: [],
+  created_at: '2026-12-16T00:00:00Z',
+  updated_at: '2026-12-16T00:00:00Z',
+}
+
+test('raiders stand in the raided room at a dweller-relative size and the residents fight', async ({
+  page,
+}) => {
+  await openVault(page, [raid])
+  const diner = page
+    .locator('.room-dwellers')
+    .filter({ has: page.locator('[data-dweller-id="d1"]') })
+  await expect(diner).toHaveAttribute('data-scene', 'fight')
+  const raiders = diner.locator('.invader')
+  await expect(raiders).toHaveCount(2)
+  // Raiders share an adult's scale, so they stand about as tall as the adult resident.
+  const adult = await page.locator('[data-dweller-id="d1"]').evaluate((el) => el.offsetHeight)
+  const raider = await raiders.first().evaluate((el) => el.offsetHeight)
+  expect(raider / adult).toBeGreaterThan(0.8)
+  expect(raider / adult).toBeLessThan(1.25)
+  await expect(
+    page.getByRole('button', { name: 'Fight raider attack in Diner', exact: true })
+  ).toBeVisible()
+})
+
+test('with the living vault off a raided room keeps only its badge', async ({ page }) => {
+  await openVault(page, [raid], false)
+  await expect(
+    page.getByRole('button', { name: 'Fight raider attack in Diner', exact: true })
+  ).toBeVisible()
+  await expect(page.locator('.incident-life')).toHaveCount(0)
+  await expect(page.locator('[data-scene="fight"]')).toHaveCount(0)
 })

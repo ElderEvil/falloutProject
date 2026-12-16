@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.122.1 (2026-12-16)
+
+### Bug Fixes
+
+* **ui:** move Invite visitor to the user menu and hide an empty Recently departed ([#1911](https://github.com/ElderEvil/falloutProject/issues/1911)) 5c43268
+
 ## 3.122.0 (2026-12-16)
 
 ### Features

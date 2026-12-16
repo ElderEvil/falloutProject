@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.123.0 (2026-12-16)
+
+### Features
+
+* **notifications:** fold level-ups into one unread digest and keep only unread rows in the bell ([#1913](https://github.com/ElderEvil/falloutProject/issues/1913)) 238f3bd
+
+### Bug Fixes
+
+* **game:** count any owner request as vault activity, not only the overview's state read ([#1912](https://github.com/ElderEvil/falloutProject/issues/1912)) e28b4cd
+* **social:** show a room pair's mood as a tinted speech mark instead of truncated text ([#1914](https://github.com/ElderEvil/falloutProject/issues/1914)) 8d4ae8b
+
 ## 3.122.1 (2026-12-16)
 
 ### Bug Fixes

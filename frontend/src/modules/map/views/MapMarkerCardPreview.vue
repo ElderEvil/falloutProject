@@ -134,6 +134,7 @@ const CLEAR_LOCATION: WastelandLocationWithDwellers = {
   ],
   is_unlocked: true,
   dispatch_in_progress: false,
+  found_first: false,
 }
 
 const CLEARED_LOCATION: WastelandLocationWithDwellers = {

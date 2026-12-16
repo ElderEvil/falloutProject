@@ -429,6 +429,16 @@ describe('MarkerDetailModal', () => {
     })
   })
 
+  it('credits the first vault to find a shared place', () => {
+    expect(mountModal({ location: loc({ found_first: true }) }).text()).toContain(
+      'You found it first'
+    )
+    expect(mountModal({ location: loc({ first_found_by: 7 }) }).text()).toContain(
+      'First found by Vault 007'
+    )
+    expect(mountModal({ location: loc() }).text()).not.toMatch(/found it first|First found by/)
+  })
+
   describe('Send-team section (issue 772 phase 2)', () => {
     const clearableState = {
       clearable: true,

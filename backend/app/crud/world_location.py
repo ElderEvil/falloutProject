@@ -6,6 +6,7 @@ import logging
 import math
 from typing import TYPE_CHECKING
 
+from sqlalchemy import func
 from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
@@ -536,6 +537,36 @@ class CRUDWorldLocation:
         else:
             await db_session.refresh(link)
             return link
+
+    async def first_finders(self, db_session: AsyncSession, location_ids: list[UUID]) -> dict[UUID, tuple[UUID, int]]:
+        """``location_id -> (vault_id, vault number)`` of the earliest live vault to discover each place.
+
+        Only explorer discoveries count: bio origin/visited rows arrive with recruits, not exploration.
+        """
+        if not location_ids:
+            return {}
+        rank = (
+            func.row_number()
+            .over(
+                partition_by=VaultLocationState.location_id,
+                order_by=(VaultLocationState.created_at, VaultLocationState.vault_id),
+            )
+            .label("rank")
+        )
+        finds = (
+            select(VaultLocationState.location_id, Vault.id.label("vault_id"), Vault.number, rank)
+            .join(Vault, Vault.id == VaultLocationState.vault_id)
+            .where(
+                col(VaultLocationState.location_id).in_(location_ids),
+                VaultLocationState.type == LocationTypeEnum.DISCOVERY,
+                ~col(Vault.is_deleted),
+            )
+            .subquery()
+        )
+        rows = await db_session.execute(
+            select(finds.c.location_id, finds.c.vault_id, finds.c.number).where(finds.c.rank == 1)
+        )
+        return {row.location_id: (row.vault_id, row.number) for row in rows}
 
     async def get_dweller_refs(
         self, db_session: AsyncSession, vault_id: UUID, location_ids: list[UUID]

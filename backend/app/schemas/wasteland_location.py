@@ -126,6 +126,10 @@ class WastelandLocationWithDwellers(WastelandLocationRead):
     dwellers: list[DwellerRef]
     is_unlocked: bool = False
     dispatch_in_progress: bool = False
+    #: This vault discovered the place before any other (issue 1908).
+    found_first: bool = False
+    #: The vault number that discovered it first, when that was another vault.
+    first_found_by: int | None = None
 
 
 class VaultMarkerRead(SQLModel):

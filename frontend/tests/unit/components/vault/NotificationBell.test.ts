@@ -367,6 +367,23 @@ describe('NotificationBell SSE watcher null-safety', () => {
     expect(reports).toHaveLength(1)
     expect(reports[0].count).toBe(1)
   })
+  it('lets the site discovery toast open the offered site', async () => {
+    await deliver(
+      notification({
+        notification_type: 'exploration_update',
+        vault_id: 'vault-1',
+        message: 'Lucy found Red Rocket. Enter before the dweller arrives home.',
+        meta_data: { event: 'site_found', exploration_id: 'exp-1', site_id: 'red_rocket' },
+      })
+    )
+    const report = useToast().toasts.value.find((toast) =>
+      toast.message.includes('found Red Rocket')
+    )
+    expect(report?.action?.label).toBe('Explore site')
+
+    report?.action?.run()
+    expect(mockPush).toHaveBeenCalledWith('/vault/vault-1/exploration/exp-1?siteId=red_rocket')
+  })
   it.each([
     ['objective_completed', 'objectiveReady'],
     ['level_up', 'levelUp'],

@@ -268,7 +268,9 @@ async def test_late_payout_failure_rolls_back_every_payout(
     assert await _caps(async_session, vault) == before[0] + load_world_weeks()[GHOUL].tiers[0].caps
 
 
-async def test_payout_reports_the_caps_a_full_wallet_actually_took(async_session: AsyncSession, vault: Vault) -> None:
+async def test_payout_reports_the_caps_a_full_wallet_actually_took(async_session: AsyncSession) -> None:
+    # A fresh vault: the suite shares one database, and a near-full shared wallet breaks other tests.
+    vault = await _create_vault(async_session)
     event = await _seed_week(async_session, progress=2, ends_in=timedelta(seconds=-1))
     await _join(async_session, event, vault.id, 1)
     vault.bottle_caps = 999_950

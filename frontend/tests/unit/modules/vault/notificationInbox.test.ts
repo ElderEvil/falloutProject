@@ -367,7 +367,7 @@ describe('notification inbox', () => {
 })
 
 describe('notification bell popup state', () => {
-  it('loads and returns the twenty most recent notifications across all vaults', async () => {
+  it('loads and returns the twenty most recent unread notifications across all vaults', async () => {
     const store = useNotificationInboxStore()
     vi.mocked(axios.get).mockResolvedValueOnce(listPage('newest', 'older'))
 
@@ -375,7 +375,7 @@ describe('notification bell popup state', () => {
 
     expect(lastListParams()).toEqual({
       vault_id: undefined,
-      is_read: undefined,
+      is_read: false,
       offset: 0,
       limit: 20,
     })
@@ -385,7 +385,7 @@ describe('notification bell popup state', () => {
     expect(store.isRecentLoading).toBe(false)
   })
 
-  it('merges a reload deduped by id without moving live arrivals off the page', async () => {
+  it('merges a reload deduped by id and drops a live row the reload reports read', async () => {
     const store = useNotificationInboxStore()
     store.receiveNotification(notification('live'))
     vi.mocked(axios.get).mockResolvedValueOnce({
@@ -394,7 +394,7 @@ describe('notification bell popup state', () => {
 
     await store.loadRecent()
 
-    expect(idsOf(store.recentNotifications)).toEqual(['page-1', 'live'])
+    expect(idsOf(store.recentNotifications)).toEqual(['page-1'])
   })
 
   it('prepends live arrivals only once and never caps the bell list', async () => {
@@ -408,7 +408,7 @@ describe('notification bell popup state', () => {
     expect(store.recentNotifications.filter((item) => item.id === 'live-0')).toHaveLength(1)
   })
 
-  it('applies the shared read overlay to bell rows', async () => {
+  it('drops a bell row once it is read', async () => {
     const store = useNotificationInboxStore()
     const item = notification('one')
     vi.mocked(axios.get).mockResolvedValueOnce(listPage('one'))
@@ -417,7 +417,7 @@ describe('notification bell popup state', () => {
 
     store.markReadOnOpen(item)
 
-    expect(store.recentNotifications[0]?.is_read).toBe(true)
+    expect(store.recentNotifications).toEqual([])
   })
 
   it('clears and reloads the bell list after an account switch', async () => {

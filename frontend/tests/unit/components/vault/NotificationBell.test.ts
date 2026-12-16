@@ -124,6 +124,9 @@ const bellButton = (wrapper: VueWrapper) => wrapper.get(BELL)
 const bellBadge = (wrapper: VueWrapper) => bellButton(wrapper).text()
 const rowText = (wrapper: VueWrapper, id: string) =>
   wrapper.get(`[data-notification-id="${id}"]`).text()
+/** The bell lists unread rows only: a read row leaves it. */
+const inBell = (wrapper: VueWrapper, id: string) =>
+  wrapper.find(`[data-notification-id="${id}"]`).exists()
 
 const rushNotification = (id: string) =>
   notification({
@@ -603,7 +606,7 @@ describe('NotificationBell SSE watcher null-safety', () => {
     const wrapper = await settle()
     expect(errorSpy).not.toHaveBeenCalled()
     await openBell(wrapper)
-    expect(wrapper.text()).toContain('No notifications yet')
+    expect(wrapper.text()).toContain("You're all caught up")
   })
   it('handles token change mid-lifecycle (login while mounted) without throwing', async () => {
     fetchMock.mockResolvedValue(
@@ -668,7 +671,7 @@ describe('NotificationBell popup accessibility', () => {
     await flushPromises()
     expect(wrapper.findAll('span').some((span) => span.text() === '1')).toBe(false)
     await openBell(wrapper)
-    expect(rowText(wrapper, 'info-1')).not.toContain('New')
+    expect(inBell(wrapper, 'info-1')).toBe(false)
   })
   it('loads the twenty most recent notifications across all vaults', async () => {
     useVaultStore().activeVaultId = 'vault-1'
@@ -681,6 +684,8 @@ describe('NotificationBell popup accessibility', () => {
       .mocked(axios.get)
       .mock.calls.find(([url]) => url === '/api/v1/notifications/')
     expect(listCall?.[1]?.params?.vault_id).toBeUndefined()
+    // Read rows leave the bell; the full history lives on the notifications page.
+    expect(listCall?.[1]?.params?.is_read).toBe(false)
   })
   it('renders rows owned by the inbox store without fetching a second list', async () => {
     signedIn()
@@ -729,8 +734,8 @@ describe('NotificationBell popup accessibility', () => {
     expect(url).toBe('/api/v1/notifications/mark-all-read')
     expect(body).toEqual({})
     expect(config?.params?.vault_id).toBeUndefined()
-    expect(rowText(wrapper, 'act-1')).not.toContain('New')
-    expect(rowText(wrapper, 'info-1')).not.toContain('New')
+    expect(inBell(wrapper, 'act-1')).toBe(false)
+    expect(inBell(wrapper, 'info-1')).toBe(false)
     expect(bellBadge(wrapper)).toBe('')
   })
   it('guards the unread count across session changes', async () => {
@@ -803,12 +808,12 @@ describe('NotificationBell popup accessibility', () => {
       auth.token = 'next-account-token'
       await vi.advanceTimersByTimeAsync(0)
       await flushPromises()
-      expect(rowText(wrapper, 'next-account-notification')).toContain('New')
+      expect(inBell(wrapper, 'next-account-notification')).toBe(true)
       expect(bellBadge(wrapper)).toBe('1')
       if (sameAccount) mockNotificationList([{ ...nextNotification, is_read: true }])
       finish({ data: {} })
       await flushPromises()
-      expect(rowText(wrapper, 'next-account-notification').includes('New')).toBe(!sameAccount)
+      expect(inBell(wrapper, 'next-account-notification')).toBe(!sameAccount)
       expect(bellBadge(wrapper)).toBe(sameAccount ? '' : '1')
     }
   )
@@ -844,7 +849,7 @@ describe('NotificationBell popup accessibility', () => {
       server.unshift(newest)
       await openBell(wrapper)
       expect(wrapper.findAll('[data-notification-id]')).toHaveLength(21)
-      expect(rowText(wrapper, 'older-20')).toContain('New')
+      expect(inBell(wrapper, 'older-20')).toBe(true)
 
       if (action === 'all') await markAllRead(wrapper)
       else {
@@ -852,9 +857,31 @@ describe('NotificationBell popup accessibility', () => {
         await flushPromises()
         await openBell(wrapper)
       }
-      expect(rowText(wrapper, 'older-20')).not.toContain('New')
+      expect(inBell(wrapper, 'older-20')).toBe(false)
     }
   )
+  it('replaces a folded level-up row instead of counting a second unread', async () => {
+    const first = { ...actionableNotification, id: 'lvl-1', title: 'Amy Leveled Up!' }
+    const digest = { ...actionableNotification, id: 'lvl-2', title: '2 dwellers leveled up' }
+    signedIn()
+    mockNotificationList([])
+    fetchMock.mockResolvedValue(
+      createMockResponse(
+        [
+          encodeSse(JSON.stringify({ notification: first }), 'notification'),
+          encodeSse(JSON.stringify({ notification: digest, supersedes: 'lvl-1' }), 'notification'),
+        ],
+        { hang: true }
+      )
+    )
+    const arrivals = vi.spyOn(useNotificationInboxStore(), 'noteUnreadArrival')
+    const wrapper = await settle()
+    await openBell(wrapper)
+
+    expect(inBell(wrapper, 'lvl-1')).toBe(false)
+    expect(rowText(wrapper, 'lvl-2')).toContain('2 dwellers leveled up')
+    expect(arrivals).toHaveBeenCalledOnce()
+  })
   it('renders actionable notifications as buttons and informational ones as content', async () => {
     const wrapper = await mountAndOpen([actionableNotification, informationalNotification])
 

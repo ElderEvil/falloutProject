@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, inject, reactive, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import type { DwellerShort } from '../models/dweller'
@@ -20,7 +20,10 @@ import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
 
+import { vaultMotion } from '../composables/useDwellerTravel'
+
 interface Props {
+  residents?: DwellerShort[]
   roomId: string
 }
 
@@ -34,7 +37,9 @@ const emit = defineEmits<{
 const roster = useVaultRoster()
 
 const roomDwellers = computed(() =>
-  orderRoomDwellers(roster.value.filter((dweller) => dweller.room_id === props.roomId))
+  orderRoomDwellers(
+    (props.residents ?? roster.value).filter((dweller) => dweller.room_id === props.roomId)
+  )
 )
 
 const { isSelected, select } = useDwellerTapMove()
@@ -84,13 +89,16 @@ watch(
 
 // Living vault prototype: each dweller drifts on its own rhythm, seeded from its id so a
 // re-render never restarts or reshuffles the walk.
-const { livingVault } = useVisualEffects()
+const motion = inject(vaultMotion, null)
+const livingVault = motion?.enabled ?? useVisualEffects().livingVault
 function wanderStyle(id: string): Record<string, string> {
   let seed = 0
   for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
   const span = 0.5 + (seed % 8) / 10
   const out = seed % 2 === 0 ? 1 : -1
   return {
+    '--play': motion?.paused.value ? 'paused' : 'running',
+    '--speed': String(motion?.speed.value ?? 1),
     '--wander-span': `${out * span}rem`,
     '--wander-face': String(out),
     '--wander-duration': `${9 + (seed % 7)}s`,
@@ -252,11 +260,13 @@ const handleDragEnd = () => {
 /* Living vault prototype: walk out, pause, walk back, facing the way of travel. Individual
    translate/scale properties so the hover and selection transforms still compose. */
 .room-dwellers--living .dweller-avatar {
-  animation: dweller-wander var(--wander-duration) ease-in-out var(--wander-delay) infinite;
+  animation: dweller-wander calc(var(--wander-duration) / var(--speed)) ease-in-out
+    calc(var(--wander-delay) / var(--speed)) infinite var(--play);
 }
 
 .room-dwellers--living .dweller-avatar :deep(.avatar-image) {
-  animation: dweller-face var(--wander-duration) linear var(--wander-delay) infinite;
+  animation: dweller-face calc(var(--wander-duration) / var(--speed)) linear
+    calc(var(--wander-delay) / var(--speed)) infinite var(--play);
 }
 
 .room-dwellers--living .dweller-avatar:hover,

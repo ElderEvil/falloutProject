@@ -34,6 +34,14 @@ const DEV_PAGES: DevPage[] = [
     component: () => import('@/core/views/AnimationGalleryView.vue'),
   },
   {
+    path: 'living-vault',
+    name: 'living-vault-lab',
+    title: 'Living vault',
+    description: 'Route dwellers through a three-floor vault and inspect their motion.',
+    group: 'Art and motion',
+    component: () => import('@/modules/dwellers/views/LivingVaultLab.vue'),
+  },
+  {
     path: 'asset-gallery',
     alias: 'assets',
     name: 'asset-gallery',

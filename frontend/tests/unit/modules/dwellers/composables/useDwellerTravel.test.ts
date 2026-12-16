@@ -41,7 +41,12 @@ beforeEach(() => {
   ]
   enabled.value = true
   animate = vi.fn(
-    () => ({ finished: new Promise<void>((resolve) => (landed = resolve)) }) as unknown as Animation
+    () =>
+      ({
+        cancel: vi.fn(),
+        pause: vi.fn(),
+        finished: new Promise<void>((resolve) => (landed = resolve)),
+      }) as unknown as Animation
   )
   HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
 })
@@ -135,4 +140,30 @@ it('drops walks in flight when the prototype turns off or the grid goes away', a
   expect(ghosts()).toHaveLength(1)
   wrapper.unmount()
   expect(ghosts()).toHaveLength(0)
+})
+
+it('routes through the shaft and cleans up a detached destination immediately', async () => {
+  mount(Grid, { attachTo: document.body })
+  const shaft = document.createElement('div')
+  shaft.dataset.shaft = ''
+  document.body.append(shaft)
+  const rect = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      const end = this.parentElement?.dataset.room === 'diner'
+      return new DOMRect(this === shaft ? 90 : end ? 200 : 0, end ? 120 : 0, 20, 20)
+    })
+  await move('diner')
+  rect.mockRestore()
+  expect(animate.mock.calls.at(-1)![0].map((frame: Keyframe) => frame.transform)).toEqual([
+    'translate(0px, 0px)',
+    'translate(90px, 0px)',
+    'translate(90px, 120px)',
+    'translate(200px, 120px)',
+  ])
+  const target = avatar('diner')
+  target.remove()
+  await nextTick()
+  expect(ghosts()).toHaveLength(0)
+  expect(target.style.visibility).toBe('')
 })

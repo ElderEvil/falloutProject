@@ -64,3 +64,9 @@ export function autoAssignVault(
   const query = ageGroup ? `?age_group=${ageGroup}` : ''
   return apiPost<AutoAssignResponse>(`/api/v1/vaults/${vaultId}/dwellers/${endpoint}${query}`, null)
 }
+
+export function readDwellerTemplates() {
+  return apiGet<components['schemas']['DwellerCreateWithoutVaultID'][]>(
+    '/api/v1/dwellers/read_data/'
+  )
+}

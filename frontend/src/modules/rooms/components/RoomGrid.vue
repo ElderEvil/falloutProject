@@ -76,7 +76,8 @@ const vaultStore = useVaultStore()
 const { filter: dwellerStore, management: dwellerManagementStore } = useDwellerStore()
 const roster = useVaultRoster()
 // Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
-useDwellerTravel(roster, useVisualEffects().livingVault)
+const { livingVault } = useVisualEffects()
+useDwellerTravel(roster, livingVault)
 const trainingStore = useTrainingStore()
 const toast = useToast()
 const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()
@@ -477,6 +478,7 @@ const closeDetailModal = () => {
         <RoomGridCell
           v-for="room in rooms"
           :key="room.id"
+          v-bind="livingVault && room.name.toLowerCase() === 'elevator' ? { 'data-shaft': '' } : {}"
           :room="room"
           :onboarding-anchor="powerRoomId === room.id ? 'room-power' : undefined"
           :show-room-images="showRoomImages"

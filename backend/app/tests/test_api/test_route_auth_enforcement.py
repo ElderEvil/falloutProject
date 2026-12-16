@@ -1,13 +1,13 @@
 """Behavioural checks that the routers hardened in the 2026-09-01 audit reject callers:
-401 anonymous, 403 for a foreign vault."""
+401 anonymous, 404 for a foreign vault (indistinguishable from an absent one)."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
 pytestmark = pytest.mark.asyncio
 
-AUTHENTICATED_BUT_FOREIGN = (401, 403)
+ANONYMOUS_REJECTION = (401, 403)
 
 # Fixed ids: parametrize must produce identical ids in every xdist worker.
 ITEM = UUID("11111111-1111-4111-8111-111111111111")
@@ -50,13 +50,14 @@ PREVIOUSLY_OPEN_ROUTES = [
 @pytest.mark.parametrize(("method", "url"), PREVIOUSLY_OPEN_ROUTES)
 async def test_previously_open_routes_reject_anonymous_callers(async_client, method: str, url: str) -> None:
     response = await async_client.request(method, url)
-    assert response.status_code in AUTHENTICATED_BUT_FOREIGN, (
+    assert response.status_code in ANONYMOUS_REJECTION, (
         f"{method} {url} answered {response.status_code} without credentials"
     )
 
 
 async def test_item_routes_reject_a_foreign_vault(async_client, normal_user_token_headers, vault) -> None:
     foreign_vault_id = vault.id
+    absent_vault_id = uuid4()
     for url in (
         f"/weapons/?vault_id={foreign_vault_id}",
         f"/outfits/?vault_id={foreign_vault_id}",
@@ -64,7 +65,15 @@ async def test_item_routes_reject_a_foreign_vault(async_client, normal_user_toke
         f"/objectives/{foreign_vault_id}/",
     ):
         response = await async_client.get(url, headers=normal_user_token_headers)
-        assert response.status_code == 403, f"{url} answered {response.status_code} for a foreign vault"
+        absent = await async_client.get(
+            url.replace(str(foreign_vault_id), str(absent_vault_id)), headers=normal_user_token_headers
+        )
+        assert response.status_code == absent.status_code == 404, (
+            f"{url} answered {response.status_code} for a foreign vault"
+        )
+        assert response.json()["detail"].replace(str(foreign_vault_id), "<id>") == absent.json()["detail"].replace(
+            str(absent_vault_id), "<id>"
+        )
 
 
 async def test_catalog_writes_require_superuser(async_client, normal_user_token_headers) -> None:

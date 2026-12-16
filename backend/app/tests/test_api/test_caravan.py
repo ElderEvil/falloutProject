@@ -87,4 +87,4 @@ async def test_caravan_page_and_a_purchase(async_client, async_session, superuse
 async def test_caravan_page_refuses_another_players_vault(async_client, normal_user_token_headers, vault) -> None:
     response = await async_client.get(f"/vaults/{vault.id}/caravan", headers=normal_user_token_headers)
 
-    assert response.status_code == 403
+    assert response.status_code == 404

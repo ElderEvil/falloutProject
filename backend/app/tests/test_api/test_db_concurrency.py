@@ -212,7 +212,7 @@ async def test_stream_access_rejections_are_preserved(
     response = await async_client.get(
         "/stream/" + path.format(vault_id=vault.id), headers={"Authorization": f"Bearer {token}"}
     )
-    assert response.status_code == (401 if case == "invalid_token" else 403)
+    assert response.status_code == {"invalid_token": 401, "inactive": 403, "foreign_vault": 404}[case]
 
 
 @pytest.mark.parametrize("case", ["invalid_token", "inactive"])

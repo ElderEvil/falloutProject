@@ -58,7 +58,7 @@ async def test_objective_claim_rejects_foreign_vault_and_unassigned_objective(
     foreign_user = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
     app.dependency_overrides[get_current_active_user] = lambda: foreign_user
     try:
-        assert (await async_client.post(f"/objectives/{vault.id}/{uuid4()}/claim")).status_code == 403
+        assert (await async_client.post(f"/objectives/{vault.id}/{uuid4()}/claim")).status_code == 404
         app.dependency_overrides[get_current_active_user] = lambda: user
         assert (await async_client.post(f"/objectives/{vault.id}/{uuid4()}/claim")).status_code == 404
     finally:

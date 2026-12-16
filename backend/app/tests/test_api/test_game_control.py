@@ -380,7 +380,7 @@ async def test_vault_vitals_history_for_the_owner(async_client, async_session, n
 async def test_vault_vitals_history_rejects_a_foreign_vault(async_client, vault, normal_user_token_headers):
     response = await async_client.get(f"/game/vaults/{vault.id}/vitals", headers=normal_user_token_headers)
 
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 @pytest.mark.parametrize("window_hours", [0, 25])
@@ -414,4 +414,4 @@ async def test_vault_population_for_the_owner(async_client, async_session, norma
 async def test_vault_population_rejects_a_foreign_vault(async_client, vault, normal_user_token_headers):
     response = await async_client.get(f"/game/vaults/{vault.id}/population", headers=normal_user_token_headers)
 
-    assert response.status_code == 403
+    assert response.status_code == 404

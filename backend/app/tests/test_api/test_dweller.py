@@ -30,7 +30,7 @@ from app.services.chat.guardrail import GuardrailVerdict
 from app.services.dweller_service import dweller_service
 from app.services.exploration_service import exploration_service
 from app.tests.factory.dwellers import create_fake_dweller
-from app.utils.exceptions import AccessDeniedException
+from app.utils.exceptions import ResourceNotFoundException
 
 DOGMEAT = {"name": "Dogmeat (Fallout 4)", "rarity": RarityEnum.LEGENDARY, "value": 500}
 SPECIAL_FIELDS = {"strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck"}
@@ -280,7 +280,7 @@ async def test_revive_endpoint_delegates_to_death_service() -> None:
 
 async def test_endpoints_reject_users_without_vault_access(async_client, superuser_token_headers) -> None:
     dweller_id = uuid4()
-    denial = AccessDeniedException("The user doesn't have enough privileges")
+    denial = ResourceNotFoundException(Dweller, dweller_id)
     with (
         patch("app.api.v1.endpoints.dweller.verify_dweller_access", new=AsyncMock(side_effect=denial)),
         patch("app.api.v1.endpoints.dweller.dweller_ai.generate_backstory", new=AsyncMock()) as backstory,
@@ -297,7 +297,7 @@ async def test_endpoints_reject_users_without_vault_access(async_client, superus
             response = await getattr(async_client, method)(
                 f"/dwellers/{dweller_id}/{path}", params=params, headers=superuser_token_headers
             )
-            assert response.status_code == 403
+            assert response.status_code == 404
     backstory.assert_not_awaited()
     extend.assert_not_awaited()
     audio.assert_not_awaited()

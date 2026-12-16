@@ -9,10 +9,12 @@ from app.api.deps import get_current_active_user
 from app.core.enums import WorldEventStatus
 from app.core.game_config import game_config
 from app.models.user import User
+from app.models.vault import Vault
 from app.models.world_event import WorldEvent, WorldEventParticipation
 from app.schemas.user import UserCreate
 from app.schemas.world_event import WorldEventClaimRead, WorldEventRead
 from app.tests.factory.users import create_fake_user
+from app.utils.exceptions import ResourceNotFoundException
 from main import app
 
 REWARD = [{"reward_type": "caps", "amount": 50}]
@@ -103,8 +105,8 @@ async def test_foreign_vault_is_forbidden(async_client, async_session, vault) ->
         response = await async_client.get(f"/vaults/{vault.id}/world-event")
     finally:
         app.dependency_overrides.pop(get_current_active_user, None)
-    assert response.status_code == 403
-    assert response.json()["detail"] == "The user doesn't have enough privileges"
+    assert response.status_code == 404
+    assert response.json()["detail"] == str(ResourceNotFoundException(Vault, vault.id))
 
 
 async def test_no_event_yields_well_formed_empty_payload(async_client, owner, vault) -> None:

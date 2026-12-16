@@ -114,7 +114,7 @@ async def test_get_refuses_another_users_vault(async_client, owner, user_with_va
 
     response = await async_client.get(f"/petition/vault/{other_vault.id}")
 
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 async def test_rule_endpoint_returns_the_ruling(async_client, owner, vault, async_session) -> None:

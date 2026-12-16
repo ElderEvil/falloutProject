@@ -132,7 +132,7 @@ async def test_defence_preview_is_private_and_tracks_door_availability(
     async_client, owner, vault, user_with_vault, room, dweller, async_session
 ) -> None:
     _, other = user_with_vault
-    assert (await async_client.get(f"/vaults/{other.id}/envoy/defence")).status_code == 403
+    assert (await async_client.get(f"/vaults/{other.id}/envoy/defence")).status_code == 404
 
     room.name = "Vault Door"
     room.coordinate_x = room.coordinate_y = 0
@@ -827,7 +827,7 @@ async def test_raid_recon_requires_discovery_and_never_exposes_the_guard(
     _, target = user_with_vault
     _, slot = await _claim(async_session, vault, target)
     path = f"/vaults/{vault.id}/raids/{target.id}/recon"
-    assert (await async_client.get(f"/vaults/{target.id}/raids/{vault.id}/recon")).status_code == 403
+    assert (await async_client.get(f"/vaults/{target.id}/raids/{vault.id}/recon")).status_code == 404
     hidden = await async_client.get(path)
     assert hidden.status_code == 404
     assert hidden.json() == (await async_client.get(f"/vaults/{vault.id}/raids/{uuid4()}/recon")).json()

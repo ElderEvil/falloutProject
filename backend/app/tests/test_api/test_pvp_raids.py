@@ -96,7 +96,7 @@ async def test_the_list_is_participant_only(
 
     app.dependency_overrides[get_current_active_user] = lambda: defender_user
     denied = await async_client.get(f"/vaults/{vault.id}/raids?active_only=true")
-    assert denied.status_code == 403
+    assert denied.status_code == 404
     defender_view = await async_client.get(f"/vaults/{defender.id}/raids")
     active = await async_client.get(f"/vaults/{defender.id}/raids?active_only=true")
     assert active.json() == defender_view.json()

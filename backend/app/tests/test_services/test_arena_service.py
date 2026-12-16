@@ -1564,7 +1564,7 @@ async def test_skill_endpoint_authorizes_vault_and_queues_once(
     url = f"/arena/vault/{arena_room.vault_id}/rooms/{arena_room.id}/skill"
     payload = {"fighter_id": str(fighter_a.id)}
     forbidden = await async_client.post(url, json=payload, headers=normal_user_token_headers)
-    assert (forbidden.status_code, state.skill_charge[str(fighter_a.id)]) == (403, 100)
+    assert (forbidden.status_code, state.skill_charge[str(fighter_a.id)]) == (404, 100)
     accepted = await async_client.post(url, json=payload, headers=superuser_token_headers)
     assert accepted.status_code == 200
     assert accepted.json() == {"room_id": str(arena_room.id), "fighter_id": str(fighter_a.id)}

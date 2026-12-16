@@ -83,7 +83,7 @@ async def test_appoint_refuses_a_foreign_vault_and_an_unknown_dweller(
     assert unknown.status_code == 404
 
     forbidden = await async_client.post(f"/overseer/vault/{other_vault.id}", json={"dweller_id": str(stranger.id)})
-    assert forbidden.status_code == 403
+    assert forbidden.status_code == 404
 
 
 async def test_recall_clears_the_seat(async_client, owner, vault, async_session) -> None:

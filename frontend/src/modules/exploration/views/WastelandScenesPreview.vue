@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { useDevQuery } from '@/core/views/dev/useDevQuery'
 import { Button } from '@/core/components/ui/button'
 import { Switch } from '@/core/components/ui/switch'
 import {
@@ -16,7 +16,11 @@ import ExpeditionSiteModal from '../components/ExpeditionSiteModal.vue'
 import { useExpeditionSiteStore } from '../stores/expeditionSite'
 import { WASTELAND_SCENES, type WastelandSceneId } from '../models/wastelandScenes'
 
-const selectedScene = ref<WastelandSceneId>('desert_highway')
+const selectedScene = useDevQuery(
+  'scene',
+  Object.keys(WASTELAND_SCENES) as WastelandSceneId[],
+  'desert_highway'
+)
 const previewIsCombat = ref(false)
 const pairedEnemies = ref(false)
 const selectedPet = ref('none')
@@ -128,15 +132,8 @@ function selectScene(value: unknown): void {
 </script>
 
 <template>
-  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-4 font-mono text-theme-primary sm:py-8">
-    <header class="flex flex-col gap-3 border-b border-theme-primary/30 pb-4">
-      <RouterLink to="/dev" class="w-fit text-sm text-theme-primary underline underline-offset-4">
-        Back to development tools
-      </RouterLink>
-      <p class="text-xs uppercase tracking-widest text-theme-primary/70">
-        Vault-Tec expedition terminal
-      </p>
-      <h1 class="text-2xl font-bold">Wasteland scenes</h1>
+  <main class="flex max-w-4xl flex-col gap-6">
+    <header class="flex flex-col gap-3">
       <p class="max-w-2xl text-sm leading-relaxed text-theme-primary/80">
         One location for the whole encounter. The scene stays fixed while you play and review the
         result.

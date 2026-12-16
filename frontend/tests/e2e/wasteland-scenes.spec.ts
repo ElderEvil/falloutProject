@@ -247,7 +247,9 @@ test('the development menu links to the scene preview', async ({ page }) => {
   await page.route('**/api/v1/**', (route) => route.fulfill({ json: {} }))
   await blockStatic(page)
   await page.goto('/dev')
-  const previewLink = page.getByRole('link', { name: /Wasteland scenes/ })
+  const previewLink = page
+    .getByRole('navigation', { name: 'Art and motion pages' })
+    .getByRole('link', { name: /Wasteland scenes/ })
   await expect(previewLink).toHaveAttribute('href', '/dev/wasteland-scenes')
   await previewLink.click()
   await expect(page.getByRole('heading', { name: 'Wasteland scenes', exact: true })).toBeVisible()

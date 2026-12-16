@@ -702,7 +702,7 @@ class ArenaService:
         db_session: AsyncSession,
         seconds_passed: int,
     ) -> dict:
-        """Run one fight round for every fight-ready Arena room across all vaults.
+        """Run one fight round for every fight-ready Arena room across all vaults; idle rooms are not visited.
 
         Own fast cadence via the arena_tick actor, independent of the 60-second vault round. A cross-process advisory
         lock serializes execution: the loser of the race skips the tick.
@@ -710,7 +710,7 @@ class ArenaService:
         async with db_locks.hold_advisory_lock(db_session, "arena-tick") as acquired:
             if not acquired:
                 return self._locked_out()
-            rooms = await room_crud.get_arena_rooms(db_session)
+            rooms = await room_crud.get_arena_rooms_to_tick(db_session)
             result = await self._process_rooms(db_session, rooms, seconds_passed)
             # Drain deferred notifications only after the commit: they describe committed state.
             await db_session.commit()

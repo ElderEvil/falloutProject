@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.121.1 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** skip idle vaults and arena rooms in the 2-second fast ticks ([#1894](https://github.com/ElderEvil/falloutProject/issues/1894)) ca5be37
+
 ## 3.121.0 (2026-12-16)
 
 ### Features

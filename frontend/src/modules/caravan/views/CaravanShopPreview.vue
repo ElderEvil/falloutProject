@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import PageContentRail from '@/core/components/common/PageContentRail.vue'
-import PageHeader from '@/core/components/common/PageHeader.vue'
-import { Button } from '@/core/components/ui/button'
+import DevScenarioBar from '@/core/views/dev/DevScenarioBar.vue'
+import { useDevQuery } from '@/core/views/dev/useDevQuery'
 import CaravanShop from '../components/CaravanShop.vue'
 import type { CaravanState } from '../services/caravanService'
 
@@ -72,7 +71,11 @@ const scenarios = [
   { id: 'away', label: 'Away', state: away },
 ] as const
 
-const activeId = ref<'in_town' | 'away'>('in_town')
+const activeId = useDevQuery(
+  'scenario',
+  scenarios.map((scenario) => scenario.id),
+  'in_town'
+)
 const active = computed(
   () => scenarios.find((scenario) => scenario.id === activeId.value) ?? scenarios[0]
 )
@@ -85,38 +88,20 @@ function recordBuy(itemName: string, quantity: number): void {
 </script>
 
 <template>
-  <div class="relative min-h-screen bg-terminal-background font-mono text-terminal-green">
-    <PageContentRail class="flex flex-col gap-6">
-      <PageHeader
-        title="Caravan shop"
-        icon="mdi:truck-delivery"
-        subtitle="Preview only — fixtures, no server, no sales"
-      />
+  <div class="flex flex-col gap-6">
+    <p class="text-xs text-theme-primary/55">Fixtures only: no server, no sales.</p>
+    <DevScenarioBar v-model="activeId" label="Scenario" :options="scenarios" />
 
-      <div class="flex flex-wrap gap-2">
-        <Button
-          v-for="scenario in scenarios"
-          :key="scenario.id"
-          size="sm"
-          type="button"
-          :variant="activeId === scenario.id ? 'default' : 'outline'"
-          @click="activeId = scenario.id"
-        >
-          {{ scenario.label.toUpperCase() }}
-        </Button>
-      </div>
+    <CaravanShop :state="active.state" @buy="recordBuy" />
 
-      <CaravanShop :state="active.state" @buy="recordBuy" />
-
-      <div
-        v-if="receipts.length"
-        class="rounded border border-terminal-green/30 bg-surface-raised p-4"
-      >
-        <p class="text-xs font-bold tracking-[0.14em] text-terminal-green/50">RECEIPTS</p>
-        <p v-for="(receipt, index) in receipts" :key="index" class="text-sm text-terminal-green/80">
-          {{ receipt }}
-        </p>
-      </div>
-    </PageContentRail>
+    <div
+      v-if="receipts.length"
+      class="rounded border border-terminal-green/30 bg-surface-raised p-4"
+    >
+      <p class="text-xs font-bold tracking-[0.14em] text-terminal-green/50">RECEIPTS</p>
+      <p v-for="(receipt, index) in receipts" :key="index" class="text-sm text-terminal-green/80">
+        {{ receipt }}
+      </p>
+    </div>
   </div>
 </template>

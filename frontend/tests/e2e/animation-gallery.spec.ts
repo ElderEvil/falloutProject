@@ -6,7 +6,7 @@ test('inspects poses, edits playback order, and plays the shared rush animation'
   page,
 }) => {
   await page.goto('/dev/animation-gallery')
-  await expect(page.getByRole('heading', { name: 'Animation Gallery', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Animation gallery', exact: true })).toBeVisible()
   const success = page.getByRole('region', { name: 'Rush success', exact: true })
   const failure = page.getByRole('region', { name: 'Rush failure', exact: true })
   await expect(success.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
@@ -57,9 +57,12 @@ test('inspects poses, edits playback order, and plays the shared rush animation'
 test('links from the dev index and fits a phone viewport', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/dev/')
-  await page.getByRole('link', { name: /Animation gallery/ }).click()
+  await page
+    .getByRole('navigation', { name: 'Art and motion pages' })
+    .getByRole('link', { name: /Animation gallery/ })
+    .click()
   await expect(page).toHaveURL(/\/dev\/animation-gallery$/)
-  await expect(page.getByRole('heading', { name: 'Animation Gallery', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Animation gallery', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
@@ -100,22 +103,30 @@ test('plays each additional Vault Boy gesture once and holds its final pose', as
   }
 })
 
-test('dev index lists all menus without gallery cross-links', async ({ page }) => {
+test('dev index groups every page and each page links on through the shared nav', async ({
+  page,
+}) => {
   await page.goto('/dev/')
-  const menus = page.getByRole('navigation', { name: 'Development menus' })
-  await expect(menus.getByRole('link')).toHaveCount(4)
-  await expect(menus.getByRole('link', { name: /Wasteland scenes/ })).toHaveAttribute(
+  const art = page.getByRole('navigation', { name: 'Art and motion pages' })
+  await expect(art.getByRole('link', { name: /Wasteland scenes/ })).toHaveAttribute(
     'href',
     '/dev/wasteland-scenes'
   )
-  await expect(menus.getByRole('link', { name: /UI catalog/ })).toHaveAttribute(
-    'href',
-    '/dev/ui-catalog'
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Components pages' })
+      .getByRole('link', { name: /UI catalog/ })
+  ).toHaveAttribute('href', '/dev/ui-catalog')
+  await art.getByRole('link', { name: /Asset gallery/ }).click()
+  await expect(page.getByRole('heading', { name: 'Asset gallery', exact: true })).toBeVisible()
+
+  const shell = page.getByRole('navigation', { name: 'Development pages' })
+  await expect(shell.getByRole('link', { name: 'Asset gallery' })).toHaveAttribute(
+    'aria-current',
+    'page'
   )
-  await menus.getByRole('link', { name: /Asset gallery/ }).click()
-  await expect(page.getByRole('link', { name: /Animation gallery/ })).toHaveCount(0)
-  await page.goto('/dev/animation-gallery')
-  await expect(page.getByRole('link', { name: /Asset gallery/ })).toHaveCount(0)
+  await shell.getByRole('link', { name: 'Animation gallery' }).click()
+  await expect(page).toHaveURL(/\/dev\/animation-gallery$/)
 })
 
 for (const viewport of [

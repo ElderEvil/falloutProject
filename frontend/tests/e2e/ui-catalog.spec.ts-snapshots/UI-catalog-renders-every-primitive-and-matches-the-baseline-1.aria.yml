@@ -1,18 +1,36 @@
 - navigation "Main navigation":
   - link "Skip to main content":
     - /url: "#main-content"
-  - menubar:
-    - menuitem "Navigate to vaults list": Vaults
-  - link "Go to login page":
-    - /url: /login
-    - text: Login
-  - link "Go to registration page":
-    - /url: /register
-    - text: Register
+  - group "Vaults and current vault":
+    - link "Navigate to vaults list":
+      - /url: /
+      - text: Vaults
+  - group "Account and notifications":
+    - link "Login":
+      - /url: /login
+    - link "Register":
+      - /url: /register
 - main:
-  - heading "UI Catalog" [level=1]
+  - link "Dev tools":
+    - /url: /dev
+  - navigation "Development pages":
+    - link "UI catalog":
+      - /url: /dev/ui-catalog
+    - link "Animation gallery":
+      - /url: /dev/animation-gallery
+    - link "Asset gallery":
+      - /url: /dev/asset-gallery
+    - link "Wasteland scenes":
+      - /url: /dev/wasteland-scenes
+    - link "Map marker card":
+      - /url: /dev/map-marker-card
+    - link "Caravan shop":
+      - /url: /dev/caravan-shop
+  - status: "Backend: down Signed out"
+  - heading "UI catalog" [level=1]
+  - paragraph: Inspect components, theme tokens, and interaction states.
   - paragraph:
-    - text: Dev-only regression catalog for the shadcn-vue primitives in
+    - text: Regression catalog for the shadcn-vue primitives in
     - code: "@/core/components/ui"
     - text: ", captured by the Playwright visual net."
   - region "Button":
@@ -101,10 +119,12 @@
     - progressbar "Success tone"
     - text: Dynamic fill
     - progressbar "Dynamic fill"
+    - text: Gradient fill
+    - progressbar "Gradient fill"
     - text: Segmented
     - progressbar "Segmented progress"
     - text: Radiation
-    - progressbar
+    - progressbar "Health with radiation"
   - region "Skeleton":
     - heading "Skeleton" [level=2]
   - region "Tooltip":
@@ -163,6 +183,11 @@
   - button "Close"
 - text: Tooltip on top
 - img
+- tooltip "Tooltip on top"
 - text: Tooltip on bottom
 - img
-- text: Tooltip on left Tooltip on right
+- tooltip "Tooltip on bottom"
+- text: Tooltip on left
+- tooltip "Tooltip on left"
+- text: Tooltip on right
+- tooltip "Tooltip on right"

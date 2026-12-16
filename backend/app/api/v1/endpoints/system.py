@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter
 
-from app.api.deps import CurrentSuperuser, DBSession, OptionalCurrentUser
+from app.api.deps import CurrentSuperuser, DBSession
 from app.core.config import settings
 from app.core.game_config import game_config
 from app.schemas.console import ConsoleManifest, ConsoleRequest, ConsoleResult
@@ -69,13 +69,9 @@ async def get_latest_changelog() -> ChangelogEntry:
 
 
 @router.get("/features", response_model=FeaturesResponse)
-async def get_features(user: OptionalCurrentUser) -> FeaturesResponse:
-    """Get the feature switches clients use to hide what is switched off.
-
-    Anonymous callers see every switched-off flag as false, so an unreleased system is
-    indistinguishable from one that does not exist; a signed-in caller gets the live matrix.
-    """
-    features = FeaturesResponse(
+async def get_features() -> FeaturesResponse:
+    """Get the feature switches clients use to hide what is switched off."""
+    return FeaturesResponse(
         race_mechanics=game_config.features.race_mechanics,
         faction_mechanics=game_config.features.faction_mechanics,
         world_events=game_config.features.world_events,
@@ -83,6 +79,3 @@ async def get_features(user: OptionalCurrentUser) -> FeaturesResponse:
         combat_zone=game_config.combat_zone.enabled,
         dweller_room_seeking=game_config.features.dweller_room_seeking,
     )
-    if user is not None:
-        return features
-    return features.model_copy(update={name: False for name, enabled in features.model_dump().items() if not enabled})

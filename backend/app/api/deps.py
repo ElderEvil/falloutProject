@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import InvalidTokenError as JWTError
 from redis.asyncio import Redis
@@ -75,29 +75,6 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
-
-
-async def get_optional_current_user(
-    db_session: DBSession,
-    authorization: Annotated[str | None, Header()] = None,
-) -> User | None:
-    """Return the caller when a usable bearer token is present; anonymous when absent or invalid.
-
-    The header is parsed here instead of through an OAuth2 dependency on purpose: a security
-    scheme in the dependency tree would document the route as token-protected, and these routes
-    must stay in the unsecured allowlist because pre-login clients call them.
-    """
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        return None
-    try:
-        return await get_current_user(db_session, token)
-    except HTTPException:
-        # This dependency only decides how much to reveal; a stale token means anonymous, not a 401.
-        return None
-
-
-OptionalCurrentUser = Annotated[User | None, Depends(get_optional_current_user)]
 
 
 async def get_stream_user(

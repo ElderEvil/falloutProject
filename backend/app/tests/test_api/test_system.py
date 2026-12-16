@@ -37,11 +37,7 @@ class TestChangelogEndpoint:
 
 @pytest.mark.asyncio
 class TestFeaturesEndpoint:
-    async def test_anonymous_callers_do_not_see_switched_off_features(self, async_client) -> None:
-        """Before sign-in every disabled switch reads false, so an unreleased one is not advertised.
-
-        The response keeps the full shape: clients parse all five keys unconditionally.
-        """
+    async def test_get_features_reports_current_switches(self, async_client) -> None:
         response = await async_client.get("/system/features")
         assert response.status_code == 200
         assert response.json() == {
@@ -53,23 +49,8 @@ class TestFeaturesEndpoint:
             "dweller_room_seeking": False,
         }
 
-    async def test_signed_in_callers_receive_the_full_matrix(self, async_client, normal_user_token_headers) -> None:
-        response = await async_client.get("/system/features", headers=normal_user_token_headers)
-        assert response.status_code == 200
-        assert response.json() == {
-            "race_mechanics": True,
-            "faction_mechanics": False,
-            "world_events": False,
-            "vault_diplomacy": False,
-            "combat_zone": False,
-        }
-
-    async def test_get_features_follows_switch_changes(
-        self, async_client, normal_user_token_headers, monkeypatch
-    ) -> None:
+    async def test_get_features_follows_switch_changes(self, async_client, monkeypatch) -> None:
         monkeypatch.setattr(game_config.features, "faction_mechanics", True)
-        response = await async_client.get("/system/features", headers=normal_user_token_headers)
+        response = await async_client.get("/system/features")
         assert response.status_code == 200
         assert response.json()["faction_mechanics"] is True
-        anonymous = await async_client.get("/system/features")
-        assert anonymous.json()["faction_mechanics"] is True

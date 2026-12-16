@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.129.1 (2026-12-16)
+
+### Bug Fixes
+
+* **dwellers:** living vault: lift walks land on the floor, and the vault door opens slowly ([#1923](https://github.com/ElderEvil/falloutProject/issues/1923)) d79878a
+
 ## 3.129.0 (2026-12-16)
 
 ### Features

@@ -3,12 +3,13 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue/offline'
 import { apiGet } from '@/core/utils/api'
-import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useLocalStorage } from '@vueuse/core'
 import { useDevPages } from './useDevPages'
 
 const route = useRoute()
 const pages = useDevPages()
-const auth = useAuthStore()
+// Core cannot reach the auth module; the stored token is the same signal the asset gallery reads.
+const token = useLocalStorage<string | null>('token', null)
 const current = computed(() =>
   typeof route.meta.devTitle === 'string'
     ? { title: route.meta.devTitle, description: String(route.meta.devDescription) }
@@ -48,7 +49,7 @@ onMounted(() => {
         </nav>
         <p class="ml-auto flex gap-3 text-xs text-theme-primary/70" role="status">
           <span :class="{ 'text-danger': backend === 'down' }">Backend: {{ backend }}</span>
-          <span>{{ auth.isAuthenticated ? 'Signed in' : 'Signed out' }}</span>
+          <span>{{ token ? 'Signed in' : 'Signed out' }}</span>
         </p>
       </div>
       <div v-if="current" class="space-y-1">

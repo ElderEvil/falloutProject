@@ -94,6 +94,7 @@ describe('RoomMenuItem', () => {
     const item = wrapper.get('li')
 
     expect(wrapper.text()).toContain('Need 175 more caps')
+    expect(wrapper.text()).toContain('Sell stored items or destroy a room for a refund')
     await item.trigger('click')
     await item.trigger('keydown', { key: 'Enter' })
 
@@ -107,6 +108,7 @@ describe('RoomMenuItem', () => {
     const item = wrapper.get('li')
 
     expect(wrapper.text()).not.toContain('more caps')
+    expect(wrapper.text()).not.toContain('Sell stored items')
     await item.trigger('click')
     await item.trigger('keydown', { key: 'Enter' })
 

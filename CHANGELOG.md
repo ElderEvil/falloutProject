@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.127.0 (2026-12-16)
+
+### Features
+
+* **dwellers:** living vault: dwellers walk the vault as full, correctly sized figures ([#1919](https://github.com/ElderEvil/falloutProject/issues/1919)) 4cd1e89
+
 ## 3.126.0 (2026-12-16)
 
 ### Features

@@ -494,6 +494,16 @@ describe('NotificationBell SSE watcher null-safety', () => {
       'Megaton is ready to be cleared again.',
       'mdi:map-marker-check',
     ],
+    [
+      'world_event_started',
+      'Week of the Raider begins',
+      'Week of the Raider begins. Raiders carry their haul with them.',
+    ],
+    [
+      'world_event_completed',
+      'Week of the Raider is over',
+      'Week of the Raider is over: the shared bounty paid your vault 200 caps.',
+    ],
     ['objective_completed', 'Objective Complete', 'Objective complete: Scrap 1 Baseball bat'],
     ['objectives_refreshed', 'Objective Complete', 'Objective complete: Scrap 1 Baseball bat'],
     [

@@ -5596,31 +5596,11 @@ export interface paths {
         };
         /**
          * Get World Event
-         * @description Return global progress plus this vault's contribution and claim eligibility.
+         * @description Return the running week, the shared bounty, this vault's standing and next week.
          */
         get: operations["get_world_event_api_v1_vaults__vault_id__world_event_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/world-event/claim": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Claim World Event
-         * @description Pay the completed event's reward list to a qualifying vault exactly once.
-         */
-        post: operations["claim_world_event_api_v1_vaults__vault_id__world_event_claim_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10905,7 +10885,7 @@ export interface components {
          * @description Types of notifications
          * @enum {string}
          */
-        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "petition_opened" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed";
+        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "petition_opened" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed" | "world_event_started";
         /** OAuthHandoffRequest */
         OAuthHandoffRequest: {
             /** Code */
@@ -14555,31 +14535,10 @@ export interface components {
             storage_id?: string | null;
         };
         /**
-         * WorldEventClaimRead
-         * @description Outcome of a successful one-time claim.
-         */
-        WorldEventClaimRead: {
-            /**
-             * Event Id
-             * Format: uuid
-             */
-            event_id: string;
-            /**
-             * Claimed
-             * @default true
-             */
-            claimed: boolean;
-            /**
-             * Contribution
-             * @default 0
-             */
-            contribution: number;
-        };
-        /**
          * WorldEventRead
-         * @description Current (or latest) event plus this vault's standing.
+         * @description Current (or latest) week plus this vault's standing.
          *
-         *     Every event field is optional so an empty table yields a valid body instead of an error.
+         *     Every field is optional so an empty table yields a valid body instead of an error.
          */
         WorldEventRead: {
             /** Event Id */
@@ -14590,6 +14549,12 @@ export interface components {
             title?: string | null;
             /** Description */
             description?: string | null;
+            /** Bane */
+            bane?: string | null;
+            /** Boon */
+            boon?: string | null;
+            /** Bounty Label */
+            bounty_label?: string | null;
             /**
              * Target Amount
              * @default 0
@@ -14610,27 +14575,18 @@ export interface components {
              * @default 0
              */
             contribution: number;
-            /**
-             * Personal Min
-             * @default 0
-             */
-            personal_min: number;
-            /**
-             * Can Claim
-             * @default false
-             */
-            can_claim: boolean;
             status?: components["schemas"]["WorldEventStatus"] | null;
             /** Starts At */
             starts_at?: string | null;
             /** Ends At */
             ends_at?: string | null;
-            /** Extended At */
-            extended_at?: string | null;
             /** Reward */
             reward?: {
                 [key: string]: unknown;
             }[];
+            /** Paid Caps */
+            paid_caps?: number | null;
+            next_week?: components["schemas"]["WorldWeekTeaser"] | null;
         };
         /**
          * WorldEventStatus
@@ -14707,6 +14663,18 @@ export interface components {
             /** Slots */
             slots: components["schemas"]["WorldSlotRead"][];
             roads?: components["schemas"]["WorldRoadsRead"] | null;
+        };
+        /**
+         * WorldWeekTeaser
+         * @description Next week, named in advance.
+         */
+        WorldWeekTeaser: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Starts At */
+            starts_at?: string | null;
         };
     };
     responses: never;
@@ -23347,37 +23315,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorldEventRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    claim_world_event_api_v1_vaults__vault_id__world_event_claim_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorldEventClaimRead"];
                 };
             };
             /** @description Validation Error */

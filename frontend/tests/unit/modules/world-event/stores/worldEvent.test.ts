@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { setActivePinia, createPinia } from 'pinia'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { worldEventService } from '@/modules/world-event/services/worldEventService'
-import { ALREADY_CLAIMED, useWorldEventStore } from '@/modules/world-event/stores/worldEvent'
+import { useWorldEventStore } from '@/modules/world-event/stores/worldEvent'
 
 vi.mock('@/core/utils/errorHandler', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/core/utils/errorHandler')>()),
@@ -10,19 +10,8 @@ vi.mock('@/core/utils/errorHandler', async (importOriginal) => ({
 }))
 
 vi.mock('@/modules/world-event/services/worldEventService', () => ({
-  worldEventService: { getEvent: vi.fn(), claim: vi.fn() },
+  worldEventService: { getEvent: vi.fn() },
 }))
-
-const state = {
-  event_id: 'e1',
-  title: 'Signal Boost',
-  target_amount: 1000,
-  progress_amount: 900,
-  participant_count: 4,
-  contribution: 250,
-  personal_min: 100,
-  can_claim: true,
-}
 
 describe('world event store', () => {
   beforeEach(() => {
@@ -30,31 +19,28 @@ describe('world event store', () => {
     vi.clearAllMocks()
   })
 
-  it('claim success closes the claim and records the paid contribution', async () => {
-    vi.mocked(worldEventService.getEvent).mockResolvedValue(state)
-    vi.mocked(worldEventService.claim).mockResolvedValue({
+  it('builds the bounty ladder from the tiered reward and marks the reached tiers', async () => {
+    vi.mocked(worldEventService.getEvent).mockResolvedValue({
       event_id: 'e1',
-      claimed: true,
-      contribution: 250,
-      rewards: [],
+      target_amount: 8,
+      progress_amount: 4,
+      participant_count: 2,
+      contribution: 1,
+      reward: [
+        { at: 2, reward_type: 'caps', amount: 100 },
+        { at: 4, reward_type: 'caps', amount: 200 },
+        { at: 8, reward_type: 'caps', amount: 400 },
+      ],
     })
     const store = useWorldEventStore()
     await store.load('v1')
 
-    expect(await store.claim('v1')).toBe(true)
-    expect(store.claimed).toBe(true)
-    expect(store.event?.can_claim).toBe(false)
-  })
-
-  it('surfaces a friendly message on 409 without throwing', async () => {
-    vi.mocked(worldEventService.claim).mockRejectedValue(
-      Object.assign(new Error('Conflict'), { status: 409 })
-    )
-    const store = useWorldEventStore()
-
-    await expect(store.claim('v1')).resolves.toBe(false)
-    expect(store.claimError).toBe(ALREADY_CLAIMED)
-    expect(handleStoreError).not.toHaveBeenCalled()
+    expect(store.progressPercent).toBe(50)
+    expect(store.tiers).toEqual([
+      { at: 2, caps: 100, reached: true },
+      { at: 4, caps: 200, reached: true },
+      { at: 8, caps: 400, reached: false },
+    ])
   })
 
   it('keeps a failed background poll silent', async () => {
@@ -63,5 +49,21 @@ describe('world event store', () => {
 
     await expect(store.load('v1', { silent: true })).resolves.toBeUndefined()
     expect(handleStoreError).not.toHaveBeenCalled()
+  })
+
+  it('drops a slow response for a vault the player already left', async () => {
+    let resolveA: (value: unknown) => void = () => {}
+    vi.mocked(worldEventService.getEvent)
+      .mockReturnValueOnce(new Promise((resolve) => (resolveA = resolve)) as never)
+      .mockResolvedValueOnce({ event_id: 'e1', contribution: 7 } as never)
+    const store = useWorldEventStore()
+
+    const first = store.load('vault-a')
+    await store.load('vault-b')
+    resolveA({ event_id: 'e1', contribution: 1 })
+    await first
+
+    expect(store.vaultId).toBe('vault-b')
+    expect(store.event?.contribution).toBe(7)
   })
 })

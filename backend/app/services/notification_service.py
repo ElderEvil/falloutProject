@@ -653,10 +653,10 @@ class NotificationService:
         *,
         event_id: UUID,
         event_title: str,
-        reward_summary: str,
+        caps: int,
         commit: bool = False,
     ):
-        """Notify the owner that the event finished and rewards are claimable.
+        """Tell the owner the week is over and what its bounty paid.
 
         commit=False: raised inside the lifecycle actor's transaction, which delivers after its commit.
         """
@@ -666,13 +666,33 @@ class NotificationService:
             vault_id=vault_id,
             notification_type=NotificationType.WORLD_EVENT_COMPLETED,
             priority=NotificationPriority.HIGH,
-            title=f"{event_title} Complete",
-            message=f"Rewards are ready to claim: {reward_summary}.",
-            meta_data={
-                "event_id": str(event_id),
-                "vault_id": str(vault_id),
-                "reward_summary": reward_summary,
-            },
+            title=f"{event_title} is over",
+            message=f"{event_title} is over: the shared bounty paid your vault {caps} caps.",
+            meta_data={"event_id": str(event_id), "vault_id": str(vault_id), "caps": caps},
+            commit=commit,
+        )
+
+    @staticmethod
+    async def notify_world_event_started(
+        db: AsyncSession,
+        user_id: UUID,
+        vault_id: UUID,
+        *,
+        event_id: UUID,
+        event_title: str,
+        boon: str,
+        commit: bool = False,
+    ):
+        """Announce a new week; staged inside the lifecycle actor's transaction like completion."""
+        return await NotificationService.create_and_send(
+            db,
+            user_id=user_id,
+            vault_id=vault_id,
+            notification_type=NotificationType.WORLD_EVENT_STARTED,
+            priority=NotificationPriority.NORMAL,
+            title=f"{event_title} begins",
+            message=f"{event_title} begins. {boon}",
+            meta_data={"event_id": str(event_id), "vault_id": str(vault_id)},
             commit=commit,
         )
 

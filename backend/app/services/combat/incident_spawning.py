@@ -2,6 +2,7 @@
 
 import logging
 import random
+from collections.abc import Mapping
 from datetime import timedelta
 from uuid import UUID
 
@@ -89,10 +90,16 @@ async def should_spawn_incident(
     return random.random() < spawn_chance
 
 
-def roll_incident_type(population: int, mode: str) -> IncidentType:
-    """Pick a spawn type from the balance weights this population and mode qualify for."""
+def roll_incident_type(
+    population: int, mode: str, multipliers: Mapping[IncidentType, float] | None = None
+) -> IncidentType:
+    """Pick a spawn type from the balance weights this population and mode qualify for.
+
+    A world week's multipliers only reshape that mix: a threat the vault is too small for stays out.
+    """
     weights = game_config.incident.get_spawn_weights(population, mode)
-    return random.choices(list(weights), weights=list(weights.values()), k=1)[0]
+    scaled = [weight * (multipliers or {}).get(incident_type, 1) for incident_type, weight in weights.items()]
+    return random.choices(list(weights), weights=scaled, k=1)[0]
 
 
 async def spawn_incident(
@@ -136,8 +143,11 @@ async def spawn_incident(
         if active_types:
             incident_type = next(iter(active_types))
         else:
+            from app.services.world_event_service import world_event_service
+
             population = await crud_dweller.count_living_in_vault(db_session, vault_id)
-            incident_type = roll_incident_type(population, vault.vault_mode)
+            week = await world_event_service.active_week(db_session)
+            incident_type = roll_incident_type(population, vault.vault_mode, week.spawn_multipliers if week else None)
 
     # If type specified but vault has different type, don't spawn
     if active_types and incident_type not in active_types:

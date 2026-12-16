@@ -1,11 +1,13 @@
 """Incident round engine: defender-less outcomes, damage, victory, and XP."""
 
 import logging
+import random
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import HazardTeam, IncidentObjective, IncidentStatus, IncidentType
+from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.crud.dweller import dweller as crud_dweller
 from app.crud.user_profile import profile_crud
@@ -23,6 +25,7 @@ from app.services.notification_service import notification_service
 from app.utils.combat import combat_power
 from app.utils.damage_reductions import damage_reductions
 from app.utils.radiation import apply_radiation_gain
+from app.utils.reward_delivery import defer_reward_delivery
 from app.utils.state_exposure import expose_to_dose
 from app.utils.time import utcnow
 
@@ -173,16 +176,28 @@ async def resolve_victory(db_session: AsyncSession, incident: Incident, dwellers
     from app.crud import storage as crud_storage
     from app.services.loot_overflow_service import loot_overflow_service
     from app.services.rewards import items
+    from app.services.rewards.pet_carrier import PET_CARRIER_ITEM_TYPE, PET_CARRIER_NAME
+    from app.services.world_event_service import world_event_service
     from app.utils.exceptions import ResourceConflictException
 
-    incident.loot = incident_math.generate_loot(incident.difficulty, incident.type)
+    week = await world_event_service.active_week(db_session)
+    boosted = week is not None and week.win_type == incident.type
+    win_caps, win_xp = (week.win_caps, week.win_xp) if week is not None and boosted else (1, 1)
+    loot = incident_math.generate_loot(incident.difficulty, incident.type)
+    loot["caps"] = round(loot["caps"] * win_caps)
+    found_pet = week is not None and random.random() < week.pet_carrier_chance
+    if found_pet:
+        loot["items"].append({"item_type": PET_CARRIER_ITEM_TYPE, "name": PET_CARRIER_NAME, "rarity": "common"})
+    incident.loot = loot
     incident.resolve(success=True)
 
     # Credit inside this round's transaction so counter and resolution commit together; process_incident
     # only calls this for ACTIVE/SPREADING incidents, which is what makes it credit once.
-    from app.services.world_event_service import world_event_service
-
-    await world_event_service.record_contribution(db_session, incident.vault_id, 1, kind="incident")
+    await world_event_service.record_contribution(
+        db_session, incident.vault_id, 1, kind="incident", incident_type=incident.type
+    )
+    if found_pet:
+        await world_event_service.record_contribution(db_session, incident.vault_id, 1, kind="pet_carrier")
 
     vault = await vault_crud.get(db_session, incident.vault_id)
     if vault is not None:
@@ -194,15 +209,17 @@ async def resolve_victory(db_session: AsyncSession, incident: Incident, dwellers
     granted, held = loot_overflow_service.grant_or_hold(incident.loot.get("items", []), available_space)
 
     stored_items: list[dict] = []
-    for item in granted:
-        try:
-            await items.grant_item(db_session, incident.vault_id, item)
-        except ResourceConflictException:
-            # A full vault must not turn a win into a stuck incident: the fight still resolves and the item waits for
-            # a take/sell decision.
-            held.append(item)
-            continue
-        stored_items.append(item)
+    # Deferred: the items ride the round's single commit, and process_incident announces them after it.
+    async with defer_reward_delivery(db_session):
+        for item in granted:
+            try:
+                await items.grant_item(db_session, incident.vault_id, item)
+            except ResourceConflictException:
+                # A full vault must not turn a win into a stuck incident: the fight still resolves and the item
+                # waits for a take/sell decision.
+                held.append(item)
+                continue
+            stored_items.append(item)
     incident.loot = {**incident.loot, "items": stored_items}
     incident.unclaimed_loot = held
     if held:
@@ -213,7 +230,7 @@ async def resolve_victory(db_session: AsyncSession, incident: Incident, dwellers
             f"Storage full — {len(held)} item(s) held for your decision.",
         )
 
-    experience_earned = await award_combat_xp(db_session, incident, dwellers)
+    experience_earned = await award_combat_xp(db_session, incident, dwellers, win_xp)
     incident.loot = {**incident.loot, "experience": experience_earned}
 
     logger.info(f"Incident {incident.id} resolved successfully! Loot: {incident.loot}")
@@ -372,6 +389,12 @@ async def process_incident(db_session: AsyncSession, incident: Incident, seconds
     await leveling_service.deliver_deferred_level_ups(db_session)
 
     if resolved:
+        for item in (incident.loot or {}).get("items", []):
+            await event_bus.emit(
+                GameEvent.ITEM_COLLECTED,
+                incident.vault_id,
+                {"item_type": item["item_type"], "amount": item.get("quantity", 1)},
+            )
         experience_earned = (incident.loot or {}).get("experience", 0)
         await incident_publishing.notify_resolution(
             db_session, incident, success=True, caps_earned=caps_earned, experience_earned=experience_earned
@@ -396,8 +419,10 @@ async def process_incident(db_session: AsyncSession, incident: Incident, seconds
     )
 
 
-async def award_combat_xp(db_session: AsyncSession, incident: Incident, dwellers: list[Dweller]) -> int:
-    """Award experience to dwellers who participated in combat."""
+async def award_combat_xp(
+    db_session: AsyncSession, incident: Incident, dwellers: list[Dweller], multiplier: float = 1
+) -> int:
+    """Award experience to dwellers who participated in combat; a world week may multiply it."""
 
     if not dwellers:
         return 0
@@ -414,7 +439,7 @@ async def award_combat_xp(db_session: AsyncSession, incident: Incident, dwellers
         base_xp = int(base_xp * game_config.combat.perfect_bonus_multiplier)
 
     # Distribute XP among participants
-    xp_per_dweller = base_xp // len(dwellers)
+    xp_per_dweller = round(base_xp * multiplier) // len(dwellers)
 
     for dweller in dwellers:
         dweller.experience = max(0, dweller.experience + xp_per_dweller)

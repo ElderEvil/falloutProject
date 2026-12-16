@@ -31,6 +31,7 @@ from app.models.room import Room
 from app.models.vault import Vault
 from app.models.world_location import DwellerLocation
 from app.options.pet_modifiers import PET_EFFECT_BY_NAME
+from app.options.races import RaceOption
 from app.schemas.dweller import (
     DwellerCreate,
     DwellerCreateCommonOverride,
@@ -830,6 +831,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         obj_in: DwellerCreateCommonOverride | None = None,
         seed: int | None = None,
         rarity: RarityEnum = RarityEnum.COMMON,
+        race: RaceOption | None = None,
     ) -> dict[str, Any]:
         """Build the random-dweller payload (template reservation included) for the caller to persist.
 
@@ -853,7 +855,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             # The named pool is finite and per-vault: an exhausted legendary set downgrades to a
             # generic rare rather than a common, so the achieved tier is never a silent downgrade.
             rarity = RarityEnum.RARE if rarity is RarityEnum.LEGENDARY else RarityEnum.COMMON
-        dweller_data = create_random_common_dweller(gender=gender, seed=seed, rarity=rarity)
+        dweller_data = create_random_common_dweller(gender=gender, seed=seed, rarity=rarity, race=race)
         if obj_in:
             new_dweller_data = obj_in.model_dump(exclude_unset=True, exclude={"gender"})
             if stat := new_dweller_data.get("special_boost"):

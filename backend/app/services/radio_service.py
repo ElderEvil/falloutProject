@@ -433,12 +433,16 @@ class RadioService:
         if dweller is None:
             if recruit_gender is not None:
                 override = (override or DwellerCreateCommonOverride()).model_copy(update={"gender": recruit_gender})
+            from app.services.world_event_service import world_event_service
+
             rarity = pick_recruit_rarity(best_tier)
+            week = await world_event_service.active_week(db_session)
             dweller = await dweller_service.create_random_dweller(
                 db_session=db_session,
                 obj_in=override,
                 vault_id=vault_id,
                 rarity=rarity,
+                race=week.recruit_race if week and random.random() < week.recruit_chance else None,
             )
 
         logger.info(

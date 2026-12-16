@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.121.4 (2026-12-16)
+
+### Bug Fixes
+
+* **exploration:** default a legacy NULL trail to an empty list ([#1895](https://github.com/ElderEvil/falloutProject/issues/1895)) 4e66c16, closes #1893
+* **rooms:** point a player short on caps at selling and demolition ([#1892](https://github.com/ElderEvil/falloutProject/issues/1892)) 497f003
+
 ## 3.121.3 (2026-12-16)
 
 ### Performance Improvements

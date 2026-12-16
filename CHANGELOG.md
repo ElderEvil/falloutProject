@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.125.0 (2026-12-16)
+
+### Features
+
+* **vault:** living-vault prototype: dwellers wander their rooms and walk to a new one ([#1917](https://github.com/ElderEvil/falloutProject/issues/1917)) 06f79a2
+
 ## 3.124.0 (2026-12-16)
 
 ### Features

@@ -12,6 +12,7 @@ import { travelRoute } from '../utils/travelRoute'
 
 interface Placed {
   id: string
+  status?: string
   room_id?: string | null
 }
 
@@ -27,6 +28,9 @@ export const vaultMotion: InjectionKey<{
   speed: Ref<number>
 }> = Symbol('vaultMotion')
 
+const outside = Symbol('wasteland')
+const roomBox = (avatar: HTMLElement | null) =>
+  avatar?.closest('.room-content, section')?.getBoundingClientRect()
 const avatarOf = (id: string) => document.querySelector<HTMLElement>(`[data-dweller-id="${id}"]`)
 
 export function useDwellerTravel(
@@ -67,37 +71,84 @@ export function useDwellerTravel(
 
   // Measure before Vue moves the avatar, then locate the new room after the patch.
   watch(
-    () => new Map(roster.value.map((d) => [d.id, d.room_id])),
-    (rooms, before) => {
-      if (!enabled.value) return
+    () => new Map(roster.value.map((d) => [d.id, d.status === 'exploring' ? outside : d.room_id])),
+    (rooms, before, cleanup) => {
+      if (!enabled.value || typeof HTMLElement.prototype.animate !== 'function') return
+      let stale = false
+      cleanup(() => {
+        stale = true
+      })
       for (const [id, was] of before) {
         const room = rooms.get(id)
         if (room === was) continue
         walks.get(id)?.()
+        if (!rooms.has(id)) continue
+        const leaving = room === outside
+        const returning = was === outside
+        if (!leaving && !returning && (!room || !was)) continue
+        const door =
+          leaving || returning ? document.querySelector<HTMLElement>('[data-vault-door]') : null
+        if ((leaving || returning) && !door) continue
         const from = avatarOf(id)
-        if (!from || !room || !was || typeof from.animate !== 'function') continue
-        const start = from.getBoundingClientRect()
-        const ghost = inertCopy(from)
+        const source = from ?? document.querySelector<HTMLElement>(`[data-explorer="${id}"]`)
+        const ghost = source && inertCopy(source)
+        const startBox = from?.getBoundingClientRect()
+        const sourceRoom = roomBox(from)
         void nextTick(() => {
+          if (stale || !enabled.value) return
           const to = avatarOf(id)
-          if (enabled.value && to) walk(id, ghost, start, to)
+          const copy =
+            ghost ??
+            (leaving &&
+              document.querySelector<HTMLElement>(`[data-explorer="${id}"]`)?.cloneNode(true))
+          if (!(copy instanceof HTMLElement) || (!to && !door)) return
+          const threshold = door?.getBoundingClientRect()
+          // An unassigned explorer crosses just the door chamber.
+          const inner =
+            threshold &&
+            new DOMRect(threshold.right + 50, threshold.top, threshold.width, threshold.height)
+          const start = startBox ?? (returning ? threshold : inner)
+          const end = to?.getBoundingClientRect() ?? (leaving ? threshold : inner)
+          if (!start || !end) return
+          walk(id, copy, start, end, to, door, leaving, sourceRoom)
         })
       }
     }
   )
 
-  function walk(id: string, ghost: HTMLElement, start: DOMRect, to: HTMLElement) {
-    const end = to.getBoundingClientRect()
+  function walk(
+    id: string,
+    ghost: HTMLElement,
+    start: DOMRect,
+    end: DOMRect,
+    to: HTMLElement | null,
+    door: HTMLElement | null,
+    leaving: boolean,
+    sourceRoom?: DOMRect
+  ) {
     const shaft = document.querySelector('[data-shaft]')?.getBoundingClientRect()
-    const { points, duration } = travelRoute(
+    const route = travelRoute(
       start,
       end,
       shaft ? shaft.left + shaft.width / 2 : start.left + start.width / 2
     )
+    // Reserve time at the threshold for the cog to roll clear and reseal.
+    const duration = door ? Math.min(4000, route.duration + 400) : route.duration
+    const hold = door ? Math.min(0.3, 350 / duration) : 0
+    const points = route.points.map((point) => ({
+      ...point,
+      offset: point.offset * (1 - hold) + (leaving ? 0 : hold),
+    }))
     const origin = points[0]
-    const anchor = to.getAttribute('data-onboarding')
-    to.removeAttribute('data-onboarding')
-    to.style.visibility = 'hidden'
+    const anchor = to?.getAttribute('data-onboarding')
+    if (to) {
+      to.removeAttribute('data-onboarding')
+      to.style.visibility = 'hidden'
+    }
+    ghost.removeAttribute('data-explorer')
+    ghost.classList.remove('invisible')
+    ghost.classList.add('dweller-avatar')
+    ghost.setAttribute('inert', '')
     Object.assign(ghost.style, {
       position: 'fixed',
       left: `${start.left}px`,
@@ -110,7 +161,23 @@ export function useDwellerTravel(
       animation: 'none',
       translate: 'none',
     })
-    document.body.append(ghost)
+    const corridor = document.createElement('div')
+    corridor.className = 'pointer-events-none fixed inset-0 z-[60]'
+    // A static mask leaves a narrow jamb at each crossed wall. Only the portrait moves.
+    const walls = [sourceRoom, roomBox(to)].flatMap((box, i) => {
+      if (!box) return []
+      const next = i ? points.at(-2)! : points[1]
+      const x = next.x < box.left ? box.left : box.right
+      return [cutout(x - 1, box.top, x + 1, box.bottom)]
+    })
+    if (door) {
+      const edge = door.getBoundingClientRect()
+      walls.push(cutout(edge.left - 24, edge.top - 6, edge.right, edge.bottom + 6))
+    }
+    if (walls.length)
+      corridor.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${walls.join(',')})`
+    corridor.append(ghost)
+    document.body.append(corridor)
     const path = controls.debug?.value ? drawRoute(points) : null
     const active: Animation[] = []
     function play(node: Element, frames: Keyframe[]) {
@@ -129,16 +196,29 @@ export function useDwellerTravel(
         points.map(({ offset, face }) => ({ offset, scale: `${face} 1`, easing: 'steps(1, end)' }))
       )
     }
+    const cog = door?.querySelector('svg')
+    if (cog) {
+      const opening = Math.min(0.45, 600 / duration)
+      const open = 'translateX(-85%) rotate(-135deg)'
+      const peak = leaving ? 1 - hold : hold
+      play(cog, [
+        { offset: Math.max(0, peak - opening), transform: 'none' },
+        { offset: peak, transform: open },
+        { offset: Math.min(1, peak + opening), transform: 'none' },
+      ])
+    }
     const trip = play(
       ghost,
-      points.map(({ x, y, offset, ride }) => ({
-        offset,
-        transform: `translate(${x - origin.x}px, ${y - origin.y}px)`,
-        easing: ride ? 'ease-in-out' : 'linear',
-      }))
+      (leaving ? [...points, { ...points.at(-1)!, offset: 1 }] : points).map(
+        ({ x, y, offset, ride }) => ({
+          offset,
+          transform: `translate(${x - origin.x}px, ${y - origin.y}px)`,
+          easing: ride ? 'ease-in-out' : 'linear',
+        })
+      )
     )
     const observer = new MutationObserver(() => {
-      if (!to.isConnected) stop()
+      if (!(to ?? door)?.isConnected) stop()
     })
     observer.observe(document.body, { childList: true, subtree: true })
     function stop() {
@@ -150,9 +230,10 @@ export function useDwellerTravel(
         animation.cancel()
       }
       path?.remove()
-      ghost.remove()
+      corridor.remove()
+      if (!to) return
       to.style.visibility = ''
-      if (anchor !== null) to.setAttribute('data-onboarding', anchor)
+      if (anchor != null) to.setAttribute('data-onboarding', anchor)
     }
     walks.set(id, stop)
     void trip.finished.then(stop, stop)
@@ -203,4 +284,8 @@ function footfalls(points: ReturnType<typeof travelRoute>['points']): Keyframe[]
     }
   }
   return frames
+}
+
+function cutout(left: number, top: number, right: number, bottom: number) {
+  return `${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px, 0 0`
 }

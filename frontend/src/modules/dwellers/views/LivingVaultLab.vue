@@ -96,6 +96,18 @@ useDwellerTravel(roster, enabled, { paused, speed, debug })
 const chosen = ref(roster.value[0]!.id)
 const selected = computed(() => roster.value.find((d) => d.id === chosen.value)!)
 const destination = ref('Medbay')
+const homes = new Map<string, string>()
+function expedition() {
+  const d = selected.value
+  if (d.room_id) {
+    homes.set(d.id, d.room_id)
+    d.status = 'exploring'
+    d.room_id = null
+  } else {
+    d.room_id = homes.get(d.id) ?? destination.value
+    d.status = 'working'
+  }
+}
 function randomMoves(count: number) {
   const pool = roster.value.filter((d) => d.room_id)
   while (count-- && pool.length) {
@@ -159,7 +171,11 @@ function randomMoves(count: number) {
               <h2 class="absolute inset-x-0 top-0 bg-surface-sunken/75 px-2 py-1 text-xs uppercase">
                 {{ cell.name }}
               </h2>
-              <RoomDwellers :room-id="cell.name" :residents="roster" />
+              <RoomDwellers
+                :room-id="cell.name"
+                :residents="roster"
+                :vault-door="cell.name === 'Vault Door'"
+              />
             </template>
           </section>
         </div>
@@ -169,7 +185,7 @@ function randomMoves(count: number) {
           ><SelectTrigger aria-label="Dweller"><SelectValue /></SelectTrigger>
           <SelectContent
             ><SelectItem v-for="d in roster" :key="d.id" :value="d.id"
-              >{{ d.first_name }} · {{ d.room_id }}</SelectItem
+              >{{ d.first_name }} · {{ d.room_id ?? 'Wasteland' }}</SelectItem
             ></SelectContent
           >
         </Select>
@@ -182,11 +198,16 @@ function randomMoves(count: number) {
             }}</SelectItem></SelectContent
           >
         </Select>
-        <Button :disabled="selected.room_id === destination" @click="selected.room_id = destination"
+        <Button
+          :disabled="!selected.room_id || selected.room_id === destination"
+          @click="selected.room_id = destination"
           >Move to room</Button
         >
       </div>
       <div class="flex flex-wrap gap-3">
+        <Button variant="outline" @click="expedition">{{
+          selected.room_id ? 'Send to the wasteland' : 'Come home'
+        }}</Button>
         <Button variant="outline" @click="randomMoves(1)">Move a random dweller</Button>
         <Button variant="outline" @click="randomMoves(4)">Room-seeking burst</Button>
       </div>

@@ -17,5 +17,13 @@ it('mounts three floors and twelve fallback residents without a backend', async 
   expect(wrapper.text()).toContain('Fallback portraits')
   expect(wrapper.findAll('[data-shaft]')).toHaveLength(3)
   expect(wrapper.findAll('[data-dweller-id]')).toHaveLength(12)
+  const trip = wrapper.findAll('button').find((b) => b.text() === 'Send to the wasteland')!
+  await trip.trigger('click')
+  expect(wrapper.findAll('[data-dweller-id]')).toHaveLength(11)
+  expect(wrapper.find('[data-explorer="lab-0"]').exists()).toBe(true)
+  await trip.trigger('click')
+  expect(
+    wrapper.get('[data-dweller-id="lab-0"]').element.closest('section')?.textContent
+  ).toContain('Power Generator')
   wrapper.unmount()
 })

@@ -223,7 +223,10 @@ function handleDragLeave(event: DragEvent): void {
 
       <!-- Display dwellers in room -->
       <div class="room-dwellers-container">
-        <RoomDwellers :roomId="room.id" />
+        <RoomDwellers
+          :roomId="room.id"
+          :vault-door="room.name.trim().toLowerCase() === 'vault door'"
+        />
       </div>
 
       <!-- Incident action -->

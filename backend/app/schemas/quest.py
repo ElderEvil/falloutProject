@@ -283,6 +283,7 @@ class QuestJSON(SQLModel):
     quest_rewards: list[QuestRewardJSON] = Field(default_factory=list, validation_alias="quest_rewards")
     quest_type: str | None = Field(default=None, validation_alias="quest_type")
     quest_category: str | None = Field(default=None, validation_alias="quest_category")
+    danger: int | None = Field(default=None, ge=1, le=5, validation_alias="danger")
     chain_order: int = Field(default=0, validation_alias="chain_order")
     duration_minutes: int | None = Field(default=None, ge=15, le=240, validation_alias="duration_minutes")
 

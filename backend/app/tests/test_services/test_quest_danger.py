@@ -266,3 +266,13 @@ async def test_outlook_party_floor_counts_every_mandatory_gate(async_session: As
         "required_power": strongest.required_power,
         "complete_power": strongest.complete_power,
     }
+
+
+async def test_catalog_danger_bands_a_quest_its_level_gate_would_wave_through(
+    async_session: AsyncSession, vault
+) -> None:
+    # A level-1 gate alone would band this strong dweller clean; danger 5 asks for a full veteran squad.
+    _quest, link, _dweller = await _started_combat_quest(async_session, vault, special=10, level=5, danger=5)
+
+    assert link.encounter_snapshot["band"] == "repelled"
+    assert link.encounter_snapshot["min_party"] == game_config.exploration.dispatch.quest_danger_profiles[5].min_party

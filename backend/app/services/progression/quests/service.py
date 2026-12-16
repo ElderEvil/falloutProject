@@ -82,7 +82,7 @@ class QuestService:
     def _danger_snapshot(self, quest: Quest, party: list) -> dict | None:
         """Start-time band for a combat quest; None keeps legacy quests resolution-free."""
         profile = quest_encounter_profile(
-            quest.quest_category, quest.chain_id, quest.chain_order, quest.quest_requirements
+            quest.quest_category, quest.chain_id, quest.chain_order, quest.quest_requirements, quest.danger
         )
         if profile is None:
             return None

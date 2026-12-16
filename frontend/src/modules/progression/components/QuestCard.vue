@@ -366,6 +366,10 @@ const handleAction = () => {
       >
         <Icon icon="mdi:clock-outline" class="duration-icon" />
         <span>Duration: {{ quest.duration_minutes }} min</span>
+        <span v-if="quest.danger" class="inline-flex items-center gap-1 text-theme-accent">
+          <Icon icon="mdi:skull-crossbones" />
+          Danger {{ quest.danger }}/5
+        </span>
         <span v-if="!hasParty && !isStateQuest" class="duration-hint">(Assign party to start)</span>
       </div>
       <Button

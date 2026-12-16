@@ -26,6 +26,12 @@ class QuestBase(SQLModel):
     quest_type: QuestType = Field(default=QuestType.SIDE, index=True)
     quest_category: str | None = Field(default=None, max_length=64, index=True)
     duration_minutes: int = Field(default=60, description="Quest duration in minutes")
+    danger: int | None = Field(
+        default=None,
+        ge=1,
+        le=5,
+        description="Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.",
+    )
 
     chain_id: str | None = Field(default=None, max_length=64, index=True)
     chain_order: int = Field(default=0)

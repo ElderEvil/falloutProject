@@ -83,6 +83,7 @@ def _quest_metadata(quest_json: QuestJSON, chain_id: str | None) -> dict[str, An
         "chain_id": chain_id,
         "chain_order": quest_json.chain_order,
         "duration_minutes": quest_json.duration_minutes,
+        "danger": quest_json.danger,
         **_quest_text_fields(quest_json),
     }
 

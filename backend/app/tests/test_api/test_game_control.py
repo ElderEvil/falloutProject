@@ -415,3 +415,40 @@ async def test_vault_population_rejects_a_foreign_vault(async_client, vault, nor
     response = await async_client.get(f"/game/vaults/{vault.id}/population", headers=normal_user_token_headers)
 
     assert response.status_code == 404
+
+
+async def test_any_owner_request_counts_as_activity_but_a_superuser_visit_does_not(
+    async_client, async_session, normal_user_token_headers, superuser_token_headers
+):
+    """Issue 1896: playing from the map or roster must not leave the vault reading as offline."""
+    from datetime import timedelta
+
+    from app.schemas.vault import VaultCreateWithUserID
+    from app.tests.factory.vaults import random_vault_number
+    from app.utils.time import utcnow
+
+    owner = await crud.user.get_by_email(async_session, email=settings.EMAIL_TEST_USER)
+    vault = await crud.vault.create(
+        async_session, obj_in=VaultCreateWithUserID(number=random_vault_number(), user_id=owner.id)
+    )
+    state = await crud.game_state_crud.get_or_create(async_session, vault.id)
+    stale = utcnow() - timedelta(days=3)
+    state.last_activity_time = stale
+    await async_session.commit()
+
+    async def last_activity():
+        await async_session.refresh(state)
+        return state.last_activity_time
+
+    assert (await async_client.get(f"/rooms/vault/{vault.id}/", headers=superuser_token_headers)).status_code == 200
+    assert await last_activity() == stale
+
+    assert (await async_client.get(f"/rooms/vault/{vault.id}/", headers=normal_user_token_headers)).status_code == 200
+    assert await last_activity() > utcnow() - timedelta(minutes=1)
+
+    # Throttled: a request inside the minute writes nothing.
+    recent = utcnow() - timedelta(seconds=20)
+    state.last_activity_time = recent
+    await async_session.commit()
+    await async_client.get(f"/rooms/vault/{vault.id}/", headers=normal_user_token_headers)
+    assert await last_activity() == recent

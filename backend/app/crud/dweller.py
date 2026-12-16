@@ -1138,6 +1138,39 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         result = await db_session.execute(query.with_for_update().execution_options(populate_existing=True))
         return result.scalars().one_or_none()
 
+    async def claim_fallen(self, db_session: AsyncSession, *, explorer_vault_id: UUID, now: datetime) -> Dweller | None:
+        """Claim one fallen dweller of another player's vault, never met before; None when none is left.
+
+        The conditional update is the claim: two explorers racing for the same dweller leave one winner,
+        and the caller's rollback releases it.
+        """
+        explorer_user = select(Vault.user_id).where(Vault.id == explorer_vault_id).scalar_subquery()
+        candidate = (
+            await db_session.execute(
+                select(self.model.id)
+                .join(Vault, Vault.id == self.model.vault_id)
+                .where(
+                    col(self.model.is_dead),
+                    ~col(self.model.is_deleted),
+                    col(self.model.fallen_met_at).is_(None),
+                    col(Vault.user_id).is_not(None),
+                    Vault.user_id != explorer_user,
+                )
+                .order_by(func.random())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if candidate is None:
+            return None
+        claimed = await db_session.execute(
+            update(self.model)
+            .where(col(self.model.id) == candidate, col(self.model.fallen_met_at).is_(None))
+            .values(fallen_met_at=now)
+        )
+        if claimed.rowcount != 1:
+            return None
+        return await db_session.get(self.model, candidate)
+
     async def get_many_for_update(self, db_session: AsyncSession, dweller_ids: list[UUID]) -> list[Dweller]:
         """Load fresh dweller state locked FOR UPDATE, including quest-relevant equipment."""
         if not dweller_ids:

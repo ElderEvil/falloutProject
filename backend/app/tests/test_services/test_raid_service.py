@@ -242,6 +242,47 @@ async def test_a_survival_raid_kills_the_beaten_defender(
     assert delivered.all(), "the defender's owner gets the death notice"
 
 
+async def test_an_abandoned_vault_loses_the_fight_but_not_its_guards(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    dweller_in_vault: Dweller,
+) -> None:
+    """An owner gone past the freeze cannot defend: the raid pays out, the guards are spared (issue 1904)."""
+    from app.crud.game_state import game_state_crud
+
+    _, defender = user_with_vault
+    for settlement in (vault, defender):
+        settlement.vault_mode = VaultModeEnum.SURVIVAL.value
+        settlement.bottle_caps = 5_000
+        async_session.add(settlement)
+    state = await game_state_crud.get_or_create(async_session, defender.id)
+    state.last_activity_time = utcnow() - timedelta(days=game_config.game_loop.frozen_after_days + 1)
+    state.last_presence_at = None
+    async_session.add(state)
+    await _at_war(async_session, vault, defender)
+    door = await _door(async_session, defender)
+    _set_up_winning_attack(dweller, dweller_in_vault, door)
+    async_session.add(dweller)
+    async_session.add(dweller_in_vault)
+    await async_session.commit()
+
+    launched = await raid_service.create_raid(
+        async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id]
+    )
+    raid = await raid_crud.get(async_session, launched.raid_id)
+    assert raid is not None
+    assert raid.defender_snapshot["abandoned"] is True
+    await _resolve_now(async_session, launched.raid_id)
+    resolved = (await raid_service.list_raids(async_session, vault.id))[0]
+
+    assert resolved.outcome == "attacker"
+    await async_session.refresh(dweller_in_vault)
+    assert not dweller_in_vault.is_dead
+    assert dweller_in_vault.health == 1, "the guard keeps the health it had"
+
+
 async def test_healing_a_guard_in_transit_can_prevent_a_survival_death(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple, dweller_in_vault: Dweller
 ) -> None:

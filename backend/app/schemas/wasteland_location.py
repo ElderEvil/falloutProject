@@ -153,6 +153,8 @@ class PlayerVaultMarkerRead(SQLModel):
     raid_blocked_reason: str | None = None
     #: "standard" or "survival": the raid sheet words its warning from this.
     vault_mode: str = "standard"
+    #: The overseer is gone past the tick freeze: a raid here wounds no one (issue 1904).
+    abandoned: bool = False
 
 
 class DiscoveryRoutePoint(SQLModel):

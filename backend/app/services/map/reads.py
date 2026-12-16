@@ -49,7 +49,7 @@ from app.utils.encounter import profile_for
 from app.utils.place_groups import effective_place_group, load_place_groups, location_xp_for, trade_entry, trade_terms
 from app.utils.place_loot import loot_table
 from app.utils.places import WORLD_SCALE
-from app.utils.pvp_targets import raid_block_reason
+from app.utils.pvp_targets import is_abandoned, raid_block_reason
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
 
@@ -415,6 +415,9 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
             viewer_last_raid_at=viewer_last_raid_at,
             raid_cooldown_hours=game_config.diplomacy.raid_cooldown_hours,
         )
+        presence = row["last_presence_at"]
+        activity = row["last_activity_time"]
+        last_seen = activity if presence is None or activity is None else max(activity, presence)
         player_vaults.append(
             PlayerVaultMarkerRead(
                 vault_id=row["vault_id"],
@@ -426,6 +429,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
                 raidable=reason is None,
                 raid_blocked_reason=reason,
                 vault_mode=row["vault_mode"],
+                abandoned=is_abandoned(last_seen, now=now, frozen_after_days=game_config.game_loop.frozen_after_days),
             )
         )
 

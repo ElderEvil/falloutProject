@@ -11695,6 +11695,11 @@ export interface components {
              * @default standard
              */
             vault_mode: string;
+            /**
+             * Abandoned
+             * @default false
+             */
+            abandoned: boolean;
         };
         /**
          * PopulationBucket

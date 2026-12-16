@@ -168,6 +168,16 @@ async def session_factory(async_session: AsyncSession):
     return _factory
 
 
+@pytest.fixture(autouse=True)
+def _forget_world_geography() -> Any:
+    """Each test builds its own world rows; the per-process geography cache must not carry one over."""
+    from app.services.world_snapshot_service import world_snapshot_service
+
+    world_snapshot_service._geography.clear()
+    yield
+    world_snapshot_service._geography.clear()
+
+
 @pytest_asyncio.fixture(scope="session")
 async def default_world_snapshot_payload(db_connection: AsyncConnection) -> str:
     """Generate once per worker; retain only immutable JSON, with no persisted row."""

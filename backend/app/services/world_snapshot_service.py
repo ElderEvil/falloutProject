@@ -40,6 +40,25 @@ logger = logging.getLogger(__name__)
 
 
 class WorldSnapshotService:
+    def __init__(self) -> None:
+        self._geography: dict[int, WorldSnapshot] = {}
+
+    async def geography(self, db_session: AsyncSession, generator_version: int) -> WorldSnapshot | None:
+        """The immutable geography (terrain, config, slots) of a world version, for movement checks.
+
+        Cached per process: the checksum fixes those fields per version, so a worker reads and parses
+        the row once instead of on every exploration tick. The copy carries no roads, which
+        ``connect_places`` edits in place; ``read`` serves them. An absent version is not remembered.
+        """
+        if (cached := self._geography.get(generator_version)) is not None:
+            return cached
+        snapshot = await snapshot_crud.get_version(db_session, world_id=WORLD_ID, generator_version=generator_version)
+        if snapshot is None:
+            return None
+        copy = WorldSnapshot.model_validate(snapshot.model_dump(exclude={"roads"}))
+        self._geography[generator_version] = copy
+        return copy
+
     async def connect_places(self, db_session: AsyncSession, *, refresh: bool = False) -> WorldRoadConnectionsResult:
         """Add public-place access roads atomically; preserve the existing network."""
         snapshot = await snapshot_crud.get_version(

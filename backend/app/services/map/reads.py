@@ -317,6 +317,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         db_session, vault_id=vault.id, statuses=IN_PROGRESS_STATUSES
     )
     has_slot = await vault_slot_crud.get_by_vault(db_session, vault.id) is not None
+    first_finders = await wl_crud.first_finders(db_session, location_ids)
     now = utcnow()
 
     locations: list[WastelandLocationWithDwellers] = []
@@ -347,9 +348,12 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
             has_slot=has_slot,
             now=now,
         )
+        finder_id, finder_number = first_finders.get(state.location_id, (None, None))
         locations.append(
             WastelandLocationWithDwellers(
                 id=state.location_id,
+                found_first=finder_id == vault.id,
+                first_found_by=finder_number if finder_id not in (None, vault.id) else None,
                 name=location.name,
                 normalized_name=location.normalized_name,
                 type=state.type,

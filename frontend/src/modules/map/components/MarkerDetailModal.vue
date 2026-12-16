@@ -113,6 +113,13 @@ const description = computed(() => {
   return ''
 })
 
+// Shared-map credit (issue 1908): the earliest explorer discovery among live vaults.
+const firstFind = computed(() => {
+  if (props.location?.found_first) return 'You found it first'
+  const number = props.location?.first_found_by
+  return number == null ? null : `First found by Vault ${String(number).padStart(3, '0')}`
+})
+
 const recordStatus = computed(() => {
   if (isVaultMarker.value) return 'SIGNAL DETECTED'
   return props.location && isKnownLocation(props.location) ? 'SURVEYED' : 'UNVERIFIED'
@@ -732,6 +739,10 @@ function dwellerDisplayName(first: string, last: string | null) {
         <section class="border-l-2 border-theme-primary/50 bg-surface p-4">
           <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">SITE NOTES</p>
           <p class="mt-2 text-sm leading-6 text-theme-primary/85">{{ description }}</p>
+          <p v-if="firstFind" class="mt-2 flex items-center gap-1.5 text-xs text-theme-primary/70">
+            <Icon icon="mdi:flag-checkered" class="h-3.5 w-3.5" />
+            {{ firstFind }}
+          </p>
           <p
             v-if="isVaultMarker"
             class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"

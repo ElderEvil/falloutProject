@@ -14386,6 +14386,13 @@ export interface components {
              * @default false
              */
             dispatch_in_progress: boolean;
+            /**
+             * Found First
+             * @default false
+             */
+            found_first: boolean;
+            /** First Found By */
+            first_found_by?: number | null;
         };
         /** WeaponCreate */
         WeaponCreate: {

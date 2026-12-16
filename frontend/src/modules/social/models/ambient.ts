@@ -93,6 +93,18 @@ export function toneVar(tone: AmbientTone): string {
   return TONE_VAR[tone]
 }
 
+// In the room band the line itself does not fit beside the portraits (it truncated mid-word),
+// so the band shows a tinted speech mark and the line rides its tooltip and accessible name.
+const TONE_ICON: Record<AmbientTone, string> = {
+  positive: 'mdi:chat-outline',
+  warning: 'mdi:chat-question-outline',
+  danger: 'mdi:chat-alert-outline',
+}
+
+export function toneIcon(tone: AmbientTone): string {
+  return TONE_ICON[tone]
+}
+
 const TONE_CLASS: Record<AmbientTone, string> = {
   positive: 'text-theme-primary/70',
   warning: 'text-warning/80',
@@ -134,7 +146,7 @@ export function ambientLine(relationship: Relationship): AmbientLine | null {
   if (!isAmbientKind(kind)) return null
   const variants = AMBIENT_LINES[kind]
   const index = hashPair(relationship.dweller_1_id, relationship.dweller_2_id) % variants.length
-  return { kind, text: variants[index]!, tone: toneFor(kind) }
+  return { kind, text: variants[index], tone: toneFor(kind) }
 }
 
 /**

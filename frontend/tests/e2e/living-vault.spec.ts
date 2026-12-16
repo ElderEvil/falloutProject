@@ -147,6 +147,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
   expect(Math.abs(ride[0]!.x)).toBeLessThan(1)
   expect(Math.abs(ride[1]!.x)).toBeLessThan(1)
   expect(ride[1]!.y).toBeGreaterThan(ride[0]!.y)
+  // The rider is hidden in the car; a lamp in each passed shaft marks it instead.
+  await expect(page.locator('body > div > span.bg-warning')).toHaveCount(2)
   await expect(figure(1)).toBeVisible()
   expect(errors).toEqual([])
 })

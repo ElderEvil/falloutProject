@@ -164,12 +164,28 @@ it('routes through the shaft and cleans up a detached destination immediately', 
     })
   await move('diner')
   rect.mockRestore()
-  expect(animate.mock.calls.at(-1)![0].map((frame: Keyframe) => frame.transform)).toEqual([
+  const frames = animate.mock.calls.map((call) => call[0] as Keyframe[])
+  const trip = frames.find((set) => String(set[0]?.transform).startsWith('translate('))!
+  expect(trip.map((frame) => frame.transform)).toEqual([
     'translate(0px, 0px)',
     'translate(90px, 0px)',
     'translate(90px, 120px)',
     'translate(200px, 120px)',
   ])
+  // Out of sight between floors, while the shaft's lamp marks the car and blinks on arrival.
+  const [boarding, alighting] = [trip[1]!.offset!, trip[2]!.offset!]
+  const hidden = frames.find((set) =>
+    set.some((frame) => frame.opacity === 0 && !('transform' in frame))
+  )!
+  expect(hidden.filter((frame) => frame.opacity === 0).map((frame) => frame.offset)).toEqual([
+    expect.closeTo(boarding + 0.03),
+    expect.closeTo(alighting - 0.03),
+  ])
+  expect(document.querySelectorAll('.bg-warning')).toHaveLength(1)
+  const lamp = frames.at(-1)!
+  expect(lamp.filter((frame, i) => frame.opacity === 1 && lamp[i - 1]?.opacity === 0)).toHaveLength(
+    3
+  )
   const stride = animate.mock.calls[0]![0] as Keyframe[]
   // 90 and 110 pixels produce five and six steps, separated by a planted ride.
   expect(stride.filter((frame) => String(frame.transform).includes('rotate'))).toHaveLength(11)

@@ -32,3 +32,22 @@ export function travelRoute(from: Box, to: Box, shaftX: number) {
     })),
   }
 }
+
+/**
+ * The lift leg as animation offsets: when the rider boards and alights, and when the
+ * car passes each floor's lamp (given by its centre y), in the order the car passes.
+ */
+export function liftSchedule(points: ReturnType<typeof travelRoute>['points'], lampYs: number[]) {
+  const i = points.findIndex((point) => point.ride)
+  const from = points[i]
+  const to = points[i + 1]
+  if (!from || !to || to.y === from.y) return null
+  const share = (y: number) => Math.min(1, Math.max(0, (y - from.y) / (to.y - from.y)))
+  return {
+    board: from.offset,
+    alight: to.offset,
+    lamps: lampYs
+      .map((y) => from.offset + (to.offset - from.offset) * share(y))
+      .sort((a, b) => a - b),
+  }
+}

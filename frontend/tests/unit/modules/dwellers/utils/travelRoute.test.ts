@@ -1,5 +1,5 @@
 import { expect, it } from 'vite-plus/test'
-import { travelRoute } from '@/modules/dwellers/utils/travelRoute'
+import { liftSchedule, travelRoute } from '@/modules/dwellers/utils/travelRoute'
 
 const box = (x: number, y = 0) => ({ left: x - 10, top: y - 10, width: 20, height: 20 })
 
@@ -39,4 +39,20 @@ it('keeps feet on the same floor when a crowded room scales down its residents',
   )
   expect(route.points.map((p) => p.y)).toEqual([40, 40])
   expect(route.duration).toBe(1000)
+})
+
+it('times the ride and each floor lamp the car passes, upward or downward', () => {
+  const down = travelRoute(box(0), box(200, 290), 100).points
+  const ride = { board: down[1]!.offset, alight: down[2]!.offset }
+  const mid = (ride.board + ride.alight) / 2
+  const lift = liftSchedule(down, [290, 0, 145])!
+  expect([lift.board, lift.alight]).toEqual([ride.board, ride.alight])
+  ;[ride.board, mid, ride.alight].forEach((at, i) => expect(lift.lamps[i]).toBeCloseTo(at))
+  // Riding up passes the same floors in reverse; the lamp order still follows time.
+  const up = travelRoute(box(200, 290), box(0), 100).points
+  const back = liftSchedule(up, [0, 145, 290])!
+  expect(back.lamps[0]).toBe(back.board)
+  expect(back.lamps.at(-1)).toBeCloseTo(back.alight)
+  // Walking along one floor never takes the lift.
+  expect(liftSchedule(travelRoute(box(0), box(230), 100).points, [0])).toBeNull()
 })

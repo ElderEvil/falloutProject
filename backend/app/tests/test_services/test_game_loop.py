@@ -703,6 +703,19 @@ class TestUpdateRoomRelationships:
         # Co-located pairs follow the chemistry rule (+2), not the apart decay.
         assert (co_located.affinity, apart_relationship.affinity) == (12, 9)
 
+    async def test_a_sparse_tick_moves_affinity_by_every_minute_it_covers(self, async_session, vault):
+        """An idle vault ticks every 15 minutes; its pairs drift as far as fifteen 1-minute ticks would."""
+        dwellers, apart_relationship, (lq, _plant) = await self._apart_pair_setup(async_session, vault, affinity=50)
+        third = await _make_dweller(async_session, vault, room=lq, name="Third", **_PAIR)
+        co_located = await _link(async_session, dwellers[0], third)
+
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            await game_loop_service._update_room_relationships(async_session, vault.id, ticks=15)
+
+        await async_session.refresh(co_located)
+        await async_session.refresh(apart_relationship)
+        assert (co_located.affinity, apart_relationship.affinity) == (10 + 30, 50 - 15)
+
     async def test_roomless_pair_decays(self, async_session, vault):
         dwellers = [await _make_dweller(async_session, vault, name=f"Scout{i}", **_PAIR) for i in range(2)]
         relationship = await _link(async_session, dwellers[0], dwellers[1])
@@ -1320,3 +1333,44 @@ async def test_storage_database_failure_recovers_before_remaining_tick_phases(as
     await async_session.refresh(weapon)
     assert weapon.name == "Gauss pistol"
     assert weapon.last_maintenance_trial_at is None
+
+
+async def test_dispatch_skips_idle_vaults_until_due_and_freezes_abandoned_ones(async_session, vault):
+    """Played in the last day: every tick. Idle up to a week: every idle_tick_interval. Older: frozen."""
+    from app.schemas.user import UserCreate
+    from app.schemas.vault import VaultCreateWithUserID
+    from app.tests.factory.users import create_fake_user
+    from app.tests.factory.vaults import create_fake_vault
+
+    now = utcnow()
+    config = game_config.game_loop
+    idle = timedelta(hours=config.idle_after_hours + 1)
+    states = {
+        "playing": {"last_activity_time": now, "last_tick_time": now},
+        "watching": {"last_activity_time": now - idle, "last_presence_at": now, "last_tick_time": now},
+        "idle_due": {
+            "last_activity_time": now - idle,
+            "last_tick_time": now - timedelta(seconds=config.idle_tick_interval),
+        },
+        "idle_recent": {"last_activity_time": now - idle, "last_tick_time": now - timedelta(minutes=1)},
+        "abandoned": {
+            "last_activity_time": now - timedelta(days=config.frozen_after_days + 1),
+            "last_tick_time": now - timedelta(days=1),
+        },
+        "paused": {"last_activity_time": now, "last_tick_time": now - timedelta(hours=1), "is_paused": True},
+    }
+    ids = {}
+    for label, fields in states.items():
+        owner = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
+        made = await crud.vault.create(
+            async_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=owner.id)
+        )
+        async_session.add(GameState(vault_id=made.id, **fields))
+        ids[made.id] = label
+    await async_session.commit()
+
+    dispatched = {
+        ids[vault_id] for vault_id in await game_loop_service.get_active_vault_ids(async_session) if vault_id in ids
+    }
+
+    assert dispatched == {"playing", "watching", "idle_due"}

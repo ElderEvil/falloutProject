@@ -43,6 +43,18 @@ class GameLoopConfig(BaseSettings):
     max_offline_catchup: int = Field(
         default=3600, description="Maximum seconds to catch up after offline (1 hour)", ge=0, le=86400
     )
+    # Cadence by owner activity (#1134): most ticking vaults have not been opened in weeks.
+    idle_after_hours: int = Field(
+        default=24, description="Hours without the owner before a vault ticks at idle_tick_interval", ge=1
+    )
+    idle_tick_interval: int = Field(
+        default=900, description="Seconds between ticks of an idle vault; each tick covers the elapsed time", ge=60
+    )
+    frozen_after_days: int = Field(
+        default=7,
+        description="Days without the owner before a vault stops ticking; their return resumes it with the capped catch-up",
+        ge=1,
+    )
     arena_tick_seconds: int = Field(
         default=2, description="Seconds between arena fight ticks (independent of the vault round)", ge=1, le=60
     )

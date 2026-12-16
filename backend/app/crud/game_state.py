@@ -1,9 +1,11 @@
 """CRUD operations for GameState model."""
 
 import logging
+from datetime import datetime
 from uuid import UUID
 
-from sqlmodel import select
+from sqlalchemy import ColumnElement
+from sqlmodel import and_, col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.game_state import GameState
@@ -95,6 +97,26 @@ class CRUDGameState:
         await db_session.commit()
         await db_session.refresh(game_state)
         return game_state
+
+    @staticmethod
+    async def get_due(
+        db_session: AsyncSession, *, idle_since: datetime, frozen_since: datetime, idle_tick_before: datetime
+    ) -> list[GameState]:
+        """Active, unpaused states due a tick: the owner was seen after ``idle_since`` (a request or a vault view),
+        or after ``frozen_since`` with the last tick before ``idle_tick_before``."""
+
+        def seen_since(moment: datetime) -> ColumnElement[bool]:
+            return or_(col(GameState.last_activity_time) >= moment, col(GameState.last_presence_at) >= moment)
+
+        query = select(GameState).where(
+            col(GameState.is_active),
+            ~col(GameState.is_paused),
+            or_(
+                seen_since(idle_since),
+                and_(seen_since(frozen_since), col(GameState.last_tick_time) <= idle_tick_before),
+            ),
+        )
+        return list((await db_session.execute(query)).scalars().all())
 
     @staticmethod
     async def get_all_active(db_session: AsyncSession) -> list[GameState]:

@@ -1323,7 +1323,7 @@ async def test_storage_database_failure_recovers_before_remaining_tick_phases(as
     async with _one_shot_db_failure(
         async_session, is_trial_query, "SELECT * FROM missing_storage_trial_table"
     ) as failure:
-        with patch("app.services.game_loop_service.sse_manager.publish", new_callable=AsyncMock) as publish:
+        with patch("app.core.stream_manager.sse_manager.publish", new_callable=AsyncMock) as publish:
             result = await game_loop_service.process_vault_tick(async_session, vault_id)
     assert failure["failed"]
     assert result["updates"]["storage"] == {"checked": 0, "changed": 0}

@@ -108,7 +108,7 @@ async def test_better_weapon_equips_holds_displaced_and_drives_combat(
     combat_event = CombatEventSchema(description="Deathclaw attack", health_loss=10, enemy="Deathclaw", victory=False)
     with (
         patch("app.services.exploration.event_service.event_generator.generate_event", return_value=combat_event),
-        patch("app.services.exploration.event_service.sse_manager.publish", new_callable=AsyncMock),
+        patch("app.core.stream_manager.sse_manager.publish", new_callable=AsyncMock),
     ):
         await event_service.process_event(async_session, exploration)
     assert await _held_weapons(async_session, exploration) == []

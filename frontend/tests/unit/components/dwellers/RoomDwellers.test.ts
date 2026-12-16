@@ -248,12 +248,12 @@ it('ignores a roster loaded for a different vault', () => {
 
 it('lets dwellers wander their room only when the living vault is on', () => {
   setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
-  localStorage.setItem('visual-effects:living-vault', 'false')
+  localStorage.setItem('visual-effects:living-vault-choice', 'false')
   expect(mountDwellers().find('.room-dwellers--living').exists()).toBe(false)
 
-  localStorage.setItem('visual-effects:living-vault', 'true')
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
   const wrapper = mountDwellers()
-  localStorage.removeItem('visual-effects:living-vault')
+  localStorage.removeItem('visual-effects:living-vault-choice')
 
   expect(wrapper.find('.room-dwellers--living').exists()).toBe(true)
   // Each dweller walks its own seeded span and rhythm, so the room never marches in step.
@@ -265,12 +265,12 @@ it('lets dwellers wander their room only when the living vault is on', () => {
 it('keeps the same thumbnail and anchors the whole living figure to the floor', async () => {
   const thumbnail_url = '/static/dweller_thumbnails/base/standing.webp'
   setFilteredDwellers([{ ...alice, thumbnail_url }])
-  localStorage.setItem('visual-effects:living-vault', 'false')
+  localStorage.setItem('visual-effects:living-vault-choice', 'false')
   const original = mountDwellers().get('img').element
   expect(original.style.objectPosition).toBe('center top')
   expect(original.style.objectFit).toBe('')
 
-  localStorage.removeItem('visual-effects:living-vault')
+  localStorage.removeItem('visual-effects:living-vault-choice')
   const avatar = mountDwellers().get('[data-dweller-id="d1"]')
   const image = avatar.get('img').element
   expect(image.src).toBe(original.src)

@@ -37,7 +37,11 @@ export function useVisualEffects() {
   const flickering = useLocalStorage('visual-effects:flickering', false)
   const scanlines = useLocalStorage('visual-effects:scanlines', true)
   const glowIntensity = useLocalStorage<EffectIntensity>('visual-effects:glow', 'normal')
-  const livingVault = useLocalStorage('visual-effects:living-vault', true)
+  // Only an explicit choice is stored: v3.125.0 wrote its off default under the old key as if the
+  // player had picked it, which kept the later on default from ever reaching them.
+  const livingVault = useLocalStorage('visual-effects:living-vault-choice', true, {
+    writeDefaults: false,
+  })
 
   // Users who request reduced motion never get the flicker animation, including
   // the JS-driven opacity loop that a CSS media query alone cannot stop.

@@ -56,7 +56,6 @@ jobs:
               - 'frontend/vitest.setup.*'
               - 'frontend/tsconfig*.json'
               - 'frontend/playwright.config.*'
-              - 'frontend/oxlint.json'
               - 'frontend/components.d.ts'
               - '.github/workflows/frontend-ci.yml'
               - '.github/actions/frontend-setup/**'

@@ -25,7 +25,7 @@ def get_python_version() -> str:
 def parse_changelog(changelog_path: Path) -> list[dict]:
     """Parse CHANGELOG.md into structured version entries."""
     import re
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     from app.utils.time import utcnow
 
@@ -62,7 +62,7 @@ def parse_changelog(changelog_path: Path) -> list[dict]:
                 changes.append({"category": current_category, "description": line[2:].strip()})
 
         try:
-            date_obj = datetime.strptime(date_str, "%Y-%m-%d")
+            date_obj = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=UTC)
         except ValueError:
             date_obj = utcnow()
 

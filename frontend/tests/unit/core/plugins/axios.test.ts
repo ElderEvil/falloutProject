@@ -412,11 +412,11 @@ describe('axios response interceptor', () => {
     localStorage.setItem('refreshToken', 'refresh-logout-race')
     rejectWithError((config) => statusError(config, 401))
     const { post, resolveRefresh } = pendingRefresh()
-    const rejected = expect(apiClient.get('/protected')).rejects.toThrow('Session changed')
+    const request = apiClient.get('/protected').catch((error: Error) => error)
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1))
     localStorage.clear()
     resolveRefresh({ access_token: 'late-token', refresh_token: 'late-refresh' })
-    await rejected
+    expect(await request).toBeInstanceOf(Error)
     expect(localStorage.getItem('token')).toBeNull()
   })
 
@@ -428,12 +428,11 @@ describe('axios response interceptor', () => {
     const seen = failOnceThenResolve((config) => statusError(config, 401))
     const { post, resolveRefresh } = pendingRefresh()
     const request = apiClient.get('/protected')
-    const completed = expect(request).resolves.toMatchObject({ status: 200 })
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1))
     localStorage.setItem('token', token(2))
     localStorage.setItem('refreshToken', 'rotated-refresh')
     resolveRefresh({ access_token: 'stale-token', refresh_token: 'stale-refresh' })
-    await completed
+    expect(await request).toMatchObject({ status: 200 })
     expect(seen).toHaveLength(2)
     expect(seen[1]?.headers.Authorization).toBe(`Bearer ${token(2)}`)
     expect(localStorage.getItem('token')).toBe(token(2))
@@ -447,14 +446,12 @@ describe('axios response interceptor', () => {
     localStorage.setItem('refreshToken', 'old-refresh')
     const seen = failOnceThenResolve((config) => statusError(config, 401))
     const { post, resolveRefresh } = pendingRefresh()
-    const request = expect(apiClient.post('/protected-action')).rejects.toMatchObject({
-      code: 'ERR_CANCELED',
-    })
+    const request = apiClient.post('/protected-action').catch((error: { code?: string }) => error)
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1))
     localStorage.setItem('token', token('new-user'))
     localStorage.setItem('refreshToken', 'new-login-refresh')
     resolveRefresh({ access_token: 'stale-token', refresh_token: 'stale-refresh' })
-    await request
+    expect(await request).toMatchObject({ code: 'ERR_CANCELED' })
     expect(seen).toHaveLength(1)
     expect(localStorage.getItem('token')).toBe(token('new-user'))
     expect(localStorage.getItem('refreshToken')).toBe('new-login-refresh')

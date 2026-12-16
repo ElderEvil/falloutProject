@@ -530,7 +530,7 @@ describe('HomeView', () => {
       await wrapper.get('input[type="number"]').setValue('123')
       await goToReview(wrapper)
 
-      wrapper.get('form').trigger('submit')
+      await wrapper.get('form').trigger('submit')
       await wrapper.vm.$nextTick()
 
       expect(wrapper.get('button[type="submit"]').text()).toContain('Creating...')
@@ -563,9 +563,10 @@ describe('HomeView', () => {
       await wrapper.get('input[type="number"]').setValue('123')
       await goToReview(wrapper)
 
-      wrapper.get('form').trigger('submit')
-      wrapper.get('form').trigger('submit')
-      wrapper.get('form').trigger('submit')
+      // Three rapid submits: the button disables on the first, so the extra two must be no-ops.
+      void wrapper.get('form').trigger('submit')
+      void wrapper.get('form').trigger('submit')
+      void wrapper.get('form').trigger('submit')
       await settleView()
 
       expect(axios.post).toHaveBeenCalledTimes(1)

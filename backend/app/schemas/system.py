@@ -99,6 +99,7 @@ class FeaturesResponse(BaseModel):
     world_events: bool
     vault_diplomacy: bool
     combat_zone: bool
+    dweller_room_seeking: bool
 
 
 class ChangeEntry(BaseModel):

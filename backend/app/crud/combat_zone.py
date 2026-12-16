@@ -186,7 +186,7 @@ class CRUDCombatZone:
         return result.scalars().all()
 
     async def list_history_for_vault(
-        self, db_session: AsyncSession, vault_id: UUID4, *, limit: int
+        self, db_session: AsyncSession, vault_id: UUID, *, limit: int
     ) -> Sequence[CombatZoneMatch]:
         """Finished bouts involving this vault, newest first."""
         party_ids = select(CombatZoneParty.id).where(CombatZoneParty.vault_id == vault_id)

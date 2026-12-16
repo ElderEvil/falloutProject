@@ -1,4 +1,5 @@
 import logging
+import random
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from datetime import datetime, timedelta
@@ -15,7 +16,6 @@ from app.core.enums import (
     NotificationPriority,
     NotificationType,
     QuestType,
-    RequirementType,
 )
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
@@ -42,7 +42,7 @@ from app.services.rewards import resources, settlement
 from app.services.team_service import team_service
 from app.utils.combat import total_combat_power
 from app.utils.dweller_availability import DwellerAction, availability_error
-from app.utils.encounter import band_damage, quest_profile
+from app.utils.encounter import band_damage, quest_encounter_profile
 from app.utils.exceptions import (
     AccessDeniedException,
     FeatureDisabledException,
@@ -58,6 +58,7 @@ from app.utils.quest_duration import (
     quest_return_leg_minutes,
 )
 from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
+from app.utils.quest_scene import quest_scene
 from app.utils.reward_delivery import defer_reward_delivery
 from app.utils.time import utcnow
 
@@ -65,22 +66,26 @@ logger = logging.getLogger(__name__)
 
 
 class QuestService:
+    @staticmethod
+    def _roll_mishap(quest: Quest, snapshot: dict | None) -> dict | None:
+        """Baseline setback: even a strong party fails ``quest_mishap_chance`` of the time.
+
+        Rolled once at start and stored with the band, so a rush, reload or retried arrival cannot re-roll it.
+        The training chain is exempt.
+        """
+        if quest.chain_id == "vault_tec_training":
+            return snapshot
+        if random.random() >= game_config.exploration.dispatch.quest_mishap_chance:
+            return snapshot
+        return (snapshot or {"rules_version": 1, "band": EncounterBand.CLEAN.value, "damage": {}}) | {"mishap": True}
+
     def _danger_snapshot(self, quest: Quest, party: list) -> dict | None:
         """Start-time band for a combat quest; None keeps legacy quests resolution-free."""
-        if quest.quest_category != "combat":
+        profile = quest_encounter_profile(
+            quest.quest_category, quest.chain_id, quest.chain_order, quest.quest_requirements, quest.danger
+        )
+        if profile is None:
             return None
-        if quest.chain_id == "vault_tec_training" and quest.chain_order == 1:
-            return None
-        profiles = []
-        for requirement in quest.quest_requirements:
-            if requirement.requirement_type != RequirementType.LEVEL or not requirement.is_mandatory:
-                continue
-            level = int(requirement.requirement_data.get("level", 1))
-            count = int(requirement.requirement_data.get("count", 1))
-            profiles.append(quest_profile(level, count))
-        if not profiles:
-            return None
-        profile = max(profiles, key=lambda candidate: candidate.required_power)
         party_power = total_combat_power(party)
         band = profile.band(party_power)
         return {
@@ -278,7 +283,7 @@ class QuestService:
             dweller.status = DwellerStatusEnum.QUESTING
             dweller.room_id = None
 
-        link.encounter_snapshot = self._danger_snapshot(quest, party_dwellers)
+        link.encounter_snapshot = self._roll_mishap(quest, self._danger_snapshot(quest, party_dwellers))
         link.started_at = utcnow()
         link.is_reward_ready = False
         link.duration_minutes = effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier)
@@ -450,7 +455,7 @@ class QuestService:
                 damage = int(snapshot["damage"].get(str(dweller.id), 0))
                 if damage:
                     dweller.health = max(1, dweller.health - damage)
-            if EncounterBand(snapshot["band"]) is not EncounterBand.CLEAN:
+            if snapshot.get("mishap") or EncounterBand(snapshot["band"]) is not EncounterBand.CLEAN:
                 self._release_dwellers(dwellers)
                 link.started_at = None
                 link.duration_minutes = None
@@ -581,6 +586,7 @@ class QuestService:
                     vault_id=vault_id,
                     quest_id=quest.id,
                     quest_title=quest.title,
+                    scene=quest_scene(quest.id, quest.quest_category, success=True),
                 )
         except Exception:
             logger.exception(f"Failed to send quest arrival notification for '{quest.title}'")
@@ -596,7 +602,10 @@ class QuestService:
                     notification_type=NotificationType.QUEST_COMPLETE,
                     priority=NotificationPriority.HIGH,
                     title="Quest Failed",
-                    message=f"'{quest.title}' was repelled. The party is home and the quest can be retried.",
+                    message=(
+                        f"'{quest.title}': {quest_scene(quest.id, quest.quest_category, success=False)} "
+                        "The party is home and the quest can be retried."
+                    ),
                     meta_data={
                         "quest_id": str(quest.id),
                         "vault_id": str(vault_id),
@@ -611,7 +620,7 @@ class QuestService:
     async def _announce_arrival_outcome(
         self, db_session: AsyncSession, quest: Quest, vault_id: UUID, *, claimable: bool
     ) -> None:
-        """Arrival feedback after the transaction closed: claimable, or repelled and retryable."""
+        """Arrival feedback after the transaction closed: claimable, or failed and retryable."""
         if claimable:
             await self._announce_quest_arrival(db_session, quest, vault_id)
         else:

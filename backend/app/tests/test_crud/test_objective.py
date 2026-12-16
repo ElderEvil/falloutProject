@@ -199,7 +199,12 @@ async def test_reset_reads_latest_progress_even_when_link_is_cached(async_sessio
     )
     await async_session.commit()
     assert link.progress == 0  # Identity map is deliberately stale.
-    assert await ObjectiveAssignmentService(async_session).clear_daily_objectives(vault.id) == 0
+    assert (
+        await ObjectiveAssignmentService(async_session)._clear_category_objectives(
+            vault.id, ObjectiveCategoryEnum.DAILY
+        )
+        == 0
+    )
     await async_session.refresh(link)
     assert link.progress == 1
     assert not link.is_completed

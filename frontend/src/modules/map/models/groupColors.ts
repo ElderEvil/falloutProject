@@ -48,24 +48,6 @@ export function familyFor(key: string | null | undefined): GroupFamily | undefin
   return key ? FAMILY_BY_GROUP[key] : undefined
 }
 
-/** Display names for the five families, in the order the legend lists them. */
-export const FAMILY_LABELS: Record<GroupFamily, string> = {
-  civil: 'Civil',
-  industry: 'Industry',
-  threat: 'Threat',
-  knowledge: 'Knowledge',
-  spectacle: 'Spectacle',
-}
-
-/** What each family contains, in plain words, for the map legend. */
-export const FAMILY_MEANING: Record<GroupFamily, string> = {
-  civil: 'settlements, cities, ruins',
-  industry: 'fuel, food, factories, power',
-  threat: 'military, raiders, wasteland sites',
-  knowledge: 'research, vault tech, observatories',
-  spectacle: 'entertainment, landmarks, regions',
-}
-
 /** Colour for a place-group key, or undefined for ungrouped/unknown keys. */
 export function groupColor(key: string | null | undefined): string | undefined {
   const family = familyFor(key)

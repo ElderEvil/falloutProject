@@ -1,6 +1,6 @@
 [project]
 name = "fallout-shelter-fast-api"
-version = "3.110.1"
+version = "3.121.3"
 authors = [{ name = "ElderEvil", email = "elder.evil.dev@proton.me" }, ]
 description = "Fallout Shelter FastAPI Game is a web-based simulation game where the player manages a vault full of dwellers, balancing their needs and resources to keep the vault thriving."
 requires-python = ">=3.14,<3.15"
@@ -53,6 +53,7 @@ lint = [
     "prek>=0.4.12",
     "ruff>=0.17.4",
     "ty>=0.0.99",
+    "zizmor>=1.33.1",
 ]
 dev = [
     "fakeredis[lua]>=2.41.0",
@@ -67,6 +68,11 @@ default-groups = ["test", "lint"]
 # Dependency cooldown: ignore files published in the last 3 days so scanners can
 # catch malicious releases first (PyPI pulls most malware within 24h).
 exclude-newer = "3d"
+# Refuse source-distribution builds: building an sdist runs untrusted build
+# backends. Every dependency ships a wheel; the project itself is the one
+# exemption because an editable install builds it.
+no-build = true
+no-binary-package = ["fallout-shelter-fast-api"]
 
 [build-system]
 requires = ["setuptools>=83.0.0"]
@@ -127,8 +133,10 @@ lint.select = [
     "TC",
     "S",
     "D",
+    "DTZ",
+    "SLF",
     "T10",
-    "call-datetime-utcnow",
+    "T20",
 ]
 
 lint.preview = true
@@ -140,14 +148,14 @@ lint.ignore = [
     "magic-value-comparison",
     "import-outside-top-level",
     "logging-f-string",
-    "boolean-type-hint-positional-argument",  # Boolean-typed positional argument
-    "boolean-default-value-positional-argument",  # Boolean default positional argument
-    "raw-string-in-exception",   # Exception must not use string literal
+    "boolean-annotated-positional-parameter",  # Boolean-typed positional argument
+    "boolean-positional-parameter-default",  # Boolean default positional argument
+    "string-literal-in-exception",   # Exception must not use string literal
     "f-string-in-exception",   # Exception must not use f-string literal
-    "raise-vanilla-args",  # Avoid specifying long messages outside exception class
-    "error-suffix-on-exception-name",  # Codebase-wide *Exception naming convention (transport-free domain errors)
-    "too-many-arguments", # Too many arguments in function definition
-    "too-many-positional-arguments", # Too many positional arguments
+    "raise-exception-with-message",  # Avoid specifying long messages outside exception class
+    "exception-class-without-error-suffix",  # Codebase-wide *Exception naming convention (transport-free domain errors)
+    "too-many-parameters", # Too many arguments in function definition
+    "too-many-positional-parameters", # Too many positional arguments
     "suspicious-non-cryptographic-random-usage",    # Standard pseudo-random generators — game RNG uses random intentionally
     # PEP 649 defers evaluation, but Pydantic/SQLModel resolve annotations at runtime; moving these
     # imports under TYPE_CHECKING breaks model building. Revisit with Pydantic v3.
@@ -157,7 +165,7 @@ lint.ignore = [
     "quoted-annotation",  # PEP 649 makes quotes optional; the 129-site cleanup is a separate 3.1 PR
     "non-pep604-annotation-optional",  # SQLAlchemy relationship annotations require Optional["X"]; unions are misparsed as class names
     # Preview-only rules — evaluate for future adoption
-    "no-self-use", # no-self-use
+    "unused-self", # no-self-use
     "literal-membership", # literal-membership
     "unused-async",  # unused-async
     "float-equality-comparison",  # float-equality-comparison
@@ -167,20 +175,18 @@ lint.ignore = [
     "too-many-locals", # too-many-locals
     "too-many-nested-blocks", # too-many-nested-blocks
     "too-many-public-methods", # too-many-public-methods
-    "unused-method-argument",  # unused-method-argument
+    "unused-method-parameter",  # unused-method-argument
     "suspicious-subprocess-import",    # suspicious-subprocess-import
     # Preview-only rules — previously suppressed by noqa, now surfaced
-    "undefined-name",    # undefined-name (false positives in conftest fixtures)
-    "logging-exc-info",    # logging-exc-info
-    "unused-lambda-argument",  # unused-lambda-argument
+    "logging-error-with-exc-info",    # logging-exc-info
+    "unused-lambda-parameter",  # unused-lambda-argument
     "module-import-not-at-top-of-file",    # module-import-not-at-top-of-file
-    "unused-variable",    # unused-variable
     "too-many-branches", # too-many-branches
     "complex-structure",    # complex-structure
     "too-many-statements", # too-many-statements
     "too-many-return-statements", # too-many-return-statements
-    "blind-except",  # blind-except
-    "pytest-fixture-param-without-value",   # pytest-fixture-param-without-value
+    "catch-exception-or-base-exception",  # blind-except
+    "pytest-fixture-parameter-without-value",   # pytest-fixture-param-without-value
     "line-too-long",    # line-too-long
     "unnecessary-lambda", # unnecessary-lambda
     "unused-unpacked-variable",  # unused-unpacked-variable
@@ -201,20 +207,30 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["unused-import"]
-"app/tests/**" = ["unused-function-argument", "unused-import", "D", "DOC", "assert", "TC", "hardcoded-password-string", "hardcoded-password-func-arg", "hardcoded-temp-file"]
+"app/tests/**" = [
+    "unused-function-parameter", "unused-import", "D", "DOC", "assert", "TC",
+    "hardcoded-password-string", "hardcoded-password-argument", "hardcoded-temp-file",
+    "private-member-access", "print", "unused-variable",
+    # Fixtures build naive datetimes on purpose to stand in for legacy rows; the aware-UTC rules
+    # guard shipped code paths, not the tests that reproduce old data.
+    "call-datetime-without-tzinfo", "call-datetime-now-without-tzinfo", "call-datetime-strptime-without-zone",
+]
 "app/admin/**" = ["D", "DOC"]
 "app/agents/**" = ["D", "DOC"]
-"app/cli/**" = ["D", "DOC", "TC"]
+"app/cli/**" = ["D", "DOC", "TC", "print", "private-member-access"]
 "app/core/**" = ["D", "DOC"]
 "app/crud/**" = ["D", "DOC"]
 "app/data/**" = ["D", "DOC"]
-"app/db/**" = ["D", "DOC", "hardcoded-password-func-arg"]
+"app/db/**" = ["D", "DOC", "hardcoded-password-argument"]
 "app/middleware/**" = ["D", "DOC"]
 "app/models/**" = ["D", "DOC", "TC"]
 "app/options/**" = ["D", "DOC"]
 "app/schemas/**" = ["D", "DOC", "TC"]
-"app/utils/**" = ["D", "DOC"]
 "app/services/**" = ["D", "DOC"]
+# The tick step helpers live on GameLoopService but are called from the step modules that own each
+# phase; making them public is a game-loop refactor, tracked separately.
+"app/services/game_tick/**" = ["D", "DOC", "private-member-access"]
+"app/utils/**" = ["D", "DOC"]
 "scripts/**" = ["D", "DOC", "suspicious-non-cryptographic-random-usage", "subprocess-without-shell-equals-true", "start-process-with-partial-path", "print", "TC"]
 
 [tool.ty.environment]

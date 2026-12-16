@@ -209,8 +209,10 @@ def _worker_database_name() -> str | None:
 
 async def _sentinel_counts(engine) -> dict[str, int]:
     async with engine.connect() as connection:
-        return {
-            # Table names come from the frozen LEAK_SENTINELS tuple, never from input.
-            table: (await connection.execute(sa.text(f'SELECT count(*) FROM "{table}"'))).scalar_one()  # ruff: ignore[hardcoded-sql-expression]
-            for table in LEAK_SENTINELS
-        }
+        # Table names come from the frozen LEAK_SENTINELS tuple, never from input, so the
+        # identifier is safe to hand to SQLAlchemy's table construct.
+        counts = {}
+        for table in LEAK_SENTINELS:
+            query = sa.select(sa.func.count()).select_from(sa.table(table))
+            counts[table] = (await connection.execute(query)).scalar_one()
+        return counts

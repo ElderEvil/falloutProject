@@ -38,6 +38,7 @@ from app.models.dweller import Dweller
 from app.models.game_state import GameState
 from app.models.notification import Notification
 from app.models.outfit import Outfit
+from app.models.social_event import SocialEvent
 from app.models.training import Training
 from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
@@ -45,6 +46,7 @@ from app.schemas.room import RoomCreate
 from app.schemas.vault import ResourceTickEvents
 from app.services.dweller_service import dweller_service
 from app.services.game_loop_service import game_loop_service
+from app.services.game_tick import family_tick
 from app.services.game_tick.family_tick import _deliver_due_baby
 from app.services.relationship_service import relationship_service
 from app.services.training_service import training_service
@@ -701,6 +703,19 @@ class TestUpdateRoomRelationships:
         # Co-located pairs follow the chemistry rule (+2), not the apart decay.
         assert (co_located.affinity, apart_relationship.affinity) == (12, 9)
 
+    async def test_a_sparse_tick_moves_affinity_by_every_minute_it_covers(self, async_session, vault):
+        """An idle vault ticks every 15 minutes; its pairs drift as far as fifteen 1-minute ticks would."""
+        dwellers, apart_relationship, (lq, _plant) = await self._apart_pair_setup(async_session, vault, affinity=50)
+        third = await _make_dweller(async_session, vault, room=lq, name="Third", **_PAIR)
+        co_located = await _link(async_session, dwellers[0], third)
+
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            await game_loop_service._update_room_relationships(async_session, vault.id, ticks=15)
+
+        await async_session.refresh(co_located)
+        await async_session.refresh(apart_relationship)
+        assert (co_located.affinity, apart_relationship.affinity) == (10 + 30, 50 - 15)
+
     async def test_roomless_pair_decays(self, async_session, vault):
         dwellers = [await _make_dweller(async_session, vault, name=f"Scout{i}", **_PAIR) for i in range(2)]
         relationship = await _link(async_session, dwellers[0], dwellers[1])
@@ -734,6 +749,141 @@ class TestUpdateRoomRelationships:
             row for row in notifications if row.meta_data and row.meta_data.get("event") == "relationship_demoted"
         ]
         assert async_session.info.get("deferred_notification_deliveries") is None
+
+    @staticmethod
+    async def _journal_pair(async_session, vault, affinity=10):
+        """A co-located acquainted pair in Living Quarters, ready to drift."""
+        room = await _make_room(async_session, vault, name="Living Quarters", category=RoomTypeEnum.CAPACITY)
+        dwellers = [await _make_dweller(async_session, vault, room=room, name=f"Journal{i}", **_PAIR) for i in range(2)]
+        await async_session.commit()
+        await _link(async_session, dwellers[0], dwellers[1], affinity)
+        return dwellers
+
+    @staticmethod
+    async def _journal_rows(async_session):
+        return (await async_session.execute(select(SocialEvent).order_by(SocialEvent.created_at))).scalars().all()
+
+    async def test_same_kind_on_two_ticks_writes_one_event(self, async_session, vault):
+        await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            first = await game_loop_service._update_room_relationships(async_session, vault.id)
+            second = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        rows = await self._journal_rows(async_session)
+        assert [(row.kind, row.delta) for row in rows] == [("bonding", 2)]
+        assert (first["social_events"], second["social_events"]) == (1, 0)
+        assert rows[0].vault_id == vault.id
+
+    async def test_kind_change_writes_a_second_event(self, async_session, vault):
+        await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            await game_loop_service._update_room_relationships(async_session, vault.id)
+        with patch("app.services.relationship_service.affinity_change", return_value=-2):
+            await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        rows = await self._journal_rows(async_session)
+        assert [row.kind for row in rows] == ["bonding", "awkward"]
+
+    async def test_disabled_flag_writes_no_events(self, async_session, vault, monkeypatch):
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "SOCIAL_EVENTS_ENABLED", False)
+        await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            result = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        assert await self._journal_rows(async_session) == []
+        assert "social_events" not in result
+
+    async def test_events_from_another_vault_do_not_leak(self, async_session, vault):
+        dwellers = await self._journal_pair(async_session, vault)
+        other_vault = await crud.vault.create_with_user_id(
+            db_session=async_session, obj_in={"number": 891, "population_max": 50}, user_id=vault.user_id
+        )
+        # A same-pair row belonging to another vault must be invisible to this vault's edge trigger.
+        async_session.add(
+            SocialEvent(
+                vault_id=other_vault.id,
+                dweller_1_id=dwellers[0].id,
+                dweller_2_id=dwellers[1].id,
+                kind="bonding",
+                delta=2,
+                affinity_after=12,
+            )
+        )
+        await async_session.commit()
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            result = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        rows = [row for row in await self._journal_rows(async_session) if row.vault_id == vault.id]
+        assert [(row.kind, row.delta) for row in rows] == [("bonding", 2)]
+        assert result["social_events"] == 1
+
+    async def test_apart_pair_journals_a_none_transition(self, async_session, vault):
+        dwellers = await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            await game_loop_service._update_room_relationships(async_session, vault.id)
+        plant = await _make_room(async_session, vault, name="Power Plant", category=RoomTypeEnum.PRODUCTION)
+        dwellers[1].room_id = plant.id
+        async_session.add(dwellers[1])
+        await async_session.commit()
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            result = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        rows = await self._journal_rows(async_session)
+        assert [row.kind for row in rows] == ["bonding", None]
+        assert rows[-1].delta == 0
+        assert result["social_events"] == 1
+
+    async def test_retention_sweep_deletes_stale_rows_and_keeps_recent(self, async_session, vault, monkeypatch):
+        from app.core.config import settings
+
+        dwellers = await self._journal_pair(async_session, vault)
+        stale = SocialEvent(
+            vault_id=vault.id,
+            dweller_1_id=dwellers[0].id,
+            dweller_2_id=dwellers[1].id,
+            kind="bonding",
+            delta=2,
+            affinity_after=12,
+            created_at=utcnow() - timedelta(days=settings.SOCIAL_EVENT_RETENTION_DAYS + 1),
+        )
+        recent = SocialEvent(
+            vault_id=vault.id,
+            dweller_1_id=dwellers[0].id,
+            dweller_2_id=dwellers[1].id,
+            # The kind this tick's ambient rule produces, so the edge trigger stays quiet.
+            kind="bonding",
+            delta=2,
+            affinity_after=12,
+        )
+        async_session.add_all([stale, recent])
+        await async_session.commit()
+
+        family_tick._social_sweep_state["countdown"] = 5
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            not_due = await game_loop_service._update_room_relationships(async_session, vault.id)
+        assert await self._journal_rows(async_session) == [stale, recent]
+        assert "social_events_swept" not in not_due
+
+        family_tick._social_sweep_state["countdown"] = 1
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            due = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        assert await self._journal_rows(async_session) == [recent]
+        assert due["social_events_swept"] == 1
+
+    async def test_disabled_flag_runs_no_sweep(self, async_session, vault, monkeypatch):
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "SOCIAL_EVENTS_ENABLED", False)
+        monkeypatch.setattr(family_tick.social_event_crud, "get_older_than", AsyncMock())
+        family_tick._social_sweep_state["countdown"] = 1
+        await self._journal_pair(async_session, vault)
+        with patch("app.services.relationship_service.affinity_change", return_value=2):
+            await game_loop_service._update_room_relationships(async_session, vault.id)
+
+        family_tick.social_event_crud.get_older_than.assert_not_called()
 
 
 class TestRelationshipHelpers:
@@ -1183,3 +1333,44 @@ async def test_storage_database_failure_recovers_before_remaining_tick_phases(as
     await async_session.refresh(weapon)
     assert weapon.name == "Gauss pistol"
     assert weapon.last_maintenance_trial_at is None
+
+
+async def test_dispatch_skips_idle_vaults_until_due_and_freezes_abandoned_ones(async_session, vault):
+    """Played in the last day: every tick. Idle up to a week: every idle_tick_interval. Older: frozen."""
+    from app.schemas.user import UserCreate
+    from app.schemas.vault import VaultCreateWithUserID
+    from app.tests.factory.users import create_fake_user
+    from app.tests.factory.vaults import create_fake_vault
+
+    now = utcnow()
+    config = game_config.game_loop
+    idle = timedelta(hours=config.idle_after_hours + 1)
+    states = {
+        "playing": {"last_activity_time": now, "last_tick_time": now},
+        "watching": {"last_activity_time": now - idle, "last_presence_at": now, "last_tick_time": now},
+        "idle_due": {
+            "last_activity_time": now - idle,
+            "last_tick_time": now - timedelta(seconds=config.idle_tick_interval),
+        },
+        "idle_recent": {"last_activity_time": now - idle, "last_tick_time": now - timedelta(minutes=1)},
+        "abandoned": {
+            "last_activity_time": now - timedelta(days=config.frozen_after_days + 1),
+            "last_tick_time": now - timedelta(days=1),
+        },
+        "paused": {"last_activity_time": now, "last_tick_time": now - timedelta(hours=1), "is_paused": True},
+    }
+    ids = {}
+    for label, fields in states.items():
+        owner = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
+        made = await crud.vault.create(
+            async_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=owner.id)
+        )
+        async_session.add(GameState(vault_id=made.id, **fields))
+        ids[made.id] = label
+    await async_session.commit()
+
+    dispatched = {
+        ids[vault_id] for vault_id in await game_loop_service.get_active_vault_ids(async_session) if vault_id in ids
+    }
+
+    assert dispatched == {"playing", "watching", "idle_due"}

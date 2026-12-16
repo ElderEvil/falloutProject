@@ -22,7 +22,7 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: desktop-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -31,6 +31,8 @@ concurrency:
 jobs:
   linux:
     name: Linux x86_64 build
+    permissions:
+      contents: write
     # Only an explicit opt-in on PRs; release and manual runs always build.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'desktop')
     runs-on: ubuntu-24.04
@@ -91,7 +93,9 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        # Pinned on master, which is never rewritten; the generated per-toolchain branches orphan their old
+        # commits on every rebuild, which zizmor cannot tell apart from a fork-injected impostor commit.
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: '1.99.1'
           components: rustfmt, clippy
@@ -170,6 +174,7 @@ jobs:
         if: inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         working-directory: frontend/src-tauri/target/release/bundle
         run: |
           # Per-platform checksum names and --clobber so the two attach jobs cannot
@@ -182,11 +187,13 @@ jobs:
             assets+=("$artifact")
           done
           printf 'Uploading: %s\n' "${assets[*]}"
-          gh release upload --clobber "${{ inputs.release_tag }}" "${assets[@]}"
-          gh release view "${{ inputs.release_tag }}" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
+          gh release upload --clobber "$RELEASE_TAG" "${assets[@]}"
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
 
   windows:
     name: Windows x86_64 build
+    permissions:
+      contents: write
     # Same opt-in as Linux: the Windows runner is the expensive half of the pair.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'desktop')
     runs-on: windows-latest
@@ -226,7 +233,9 @@ jobs:
           node-version: '26'
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        # Pinned on master, which is never rewritten; the generated per-toolchain branches orphan their old
+        # commits on every rebuild, which zizmor cannot tell apart from a fork-injected impostor commit.
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: '1.99.1'
           components: rustfmt, clippy
@@ -291,6 +300,7 @@ jobs:
         if: inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         working-directory: frontend/src-tauri/target/release/bundle
         run: |
           shopt -s nullglob
@@ -299,8 +309,8 @@ jobs:
             assets+=("$artifact")
           done
           printf 'Uploading: %s\n' "${assets[*]}"
-          gh release upload --clobber "${{ inputs.release_tag }}" "${assets[@]}"
-          gh release view "${{ inputs.release_tag }}" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
+          gh release upload --clobber "$RELEASE_TAG" "${assets[@]}"
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
 
   publish-manifest:
     name: Publish update manifest
@@ -324,7 +334,7 @@ jobs:
           ref: ${{ inputs.release_tag }}
 
       - name: Download packaged artifacts
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           pattern: fallout-desktop-*-${{ github.sha }}
@@ -447,9 +457,10 @@ jobs:
       - name: Upload manifest to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           # `releases/latest/download/latest.json` (the configured endpoint) only
           # resolves for the most recent published release, so the manifest must
           # live on the release itself. --clobber keeps reruns idempotent.
-          gh release upload --clobber "${{ inputs.release_tag }}" latest.json
-          gh release view "${{ inputs.release_tag }}" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
+          gh release upload --clobber "$RELEASE_TAG" latest.json
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'

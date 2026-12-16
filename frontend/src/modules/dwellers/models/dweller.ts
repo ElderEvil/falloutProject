@@ -249,8 +249,6 @@ export interface MapPlaceLink {
   locationId: string
 }
 
-// Death system types
-export type DeathCause = components['schemas']['DeathCauseEnum']
 export type DwellerDead = components['schemas']['DwellerDeadRead']
 export type DwellerReviveResponse = components['schemas']['DwellerReviveResponse']
 export type RevivalCostResponse = components['schemas']['RevivalCostResponse']
@@ -541,8 +539,8 @@ export const STATUS_CONFIG_MAP: Record<string, StatusConfig> = {
 
 /** Get status config, defaulting to unknown */
 export function getStatusConfig(status: string | null | undefined): StatusConfig {
-  if (!status) return STATUS_CONFIG_MAP.unknown!
-  return STATUS_CONFIG_MAP[status] ?? STATUS_CONFIG_MAP.unknown!
+  if (!status) return STATUS_CONFIG_MAP.unknown
+  return STATUS_CONFIG_MAP[status] ?? STATUS_CONFIG_MAP.unknown
 }
 
 export type HappinessLevel = 'high' | 'medium' | 'low' | 'critical'

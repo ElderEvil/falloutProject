@@ -2,6 +2,8 @@
  * TypeScript models for dweller relationships
  */
 
+import type { components } from '@/core/types/api.generated'
+
 export type RelationshipType =
   | 'acquaintance'
   | 'friend'
@@ -88,6 +90,13 @@ export interface Relationship {
   tension_tier?: TensionTier | null
   tension_next_at?: number | null
   shares_room?: boolean
+  /** What the tick names the pair doing in its shared room; null when apart or idle. */
+  ambient_kind?: components['schemas']['VaultRelationshipRead']['ambient_kind']
+  /** What the pair was last seen doing, and when; null when they have never interacted. */
+  ambient_last_kind?: components['schemas']['VaultRelationshipRead']['ambient_last_kind']
+  ambient_last_at?: components['schemas']['VaultRelationshipRead']['ambient_last_at']
+  /** An LLM-voiced line for the pair's latest transition; null until one lands. */
+  ambient_line?: components['schemas']['VaultRelationshipRead']['ambient_line']
   created_at?: string
   updated_at?: string
 }
@@ -113,13 +122,7 @@ export interface CompatibilityScore {
   level_score: number
   proximity_score: number
 }
-
 export interface RelationshipCreate {
   dweller_1_id: string
   dweller_2_id: string
-}
-
-export interface RelationshipUpdate {
-  relationship_type?: RelationshipType
-  affinity?: number
 }

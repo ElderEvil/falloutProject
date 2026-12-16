@@ -94,7 +94,7 @@ describe('RelationshipsView', () => {
       ],
     })
 
-    router.push('/vault/test-vault-id/relationships')
+    await router.push('/vault/test-vault-id/relationships')
     await router.isReady()
   })
 

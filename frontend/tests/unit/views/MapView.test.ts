@@ -219,16 +219,6 @@ describe('MapView', () => {
     return wrapper
   }
 
-  /** Emit a WorldMap marker click and let the view react. */
-  async function clickMarker(
-    wrapper: ReturnType<typeof mountView>,
-    kind: 'location' | 'vault',
-    data: unknown
-  ) {
-    map(wrapper).vm.$emit('marker-click', { kind, data })
-    await flushPromises()
-  }
-
   describe('?place= query param handling', () => {
     it.each([[undefined], ['nonexistent']])(
       'should not open the modal for place=%s',

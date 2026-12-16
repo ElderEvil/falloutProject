@@ -6,6 +6,8 @@ import { setActivePinia, createPinia } from 'pinia'
 import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers.vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useRoomStore } from '@/modules/rooms/stores/room'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 import { makeDweller } from '../../helpers/dwellerFixtures'
 import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
@@ -387,6 +389,37 @@ describe('UnassignedDwellers', () => {
       expect(wrapper.text()).toContain('Cooper')
       expect(wrapper.text()).toContain('Sarah')
       expect(wrapper.get('.count-badge').text()).toBe('2')
+    })
+  })
+
+  describe('full vault hint', () => {
+    const quarters = { id: 'quarters', name: 'Living Quarters', size: 3, size_min: 3 }
+    const worker = (id: string) => makeDweller({ id, first_name: id, room_id: 'quarters' })
+
+    // Slot counts are only trusted from the whole vault's roster.
+    const mountVault = (dwellers: any[], { complete = true } = {}) => {
+      useRoomStore().rooms = [quarters] as any
+      useVaultStore().activeVaultId = 'vault-1'
+      dwellerStore.allDwellersLoadedVaultId = complete ? 'vault-1' : null
+      return mountPanel(dwellers)
+    }
+
+    it('tells the player to build when no room has a free slot', () => {
+      const wrapper = mountVault([mockDweller, worker('w1'), worker('w2')])
+
+      expect(wrapper.text()).toContain('Every room is full')
+    })
+
+    it('stays quiet while a room still has a free slot', () => {
+      const wrapper = mountVault([mockDweller, worker('w1')])
+
+      expect(wrapper.text()).not.toContain('Every room is full')
+    })
+
+    it('stays quiet when only a filtered page of the roster is loaded', () => {
+      const wrapper = mountVault([mockDweller, worker('w1'), worker('w2')], { complete: false })
+
+      expect(wrapper.text()).not.toContain('Every room is full')
     })
   })
 

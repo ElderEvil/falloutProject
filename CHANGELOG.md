@@ -2,6 +2,141 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.121.3 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** tick idle vaults every 15 minutes and freeze vaults abandoned for a week ([#1899](https://github.com/ElderEvil/falloutProject/issues/1899)) 4715546
+
+## 3.121.2 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** build the petition board from the roster the breeding pass already loaded ([#1898](https://github.com/ElderEvil/falloutProject/issues/1898)) 90ca376
+* **worker:** run three Dramatiq processes with a pool of three per thread ([#1897](https://github.com/ElderEvil/falloutProject/issues/1897)) e85b7ef
+
+## 3.121.1 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** skip idle vaults and arena rooms in the 2-second fast ticks ([#1894](https://github.com/ElderEvil/falloutProject/issues/1894)) ca5be37
+
+## 3.121.0 (2026-12-16)
+
+### Features
+
+* **quests:** rate daily combat quests by danger; harder ones run longer and pay better 7adc35b
+* **quests:** rate daily combat quests by danger; harder ones run longer and pay better ([#1891](https://github.com/ElderEvil/falloutProject/issues/1891)) 50343ed, closes #1889
+
+## 3.120.1 (2026-12-15)
+
+### Bug Fixes
+
+* **quests:** toast a failed quest arrival instead of leaving it bell-only ([#1890](https://github.com/ElderEvil/falloutProject/issues/1890)) 616b3a2, closes #1605 #1879
+
+## 3.120.0 (2026-12-15)
+
+### Features
+
+* **quests:** show the party's outlook before a combat quest starts ([#1889](https://github.com/ElderEvil/falloutProject/issues/1889)) b40b9b6
+
+## 3.119.0 (2026-12-15)
+
+### Features
+
+* **quests:** tell a short scene when a quest party comes home ([#1884](https://github.com/ElderEvil/falloutProject/issues/1884)) 55c0668
+
+### Documentation
+
+* archive the finished 3.0 UTC migration and AI layer records ([#1886](https://github.com/ElderEvil/falloutProject/issues/1886)) 524a712
+
+## 3.118.2 (2026-12-15)
+
+### Bug Fixes
+
+* **tests:** wait for the websocket handler's session before closing 8dce852
+* **tests:** wait for the websocket handler's session before closing ([#1881](https://github.com/ElderEvil/falloutProject/issues/1881)) ae42006, closes #1867
+* **worker:** declare every dramatiq actor to return None 333ac8f
+* **worker:** declare every dramatiq actor to return None ([#1882](https://github.com/ElderEvil/falloutProject/issues/1882)) b2c5291
+
+### Documentation
+
+* **agents:** refresh the size figures the intake policy quotes 285d012
+* **agents:** refresh the size figures the intake policy quotes ([#1883](https://github.com/ElderEvil/falloutProject/issues/1883)) 6fe1607
+
+## 3.118.1 (2026-12-15)
+
+### Bug Fixes
+
+* **social:** stop the voice-lines actor returning its count ([#1880](https://github.com/ElderEvil/falloutProject/issues/1880)) 13d2256
+
+## 3.118.0 (2026-12-15)
+
+### Features
+
+* **quests:** give every quest a 5% baseline chance to fail 2495936
+* **quests:** give every quest a 5% baseline chance to fail ([#1879](https://github.com/ElderEvil/falloutProject/issues/1879)) 5b4b4cb
+
+## 3.117.1 (2026-12-15)
+
+### Bug Fixes
+
+* **tests:** pin quest durations to real speed in the test settings ([#1877](https://github.com/ElderEvil/falloutProject/issues/1877)) 44bd0d9
+
+## 3.117.0 (2026-12-15)
+
+### Features
+
+* **dwellers:** tell the player when every room is full ([#1876](https://github.com/ElderEvil/falloutProject/issues/1876)) c65c588
+
+## 3.116.0 (2026-12-15)
+
+### Features
+
+* **game-loop:** report seeking counts on the per-vault tick line ([#1874](https://github.com/ElderEvil/falloutProject/issues/1874)) 11256a6
+
+## 3.115.1 (2026-12-15)
+
+### Bug Fixes
+
+* **social:** rank seekers only into rooms they may occupy 55b329e
+* **social:** seek company, not the emptiest room e442f48
+* **social:** seek company, not the emptiest room ([#1867](https://github.com/ElderEvil/falloutProject/issues/1867)) 0129c20, closes #1860 #1863
+
+## 3.115.0 (2026-12-15)
+
+### Features
+
+* **ambient:** tier 3 — LLM dweller-voice milestone lines ([#1865](https://github.com/ElderEvil/falloutProject/issues/1865)) aebc8dd, closes #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864
+
+## 3.114.0 (2026-12-14)
+
+### Features
+
+* **social:** tier 2 — dweller room-seeking phase + socialization bubbles ([#1862](https://github.com/ElderEvil/falloutProject/issues/1862)) 5ae2ac0, closes #1860
+
+## 3.113.0 (2026-12-14)
+
+### Features
+
+* **social:** surface last-seen ambient cues on relationship cards ([#1859](https://github.com/ElderEvil/falloutProject/issues/1859)) af6b62e, closes #1855
+
+## 3.112.0 (2026-12-14)
+
+### Features
+
+* **social:** ambient social tier 1 — persisted event journal ([#1856](https://github.com/ElderEvil/falloutProject/issues/1856)) 60997d4, closes #1855
+
+## 3.111.0 (2026-12-14)
+
+### Features
+
+* **social:** ambient social interactions — tier 0 read-side projection ([#1853](https://github.com/ElderEvil/falloutProject/issues/1853)) 8884567, closes #1851 #1851 #1851
+
+### Documentation
+
+* **plans:** triage the five suggestions from [#1834](https://github.com/ElderEvil/falloutProject/issues/1834) ([#1843](https://github.com/ElderEvil/falloutProject/issues/1843)) 9c28c3d, closes 1838-#1842
+
 ## 3.110.1 (2026-12-13)
 
 ### Bug Fixes

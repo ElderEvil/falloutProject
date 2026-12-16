@@ -357,10 +357,6 @@ class DwellerRead(DwellerBase):
         return IdentityModifiersRead.model_validate(identity_modifiers_for(self), from_attributes=True)
 
 
-class DwellerReadWithVaultID(DwellerRead):
-    vault_id: UUID
-
-
 class DwellerReadWithRoomID(DwellerRead):
     room_id: UUID
 

@@ -34,6 +34,14 @@ class QuestRewardRead(SQLModel):
     item_data: dict[str, Any] | None = None
 
 
+class QuestEncounterRead(SQLModel):
+    """Party-power thresholds a combat quest resolves against; only a clean band succeeds."""
+
+    min_party: int
+    required_power: float
+    complete_power: float
+
+
 class QuestRead(QuestBase):
     id: UUID
     previous_quest_id: UUID | None = None
@@ -50,6 +58,13 @@ class QuestRead(QuestBase):
     granted_rewards: list[GrantedReward] | None = None
     quest_requirements: list[QuestRequirementRead] | None = None
     quest_rewards: list[QuestRewardRead] | None = None
+    encounter: QuestEncounterRead | None = Field(
+        default=None,
+        description=(
+            "Thresholds the start-time band is computed from, for a party outlook. None means the quest "
+            "cannot fail on party strength; it can still suffer the baseline mishap."
+        ),
+    )
     rush_price_bottles: int | None = Field(
         default=None,
         description=(
@@ -87,12 +102,6 @@ class QuestRushResponse(SQLModel):
     quest: QuestRead
     bottles_spent: int
     bottles_remaining: int
-
-
-class QuestReadShort(SQLModel):
-    id: UUID
-    title: str
-    short_description: str
 
 
 class QuestPartyMemberRead(SQLModel):
@@ -274,6 +283,7 @@ class QuestJSON(SQLModel):
     quest_rewards: list[QuestRewardJSON] = Field(default_factory=list, validation_alias="quest_rewards")
     quest_type: str | None = Field(default=None, validation_alias="quest_type")
     quest_category: str | None = Field(default=None, validation_alias="quest_category")
+    danger: int | None = Field(default=None, ge=1, le=5, validation_alias="danger")
     chain_order: int = Field(default=0, validation_alias="chain_order")
     duration_minutes: int | None = Field(default=None, ge=15, le=240, validation_alias="duration_minutes")
 

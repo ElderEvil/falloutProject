@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import random
+from datetime import timedelta
 from types import ModuleType
 from uuid import UUID
 
@@ -24,7 +25,7 @@ from app.models.relationship import Relationship
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_effect_for_name
 from app.services.combat.arena_service import arena_service
-from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, storage_tick
+from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, seeking_tick, storage_tick
 from app.services.game_tick.guard import recover_session
 from app.services.game_tick.tick_results import (
     AgeStats,
@@ -234,6 +235,15 @@ class GameLoopService:
                 dry_seconds=dry_seconds,
             )
 
+        # Room-seeking runs between dwellers and happiness so a same-tick move is visible to the
+        # co-location grouping and the ambient journal.
+        with tick_phase("seeking"):
+            results["updates"]["seeking"] = await seeking_tick.process_seeking(db_session, vault_id)
+            # The seeking moves flush into the shared tick transaction; a later recoverable phase
+            # (storage, vitals, arena) rolls that back and would silently undo them. Commit here,
+            # as radio does, and let finish_seeking apply cooldowns only once the commit succeeds.
+            await seeking_tick.finish_seeking(db_session, vault_id)
+
         with tick_phase("apprenticeships"):
             results["updates"]["apprenticeships"] = await self._process_apprenticeships(db_session, vault_id)
 
@@ -328,6 +338,10 @@ class GameLoopService:
             self.logger.exception("Failed to build dweller snapshot for vault %s", vault_id)
             snapshot_ok = False
 
+        with tick_phase("tick_commit"):
+            await db_session.commit()
+
+        # After the commit: a client that refetches on this event must read the tick's state, not the pre-commit one.
         if snapshot_ok:
             try:
                 with tick_phase("sse"):
@@ -343,9 +357,6 @@ class GameLoopService:
                     )
             except Exception:
                 self.logger.exception(f"Failed to publish SSE tick for vault {vault_id}")
-
-        with tick_phase("tick_commit"):
-            await db_session.commit()
 
         # Production workers call process_vault_tick, not process_game_tick, so settle this
         # vault's due raids here while diplomacy is live. While it ships dark there is no
@@ -424,9 +435,21 @@ class GameLoopService:
         }
 
     async def _get_active_vaults(self, db_session: AsyncSession) -> list[Vault]:
-        """Get all vaults that should be processed this tick."""
-        # First get all active game states
-        active_game_states = await game_state_crud.get_all_active(db_session)
+        """Vaults due a tick: every round while played, every idle_tick_interval while idle, none once abandoned.
+
+        An idle tick covers its elapsed time (seconds_passed); an abandoned vault resumes on the owner's return with
+        the max_offline_catchup cap, like any other absence.
+        """
+        config = game_config.game_loop
+        now = utcnow()
+        # Half a round of slack: last_tick_time is stamped a moment after dispatch.
+        idle_tick_before = now - timedelta(seconds=config.idle_tick_interval - config.tick_interval // 2)
+        active_game_states = await game_state_crud.get_due(
+            db_session,
+            idle_since=now - timedelta(hours=config.idle_after_hours),
+            frozen_since=now - timedelta(days=config.frozen_after_days),
+            idle_tick_before=idle_tick_before,
+        )
         if not active_game_states:
             return []
 
@@ -536,10 +559,19 @@ class GameLoopService:
         dweller2: Dweller,
         relationships_map: dict[tuple[UUID, UUID], Relationship],
         new_relationships: list[tuple[Relationship, int]],
+        *,
+        ambient_changes: list[tuple[UUID, UUID, int, Relationship]] | None = None,
+        ticks: int = 1,
     ) -> int:
         """Update affinity for a pair of dwellers, creating relationship if needed."""
         return await family_tick.update_pair_affinity(
-            db_session, dweller1, dweller2, relationships_map, new_relationships
+            db_session,
+            dweller1,
+            dweller2,
+            relationships_map,
+            new_relationships,
+            ambient_changes=ambient_changes,
+            ticks=ticks,
         )
 
     async def _create_new_relationships(
@@ -548,9 +580,11 @@ class GameLoopService:
         """Bulk create new relationships and update their affinity."""
         return await family_tick.create_new_relationships(db_session, new_relationships)
 
-    async def _update_room_relationships(self, db_session: AsyncSession, vault_id: UUID) -> RelationshipsStats:
+    async def _update_room_relationships(
+        self, db_session: AsyncSession, vault_id: UUID, *, ticks: int = 1
+    ) -> RelationshipsStats:
         """Update relationship affinity for dwellers sharing living quarters."""
-        return await family_tick.update_room_relationships(self, db_session, vault_id)
+        return await family_tick.update_room_relationships(self, db_session, vault_id, ticks=ticks)
 
     async def _update_apart_relationships(
         self,
@@ -558,10 +592,12 @@ class GameLoopService:
         processed_pairs: set[tuple[UUID, UUID]],
         relationships_map: dict[tuple[UUID, UUID], Relationship],
         dwellers_by_id: dict[UUID, Dweller],
+        *,
+        ticks: int = 1,
     ) -> int:
         """Decay affinity for pairs that did not share a room this tick."""
         return await family_tick.update_apart_relationships(
-            db_session, processed_pairs, relationships_map, dwellers_by_id
+            db_session, processed_pairs, relationships_map, dwellers_by_id, ticks=ticks
         )
 
     async def _process_pregnancies_and_births(self, db_session: AsyncSession, vault_id: UUID) -> PregnancyStats:

@@ -13,7 +13,11 @@ from app.api.deps import (
     get_redis_client,
     get_user_vault_or_403,
 )
-from app.api.tasks import acquire_vault_tick_lock, release_vault_tick_lock
+from app.api.tasks import (
+    acquire_vault_tick_lock,
+    dispatch_vault_voice_lines,
+    release_vault_tick_lock,
+)
 from app.core.enums import IncidentType
 from app.core.game_config import game_config
 from app.models.vault import Vault
@@ -232,6 +236,9 @@ async def manual_tick(
         result = await game_loop_service.process_vault_tick(db_session, vault.id)
     finally:
         await release_vault_tick_lock(redis, str(vault.id), lease)
+
+    # After the tick's commit, so the actor reads the journal rows it wrote.
+    dispatch_vault_voice_lines(vault.id)
 
     return {
         "message": "Manual tick processed successfully",

@@ -104,7 +104,7 @@ describe('WastelandPanel', () => {
       routes: [{ path: '/vault/:id', component: { template: '<div />' } }],
     })
 
-    router.push('/vault/test-vault-id')
+    await router.push('/vault/test-vault-id')
     await router.isReady()
   })
 
@@ -156,9 +156,9 @@ describe('WastelandPanel', () => {
       await drop(wrapper, { firstName: 'Test' })
       await flushPromises()
 
-      expect(wrapper.findComponent({ name: 'ExplorationDurationModal' }).props('allowRadaway')).toBe(
-        false
-      )
+      expect(
+        wrapper.findComponent({ name: 'ExplorationDurationModal' }).props('allowRadaway')
+      ).toBe(false)
     })
 
     it('opens the duration modal on drop-dweller', async () => {

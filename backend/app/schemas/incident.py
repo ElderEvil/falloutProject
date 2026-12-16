@@ -121,17 +121,6 @@ class DeleteIncidentsResponse(BaseModel):
     deleted_count: int
 
 
-class ManualTickResponse(BaseModel):
-    """Response after triggering a manual game tick."""
-
-    message: str
-    tick_duration_ms: int = 0
-    resources_updated: bool = False
-    incidents_processed: int = 0
-    training_completed: int = 0
-    breeding_processed: int = 0
-
-
 class IncidentRespondersRequest(BaseModel):
     """Dwellers ordered to defend an active incident."""
 

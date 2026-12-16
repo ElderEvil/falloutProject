@@ -1,0 +1,71 @@
+{
+  "combat": {
+    "setup": [
+      "The trail ended at a burned-out gas station, and something inside was still breathing.",
+      "Halfway there, the radio crackled with a warning nobody had sent.",
+      "The overpass was the only way across, and the far end was already occupied.",
+      "Fresh tracks circled the camp twice before the first shot rang out."
+    ],
+    "success": [
+      "The party held the line, patched each other up and walked home with the spoils.",
+      "One well-aimed shot turned the fight, and the rest was cleanup.",
+      "They came back bruised, loud and very pleased with themselves."
+    ],
+    "failure": [
+      "The ambush came from both sides. The party pulled back with nothing but their lives.",
+      "Too many of them, too few rounds. Retreat was the only smart call.",
+      "A jammed rifle at the worst moment sent everyone running for the vault."
+    ]
+  },
+  "exploration": {
+    "setup": [
+      "The map said road. The wasteland said otherwise.",
+      "A collapsed tunnel forced a detour through streets nobody had walked in years.",
+      "Dust rolled in at noon and swallowed every landmark the party knew.",
+      "An old billboard pointed the way, half its letters shot away."
+    ],
+    "success": [
+      "Careful steps and a sharp eye found the way through, and back again.",
+      "They found the place, marked it on the map and brought proof home.",
+      "Someone remembered the right turn at the right moment."
+    ],
+    "failure": [
+      "Every path led back to the same crater. The party gave up and headed home.",
+      "A rockslide closed the only way in. Next time, maybe.",
+      "They got turned around in the storm and were lucky to find the vault door again."
+    ]
+  },
+  "collection": {
+    "setup": [
+      "The supply cache was right where the note said, under a pile of something that smelled terrible.",
+      "A scavenger camp had picked the place over, but not thoroughly.",
+      "The shelves were bare, but the back room had a lock on it.",
+      "Rain had flooded the basement, and the good stuff was at the bottom."
+    ],
+    "success": [
+      "A bit of digging, a bit of luck, and the packs came home full.",
+      "Somebody had a crowbar, and that made all the difference.",
+      "They hauled out everything that wasn't nailed down, and a few things that were."
+    ],
+    "failure": [
+      "Someone else got there first. The packs came home empty.",
+      "The floor gave way under the heaviest crate. Nothing worth carrying survived.",
+      "A rival crew was already loading up, and they were better armed."
+    ]
+  },
+  "default": {
+    "setup": [
+      "The job looked simple from the vault door.",
+      "Nobody said much on the way out. Everyone knew the wasteland doesn't do easy.",
+      "The party set out at first light with more hope than supplies."
+    ],
+    "success": [
+      "It went about as well as anything goes out there.",
+      "They came home tired, dusty and successful."
+    ],
+    "failure": [
+      "It did not go to plan. The party came home empty-handed.",
+      "Something always goes wrong out there, and today it did."
+    ]
+  }
+}

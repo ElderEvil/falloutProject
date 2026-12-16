@@ -34,6 +34,7 @@ from app.core.tick_profiling import (
 from app.db.session import task_session
 from app.models.vault import Vault
 from app.services.cleanup_service import cleanup_service
+from app.services.dweller_ai_service import dweller_ai
 from app.services.family.death_service import death_service
 from app.services.game_loop_service import game_loop_service
 from app.services.game_tick.guard import recover_session
@@ -45,6 +46,8 @@ INCIDENT_TICK_CHAIN_KEY: Final = "fallout:incident-tick:chain"
 VAULT_TICK_LOCK_PREFIX: Final = "fallout:vault-tick:"
 VAULT_TICK_LOCK_TTL_SECONDS: Final = game_config.game_loop.tick_interval - 5
 VAULT_TICK_LOCK_RENEW_INTERVAL_SECONDS: Final = 15
+VOICE_LINES_LOCK_PREFIX: Final = "fallout:voice-lines:"
+VOICE_LINES_LOCK_TTL_SECONDS: Final = 300
 VAULT_TICK_LOCK_RELEASE_SCRIPT: Final = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])
@@ -67,13 +70,6 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 
-@dramatiq.actor(actor_name="create_task")
-def create_task(task_time: int):
-    """Test actor: sleep task_time seconds, then return True."""
-    time.sleep(task_time)
-    return True
-
-
 async def _dispatch_game_tick(tick_id: str) -> dict[str, int | float]:
     async with task_session() as session:
         vault_ids = await game_loop_service.get_active_vault_ids(session)
@@ -83,7 +79,7 @@ async def _dispatch_game_tick(tick_id: str) -> dict[str, int | float]:
 
 
 @dramatiq.actor(actor_name="game_tick", max_retries=3, min_backoff=60000)
-def game_tick():
+def game_tick() -> None:
     """Dispatch one vault tick per active vault. Scheduled every 60 seconds."""
     start = time.perf_counter()
     message = CurrentMessage.get_current_message()
@@ -97,7 +93,6 @@ def game_tick():
         raise
     stats["dispatch_time"] = round(time.perf_counter() - start, 3)
     logger.info("Game tick dispatched: %s tick_id=%s", stats, tick_id)
-    return stats
 
 
 async def _run_incident_tick(chain_token: str | None) -> tuple[str | None, dict[str, int] | None]:
@@ -128,7 +123,7 @@ async def _run_incident_tick(chain_token: str | None) -> tuple[str | None, dict[
 
 
 @dramatiq.actor(actor_name="incident_tick", max_retries=0)
-def incident_tick(chain_token: str | None = None):
+def incident_tick(chain_token: str | None = None) -> None:
     """Fast incident-combat tick; self-reschedules every incident_tick_seconds.
 
     A Redis lease plus short-TTL heartbeat lets the periodiq cron below watchdog
@@ -202,7 +197,10 @@ async def _run_vault_tick(vault_id: str, tick_id: str | None) -> VaultTickResult
             await session.connection()
             profile.add("engine_session", (time.perf_counter() - engine_started) * 1000)
         with tick_phase("service"):
-            return await game_loop_service.process_vault_tick(session, UUID(vault_id), tick_id)
+            result = await game_loop_service.process_vault_tick(session, UUID(vault_id), tick_id)
+    # After the tick's commit, so the actor reads the journal rows it wrote.
+    dispatch_vault_voice_lines(UUID(vault_id))
+    return result
 
 
 async def _process_vault_tick_async(vault_id: str, redis: Redis, tick_id: str | None = None) -> VaultTickResult:
@@ -280,7 +278,21 @@ def process_vault_tick(vault_id: str, tick_id: str | None = None, enqueued_at: f
         logger.info(f"Vault {vault_id} tick {result['status']}")
     else:
         elapsed_ms = (time.perf_counter() - start) * 1000
-        logger.info(f"Vault {vault_id} tick completed in {elapsed_ms:.1f}ms")
+        logger.info(f"Vault {vault_id} tick completed in {elapsed_ms:.1f}ms{_seeking_suffix(result)}")
+
+
+def _seeking_suffix(result: VaultTickResult) -> str:
+    """Room-seeking counts for the per-vault tick line while the flag is on; empty otherwise.
+
+    Workers tick vaults one by one, so this line is where a playtest reads seeking moves.
+    """
+    if not game_config.features.dweller_room_seeking:
+        return ""
+    seeking = result.get("updates", {}).get("seeking", {})
+    return (
+        f"; seeking: {seeking.get('moved', 0)} moved, {seeking.get('skipped_no_capacity', 0)} no capacity, "
+        f"{seeking.get('skipped_cooldown', 0)} cooldown"
+    )
 
 
 async def _check_permanent_deaths() -> int:
@@ -292,8 +304,8 @@ async def _check_permanent_deaths() -> int:
 
 
 @dramatiq.actor(actor_name="check_permanent_deaths", max_retries=3, min_backoff=3600000)
-def check_permanent_deaths():
-    """Mark dead dwellers past the revival window permanently dead; return the count."""
+def check_permanent_deaths() -> None:
+    """Mark dead dwellers past the revival window permanently dead."""
     try:
         count = run_async(_check_permanent_deaths())
     except Exception:
@@ -301,7 +313,6 @@ def check_permanent_deaths():
         raise
     else:
         logger.info(f"Permanent death check completed: {count} dwellers marked as permanently dead")
-        return {"marked_permanently_dead": count}
 
 
 async def _check_quest_completion() -> int:
@@ -315,8 +326,8 @@ async def _check_quest_completion() -> int:
 
 
 @dramatiq.actor(actor_name="check_quest_completion", max_retries=3, min_backoff=300000)
-def check_quest_completion():
-    """Auto-complete quests past their duration; return the count."""
+def check_quest_completion() -> None:
+    """Auto-complete quests past their duration."""
     try:
         count = run_async(_check_quest_completion())
     except Exception:
@@ -324,7 +335,6 @@ def check_quest_completion():
         raise
     else:
         logger.info(f"Quest completion check completed: {count} quests auto-completed")
-        return {"quests_completed": count}
 
 
 async def _check_location_reclears() -> int:
@@ -340,8 +350,8 @@ async def _check_location_reclears() -> int:
 
 
 @dramatiq.actor(actor_name="check_location_reclears", max_retries=3, min_backoff=300000)
-def check_location_reclears():
-    """Sweep map points whose reclear window elapsed and notify owners; return the count."""
+def check_location_reclears() -> None:
+    """Sweep map points whose reclear window elapsed and notify owners."""
     try:
         count = run_async(_check_location_reclears())
     except Exception:
@@ -349,7 +359,6 @@ def check_location_reclears():
         raise
     else:
         logger.info(f"Location reclear check completed: {count} points ready")
-        return {"reclears_swept": count}
 
 
 async def _refresh_objectives() -> dict:
@@ -375,7 +384,7 @@ async def _refresh_objectives() -> dict:
 
 
 @dramatiq.actor(actor_name="refresh_daily_objectives", max_retries=3, min_backoff=3600000)
-def refresh_daily_objectives():
+def refresh_daily_objectives() -> None:
     """Refresh daily objectives for all vaults."""
     try:
         result = run_async(_refresh_objectives())
@@ -384,11 +393,10 @@ def refresh_daily_objectives():
         raise
     else:
         logger.info(f"Daily objectives refresh completed: {result}")
-        return result
 
 
 @dramatiq.actor(actor_name="refresh_weekly_objectives", max_retries=3, min_backoff=3600000)
-def refresh_weekly_objectives():
+def refresh_weekly_objectives() -> None:
     """Refresh weekly objectives for all vaults."""
     try:
         result = run_async(_refresh_objectives())
@@ -397,7 +405,6 @@ def refresh_weekly_objectives():
         raise
     else:
         logger.info(f"Weekly objectives refresh completed: {result}")
-        return result
 
 
 async def _refresh_quest_rotation() -> dict:
@@ -423,11 +430,10 @@ async def _refresh_quest_rotation() -> dict:
 
 
 @dramatiq.actor(actor_name="refresh_quest_rotation", max_retries=3, min_backoff=3600000)
-def refresh_quest_rotation():
+def refresh_quest_rotation() -> None:
     """Rotate daily and weekly quests for all vaults."""
     result = run_async(_refresh_quest_rotation())
     logger.info("Quest rotation completed: %s", result)
-    return result
 
 
 async def _cleanup_old_records() -> dict:
@@ -442,7 +448,7 @@ async def _cleanup_old_records() -> dict:
 
 
 @dramatiq.actor(actor_name="cleanup_old_records", max_retries=3, min_backoff=3600000)
-def cleanup_old_records():
+def cleanup_old_records() -> None:
     """Delete old incidents and notifications per retention settings."""
     try:
         result = run_async(_cleanup_old_records())
@@ -451,7 +457,57 @@ def cleanup_old_records():
         raise
     else:
         logger.info(f"Cleanup completed: {result}")
-        return result
+
+
+def dispatch_vault_voice_lines(vault_id: UUID) -> None:
+    """Enqueue the vault's voice-line pass; call only after the tick has committed.
+
+    The enqueue failure is the one swallowed error: it must never fail a committed tick, and the
+    next tick re-dispatches while the row is inside the candidate window.
+    """
+    if not settings.SOCIAL_VOICE_LINES_ENABLED:
+        return
+    try:
+        generate_social_voice_lines.send(str(vault_id))
+    except Exception:
+        logger.exception("Failed to enqueue voice-line work for vault %s", vault_id)
+
+
+async def _acquire_voice_lines_lock(redis: Redis, vault_id: str) -> str | None:
+    token = uuid4().hex
+    acquired = await redis.set(f"{VOICE_LINES_LOCK_PREFIX}{vault_id}", token, nx=True, ex=VOICE_LINES_LOCK_TTL_SECONDS)
+    return token if acquired else None
+
+
+async def _release_voice_lines_lock(redis: Redis, vault_id: str, token: str) -> None:
+    await redis.eval(VAULT_TICK_LOCK_RELEASE_SCRIPT, 1, f"{VOICE_LINES_LOCK_PREFIX}{vault_id}", token)
+
+
+async def _generate_social_voice_lines(vault_id: UUID) -> int:
+    """Run one vault's voice pass under a non-blocking lease; TTL covers a slow pass."""
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    try:
+        token = await _acquire_voice_lines_lock(redis, str(vault_id))
+        if token is None:
+            return 0
+        try:
+            async with task_session() as session:
+                return await dweller_ai.voice_vault_lines(session, vault_id)
+        finally:
+            await _release_voice_lines_lock(redis, str(vault_id), token)
+    finally:
+        await redis.aclose()
+
+
+# No retries: provider misses are swallowed in the service and the next tick re-dispatches,
+# so any other error fails this message loudly (dramatiq logs it) instead of being swallowed.
+@dramatiq.actor(actor_name="generate_social_voice_lines", max_retries=0)
+def generate_social_voice_lines(vault_id: str) -> None:
+    """Voice one vault's fresh, unvoiced social-journal transitions (best-effort upgrade).
+
+    Returns None: without a Results backend dramatiq warns on every non-None return.
+    """
+    run_async(_generate_social_voice_lines(UUID(vault_id)))
 
 
 # Periodiq schedule; run with: periodiq app.core.dramatiq app.api.tasks

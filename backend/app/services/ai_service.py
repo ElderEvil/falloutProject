@@ -21,7 +21,6 @@ from app.utils.image_processing import image_url_to_bytes
 if TYPE_CHECKING:
     from openai.types import ImagesResponse
     from openai.types.audio import Transcription
-    from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 
 logger = logging.getLogger(__name__)
 
@@ -48,16 +47,16 @@ class AIService:
     """
 
     _instance: Self | None = None
+    _initialized: bool = False
 
     def __new__(cls) -> Self:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
-            cls._instance._initialized = False
         return cls._instance
 
     def __init__(self) -> None:
         """Initialize if not already done."""
-        if getattr(self, "_initialized", False):
+        if self._initialized:
             return
 
         self._model: Any | None = None
@@ -360,59 +359,6 @@ class AIService:
             logger.exception(err_msg)
             raise
 
-    async def generate_completion(self, messages: list[dict[str, str]]) -> str:
-        """Generate a chat completion."""
-        self._ensure_client_available()
-        if self._client is None:
-            raise RuntimeError("OpenAI client not available")
-        response = await asyncio.to_thread(
-            self._client.chat.completions.create,
-            model="gpt-3.5-turbo",
-            messages=cast("list[ChatCompletionMessageParam]", messages),
-        )
-        content = cast("ChatCompletion", response).choices[0].message.content
-        if content is None:
-            raise RuntimeError("Failed to generate completion: no content returned")
-        return content
-
-    async def generate_completion_json(self, prompt: str) -> str:
-        """Generate a JSON-formatted completion."""
-        self._ensure_client_available()
-        if self._client is None:
-            raise RuntimeError("OpenAI client not available")
-        response = await asyncio.to_thread(
-            self._client.chat.completions.create,
-            model="gpt-3.5-turbo",
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "You are a helpful assistant. "
-                        "You must assist the user in generating a response to the following prompt in JSON format."
-                    ),
-                },
-                {"role": "user", "content": prompt},
-            ],
-        )
-        content = cast("ChatCompletion", response).choices[0].message.content
-        if content is None:
-            raise RuntimeError("Failed to generate JSON completion: no content returned")
-        return content
-
-    async def generate_speech_from_text(self, text_input: str, speech_file_path: str) -> str:
-        """Generate speech from text and save to file."""
-        self._ensure_client_available()
-        if self._client is None:
-            raise RuntimeError("OpenAI client not available")
-        response = await asyncio.to_thread(
-            self._client.audio.speech.create,
-            model="tts-1",
-            voice="echo",
-            input=text_input,
-        )
-        await asyncio.to_thread(response.write_to_file, speech_file_path)
-        return speech_file_path
-
     async def transcribe_audio(self, audio_bytes: bytes, filename: str = "audio.webm") -> str:
         """Transcribe audio to text through an OpenAI-compatible provider.
 
@@ -450,10 +396,6 @@ class AIService:
             raise AIProviderException(
                 detail="Voice transcription is unavailable right now. Please try again later."
             ) from error
-
-    async def chat_completion(self, messages: list[dict[str, str]]) -> str:
-        result = await self.chat_completion_with_usage(messages)
-        return result.text
 
     async def chat_completion_with_usage(self, messages: list[dict[str, str]]) -> ChatCompletionResult:
         self._ensure_model_available()
@@ -498,19 +440,9 @@ def get_ai_service() -> AIService:
     return AIService()
 
 
-def is_ai_available() -> bool:
-    """Check if AI features are available."""
-    return AIService().is_available()
-
-
 def get_model() -> Any | None:
     """Get the AI model, or None if not configured."""
     return AIService().model
-
-
-def is_using_gateway() -> bool:
-    """Check if Pydantic AI Gateway is being used."""
-    return AIService().using_gateway
 
 
 def build_test_model(

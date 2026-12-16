@@ -5372,9 +5372,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Invite Guest */
+        /**
+         * Invite Guest
+         * @description Replace this vault's guest pass with a fresh one-hour invitation.
+         */
         post: operations["invite_guest_api_v1_vaults__vault_id__guest_pass_post"];
-        /** Revoke Guest Pass */
+        /**
+         * Revoke Guest Pass
+         * @description Disable future visits through the current link.
+         */
         delete: operations["revoke_guest_pass_api_v1_vaults__vault_id__guest_pass_delete"];
         options?: never;
         head?: never;
@@ -9685,6 +9691,8 @@ export interface components {
             vault_diplomacy: boolean;
             /** Combat Zone */
             combat_zone: boolean;
+            /** Dweller Room Seeking */
+            dweller_room_seeking: boolean;
         };
         /**
          * GameBalanceResponse
@@ -11942,6 +11950,11 @@ export interface components {
              * @default 60
              */
             duration_minutes: number;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /**
@@ -11949,6 +11962,18 @@ export interface components {
              * @default 0
              */
             chain_order: number;
+        };
+        /**
+         * QuestEncounterRead
+         * @description Party-power thresholds a combat quest resolves against; only a clean band succeeds.
+         */
+        QuestEncounterRead: {
+            /** Min Party */
+            min_party: number;
+            /** Required Power */
+            required_power: number;
+            /** Complete Power */
+            complete_power: number;
         };
         /** QuestPartyAssign */
         QuestPartyAssign: {
@@ -12011,6 +12036,11 @@ export interface components {
              * @default 60
              */
             duration_minutes: number;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /**
@@ -12063,6 +12093,8 @@ export interface components {
             quest_requirements?: components["schemas"]["QuestRequirementRead"][] | null;
             /** Quest Rewards */
             quest_rewards?: components["schemas"]["QuestRewardRead"][] | null;
+            /** @description Thresholds the start-time band is computed from, for a party outlook. None means the quest cannot fail on party strength; it can still suffer the baseline mishap. */
+            encounter?: components["schemas"]["QuestEncounterRead"] | null;
             /**
              * Rush Price Bottles
              * @description The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. None means it is not rushable (feature off, no live leg, or a window outside the NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price.
@@ -12156,6 +12188,11 @@ export interface components {
              * @description Quest duration in minutes
              */
             duration_minutes?: number | null;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /** Chain Order */
@@ -14160,6 +14197,14 @@ export interface components {
              * @default false
              */
             shares_room: boolean;
+            /** Ambient Kind */
+            ambient_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
+            /** Ambient Last Kind */
+            ambient_last_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
+            /** Ambient Last At */
+            ambient_last_at?: string | null;
+            /** Ambient Line */
+            ambient_line?: string | null;
         };
         /** VaultScenarioRead */
         VaultScenarioRead: {

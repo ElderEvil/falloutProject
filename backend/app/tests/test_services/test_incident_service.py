@@ -33,7 +33,7 @@ from app.schemas.quest import QuestCreate
 from app.schemas.room import RoomCreate
 from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
-from app.services.combat import incident_math
+from app.services.combat import incident_math, incident_spawning
 from app.services.combat.incident_service import incident_service
 from app.services.dweller_service import dweller_service
 from app.services.team_service import team_service
@@ -254,7 +254,7 @@ async def test_incident_does_not_spread_into_an_excluded_room(async_session, vau
         async_session, vault.id, exclude_room_id=source.id, coord_x=6, coord_y=1
     )
     assert blocked.id not in {room.id for room in adjacent}
-    await incident_service._spread_incident(async_session, incident)
+    await incident_spawning.spread_incident(async_session, incident)
     assert blocked.id not in await crud.incident_crud.get_rooms_with_active_incidents(async_session, vault.id)
 
 
@@ -782,7 +782,7 @@ async def test_spread_skips_elevator(async_session, vault, dweller_data):
     await _dweller(async_session, vault.id, dweller_data)
     await async_session.commit()
     incident = await _incident(async_session, incident_room, IncidentType.FIRE, 5)
-    await incident_service._spread_incident(async_session, incident)
+    await incident_spawning.spread_incident(async_session, incident)
     active_incidents = await crud.incident_crud.get_active_by_vault(async_session, vault.id)
     for inc in active_incidents:
         assert inc.room_id != elevator.id
@@ -801,7 +801,7 @@ async def test_spread_respects_active_incident_cap(async_session, vault):
         await _incident(async_session, room, IncidentType.FIRE, 1)
     cap = game_config.incident.max_active_incidents
     assert await _active_count(async_session, vault.id) == cap
-    assert await incident_service._spread_incident(async_session, active_incident) is False
+    assert await incident_spawning.spread_incident(async_session, active_incident) is False
     assert await _active_count(async_session, vault.id) == cap
 
 
@@ -1109,3 +1109,32 @@ async def test_incident_does_not_pull_a_fighter_out_of_arena(async_session, room
         await incident_service.assign_responders(async_session, incident, [helper.id])
     assert helper.status == DwellerStatusEnum.FIGHTING
     assert await crud.team_crud.get_incident_team(async_session, incident.id, room.vault_id) == []
+
+
+async def test_fast_tick_visits_only_vaults_with_an_online_unpaused_player(async_session: AsyncSession, vault: Vault):
+    """Offline and paused vaults return before any work, so the tick must not load them every 2 seconds."""
+    vaults = {"online": vault}
+    for label in ("offline", "paused", "never_ticked"):
+        owner = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
+        vaults[label] = await crud.vault.create(
+            async_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=owner.id)
+        )
+    now = utcnow()
+    async_session.add_all(
+        [
+            GameState(vault_id=vaults["online"].id, last_activity_time=now),
+            GameState(vault_id=vaults["offline"].id, last_activity_time=now - timedelta(hours=1)),
+            GameState(vault_id=vaults["paused"].id, last_activity_time=now, is_paused=True),
+        ]
+    )
+    await async_session.commit()
+
+    with patch(
+        "app.services.combat.incident_tick.process_vault_incidents",
+        new=AsyncMock(return_value={"spawned": 0, "resolved": 0}),
+    ) as visit:
+        result = await incident_service.process_all_vaults_incidents(async_session, 2)
+
+    visited = {call.args[2] for call in visit.await_args_list}
+    assert visited == {vaults["online"].id, vaults["never_ticked"].id}
+    assert result["vaults"] == 2

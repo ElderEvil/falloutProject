@@ -158,10 +158,6 @@ class Incident(BaseUUIDModel, IncidentBase, TimeStampMixin, table=True):
         """Seconds into the current escalation window: since the last spread, or since spawn."""
         return int((utcnow() - (self.last_spread_time or self.start_time)).total_seconds())
 
-    def should_spread(self) -> bool:
-        """Check if incident should spread to adjacent rooms."""
-        return self.is_active() and self.time_since_spread() >= self.duration
-
     def resolve(self, success: bool = True) -> None:
         """Resolve the incident."""
         self.status = IncidentStatus.RESOLVED if success else IncidentStatus.FAILED

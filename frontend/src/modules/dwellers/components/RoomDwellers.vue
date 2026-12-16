@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import type { DwellerShort } from '../models/dweller'
@@ -15,6 +15,19 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
 import { hasTension } from '@/modules/social/models/relationship'
+import SocialBubble from '@/modules/social/components/SocialBubble.vue'
+import {
+  BUBBLE_HOLD_MS,
+  useSocialBubbles,
+  type SocialBubbleEvent,
+} from '@/modules/social/composables/useSocialBubbles'
+import {
+  ambientLine,
+  bubbleLine,
+  toneVar,
+  type AmbientKind,
+  type AmbientTone,
+} from '@/modules/social/models/ambient'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
@@ -72,6 +85,53 @@ const tensionLink = computed(() => ({
   query: { tab: 'tensions' },
 }))
 
+interface AmbientChip {
+  text: string
+  tone: AmbientTone
+}
+
+/** Worst read wins, so the band names the pair the room should be read for. */
+const AMBIENT_PRIORITY: Record<AmbientKind, number> = {
+  feud: 6,
+  rivalry: 5,
+  friction: 4,
+  awkward: 3,
+  quiet_company: 2,
+  romance: 1,
+  bonding: 0,
+}
+
+/**
+ * The one pair this room's band names. Same store as the tension count — one
+ * load, no poll of its own — and the line is stable across polls because the
+ * variant is hashed from both ids. A four-dweller room holds six pairs, so one
+ * chip keeps the nowrap band for the avatars.
+ */
+const ambientChip = computed<AmbientChip | null>(() => {
+  const residentIds = new Set(roomDwellers.value.map((dweller) => dweller.id))
+  if (residentIds.size < 2) return null
+  const pairs = relationshipStore.relationships.flatMap((relationship) => {
+    if (
+      !relationship.shares_room ||
+      !residentIds.has(relationship.dweller_1_id) ||
+      !residentIds.has(relationship.dweller_2_id)
+    )
+      return []
+    const line = ambientLine(relationship)
+    return line ? [{ relationship, line }] : []
+  })
+  pairs.sort(
+    (a, b) =>
+      AMBIENT_PRIORITY[b.line.kind] - AMBIENT_PRIORITY[a.line.kind] ||
+      Math.abs(b.relationship.affinity) - Math.abs(a.relationship.affinity)
+  )
+  const best = pairs[0]
+  if (!best) return null
+  // The persisted ambient_line (voiced in the worker) when it matches this kind, else catalog copy.
+  const text = bubbleLine(best.relationship)
+  return text ? { text, tone: best.line.tone } : null
+})
+
 // The vault is adopted asynchronously, so retry the one-time load when its id lands.
 watch(
   vaultId,
@@ -80,6 +140,46 @@ watch(
   },
   { immediate: true }
 )
+
+// Socialization bubbles: claim the next queued moment whose pair sits in this
+// room, show it for its hold, then free the band for the one behind it.
+const { queue: bubbleQueue } = useSocialBubbles()
+const shownBubble = ref<SocialBubbleEvent | null>(null)
+const roomMemberIds = computed(() => new Set(roomDwellers.value.map((dweller) => dweller.id)))
+let bubbleTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearBubbleTimer() {
+  if (bubbleTimer) {
+    clearTimeout(bubbleTimer)
+    bubbleTimer = null
+  }
+}
+
+function dismissBubble() {
+  clearBubbleTimer()
+  shownBubble.value = null
+}
+
+function claimBubble() {
+  if (shownBubble.value) return
+  const index = bubbleQueue.value.findIndex(
+    (event) =>
+      roomMemberIds.value.has(event.dweller1Id) && roomMemberIds.value.has(event.dweller2Id)
+  )
+  if (index === -1) return
+  shownBubble.value = bubbleQueue.value.splice(index, 1)[0]
+  // Drop any stale timer before arming a fresh one, or the old callback clears the new bubble early.
+  clearBubbleTimer()
+  bubbleTimer = setTimeout(dismissBubble, BUBBLE_HOLD_MS)
+}
+
+// Deep so queue.push()/splice() (same array ref) trigger a claim, and shownBubble so clearing
+// the current bubble claims the next queued event without waiting for another store/roster event.
+watch([bubbleQueue, roomMemberIds, shownBubble], claimBubble, { deep: true, immediate: true })
+
+onBeforeUnmount(() => {
+  clearBubbleTimer()
+})
 
 const failedPetImages = reactive(new Set<string>())
 const petImageUrl = (pet: NonNullable<DwellerShort['pet']>): string | null =>
@@ -178,6 +278,22 @@ const handleDragEnd = () => {
       <Icon icon="mdi:alert-outline" class="tension-chip-icon" :ariaHidden="true" />
       TENSION
     </RouterLink>
+    <SocialBubble
+      v-if="shownBubble"
+      :key="shownBubble.id"
+      :text="shownBubble.text"
+      :tone="shownBubble.tone"
+      @dismiss="dismissBubble"
+    />
+    <span
+      v-if="ambientChip"
+      class="ambient-chip"
+      :style="{ '--ambient-tone': toneVar(ambientChip.tone) }"
+      v-bind="{ 'data-tone': ambientChip.tone }"
+      :title="ambientChip.text"
+    >
+      {{ ambientChip.text }}
+    </span>
   </div>
 </template>
 
@@ -224,6 +340,27 @@ const handleDragEnd = () => {
 .tension-chip-icon {
   width: 0.65rem;
   height: 0.65rem;
+}
+
+/* The same frame as the tension chip, tinted by what the pair is doing. It sits
+   in the band (never absolute — .room-content clips overflow), so it stays one
+   line and shrinks its copy rather than the dwellers. */
+.ambient-chip {
+  flex: none;
+  align-self: center;
+  max-width: 8.5rem;
+  overflow: hidden;
+  padding: 0 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--ambient-tone) 55%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ambient-tone) 14%, rgb(0 0 0 / 0.85));
+  color: var(--ambient-tone);
+  font-family: 'Courier New', monospace;
+  font-size: 0.55rem;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dweller-avatar {

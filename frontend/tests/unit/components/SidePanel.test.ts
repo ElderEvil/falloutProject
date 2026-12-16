@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import SidePanel from '@/core/components/common/SidePanel.vue'
-import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 
 // Keep the real module surface (`reactiveOmit` etc. are used by the shadcn
 // primitives SidePanel now renders) and override only the persisted ref.

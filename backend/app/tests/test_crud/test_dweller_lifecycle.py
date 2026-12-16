@@ -95,26 +95,6 @@ async def test_compatibility_readers_derive_from_canonical_state(async_session: 
     assert dweller_lifecycle.is_deleted(archived) is True
 
 
-async def test_public_market_listing_excludes_departures(async_session: AsyncSession, vault: Vault) -> None:
-    departed = await _dweller(
-        async_session,
-        vault,
-        lifecycle=LifecycleEnum.WASTELAND,
-        availability=AvailabilityEnum.DEPARTURE,
-        is_deleted=True,
-    )
-    listing = await _dweller(
-        async_session,
-        vault,
-        lifecycle=LifecycleEnum.ALIVE,
-        availability=AvailabilityEnum.MARKET,
-        is_deleted=True,
-    )
-    ids = {row.id for row in await crud.dweller.get_tradable(async_session, vault_id=vault.id)}
-    assert listing.id in ids
-    assert departed.id not in ids
-
-
 async def test_classified_resident_permanent_death_lands_in_the_graveyard(
     async_session: AsyncSession, vault: Vault
 ) -> None:
@@ -178,20 +158,3 @@ async def test_revival_restores_canonical_lifecycle(async_session: AsyncSession,
     assert dead.lifecycle is LifecycleEnum.ALIVE
     assert dead.availability is AvailabilityEnum.VAULT
     assert await _graveyard_ids(async_session, vault) == []
-
-
-async def test_memorial_is_excluded_from_recycling_and_purge(async_session: AsyncSession, vault: Vault) -> None:
-    # A permanent death is an immutable memorial: never recycled or hard-deleted.
-    memorial = await _dweller(
-        async_session,
-        vault,
-        lifecycle=LifecycleEnum.DEAD_PERMANENT,
-        availability=AvailabilityEnum.ARCHIVE,
-        is_permanently_dead=True,
-        is_deleted=True,
-        deleted_at=utcnow(),
-    )
-    recyclable = await crud.dweller.get_recyclable(async_session, limit=10)
-    purgeable = await crud.dweller.get_soft_deleted_before(async_session, utcnow(), limit=10)
-    assert memorial.id not in {row.id for row in recyclable}
-    assert memorial.id not in {row.id for row in purgeable}

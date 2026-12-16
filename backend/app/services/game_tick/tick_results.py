@@ -43,6 +43,12 @@ class TrainingStats(TypedDict, total=False):
     error: str
 
 
+class SeekingStats(TypedDict, total=False):
+    moved: int
+    skipped_no_capacity: int
+    skipped_cooldown: int
+
+
 class CraftingStats(TypedDict, total=False):
     completed: int
 
@@ -62,6 +68,8 @@ class NeglectStats(TypedDict):
 
 class RelationshipsStats(TypedDict, total=False):
     relationships_updated: int
+    social_events: int
+    social_events_swept: int
     neglect: NeglectStats
 
 
@@ -145,6 +153,7 @@ class TickUpdates(TypedDict, total=False):
     training: TrainingStats
     crafting: CraftingStats
     storage: dict[str, int]
+    seeking: SeekingStats
     happiness: dict[str, Any]
     breeding: BreedingStats
     events: EventsStats

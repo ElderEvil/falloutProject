@@ -118,6 +118,11 @@ describe('QuestCard', () => {
     expect(action.text()).toContain('Start Quest')
   })
 
+  it("shows a rated quest's danger next to its duration, and nothing for an unrated one", () => {
+    expect(mountCard({ quest_category: 'combat', danger: 4 }).text()).toContain('Danger 4/5')
+    expect(mountCard({ quest_category: 'combat', danger: null }).text()).not.toContain('Danger')
+  })
+
   it.each(['building', 'population', 'training'])(
     'renders %s quests as vault objectives',
     async (quest_category) => {

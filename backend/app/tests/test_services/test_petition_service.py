@@ -1,6 +1,7 @@
 """Petition derivation, ranking and rulings against the in-memory schema."""
 
 from datetime import timedelta
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -22,6 +23,7 @@ from app.core.enums import (
     TrainingStatus,
 )
 from app.core.game_config import game_config
+from app.crud.relationship import relationship_crud
 from app.models.notification import Notification
 from app.models.relationship import Relationship
 from app.models.vault import Vault
@@ -419,6 +421,27 @@ async def test_quiet_tick_notifies_once_the_cooldown_lapses(async_session, vault
 
     assert (await game_loop_service._update_room_relationships(async_session, vault.id))["relationships_updated"] == 0
     assert await _notified() == 1
+
+
+async def test_tick_builds_the_board_from_the_roster_it_already_loaded(async_session, vault) -> None:
+    """Notify and neglect reuse the tick's dwellers; only neglect re-reads the pairs, after its vault lock."""
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    await _pair(async_session, first, second, affinity=-90, room=room)
+
+    with (
+        patch.object(crud.dweller, "get_by_ids_in_vault", wraps=crud.dweller.get_by_ids_in_vault) as dweller_lookup,
+        patch.object(relationship_crud, "get_by_vault", wraps=relationship_crud.get_by_vault) as pair_lookup,
+    ):
+        stats = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+    assert stats["neglect"]["ignored"] == 1
+    notified = await async_session.execute(
+        select(Notification).where(Notification.notification_type == NotificationType.PETITION_OPENED.value)
+    )
+    assert len(notified.scalars().all()) == 1
+    assert dweller_lookup.await_count == 0
+    assert pair_lookup.await_count == 1
 
 
 async def test_limit_truncates_the_ranked_board(async_session, vault) -> None:

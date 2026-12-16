@@ -1,20 +1,31 @@
 import asyncio
+import json
 import logging
+from datetime import timedelta
 from math import ceil
 from typing import Any
 from uuid import UUID
 
-from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
+from pydantic_ai.exceptions import AgentRunError, ModelHTTPError, UnexpectedModelBehavior
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.agents.deps import BackstoryDeps, ExtendBioDeps, VisualAttributesDeps
-from app.agents.dweller_agents import backstory_agent, bio_extension_agent, visual_attributes_agent
-from app.core.config import settings
+from app.agents.deps import BackstoryDeps, ExtendBioDeps, MilestoneLineDeps, VisualAttributesDeps
+from app.agents.dweller_agents import (
+    backstory_agent,
+    bio_extension_agent,
+    milestone_line_agent,
+    visual_attributes_agent,
+)
+from app.core.config import settings, voice_line_kind_allowed
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.llm_interaction import llm_interaction as llm_interaction_crud
+from app.crud.room import room as room_crud
+from app.crud.social_event import social_event_crud
+from app.crud.user import user as user_crud
+from app.crud.vault import vault as vault_crud
 from app.models import User
 from app.models.base import SPECIALModel
-from app.models.dweller import BIO_MAX_CHARS
+from app.models.dweller import BIO_MAX_CHARS, Dweller
 from app.options.races import RaceOption, passes_as_human, race_of
 from app.schemas.dweller import DwellerReadFull, DwellerUpdate, DwellerVisualAttributes
 from app.schemas.llm_interaction import LLMInteractionCreate
@@ -40,11 +51,17 @@ from app.utils.exceptions import (
 )
 from app.utils.narration_keys import elevenlabs_voice_id, narration_cache_key
 from app.utils.speech_text import speech_text
+from app.utils.time import utcnow
 from app.utils.voice_cast import ResolvedVoice, cast_cache_key, conditions_for, resolve_voice
 
 logger = logging.getLogger(__name__)
 
 BIO_MAX_LENGTH = 900
+
+#: A pair voiced for a kind within this span is not re-paid when it re-transitions to that kind.
+VOICE_LINE_REPEAT_SECONDS = 24 * 3600
+#: Rows younger than this are voice candidates; a provider miss is retried each tick until it closes.
+VOICE_LINE_WINDOW_SECONDS = 5 * 60
 
 
 def _require_image_bytes(data: bytes | str) -> bytes:
@@ -730,6 +747,169 @@ class DwellerAIService:
                 text=visual_attributes_input.voice_line_text,
             )
         return dweller_obj
+
+    async def generate_milestone_line(
+        self,
+        db_session: AsyncSession,
+        *,
+        vault_id: UUID,
+        dweller1: Dweller,
+        dweller2: Dweller,
+        kind: str,
+        delta: int,
+        room_name: str,
+    ) -> str | None:
+        """Voice one social milestone transition for a co-located pair.
+
+        Gated behind ``SOCIAL_VOICE_LINES_ENABLED`` plus the kind allowlist. Provider
+        failures are swallowed and return ``None`` — the catalog copy is the product of
+        record; this line is the upgrade on top. Usage is staged; the caller commits.
+        """
+        if not voice_line_kind_allowed(kind):
+            return None
+        vault = await vault_crud.get(db_session, vault_id)
+        if vault is None or vault.user_id is None:
+            return None
+        user_id = vault.user_id
+        user = await user_crud.get(db_session, user_id)
+        if user is None:
+            return None
+        # No row lock here: it would be held across the provider call. The lock is taken to record usage.
+        quota_result = await quota_service.check_quota(user_id, db_session, lock=False)
+        if not quota_result.allowed:
+            logger.info("Milestone line skipped for vault %s: owner token quota exhausted", vault_id)
+            return None
+        dweller1_id, dweller2_id = dweller1.id, dweller2.id
+        prompt = f"Voice this moment between {dweller1.first_name} and {dweller2.first_name}."
+        deps = MilestoneLineDeps(
+            dweller1_name=dweller1.first_name,
+            dweller2_name=dweller2.first_name,
+            dweller1_special=SPECIALModel.format_special_stats(dweller1),
+            dweller2_special=SPECIALModel.format_special_stats(dweller2),
+            kind=kind,
+            direction="closer together" if delta >= 0 else "apart",
+            room_name=room_name,
+        )
+        instructions, prompt_id, instructions_hash = await get_instructions(db_session, "milestone_line")
+        provider, model = await get_provider_model_snapshot(db_session)
+        # No pending writes: end the transaction so the connection is not idle in transaction during the call.
+        await db_session.rollback()
+        try:
+            result = await milestone_line_agent.run(prompt, deps=deps, instructions=instructions)
+        except AgentRunError:  # every provider failure: HTTP, connection/timeout, bad output, usage limits
+            logger.exception(
+                "Milestone line provider failed for pair %s↔%s; catalog fallback", dweller1_id, dweller2_id
+            )
+            return None
+        line = (result.output or "").strip()
+        if not line:
+            return None
+        # Serialize usage writes per owner; the caller's commit releases the lock.
+        locked_user = await user_crud.get_for_update(db_session, user_id)
+        if locked_user is None:
+            return None
+        await self._record_llm_interaction(
+            db_session,
+            user=locked_user,
+            parameters=json.dumps({"kind": kind, "delta": delta, "room_name": room_name}),
+            response=line,
+            usage="generate_milestone_line",
+            provider=provider,
+            model=model,
+            prompt_id=prompt_id,
+            instructions_hash=instructions_hash,
+            instructions=instructions,
+            result=result,
+            agent_name="milestone_line",
+        )
+        return line
+
+    async def voice_vault_lines(self, db_session: AsyncSession, vault_id: UUID) -> int:
+        """Voice a vault's fresh journal transitions from committed rows; commits once per voiced row.
+
+        Candidates are each pair's newest row written within ``VOICE_LINE_WINDOW_SECONDS``,
+        still unvoiced, of an allowed kind, whose pair has no voiced row of that kind within
+        ``VOICE_LINE_REPEAT_SECONDS``. Reading the database rather than a hand-off queue means a
+        rolled-back tick leaves nothing to voice and a deleted vault has no rows. The per-row
+        commit releases the owner lock taken to record usage before the next provider call.
+        Returns the number of rows voiced.
+        """
+        if not settings.SOCIAL_VOICE_LINES_ENABLED:
+            return 0
+        now = utcnow()
+        repeat_cutoff = now - timedelta(seconds=VOICE_LINE_REPEAT_SECONDS)
+        # Plain tuples: the provider call rolls back, which expires the ORM rows.
+        rows = await social_event_crud.get_since(
+            db_session, vault_id, now - timedelta(seconds=VOICE_LINE_WINDOW_SECONDS)
+        )
+        candidates = [
+            (row.id, row.vault_id, row.dweller_1_id, row.dweller_2_id, row.kind, row.delta, row.room_id, row.voice_line)
+            for row in rows
+        ]
+        seen: set[tuple[UUID, UUID]] = set()
+        voiced = 0
+        for event_id, event_vault_id, dweller_1_id, dweller_2_id, kind, delta, room_id, voice_line in candidates:
+            pair = (dweller_1_id, dweller_2_id)
+            if pair in seen:
+                continue
+            seen.add(pair)
+            if voice_line or kind is None or not voice_line_kind_allowed(kind):
+                continue
+            if await social_event_crud.has_voiced_since(
+                db_session,
+                vault_id=event_vault_id,
+                dweller_1_id=dweller_1_id,
+                dweller_2_id=dweller_2_id,
+                kind=kind,
+                since=repeat_cutoff,
+            ):
+                continue
+            line = await self._milestone_line_for(
+                db_session,
+                vault_id=event_vault_id,
+                dweller_1_id=dweller_1_id,
+                dweller_2_id=dweller_2_id,
+                kind=kind,
+                delta=delta,
+                room_id=room_id,
+            )
+            if not line:
+                continue
+            event = await social_event_crud.get_fresh(db_session, event_id)
+            if event is None or event.voice_line:
+                continue
+            event.voice_line = line
+            db_session.add(event)
+            await db_session.commit()
+            voiced += 1
+        return voiced
+
+    async def _milestone_line_for(
+        self,
+        db_session: AsyncSession,
+        *,
+        vault_id: UUID,
+        dweller_1_id: UUID,
+        dweller_2_id: UUID,
+        kind: str,
+        delta: int,
+        room_id: UUID | None,
+    ) -> str | None:
+        """Load the pair and room, then voice the transition; ``None`` when a dweller has vanished."""
+        dweller1 = await dweller_crud.get(db_session, dweller_1_id)
+        dweller2 = await dweller_crud.get(db_session, dweller_2_id)
+        if dweller1 is None or dweller2 is None:
+            return None
+        room = await room_crud.get(db_session, room_id) if room_id else None
+        return await self.generate_milestone_line(
+            db_session,
+            vault_id=vault_id,
+            dweller1=dweller1,
+            dweller2=dweller2,
+            kind=kind,
+            delta=delta,
+            room_name=room.name if room else "",
+        )
 
     def _has_substantial_visual_attributes(self, visual_attributes: dict | None) -> bool:
         """Check if visual_attributes has meaningful content beyond identity defaults."""

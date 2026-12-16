@@ -81,6 +81,7 @@ async def get_features(user: OptionalCurrentUser) -> FeaturesResponse:
         world_events=game_config.features.world_events,
         vault_diplomacy=game_config.features.vault_diplomacy,
         combat_zone=game_config.combat_zone.enabled,
+        dweller_room_seeking=game_config.features.dweller_room_seeking,
     )
     if user is not None:
         return features

@@ -2,6 +2,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import update
 from sqlmodel import select
 
 from app import crud
@@ -267,6 +268,20 @@ async def test_list_explorations_reports_pack_and_activity(
     assert row["pack_slots_used"] == 2
     assert [item["item_name"] for item in row["loot_collected"]] == ["Desk Fan", "Stimpak"]
     assert [event["description"] for event in row["events"]] == ["Found a cool item"]
+
+
+async def test_get_exploration_details_serializes_legacy_null_trail(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    """Rows predating the trail column store NULL; the detail endpoint must still answer 200."""
+    run = await _send(async_session, vault, dweller)
+    await async_session.execute(update(Exploration).where(Exploration.id == run.id).values(trail=None))
+    await async_session.commit()
+
+    response = await async_client.get(f"/explorations/{run.id}", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    assert response.json()["trail"] == []
 
 
 async def test_get_exploration_progress(async_client, superuser_token_headers, async_session, vault, dweller) -> None:

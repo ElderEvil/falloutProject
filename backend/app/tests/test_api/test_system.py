@@ -50,6 +50,7 @@ class TestFeaturesEndpoint:
             "world_events": False,
             "vault_diplomacy": False,
             "combat_zone": False,
+            "dweller_room_seeking": False,
         }
 
     async def test_signed_in_callers_receive_the_full_matrix(self, async_client, normal_user_token_headers) -> None:

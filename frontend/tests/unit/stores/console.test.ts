@@ -94,12 +94,12 @@ describe('console commands', () => {
   })
 
   it.each([
-    'expedition.status --vault-id',
-    'expedition.status --shell sh',
-    'expedition.status --vault-id a --vault-id b',
-    'sh -c whoami',
-  ])('rejects malformed or unregistered input: %s', (input) => {
-    expect(() => parseCommand(input, manifest)).toThrow()
+    ['expedition.status --vault-id', /Missing value for --vault-id/],
+    ['expedition.status --shell sh', /Unknown argument: --shell/],
+    ['expedition.status --vault-id a --vault-id b', /Repeated argument: --vault-id/],
+    ['sh -c whoami', /Unknown command: sh/],
+  ])('rejects malformed or unregistered input: %s', (input, expected) => {
+    expect(() => parseCommand(input, manifest)).toThrow(expected)
   })
 
   it('completes commands and arguments from the server manifest', () => {

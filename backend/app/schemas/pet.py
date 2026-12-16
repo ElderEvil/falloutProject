@@ -8,10 +8,6 @@ from app.utils.partial import optional
 from app.utils.serialize_types import UTCDateTimeJSON
 
 
-class PetCreate(ItemBase):
-    storage_id: UUID | None = None
-
-
 class PetEffectRead(PetEffect):
     """Catalog-resolved pet bonus; all-zero without a catalog entry (never null).
     Empty subclass keeps the public schema name stable for generated clients.

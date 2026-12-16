@@ -205,21 +205,6 @@ def chronological_years(birth_date: datetime | None, now: datetime | None = None
     return max(0.0, (ref_utc - birth_utc).total_seconds() / 31_556_952.0)
 
 
-def visual_vs_real_age(entity: object, now: datetime | None = None) -> dict[str, Any]:
-    """Visual (``age_group``) vs real (``birth_date``) age for one entity.
-
-    Documented seam for the future radiation -> feral-pressure calculation:
-    when that lands it must take ``real_years`` plus cumulative exposure into
-    account, because ghoul ``radiation`` stays 0 (immunity) and cannot drive it
-    from the stored value. Currently pure description, no behavior change.
-    """
-    return {
-        "visual": getattr(entity, "age_group", None),
-        "real_years": chronological_years(getattr(entity, "birth_date", None), now),
-        "ageless": is_ageless(race_of(entity)),
-    }
-
-
 #: State-of-being SPECIAL deltas applied on read beside the racial baseline.
 #: Small by design; a balance pass follows play-testing. Keys are
 #: (race value, state value); absent pairs mean no extra delta.

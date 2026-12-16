@@ -174,6 +174,26 @@ async def test_process_vault_tick_passes_the_dispatch_id_to_the_service(redis) -
     assert await redis.get(f"fallout:vault-tick:{vault_id}") is None
 
 
+def test_every_actor_is_declared_to_return_none() -> None:
+    """Without a Results backend dramatiq warns on each non-None return, once per run of every job.
+
+    The annotation is the contract; ty then rejects a body that returns a value.
+    """
+    import typing
+
+    import app.api.arena_tasks
+    import app.api.combat_zone_tasks
+    import app.api.tasks
+    import app.api.world_event_tasks
+
+    not_none = sorted(
+        name
+        for name in broker.get_declared_actors()
+        if typing.get_type_hints(broker.get_actor(name).fn).get("return", object) is not type(None)
+    )
+    assert not_none == []
+
+
 def test_process_vault_tick_actor_discards_the_internal_result(monkeypatch: pytest.MonkeyPatch) -> None:
     """Dramatiq Results must never receive the internal VaultTickResult payload."""
     monkeypatch.delenv("TICK_PROFILE", raising=False)
@@ -183,6 +203,31 @@ def test_process_vault_tick_actor_discards_the_internal_result(monkeypatch: pyte
     ) as process:
         assert process_vault_tick.fn("vault-1") is None
     process.assert_awaited_once_with("vault-1", ANY, None)
+
+
+@pytest.mark.parametrize("seeking_on", [True, False])
+def test_process_vault_tick_actor_logs_seeking_counts(monkeypatch: pytest.MonkeyPatch, caplog, seeking_on) -> None:
+    """Production ticks run per vault, so the per-vault completion line carries the seeking counts."""
+    from app.core.game_config import game_config
+
+    monkeypatch.delenv("TICK_PROFILE", raising=False)
+    monkeypatch.setattr(game_config.features, "dweller_room_seeking", seeking_on)
+    seeking = {"moved": 2, "skipped_no_capacity": 1, "skipped_cooldown": 3}
+    with (
+        patch(
+            "app.api.tasks._process_vault_tick_async",
+            new=AsyncMock(return_value={"vault_id": "vault-1", "updates": {"seeking": seeking}}),
+        ),
+        caplog.at_level("INFO", logger="app.api.tasks"),
+    ):
+        process_vault_tick.fn("vault-1")
+
+    completed = [record.getMessage() for record in caplog.records if "tick completed" in record.getMessage()]
+    assert len(completed) == 1
+    if seeking_on:
+        assert completed[0].endswith("; seeking: 2 moved, 1 no capacity, 3 cooldown")
+    else:
+        assert "seeking" not in completed[0]
 
 
 def test_process_vault_tick_actor_still_raises_for_retry(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -263,7 +308,7 @@ def test_advance_world_event_actor_runs_the_impl_and_logs() -> None:
     ):
         result = advance_world_event.fn()
     advance.assert_awaited_once()
-    assert result == "completed"
+    assert result is None
     log.assert_called_once()
 
 

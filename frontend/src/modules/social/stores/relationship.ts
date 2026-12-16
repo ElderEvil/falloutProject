@@ -48,7 +48,13 @@ export const useRelationshipStore = defineStore('relationship', () => {
     mutationVersion++
     const index = relationships.value.findIndex((relationship) => relationship.id === updated.id)
     if (index !== -1) {
-      relationships.value[index] = { ...relationships.value[index], ...updated }
+      const merged = { ...relationships.value[index], ...updated }
+      // `ambient_kind` is derived by the backend from the pair's current stage and affinity, and the
+      // stage-mutation responses leave it out. Keeping the previous value would show a cue the pair
+      // can no longer produce — romance on a pair that just became ex — until the next poll repairs
+      // it, so an omitted kind means unclassified rather than unchanged.
+      merged.ambient_kind = updated.ambient_kind ?? null
+      relationships.value[index] = merged
     }
   }
 
@@ -184,6 +190,7 @@ export const useRelationshipStore = defineStore('relationship', () => {
       const index = relationships.value.findIndex((r) => r.id === relationshipId)
       if (index !== -1 && relationships.value[index]) {
         relationships.value[index]!.relationship_type = 'ex'
+        relationships.value[index]!.ambient_kind = null
         relationships.value[index]!.affinity = Math.max(
           0,
           relationships.value[index]!.affinity - 30

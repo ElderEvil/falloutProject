@@ -82,7 +82,7 @@ fixes. It is a runtime and database boundary, not a feature release:
 
 Evidence: the production-clone rehearsal (restore → migrate → tick → downgrade → pinned v2.295.1) is
 recorded in the [3.0.0 runbook](releases/3.0.0.md#4-production-clone-rehearsal); the conversion
-contract lives in the [UTC migration preparation](backend/UTC_MIGRATION.md).
+contract lives in the [UTC migration preparation](archive/backend/UTC_MIGRATION.md).
 
 **Deviation kept visible:** the boundary shipped ahead of journeys
 [#1034](https://github.com/ElderEvil/falloutProject/issues/1034) and

@@ -101,6 +101,29 @@ async def test_manual_tick(async_client, async_session, superuser_token_headers,
     assert vault.food > initial_food or vault.water > initial_water
 
 
+async def test_manual_tick_dispatches_the_voice_pass_after_its_commit(
+    async_client, async_session, superuser_token_headers, superuser, monkeypatch
+):
+    """The voice-line actor reads committed rows, so it is enqueued only once the tick has committed."""
+    from app.api import tasks
+
+    vault = await vault_service.initiate_vault(
+        db_session=async_session, obj_in=VaultNumber(number=993), user_id=superuser.id
+    )
+    monkeypatch.setattr(settings, "SOCIAL_VOICE_LINES_ENABLED", True)
+    sent: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        tasks.generate_social_voice_lines,
+        "send",
+        lambda vault_id: sent.append((vault_id, async_session.in_transaction())),
+    )
+
+    response = await async_client.post(f"/game/vaults/{vault.id}/tick", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    assert sent == [(str(vault.id), False)]
+
+
 async def test_manual_tick_refuses_while_a_tick_is_already_running(
     async_client, async_session, superuser_token_headers, superuser, _shared_fake_redis
 ):

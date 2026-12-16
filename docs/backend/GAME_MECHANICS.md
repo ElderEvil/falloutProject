@@ -31,6 +31,18 @@ return postings, and historical incident references follow the resulting rooms.
 Splitting does not immediately invoke automatic merging; subsequent construction
 or upgrades retain their existing automatic merge behavior.
 
+## Tick cadence by owner activity
+
+A vault ticks every round (`tick_interval`, 60 s) while its owner was seen in the last `idle_after_hours` (24 h),
+either by a request or by a vault-view heartbeat (`last_presence_at`). After that it ticks every `idle_tick_interval`
+(15 min), and after `frozen_after_days` (7 d) it stops. The owner's return resumes it on the next round, with the
+usual `max_offline_catchup` (1 h) cap. `GameLoopService._get_active_vaults` owns the selection.
+
+Each tick covers `seconds_passed`, so anything advanced per tick must scale with it: resources, XP and happiness use
+the elapsed time, and relationship affinity moves `seconds_passed // tick_interval` rounds' worth. A new per-tick
+mechanic that ignores `seconds_passed` runs 15× slower in idle vaults. Conception is the deliberate exception: it is
+gated by pregnancy length and cooldown hours, not by the roll.
+
 ## Progression visibility (red line)
 
 Every player-facing progression event — level-up, loot, training completion, quest/objective completion —
@@ -588,7 +600,11 @@ combined production multiplier never drops below the discomfort floor.
 Relationship changes stay **silent**: no bell or toast for promotions, demotions, or rivalry. A first rivalry is
 written into both dwellers' bios instead. The vault relationships API returns the signed `bond_change_per_tick`,
 `same_race`, `average_charisma`, `can_make_partners`, `discomfort_severity` and `discomfort_source` so the UI can
-explain a bond and disable the Partner action when either dweller is already committed.
+explain a bond and disable the Partner action when either dweller is already committed. It also returns
+`ambient_kind` — what a co-located pair is visibly doing this tick: `feud`, `rivalry` or `friction` when the stored
+band says so, else `awkward` on a loss above zero, `quiet_company` on a committed pair's stalled tick, `romance` on
+a romantic gain and `bonding` on any other gain; tension outranks the delta, and a pair that is not in Living
+Quarters reads `quiet_company` only if committed, because the read path reports a delta of 0 for a tick it never ran.
 
 ## Exit requests (Someone Wants Out)
 

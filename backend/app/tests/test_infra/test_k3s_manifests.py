@@ -79,9 +79,11 @@ def test_worker_manifest_matches_the_release_deployment_contract() -> None:
     assert "periodiq app.core.dramatiq app.api.tasks" in command
     assert "dramatiq --processes" in command
     assert "DRAMATIQ_PROCESSES" in command
-    assert any(env["name"] == "DRAMATIQ_PROCESSES" and env["value"] == "2" for env in container["env"])
-    # Two connections per pool left no headroom: ticks timed out waiting on lock_for_update.
-    assert any(env["name"] == "TASK_DB_POOL_SIZE" and env["value"] == "4" for env in container["env"])
+    # Three processes: the vault tick is CPU-bound with one GIL per process (#1134).
+    assert any(env["name"] == "DRAMATIQ_PROCESSES" and env["value"] == "3" for env in container["env"])
+    # Two connections per pool left no headroom: ticks timed out waiting on lock_for_update. Three keeps a spare
+    # and fits the budget with three processes (3 + 15 + 3*8*3 = 90 < 100).
+    assert any(env["name"] == "TASK_DB_POOL_SIZE" and env["value"] == "3" for env in container["env"])
 
 
 def test_exactly_one_workload_invokes_the_periodiq_scheduler() -> None:

@@ -216,12 +216,11 @@ function processNotification(notificationData: InboxNotification) {
     enqueuePendingReport(newNotif)
     toast.success(notificationData.message)
   }
-  // A quest party arrival is also asynchronous; toast it when the rewards are claimable.
-  if (
-    notificationData.notification_type === 'quest_complete' &&
-    notificationData.meta_data?.ready_to_claim
-  ) {
-    toast.success(notificationData.message)
+  // A quest party arrival is also asynchronous; toast it when the rewards are claimable,
+  // and warn when the party came home beaten (both are quest outcomes, never bell-only).
+  if (notificationData.notification_type === 'quest_complete') {
+    if (notificationData.meta_data?.ready_to_claim) toast.success(notificationData.message)
+    else if (notificationData.meta_data?.phase === 'failed') toast.warning(notificationData.message)
   }
   // A cleared point's loot haul is asynchronous; announce it (progression red line).
   if (notificationData.notification_type === 'location_cleared') {

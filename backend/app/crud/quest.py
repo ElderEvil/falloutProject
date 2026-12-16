@@ -79,7 +79,9 @@ async def _batch_load_quest_details(
 
 def _encounter_for_read(quest: Quest, requirements: Sequence[QuestRequirement]) -> QuestEncounterRead | None:
     """The thresholds ``QuestService._danger_snapshot`` will band the party against at start."""
-    profile = quest_encounter_profile(quest.quest_category, quest.chain_id, quest.chain_order, requirements)
+    profile = quest_encounter_profile(
+        quest.quest_category, quest.chain_id, quest.chain_order, requirements, quest.danger
+    )
     if profile is None:
         return None
     # Power comes from the strongest profile; the floor from every gate start enforces.
@@ -151,6 +153,7 @@ def _build_vault_quest_read(
         quest_category=quest.quest_category,
         chain_id=quest.chain_id,
         chain_order=quest.chain_order,
+        danger=quest.danger,
         previous_quest_id=_previous_quest_id(quest, list(requirements)),
         next_quest_id=quest.next_quest_id,
         created_at=quest.created_at,

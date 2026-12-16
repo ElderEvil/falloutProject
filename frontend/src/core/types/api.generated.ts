@@ -11950,6 +11950,11 @@ export interface components {
              * @default 60
              */
             duration_minutes: number;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /**
@@ -12031,6 +12036,11 @@ export interface components {
              * @default 60
              */
             duration_minutes: number;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /**
@@ -12178,6 +12188,11 @@ export interface components {
              * @description Quest duration in minutes
              */
             duration_minutes?: number | null;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /** Chain Order */

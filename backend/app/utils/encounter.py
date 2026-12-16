@@ -74,11 +74,15 @@ class _Requirement(Protocol):
 
 
 def quest_encounter_profile(
-    category: str | None, chain_id: str | None, chain_order: int | None, requirements: Iterable[_Requirement]
+    category: str | None,
+    chain_id: str | None,
+    chain_order: int | None,
+    requirements: Iterable[_Requirement],
+    danger: int | None = None,
 ) -> EncounterProfile | None:
-    """The profile a combat quest resolves against: its hardest mandatory level requirement.
+    """The profile a combat quest resolves against: the hardest of its mandatory level gates and catalog danger.
 
-    None for non-combat quests, the training opener and quests without a level requirement; those never fail.
+    None for non-combat quests, the training opener and quests with neither; those never fail on strength.
     """
     if category != "combat" or (chain_id == "vault_tec_training" and chain_order == 1):
         return None
@@ -87,6 +91,9 @@ def quest_encounter_profile(
         for req in requirements
         if req.requirement_type == RequirementType.LEVEL and req.is_mandatory
     ]
+    if danger is not None:
+        row = game_config.exploration.dispatch.quest_danger_profiles[danger]
+        profiles.append(quest_profile(row.ref_level, row.min_party))
     return max(profiles, key=lambda profile: profile.required_power, default=None)
 
 

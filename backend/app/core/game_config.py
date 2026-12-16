@@ -1090,6 +1090,16 @@ class DispatchConfig(BaseSettings):
         },
         description="Danger profiles keyed by effective difficulty (1-5)",
     )
+    quest_danger_profiles: dict[int, DangerProfileConfig] = Field(
+        default_factory=lambda: {
+            1: DangerProfileConfig(min_party=1, ref_level=5),
+            2: DangerProfileConfig(min_party=1, ref_level=15),
+            3: DangerProfileConfig(min_party=2, ref_level=20),
+            4: DangerProfileConfig(min_party=2, ref_level=30),
+            5: DangerProfileConfig(min_party=3, ref_level=40),
+        },
+        description="Quest-scale profiles for a catalog danger rating (1-5); map profiles top out at level 9",
+    )
 
     @field_validator("band_damage_pct")
     @classmethod
@@ -1104,7 +1114,7 @@ class DispatchConfig(BaseSettings):
             raise ValueError("band damage is a fraction of max HP, at most 1")
         return value
 
-    @field_validator("danger_profiles")
+    @field_validator("danger_profiles", "quest_danger_profiles")
     @classmethod
     def _validate_danger_profiles(cls, value: dict[int, DangerProfileConfig]) -> dict[int, DangerProfileConfig]:
         if set(value) != {1, 2, 3, 4, 5}:

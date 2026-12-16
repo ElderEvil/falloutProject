@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.122.0 (2026-12-16)
+
+### Features
+
+* **exploration:** explorers meet other vaults' fallen dwellers in the wasteland ([#1907](https://github.com/ElderEvil/falloutProject/issues/1907)) b7ae877
+* **exploration:** let the site discovery toast open the offered site ([#1902](https://github.com/ElderEvil/falloutProject/issues/1902)) 5cf31d0
+* **exploration:** redirect a roaming explorer to a discovered clearable point ([#1903](https://github.com/ElderEvil/falloutProject/issues/1903)) 8102931
+* **map:** credit the first vault to find a shared place ([#1909](https://github.com/ElderEvil/falloutProject/issues/1909)) b8817f0
+* **raids:** an abandoned vault loses the raid but not its guards ([#1905](https://github.com/ElderEvil/falloutProject/issues/1905)) 7db38d5
+
+### Bug Fixes
+
+* **quests:** show the danger rating as a header badge, not beside the start button ([#1910](https://github.com/ElderEvil/falloutProject/issues/1910)) 0e25cd3
+
+### Performance Improvements
+
+* **map:** read each world version's geography once per process ([#1900](https://github.com/ElderEvil/falloutProject/issues/1900)) 8745aaf
+
+### Documentation
+
+* **map:** record that raids shipped and the map is no longer single-player ([#1901](https://github.com/ElderEvil/falloutProject/issues/1901)) dae9815
+
 ## 3.121.5 (2026-12-16)
 
 ### Bug Fixes

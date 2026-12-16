@@ -1,5 +1,6 @@
 """Exploration models for wasteland expeditions."""
 
+import itertools
 import math
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -11,7 +12,7 @@ from sqlmodel import Field, SQLModel
 
 from app.core.enums import ExpeditionRunStatus, ExplorationPurpose, ExplorationStatus
 from app.models.base import BaseUUIDModel, TimeStampMixin
-from app.utils import exploration_carry
+from app.utils import exploration_carry, world_terrain
 from app.utils.serialize import serialize_naive_utc_datetime
 from app.utils.time import utcnow
 from app.utils.types import UTCDateTime
@@ -215,12 +216,29 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
             return 0.0
         return math.dist((origin_x, origin_y), (pos_x, pos_y))
 
+    def is_redirected(self) -> bool:
+        """True once the run was turned toward a map point mid-journey (issue 1840)."""
+        return any(step.get("redirect") for step in self.trail)
+
+    def aim_home(self) -> None:
+        """Point a redirected run straight at its origin: the return leg retraces along the heading."""
+        origin_x, origin_y, pos_x, pos_y = self.origin_x, self.origin_y, self.pos_x, self.pos_y
+        if (
+            self.is_redirected()
+            and origin_x is not None
+            and origin_y is not None
+            and pos_x is not None
+            and pos_y is not None
+        ):
+            self.heading_degrees = world_terrain.heading_to((origin_x, origin_y), (pos_x, pos_y))
+
     def start_return(self, *, recalled: bool = False) -> None:
         """Begin the trip home, lasting half the time spent exploring."""
         now = utcnow()
         exploring_seconds = self.exploring_seconds()
         self.return_started_at = now
         if self.heading_degrees is not None:
+            self.aim_home()
             # Spatial runs retrace the traveled path at the same speed: the return leg lasts as long as the outbound
             # phase, not the old half rule.
             from app.core.game_config import game_config
@@ -253,6 +271,13 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
         if self.origin_x is None or self.origin_y is None:
             return self.total_distance
         origin = (self.origin_x, self.origin_y)
+        points = [(float(step["x"]), float(step["y"])) for step in self.trail if "x" in step and "y" in step]
+        if self.is_redirected():
+            # A redirected run doglegs out and walks straight home: measure the path, not the reach.
+            walked = sum(itertools.starmap(math.dist, itertools.pairwise([origin, *points])))
+            if self.return_started_at is not None and points:
+                walked += math.dist(points[-1], origin)
+            return max(self.total_distance, round(walked))
         farthest = max(
             (
                 math.dist(origin, (float(step["x"]), float(step["y"])))

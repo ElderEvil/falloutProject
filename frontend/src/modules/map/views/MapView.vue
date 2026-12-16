@@ -517,6 +517,40 @@ async function handleDispatch(payload: {
   }
 }
 
+// Free-roam explorers still heading out can be turned toward a clearable point (issue 1840).
+const roamers = computed(() =>
+  explorationStore.explorations
+    .filter(
+      (exploration) =>
+        exploration.vault_id === vaultId.value &&
+        exploration.status === 'active' &&
+        !exploration.target_location_id &&
+        !exploration.paused_at &&
+        exploration.pos_x != null &&
+        !explorationStore.explorationPartyMap[exploration.id]?.length
+    )
+    .map((exploration) => ({
+      explorationId: exploration.id,
+      name: dwellerNames.value.get(exploration.dweller_id) ?? 'Explorer',
+    }))
+)
+
+async function handleRedirect(explorationId: string) {
+  const location = selectedLocation.value
+  if (!location || !vaultId.value || isDispatching.value) return
+  isDispatching.value = true
+  try {
+    await explorationStore.redirectExploration(explorationId, location.id)
+    showModal.value = false
+    await mapStore.refreshMap(vaultId.value)
+    toast.success(`Explorer turned toward ${location.name}`)
+  } catch (err) {
+    notifyErrorOnce(err, getErrorMessage(err))
+  } finally {
+    isDispatching.value = false
+  }
+}
+
 // Admin debug tool: reveal the whole atlas by dropping the fog layer.
 const fogDisabled = ref(false)
 
@@ -930,7 +964,9 @@ const hasNoData = computed(
             :max-stimpaks="vaultMedicalSupplies.stimpaks"
             :max-radaways="vaultMedicalSupplies.radaways"
             :supplies-loading="isPreparingDispatch"
+            :roamers="roamers"
             @dispatch="handleDispatch"
+            @redirect="handleRedirect"
           />
 
           <CombatZonePanel

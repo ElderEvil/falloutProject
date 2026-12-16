@@ -38,6 +38,7 @@ from app.schemas.exploration_event import ExplorationEvent, RewardsSchema
 from app.services.exploration.coordinator import ERROR_NOT_ACTIVE, exploration_coordinator
 from app.services.exploration.event_generator import event_generator
 from app.services.exploration.event_service import event_service
+from app.services.exploration.locking import lock_exploration_with_vault_claim
 from app.services.exploration.loot_calculator import loot_calculator
 from app.services.user_service import user_service
 from app.services.world_snapshot_service import world_snapshot_service
@@ -50,7 +51,7 @@ from app.utils.exceptions import ResourceNotFoundException, ValidationException,
 from app.utils.place_groups import effective_place_group, location_xp_for, trade_entry, trade_terms
 from app.utils.place_loot import loot_table
 from app.utils.serialize import serialize_naive_utc_datetime, serialize_optional_utc_datetime
-from app.utils.time import utcnow
+from app.utils.time import as_utc, utcnow
 from app.utils.vault_slots import slot_coords
 
 logger = logging.getLogger(__name__)
@@ -420,11 +421,7 @@ class ExplorationService:
         if purpose == ExplorationPurpose.TRADE:
             fee = await self._require_trade(db_session, vault_id, location, state, group)
         elif group is not None and group.get("clearable"):
-            if not state.is_dispatchable(utcnow()):
-                raise ValidationException("This location is currently cleared")
-            if await crud_exploration.has_active_dispatch_to(db_session, vault_id=vault_id, location_id=location_id):
-                raise ValidationException("A party is already on its way to this location")
-            self._require_rollable_loot(group)
+            await self._require_clearable(db_session, vault_id, location_id, state, group)
         else:
             entry = collectible_for_location(location.name, action="salvage")
             if (
@@ -445,10 +442,10 @@ class ExplorationService:
             raise ValidationException("Vault has no map placement; cannot dispatch")
         distance = math.dist(origin, (location.coord_x, location.coord_y))
         duration = dispatch_travel_hours(distance)
-        tier = min(state.clear_count, game_config.exploration.dispatch.escalation_cap)
+        tier = self._clear_tier(state)
         difficulty: int | None = None
         if purpose == ExplorationPurpose.CLEAR and group is not None and group.get("clearable"):
-            difficulty = min(5, (group.get("base_difficulty") or 1) + tier)
+            difficulty = self._difficulty(group, tier)
             required = profile_for(difficulty).min_party
             if len(dweller_ids) < required:
                 raise ValidationException(f"This site needs at least {required} dwellers")
@@ -485,24 +482,7 @@ class ExplorationService:
                 if reason is not None:
                     raise ValidationException(reason)
                 dwellers.append(member)
-            profile = profile_for(difficulty)
-            party_power = total_combat_power(dwellers)
-            band = profile.band(party_power)
-            encounter_snapshot = {
-                "rules_version": 1,
-                "danger": profile.danger,
-                "min_party": profile.min_party,
-                "ref_level": profile.ref_level,
-                "required_power": profile.required_power,
-                "complete_power": profile.complete_power,
-                "party_power": party_power,
-                "band": band.value,
-                "lethal": tier >= game_config.exploration.dispatch.lethal_tier,
-                "damage": {str(d.id): band_damage(d.max_health, band) for d in dwellers},
-                "loot_table": group.get("loot_table"),
-                "reclear_hours": group.get("reclear_hours"),
-                "location_xp": location_xp_for(group, tier),
-            }
+            encounter_snapshot = self._encounter_snapshot(dwellers, group, tier, difficulty)
         anchor = dwellers[0]
 
         exploration = Exploration(
@@ -549,6 +529,118 @@ class ExplorationService:
             # The partial unique index catches a race the pre-check above cannot see.
             await db_session.rollback()
             raise ValidationException("A party is already on its way to this location") from None
+
+    async def redirect(self, db_session: AsyncSession, exploration_id: UUID, location_id: UUID) -> Exploration:
+        """Aim a roaming explorer at a known clearable map point (issue 1840).
+
+        The run becomes a targeted dispatch from where the dweller stands: a new leg toward the point, the
+        encounter frozen now, random events off. Loot already in the pack stays. The way home is a straight
+        line from wherever the run turns back, not a retrace through the turn.
+        """
+        exploration = await lock_exploration_with_vault_claim(db_session, exploration_id)
+        if (
+            not exploration.is_active()
+            or exploration.heading_degrees is None
+            or exploration.is_dispatch_run()
+            or exploration.team_id is not None
+        ):
+            raise ValidationException("Only a roaming explorer can be redirected")
+        if exploration.paused_at is not None:
+            raise ValidationException("Finish the expedition site first")
+        now = utcnow()
+        await self._settle_movement(db_session, exploration, now)
+        if not exploration.is_active():
+            await db_session.commit()
+            raise ValidationException("The explorer has already turned for home")
+        vault_id = exploration.vault_id
+        # Fog first: an undiscovered point must not reveal whether it could be cleared.
+        if not await crud_world_location.is_location_unlocked(db_session, vault_id, location_id):
+            raise ValidationException("This location is not known to the vault")
+        location, state = ensure_found(
+            await crud_world_location.get_state_with_location(db_session, vault_id, location_id),
+            WorldLocation,
+            identifier=location_id,
+        )
+        group = effective_place_group(location.group_key, location.kind)
+        if group is None or not group.get("clearable"):
+            raise ValidationException("This location cannot be cleared")
+        await self._require_clearable(db_session, vault_id, location_id, state, group)
+        tier = self._clear_tier(state)
+        difficulty = self._difficulty(group, tier)
+        if (required := profile_for(difficulty).min_party) > 1:
+            raise ValidationException(f"This site needs at least {required} dwellers")
+        dweller = ensure_found(
+            await dweller_crud.get_with_equipment(db_session, exploration.dweller_id),
+            Dweller,
+            identifier=exploration.dweller_id,
+        )
+        turn = self._position(exploration)
+        target = (location.coord_x, location.coord_y)
+        duration = math.ceil(exploration.elapsed_time_seconds() / 3600) + dispatch_travel_hours(math.dist(turn, target))
+        if duration > 24:
+            raise ValidationException(f"{location.name} is too far to reach on this trip")
+        exploration.target_location_id = location_id
+        exploration.purpose = ExplorationPurpose.CLEAR
+        exploration.clear_tier = tier
+        exploration.encounter_snapshot = self._encounter_snapshot([dweller], group, tier, difficulty)
+        exploration.duration = duration
+        exploration.heading_degrees = world_terrain.heading_to(turn, target)
+        self._append_trail(exploration, turn[0], turn[1], now)
+        exploration.trail[-1]["redirect"] = True
+        team = Team(vault_id=vault_id, exploration_id=exploration.id)
+        db_session.add(team)
+        try:
+            await db_session.flush()
+        except IntegrityError:
+            # The partial unique index catches a race the pre-check above cannot see.
+            await db_session.rollback()
+            raise ValidationException("A party is already on its way to this location") from None
+        db_session.add(TeamMember(team_id=team.id, dweller_id=dweller.id, slot_number=1, status="assigned"))
+        exploration.team_id = team.id
+        db_session.add(exploration)
+        await db_session.commit()
+        await db_session.refresh(exploration)
+        return exploration
+
+    async def _require_clearable(
+        self, db_session: AsyncSession, vault_id: UUID, location_id: UUID, state: VaultLocationState, group: dict
+    ) -> None:
+        """A clearable point takes a party now: not cleared, nobody en route, something to loot."""
+        if not state.is_dispatchable(utcnow()):
+            raise ValidationException("This location is currently cleared")
+        if await crud_exploration.has_active_dispatch_to(db_session, vault_id=vault_id, location_id=location_id):
+            raise ValidationException("A party is already on its way to this location")
+        self._require_rollable_loot(group)
+
+    @staticmethod
+    def _clear_tier(state: VaultLocationState) -> int:
+        return min(state.clear_count, game_config.exploration.dispatch.escalation_cap)
+
+    @staticmethod
+    def _difficulty(group: dict, tier: int) -> int:
+        return min(5, (group.get("base_difficulty") or 1) + tier)
+
+    @staticmethod
+    def _encounter_snapshot(dwellers: list[Dweller], group: dict, tier: int, difficulty: int) -> dict:
+        """The danger the party will face on arrival, frozen at departure (or at a redirect)."""
+        profile = profile_for(difficulty)
+        party_power = total_combat_power(dwellers)
+        band = profile.band(party_power)
+        return {
+            "rules_version": 1,
+            "danger": profile.danger,
+            "min_party": profile.min_party,
+            "ref_level": profile.ref_level,
+            "required_power": profile.required_power,
+            "complete_power": profile.complete_power,
+            "party_power": party_power,
+            "band": band.value,
+            "lethal": tier >= game_config.exploration.dispatch.lethal_tier,
+            "damage": {str(d.id): band_damage(d.max_health, band) for d in dwellers},
+            "loot_table": group.get("loot_table"),
+            "reclear_hours": group.get("reclear_hours"),
+            "location_xp": location_xp_for(group, tier),
+        }
 
     async def _require_trade(
         self,
@@ -761,12 +853,20 @@ class ExplorationService:
             raise ValidationException("Spatial run is missing a return start")
         return return_started_at
 
+    @staticmethod
+    def _leg_start(exploration: Exploration) -> tuple[tuple[float, float], datetime] | None:
+        """Where and when a redirected run's current leg began; None for a straight run."""
+        for step in reversed(exploration.trail):
+            if step.get("redirect"):
+                return (float(step["x"]), float(step["y"])), as_utc(datetime.fromisoformat(step["t"]))
+        return None
+
     def _forward_position(self, exploration: Exploration, now: datetime) -> tuple[float, float]:
-        """Analytic position along the heading at time *now* (registry space)."""
-        origin = self._origin(exploration)
+        """Analytic position along the heading at time *now* (registry space), from the current leg's start."""
+        origin, started = self._leg_start(exploration) or (self._origin(exploration), exploration.start_time)
         heading = math.radians(self._heading(exploration))
         dx, dy = math.sin(heading), -math.cos(heading)
-        t_hours = (now - exploration.start_time).total_seconds() / 3600
+        t_hours = (now - started).total_seconds() / 3600
         return (origin[0] + dx * self._speed() * t_hours, origin[1] + dy * self._speed() * t_hours)
 
     @staticmethod
@@ -777,6 +877,7 @@ class ExplorationService:
     @staticmethod
     def _begin_spatial_return(exploration: Exploration, return_started_at: datetime) -> None:
         """Start the physical return leg: retrace the traveled path at the same speed."""
+        exploration.aim_home()
         traveled = math.dist(ExplorationService._origin(exploration), ExplorationService._position(exploration))
         return_hours = traveled * game_config.exploration.dispatch.travel_hours_per_unit
         exploration.return_started_at = return_started_at

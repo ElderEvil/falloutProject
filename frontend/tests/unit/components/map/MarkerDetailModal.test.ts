@@ -469,6 +469,21 @@ describe('MarkerDetailModal', () => {
       })
     }
 
+    it('offers a roaming explorer the point, and only when one dweller can take it', async () => {
+      const roamers = [{ explorationId: 'exp-9', name: 'Lucy MacLean' }]
+      const wrapper = mountActionable({ roamers })
+      const send = findButton(wrapper, 'Send Lucy MacLean here')
+      expect(send).toBeTruthy()
+      await send!.trigger('click')
+      expect(wrapper.emitted('redirect')).toEqual([['exp-9']])
+
+      const team = mountActionable({
+        roamers,
+        location: loc({ clear_state: { ...clearableState, min_party: 2 } }),
+      })
+      expect(findButton(team, 'Send Lucy MacLean here')).toBeUndefined()
+    })
+
     it('renders the party slots, dweller list and supply sliders when actionable', () => {
       const wrapper = mountActionable()
       expect(wrapper.text()).toContain('SEND TEAM')

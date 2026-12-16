@@ -37,6 +37,8 @@ interface Props {
   maxRadaways?: number
   /** True while the vault/dweller data feeding the Send-team section loads. */
   suppliesLoading?: boolean
+  /** Explorers out on a free roam, who can be turned toward this point (issue 1840). */
+  roamers?: { explorationId: string; name: string }[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -46,6 +48,7 @@ const props = withDefaults(defineProps<Props>(), {
   maxStimpaks: 0,
   maxRadaways: 0,
   suppliesLoading: false,
+  roamers: () => [],
 })
 
 const emit = defineEmits<{
@@ -62,6 +65,8 @@ const emit = defineEmits<{
       purpose: 'clear' | 'trade'
     }
   ): void
+  /** Turn this roaming explorer toward the point; the map routes it to the redirect service. */
+  (e: 'redirect', explorationId: string): void
 }>()
 
 const router = useRouter()
@@ -303,6 +308,16 @@ const minParty = computed(() => {
   const value = clearState.value?.min_party
   return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? value : null
 })
+// A redirect sends one dweller, so only a soloable clear offers it.
+const redirectable = computed(
+  () =>
+    actionable.value &&
+    isClearable.value &&
+    !isTrade.value &&
+    !isSalvage.value &&
+    (minParty.value ?? 1) <= 1 &&
+    props.roamers.length > 0
+)
 const requiredPower = computed(() => {
   const value = clearState.value?.required_power
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -700,6 +715,24 @@ function dwellerDisplayName(first: string, last: string | null) {
             @update:stimpaks="setStimpaks"
             @update:radaways="setRadaways"
           />
+        </section>
+
+        <section v-if="redirectable" class="space-y-2 border-t border-theme-primary/20 pt-4">
+          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
+            REDIRECT AN EXPLORER
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="roamer in roamers"
+              :key="roamer.explorationId"
+              variant="secondary"
+              size="sm"
+              @click="emit('redirect', roamer.explorationId)"
+            >
+              <Icon icon="mdi:directions-fork" class="h-4 w-4" />
+              Send {{ roamer.name }} here
+            </Button>
+          </div>
         </section>
 
         <!-- Dossier: rewards, site notes, and known dwellers. -->

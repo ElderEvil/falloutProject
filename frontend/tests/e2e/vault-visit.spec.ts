@@ -68,7 +68,8 @@ test('invite a visitor, tour a read-only vault and close access', async ({
     { fallback: 'array' }
   )
   await page.goto('/vault/' + host)
-  await page.getByRole('button', { name: 'Invite visitor' }).click()
+  await page.getByRole('button', { name: /^User menu for/ }).click()
+  await page.getByRole('menuitem', { name: 'Invite visitor' }).click()
   await page.getByRole('button', { name: 'Create link' }).click()
   const code = page.getByRole('dialog').locator('code')
   await expect(code).toContainText('/visit/' + host + '#' + token)

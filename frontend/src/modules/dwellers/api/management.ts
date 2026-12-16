@@ -18,8 +18,10 @@ export function softDelete(dwellerId: string): Promise<Dweller> {
 }
 
 /** Soft-deleted dwellers awaiting reclaim; restoring one returns them to the vault. */
-export function getDeletedDwellers(vaultId: string): Promise<DeletedDwellers> {
-  return apiGet<DeletedDwellers>(`/api/v1/dwellers/vault/${vaultId}/deleted`)
+export function getDeletedDwellers(vaultId: string, limit?: number): Promise<DeletedDwellers> {
+  return apiGet<DeletedDwellers>(`/api/v1/dwellers/vault/${vaultId}/deleted`, {
+    params: limit ? { limit } : undefined,
+  })
 }
 
 export function restoreDweller(dwellerId: string): Promise<RestoredDweller> {

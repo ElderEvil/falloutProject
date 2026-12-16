@@ -163,6 +163,9 @@ const onboardingAnchor = computed(() =>
           <Icon icon="mdi:alert-circle-outline" class="w-4 h-4" />
           <span>Need {{ capsShortfall }} more caps</span>
         </p>
+        <p v-if="!isLocked && !canAfford" class="text-xs text-theme-primary opacity-80">
+          Sell stored items or destroy a room for a refund.
+        </p>
       </div>
     </div>
   </li>

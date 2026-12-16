@@ -99,6 +99,7 @@ export function useVisualEffects() {
     flickering.value = false
     scanlines.value = false
     glowIntensity.value = 'off'
+    livingVault.value = false
   }
 
   /**
@@ -108,6 +109,7 @@ export function useVisualEffects() {
     flickering.value = false
     scanlines.value = true
     glowIntensity.value = 'normal'
+    livingVault.value = false
   }
 
   /**

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
 
@@ -19,7 +19,13 @@ const Grid = defineComponent({
   },
   template: `<div>
     <section v-for="room in ['kitchen', 'diner']" :key="room" :data-room="room">
-      <div v-for="d in roster.filter((x) => x.room_id === room)" :key="d.id" :data-dweller-id="d.id">
+      <div
+        v-for="d in roster.filter((x) => x.room_id === room)"
+        :key="d.id"
+        :data-dweller-id="d.id"
+        data-onboarding="dweller-drag-source"
+        tabindex="0"
+      >
         <img class="avatar-image" />
       </div>
     </section>
@@ -40,6 +46,7 @@ beforeEach(() => {
   HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
 })
 
+enableAutoUnmount(afterEach)
 afterEach(() => {
   document.body.innerHTML = ''
 })
@@ -75,4 +82,57 @@ it('stays still when the prototype is off, and on the first roster load', async 
 
   expect(ghosts()).toHaveLength(0)
   expect(animate).not.toHaveBeenCalled()
+})
+
+const move = async (amy: string) => {
+  roster.value = [
+    { id: 'amy', room_id: amy },
+    { id: 'bob', room_id: 'kitchen' },
+  ]
+  await nextTick()
+  await nextTick()
+}
+const avatar = (room: string) =>
+  document.querySelector<HTMLElement>(`[data-room="${room}"] [data-dweller-id="amy"]`)!
+
+it('keeps the walking copy and the hidden arrival out of focus and onboarding', async () => {
+  mount(Grid, { attachTo: document.body })
+  await move('diner')
+
+  const [ghost] = ghosts() as unknown as HTMLElement[]
+  expect(ghost!.hasAttribute('inert')).toBe(true)
+  expect(ghost!.hasAttribute('tabindex')).toBe(false)
+  expect(document.querySelectorAll('[data-onboarding]')).toHaveLength(1)
+  expect(avatar('diner').hasAttribute('data-onboarding')).toBe(false)
+
+  landed()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(avatar('diner').getAttribute('data-onboarding')).toBe('dweller-drag-source')
+})
+
+it('replaces a walk that is rolled back mid-way with a visible walk home', async () => {
+  mount(Grid, { attachTo: document.body })
+  await move('diner')
+  await move('kitchen')
+
+  const all = ghosts() as unknown as HTMLElement[]
+  expect(all).toHaveLength(1)
+  expect(all[0]!.style.visibility).toBe('')
+  expect(avatar('kitchen').style.visibility).toBe('hidden')
+})
+
+it('drops walks in flight when the prototype turns off or the grid goes away', async () => {
+  const wrapper = mount(Grid, { attachTo: document.body })
+  await move('diner')
+  enabled.value = false
+  await nextTick()
+  expect(ghosts()).toHaveLength(0)
+  expect(avatar('diner').style.visibility).toBe('')
+
+  enabled.value = true
+  await nextTick()
+  await move('kitchen')
+  expect(ghosts()).toHaveLength(1)
+  wrapper.unmount()
+  expect(ghosts()).toHaveLength(0)
 })

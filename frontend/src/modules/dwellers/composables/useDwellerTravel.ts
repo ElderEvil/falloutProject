@@ -1,4 +1,4 @@
-import { nextTick, watch, type Ref } from 'vue'
+import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
 
 interface Placed {
   id: string
@@ -17,6 +17,9 @@ const avatarOf = (id: string) => document.querySelector<HTMLElement>(`[data-dwel
  */
 export function useDwellerTravel(roster: Ref<readonly Placed[]>, enabled: Ref<boolean>) {
   let rooms = new Map<string, string | null>()
+  // One walk per dweller; ending one puts its avatar back exactly as it was.
+  const walks = new Map<string, () => void>()
+  const stopAll = () => [...walks.values()].forEach((stop) => stop())
 
   watch(
     () => roster.value.map((dweller) => `${dweller.id}:${dweller.room_id ?? ''}`).join('|'),
@@ -27,12 +30,17 @@ export function useDwellerTravel(roster: Ref<readonly Placed[]>, enabled: Ref<bo
       for (const [id, room] of rooms) {
         const was = before.get(id)
         if (!was || !room || was === room) continue
+        // A move undone mid-walk (a failed drop rolls back) starts from the hidden arrival:
+        // finish the old walk first so the new one starts from a visible avatar.
+        walks.get(id)?.()
         const from = avatarOf(id)
-        if (from) walk(id, from)
+        if (from) walk(id, from, walks)
       }
     },
     { flush: 'pre', immediate: true }
   )
+  watch(enabled, (on) => on || stopAll())
+  onScopeDispose(stopAll)
 }
 
 /** Clean up once an animation ends; a cancelled one (its node left the page) rejects, which is fine. */
@@ -40,12 +48,23 @@ function settle(animation: Animation, cleanup: () => void): Promise<void> {
   return animation.finished.then(cleanup, cleanup)
 }
 
-function walk(id: string, from: HTMLElement): void {
-  const start = from.getBoundingClientRect()
+/** The walking copy is scenery: no focus stop, no onboarding anchor, no second dweller id. */
+function inertCopy(from: HTMLElement): HTMLElement {
   const ghost = from.cloneNode(true) as HTMLElement
-  if (typeof ghost.animate !== 'function') return
-  ghost.removeAttribute('data-dweller-id')
+  for (const node of [ghost, ...ghost.querySelectorAll<HTMLElement>('*')]) {
+    node.removeAttribute('tabindex')
+    node.removeAttribute('data-onboarding')
+    node.removeAttribute('data-dweller-id')
+  }
+  ghost.setAttribute('inert', '')
   ghost.setAttribute('aria-hidden', 'true')
+  return ghost
+}
+
+function walk(id: string, from: HTMLElement, walks: Map<string, () => void>): void {
+  const start = from.getBoundingClientRect()
+  const ghost = inertCopy(from)
+  if (typeof ghost.animate !== 'function') return
   Object.assign(ghost.style, {
     position: 'fixed',
     left: `${start.left}px`,
@@ -57,17 +76,35 @@ function walk(id: string, from: HTMLElement): void {
     pointerEvents: 'none',
     animation: 'none',
     translate: 'none',
+    visibility: '',
   })
   document.body.append(ghost)
 
+  // The hidden arrival must not be picked as an onboarding target while the copy walks.
+  let arrival: HTMLElement | null = null
+  let anchor: string | null = null
+  const stop = () => {
+    if (walks.get(id) !== stop) return
+    walks.delete(id)
+    ghost.remove()
+    if (!arrival) return
+    arrival.style.visibility = ''
+    if (anchor !== null) arrival.setAttribute('data-onboarding', anchor)
+  }
+  walks.set(id, stop)
+
   void nextTick(() => {
+    if (walks.get(id) !== stop) return
     const to = avatarOf(id)
     if (!to) {
-      void settle(ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400 }), () =>
-        ghost.remove()
-      )
+      void settle(ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400 }), stop)
       return
     }
+    arrival = to
+    anchor = to.getAttribute('data-onboarding')
+    to.removeAttribute('data-onboarding')
+    to.style.visibility = 'hidden'
+
     const end = to.getBoundingClientRect()
     const dx = end.left - start.left
     const dy = end.top - start.top
@@ -78,16 +115,12 @@ function walk(id: string, from: HTMLElement): void {
     const frames = Array.from({ length: steps + 1 }, (_, i) => ({
       transform: `translate(${(dx * i) / steps}px, ${(dy * i) / steps - (i % 2 ? 3 : 0)}px)`,
     }))
-    to.style.visibility = 'hidden'
     void settle(
       ghost.animate(frames, {
         duration: Math.min(2500, 500 + Math.hypot(dx, dy) * 1.2),
         easing: 'linear',
       }),
-      () => {
-        ghost.remove()
-        to.style.visibility = ''
-      }
+      stop
     )
   })
 }

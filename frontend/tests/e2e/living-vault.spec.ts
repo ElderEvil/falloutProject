@@ -80,6 +80,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
     ],
     { fallback: 'array' }
   )
+  // The changelog opens on a timer for a player with no last-seen version, over the grid.
+  await page.addInitScript(() => localStorage.setItem('fallout_changelog_last_seen', '999.0.0'))
   await openAs(page, '/vault/vault-1')
   await expect(page.locator('[data-vault-door] svg')).toBeVisible()
   const figure = (i: number) => page.locator(`[data-dweller-id="d${i}"]`)

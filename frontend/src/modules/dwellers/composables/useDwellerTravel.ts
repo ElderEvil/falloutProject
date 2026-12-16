@@ -63,6 +63,7 @@ export function useDwellerTravel(
   )
   function sync(animation: Animation) {
     animation.playbackRate = speed.value
+    if (animation.playState === 'finished') return
     if (paused.value) animation.pause()
     else if (animation.playState === 'paused') animation.play()
   }
@@ -108,6 +109,7 @@ export function useDwellerTravel(
             threshold &&
             new DOMRect(threshold.right + 50, threshold.top, threshold.width, threshold.height)
           const start = startBox ?? (returning ? threshold : inner)
+          to?.classList.add('arriving')
           const end = to?.getBoundingClientRect() ?? (leaving ? threshold : inner)
           if (!start || !end) return
           walk(id, copy, start, end, to, door, leaving, sourceRoom)
@@ -178,10 +180,10 @@ export function useDwellerTravel(
       corridor.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${walls.join(',')})`
     corridor.append(ghost)
     document.body.append(corridor)
-    const path = controls.debug?.value ? drawRoute(points) : null
+    const path = import.meta.env.DEV && controls.debug?.value ? drawRoute(points) : null
     const active: Animation[] = []
-    function play(node: Element, frames: Keyframe[]) {
-      const animation = node.animate(frames, { duration })
+    function play(node: Element, frames: Keyframe[], ms = duration) {
+      const animation = node.animate(frames, { duration: ms })
       active.push(animation)
       animations.add(animation)
       sync(animation)
@@ -221,6 +223,14 @@ export function useDwellerTravel(
       if (!(to ?? door)?.isConnected) stop()
     })
     observer.observe(document.body, { childList: true, subtree: true })
+    function reveal() {
+      path?.remove()
+      corridor.remove()
+      if (!to) return
+      to.classList.remove('arriving')
+      to.style.visibility = ''
+      if (anchor != null) to.setAttribute('data-onboarding', anchor)
+    }
     function stop() {
       if (walks.get(id) !== stop) return
       walks.delete(id)
@@ -229,14 +239,27 @@ export function useDwellerTravel(
         animations.delete(animation)
         animation.cancel()
       }
-      path?.remove()
-      corridor.remove()
-      if (!to) return
-      to.style.visibility = ''
-      if (anchor != null) to.setAttribute('data-onboarding', anchor)
+      reveal()
+      to?.classList.remove('landed')
     }
     walks.set(id, stop)
-    void trip.finished.then(stop, stop)
+    void trip.finished.then(() => {
+      if (walks.get(id) !== stop) return undefined
+      if (!to?.isConnected || !enabled.value) return stop()
+      reveal()
+      to.classList.add('landed')
+      const settle = play(
+        to,
+        [
+          { scale: '1 1' },
+          { offset: 0.22, scale: '1.1 .86' },
+          { offset: 0.6, scale: '.97 1.04' },
+          { scale: '1 1' },
+        ],
+        360
+      )
+      return settle.finished.then(stop, stop)
+    }, stop)
   }
 }
 
@@ -255,7 +278,8 @@ function drawRoute(points: { x: number; y: number }[]) {
 
 /** The walking copy is scenery: no focus stop, no onboarding anchor, no second dweller id. */
 function inertCopy(from: HTMLElement): HTMLElement {
-  const ghost = from.cloneNode(true) as HTMLElement
+  const ghost = from.cloneNode(true)
+  if (!(ghost instanceof HTMLElement)) throw new TypeError('Expected an avatar element')
   for (const node of [ghost, ...ghost.querySelectorAll<HTMLElement>('*')]) {
     node.removeAttribute('tabindex')
     node.removeAttribute('data-onboarding')

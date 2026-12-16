@@ -73,6 +73,14 @@ it('walks a copy of the avatar to the new room and reveals the real one when it 
   await new Promise((resolve) => setTimeout(resolve))
   expect(ghosts()).toHaveLength(0)
   expect(arrived.style.visibility).toBe('')
+  expect(animate.mock.contexts.at(-1)).toBe(arrived)
+  expect(animate.mock.calls.at(-1)![0]).toContainEqual(
+    expect.objectContaining({ scale: '1.1 .86' })
+  )
+  const settle = animate.mock.results.at(-1)!.value
+  landed()
+  await nextTick()
+  expect(settle.cancel).toHaveBeenCalledOnce()
 })
 
 it('stays still when the prototype is off, and on the first roster load', async () => {
@@ -87,6 +95,7 @@ it('stays still when the prototype is off, and on the first roster load', async 
 
   expect(ghosts()).toHaveLength(0)
   expect(animate).not.toHaveBeenCalled()
+  expect(avatar('diner').style.visibility).toBe('')
 })
 
 const move = async (amy: string) => {

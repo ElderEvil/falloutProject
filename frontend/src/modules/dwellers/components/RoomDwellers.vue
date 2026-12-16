@@ -11,6 +11,7 @@ import {
   isApprentice,
   orderRoomDwellers,
 } from '../models/dweller'
+import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
@@ -152,56 +153,13 @@ const handleDragEnd = () => {
 </script>
 
 <template>
-  <div
+  <component
     v-if="roomDwellers.length > 0 || showDoor"
+    :is="showDoor ? VaultDoor : 'div'"
+    v-bind="showDoor ? { explorers } : {}"
     class="room-dwellers"
-    :class="{ 'room-dwellers--living': livingVault, 'relative min-h-14': showDoor }"
+    :class="{ 'room-dwellers--living': livingVault }"
   >
-    <template v-if="showDoor">
-      <div
-        v-bind="{ 'data-vault-door': '' }"
-        class="pointer-events-none absolute bottom-2 left-0 size-10 rounded-full bg-surface-sunken"
-        aria-hidden="true"
-      >
-        <svg
-          viewBox="0 0 40 40"
-          class="size-full text-theme-primary"
-          fill="var(--color-surface-sunken)"
-          stroke="currentColor"
-        >
-          <g transform="translate(20 20)">
-            <rect
-              v-for="n in 6"
-              :key="n"
-              x="-3"
-              y="-19"
-              width="6"
-              height="38"
-              :transform="`rotate(${n * 30})`"
-            />
-            <circle r="16" />
-            <circle r="12" />
-            <path d="M-12 0H12M0 -12V12" />
-            <circle r="5" />
-          </g>
-        </svg>
-      </div>
-      <!-- Returning explorers can be idle with no room to supply their portrait. -->
-      <div
-        v-for="d in explorers"
-        :key="d.id"
-        v-bind="{ 'data-explorer': d.id }"
-        class="invisible absolute bottom-2 left-0 size-10"
-        aria-hidden="true"
-      >
-        <DwellerPortrait
-          :thumbnail-url="d.thumbnail_url"
-          alt=""
-          image-class="avatar-image"
-          fallback-class="size-10 icon-primary"
-        />
-      </div>
-    </template>
     <Tooltip v-for="dweller in roomDwellers" :key="dweller.id">
       <TooltipTrigger as-child>
         <div
@@ -272,7 +230,7 @@ const handleDragEnd = () => {
       <Icon icon="mdi:alert-outline" class="tension-chip-icon" :ariaHidden="true" />
       TENSION
     </RouterLink>
-  </div>
+  </component>
 </template>
 
 <style scoped>
@@ -320,7 +278,7 @@ const handleDragEnd = () => {
   height: 0.65rem;
 }
 
-/* Living vault prototype: walk out, pause, walk back, facing the way of travel. Individual
+/* Living vault: walk out, pause, walk back, facing the way of travel. Individual
    translate/scale properties so the hover and selection transforms still compose. */
 .room-dwellers--living .dweller-avatar {
   animation: dweller-wander calc(var(--wander-duration) / var(--speed)) ease-in-out
@@ -353,6 +311,10 @@ const handleDragEnd = () => {
 
 .room-dwellers--living .dweller-avatar:is(:hover, :focus-visible),
 .room-dwellers--living .dweller-avatar:is(:hover, :focus-visible) > :first-child {
+  animation-play-state: paused;
+}
+
+.room-dwellers--living .dweller-avatar.arriving {
   animation-play-state: paused;
 }
 
@@ -473,6 +435,37 @@ const handleDragEnd = () => {
   60%,
   94% {
     scale: calc(-1 * var(--wander-face)) 1;
+  }
+}
+
+.room-dwellers--living .dweller-avatar.landed {
+  transform-origin: center bottom;
+}
+.room-dwellers--living .dweller-avatar.landed::after {
+  content: '';
+  inset: auto auto 1px 42%;
+  width: 6px;
+  height: 5px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-theme-primary);
+  background: currentColor;
+  box-shadow:
+    -6px -1px 2px currentColor,
+    6px -2px 2px currentColor;
+  animation: dust calc(0.36s / var(--speed)) ease-out both var(--play);
+}
+@keyframes dust {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  25% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(2.2, 1.4);
   }
 }
 

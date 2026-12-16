@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.121.5 (2026-12-16)
+
+### Bug Fixes
+
+* **security:** close the vault id oracle and burn guest passes once ([#1852](https://github.com/ElderEvil/falloutProject/issues/1852)) 7e3f16d
+
 ## 3.121.4 (2026-12-16)
 
 ### Bug Fixes

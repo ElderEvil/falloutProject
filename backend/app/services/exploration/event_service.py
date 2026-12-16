@@ -11,7 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import RarityEnum
 from app.core.game_config import game_config
-from app.core.stream_manager import sse_manager
+from app.core.websocket_manager import manager as connection_manager
 from app.crud import dweller as dweller_crud
 from app.models.dweller import Dweller
 from app.models.exploration import Exploration
@@ -567,7 +567,7 @@ class EventService:
     ) -> None:
         """Publish an exploration event to SSE. Best-effort."""
         try:
-            await sse_manager.publish(
+            await connection_manager.publish_sse(
                 exploration.vault_id,
                 "exploration",
                 {

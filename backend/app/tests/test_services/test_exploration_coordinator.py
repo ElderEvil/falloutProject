@@ -230,7 +230,7 @@ async def test_process_event_publishes_followup_events(
             "app.services.exploration.event_service.event_generator.generate_event",
             return_value=_weapon_loot_event("Fire hydrant bat", "Legendary", 19, 31, 500),
         ),
-        patch("app.services.exploration.event_service.sse_manager.publish", new_callable=AsyncMock) as publish_mock,
+        patch("app.core.stream_manager.sse_manager.publish", new_callable=AsyncMock) as publish_mock,
     ):
         await event_service.process_event(async_session, exploration)
     # Only the exploration-channel publishes are journey events; the equip bell's

@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.game_config import game_config
-from app.core.stream_manager import sse_manager
 from app.core.tick_profiling import tick_phase
+from app.core.websocket_manager import manager as connection_manager
 from app.crud import game_state_crud
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.incident import incident_crud
@@ -345,7 +345,7 @@ class GameLoopService:
         if snapshot_ok:
             try:
                 with tick_phase("sse"):
-                    await sse_manager.publish(
+                    await connection_manager.publish_sse(
                         vault_id,
                         "game_ticks",
                         {

@@ -36,6 +36,8 @@ class ConnectionManager:
         self._redis_ready: asyncio.Event | None = None
         self._redis_retry_delay = 1
         self.redis_channel = "ws_broadcast"
+        # This process's SSE subscribers; each process (API, worker) has its own.
+        self.streams = sse_manager
 
     async def start_redis(self):
         """Initialize Redis connection and start listener task."""
@@ -91,6 +93,8 @@ class ConnectionManager:
             if payload.get("type") == "notification":
                 await sse_manager.publish(user_id, "notifications", payload)
             await self._send_personal_local(payload, user_id)
+        elif msg_type == "sse":
+            await self.streams.publish(UUID(data["key"]), data["topic"], payload)
         elif msg_type == "chat":
             user_id = UUID(data["user_id"])
             dweller_id = UUID(data["dweller_id"])
@@ -188,6 +192,15 @@ class ConnectionManager:
                 "payload": message,
             }
         )
+
+    async def publish_sse(self, key: UUID, topic: str, data: dict[str, Any]) -> None:
+        """Publish a stream event here and on every other instance.
+
+        Game ticks run in the worker, whose in-memory SSE manager has no subscribers; the
+        browsers' streams live on the API instances, which relay this from Redis.
+        """
+        await self.streams.publish(key, topic, data)
+        await self._publish({"msg_type": "sse", "key": str(key), "topic": topic, "payload": data})
 
     async def _send_personal_local(self, message: dict[str, Any], user_id: UUID):
         """Send message to locally connected sockets only."""

@@ -186,8 +186,9 @@ async def update_pair_affinity(
     new_relationships: list[tuple[Relationship, int]],
     *,
     ambient_changes: list[tuple[UUID, UUID, int, Relationship]] | None = None,
+    ticks: int = 1,
 ) -> int:
-    """Update affinity for a pair of dwellers, creating relationship if needed."""
+    """Update affinity for a pair of dwellers, creating relationship if needed; ``ticks`` rounds' worth at once."""
     from app.services.relationship_service import affinity_change, relationship_service
 
     if (
@@ -207,14 +208,14 @@ async def update_pair_affinity(
             relationship_type=RelationshipTypeEnum.ACQUAINTANCE,
             affinity=0,
         )
-        new_relationships.append((relationship, affinity_change(dweller1, dweller2)))
+        new_relationships.append((relationship, affinity_change(dweller1, dweller2) * ticks))
         relationships_map[key] = relationship
         relationships_map[dweller2.id, dweller1.id] = relationship
         return 0
 
     if any(new_relationship is relationship for new_relationship, _ in new_relationships):
         return 0
-    change = affinity_change(dweller1, dweller2)
+    change = affinity_change(dweller1, dweller2) * ticks
     if change > 0:
         await relationship_service.increase_affinity(
             db_session,
@@ -390,9 +391,11 @@ async def record_apart_transitions(
 
 
 async def update_room_relationships(
-    service: "GameLoopService", db_session: AsyncSession, vault_id: UUID
+    service: "GameLoopService", db_session: AsyncSession, vault_id: UUID, *, ticks: int = 1
 ) -> RelationshipsStats:
     """Update relationship affinity: living-quarters pairs change, apart pairs decay.
+
+    ``ticks`` is how many 1-minute rounds this pass stands for: an idle vault ticks sparsely but drifts as far.
 
     Relationship helpers are reached through ``service`` so patches on the
     ``GameLoopService`` instance keep intercepting (existing test contract).
@@ -448,6 +451,7 @@ async def update_room_relationships(
                         relationships_map,
                         new_relationships,
                         ambient_changes=ambient_changes if last_events is not None else None,
+                        ticks=ticks,
                     )
                     stats["relationships_updated"] += updated
 
@@ -457,7 +461,7 @@ async def update_room_relationships(
                 db_session, vault_id, ambient_changes, last_events, dwellers_by_id
             )
         stats["relationships_updated"] += await service._update_apart_relationships(
-            db_session, processed_pairs, relationships_map, dwellers_by_id
+            db_session, processed_pairs, relationships_map, dwellers_by_id, ticks=ticks
         )
         if last_events is not None:
             stats["social_events"] = stats.get("social_events", 0) + await record_apart_transitions(
@@ -496,15 +500,17 @@ async def update_apart_relationships(
     processed_pairs: set[tuple[UUID, UUID]],
     relationships_map: dict[tuple[UUID, UUID], Relationship],
     dwellers_by_id: dict[UUID, Dweller],
+    *,
+    ticks: int = 1,
 ) -> int:
-    """Decay affinity for established pairs that did not share a room this tick.
+    """Decay affinity for established pairs that did not share a room this tick (``ticks`` rounds' worth).
 
     Pairs with a dead member are frozen (living fetch); RIVAL and EX pairs freeze too — their dynamics play out
     through co-location, not distance.
     """
     from app.services.relationship_service import relationship_service
 
-    decay = game_config.relationship.apart_affinity_decay_per_tick
+    decay = game_config.relationship.apart_affinity_decay_per_tick * ticks
     if decay <= 0:
         return 0
 
@@ -616,7 +622,8 @@ async def process_breeding(
 ) -> BreedingStats:
     """Process relationships and breeding for a vault."""
     # Update relationship affinity
-    relationship_stats = await service._update_room_relationships(db_session, vault_id)
+    ticks = max(1, seconds_passed // game_config.game_loop.tick_interval)
+    relationship_stats = await service._update_room_relationships(db_session, vault_id, ticks=ticks)
 
     # Process pregnancies and births
     pregnancy_stats = await service._process_pregnancies_and_births(db_session, vault_id)

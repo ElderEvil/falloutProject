@@ -1,6 +1,7 @@
 # Living vault: dweller animation lab
 
-Status: prototype, dev-only lab plus the Preferences-gated prototype from PR 1917.
+Status: shipped on by default (Preferences → Living vault; never under reduced motion). The dev lab at
+`/dev/living-vault` stays the place to tune motion and figure sizes.
 Goal: the vault should feel inhabited, so that dwellers visibly walk, ride the elevator and do their jobs,
 without new systems on the backend and without art taken from the original mobile game.
 
@@ -10,8 +11,8 @@ without new systems on the backend and without art taken from the original mobil
    already ships (`frontend/public/assets/room-grid`) and Iconify icons. Never the issue 1857 sprite sheets
    or anything else extracted from the original game. If a pose needs art, draw it as SVG.
 2. **Where it lives:** the lab is `/dev/living-vault`, compiled out of production builds like the other
-   `/dev` routes in `frontend/src/router/index.ts`. Production stays behind the Preferences switch
-   `visual-effects:living-vault` (`useVisualEffects().livingVault`, default off) and never runs under
+   `/dev` routes in `frontend/src/router/index.ts`. Production follows the Preferences switch
+   `visual-effects:living-vault` (`useVisualEffects().livingVault`, on by default) and never runs under
    `prefers-reduced-motion`.
 3. **Ownership:** the dwellers module owns it. Use `frontend/src/modules/dwellers/` for the view, the
    composables and the pure helpers. Don't add a new module.

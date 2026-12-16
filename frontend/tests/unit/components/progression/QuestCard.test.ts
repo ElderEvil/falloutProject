@@ -118,8 +118,11 @@ describe('QuestCard', () => {
     expect(action.text()).toContain('Start Quest')
   })
 
-  it("shows a rated quest's danger next to its duration, and nothing for an unrated one", () => {
-    expect(mountCard({ quest_category: 'combat', danger: 4 }).text()).toContain('Danger 4/5')
+  it("badges a rated quest's danger in the header, and nothing for an unrated one", () => {
+    const rated = mountCard({ quest_category: 'combat', danger: 4 })
+    expect(rated.text()).toContain('Danger 4/5')
+    // A rating describes the quest, not the action: it sits with the badges, not by the button.
+    expect(rated.find('.quest-duration').text()).not.toContain('Danger')
     expect(mountCard({ quest_category: 'combat', danger: null }).text()).not.toContain('Danger')
   })
 

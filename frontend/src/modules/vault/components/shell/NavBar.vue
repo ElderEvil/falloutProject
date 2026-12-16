@@ -24,6 +24,7 @@ const CapsWidget = defineAsyncComponent(
   () => import('@/modules/vault/components/widgets/CapsWidget.vue')
 )
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
+import { Button } from '@/core/components/ui/button'
 const GuestPass = defineAsyncComponent(() => import('@/modules/vault/components/GuestPass.vue'))
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
@@ -527,15 +528,16 @@ onUnmounted(() => {
                   <Icon icon="mdi:account" class="inline h-4 w-4 mr-2" />
                   Profile
                 </router-link>
-                <button
+                <Button
                   v-if="isVaultRoute && vault"
-                  class="block w-full px-4 py-2 text-left text-theme-primary hover:bg-theme-primary/10 focus:outline-none focus:bg-theme-primary/15 transition-colors"
+                  variant="ghost"
+                  class="h-auto w-full justify-start rounded-none px-4 py-2 font-normal text-theme-primary hover:bg-theme-primary/10 focus:bg-theme-primary/15"
                   role="menuitem"
                   @click="openGuestPass"
                 >
                   <Icon icon="mdi:account-plus" class="inline h-4 w-4 mr-2" />
                   Invite visitor
-                </button>
+                </Button>
                 <router-link
                   to="/preferences"
                   class="block px-4 py-2 text-theme-primary hover:bg-theme-primary/10 focus:outline-none focus:bg-theme-primary/15 transition-colors"

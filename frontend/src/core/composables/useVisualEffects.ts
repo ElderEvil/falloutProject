@@ -42,6 +42,10 @@ export function useVisualEffects() {
   const livingVault = useLocalStorage('visual-effects:living-vault-choice', true, {
     writeDefaults: false,
   })
+  // Playback rate for the living vault's walks and wandering: 0.5 slow, 1 normal, 1.5 fast.
+  const livingVaultPace = useLocalStorage('visual-effects:living-vault-pace', 1, {
+    writeDefaults: false,
+  })
 
   // Users who request reduced motion never get the flicker animation, including
   // the JS-driven opacity loop that a CSS media query alone cannot stop.
@@ -196,6 +200,7 @@ export function useVisualEffects() {
     glowIntensity: computed(() => glowIntensity.value),
     isGlowEnabled,
     livingVault: isLivingVaultEnabled,
+    livingVaultPace,
     prefersReducedMotion,
     currentConfig,
     glowClass,

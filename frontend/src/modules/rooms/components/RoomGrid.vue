@@ -78,8 +78,8 @@ const { filter: dwellerStore, management: dwellerManagementStore } = useDwellerS
 const roster = useVaultRoster()
 const incidentStore = useIncidentStore()
 // Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
-const { livingVault } = useVisualEffects()
-useDwellerTravel(roster, livingVault)
+const { livingVault, livingVaultPace } = useVisualEffects()
+useDwellerTravel(roster, livingVault, { speed: livingVaultPace })
 const trainingStore = useTrainingStore()
 const toast = useToast()
 const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()

@@ -22,3 +22,13 @@ it('stores only a choice the player makes, so a later default can still reach th
   expect(localStorage.getItem('visual-effects:living-vault-choice')).toBe('false')
   expect(useVisualEffects().livingVault.value).toBe(false)
 })
+
+it('walks at normal pace until the player picks one, then keeps that pace', async () => {
+  const { livingVaultPace } = useVisualEffects()
+  expect(livingVaultPace.value).toBe(1)
+  expect(localStorage.getItem('visual-effects:living-vault-pace')).toBeNull()
+
+  livingVaultPace.value = 0.5
+  await nextTick()
+  expect(useVisualEffects().livingVaultPace.value).toBe(0.5)
+})

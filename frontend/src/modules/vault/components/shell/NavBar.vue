@@ -24,6 +24,7 @@ const CapsWidget = defineAsyncComponent(
   () => import('@/modules/vault/components/widgets/CapsWidget.vue')
 )
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
+const GuestPass = defineAsyncComponent(() => import('@/modules/vault/components/GuestPass.vue'))
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { audioManager } from '@/core/audio/audioManager'
@@ -70,6 +71,15 @@ const { versionBadgeVisible, showChangelog } = useVersionDetection({
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const user = computed(() => authStore.user)
 const isProfileRoute = computed(() => route.path === '/profile')
+// The guest pass lives in the user menu so the vault overview carries one less control.
+// It loads on first use and then stays mounted, so closing it animates and keeps the link.
+const guestPassOpen = ref(false)
+const guestPassLoaded = ref(false)
+function openGuestPass() {
+  isDropdownOpen.value = false
+  guestPassLoaded.value = true
+  guestPassOpen.value = true
+}
 const { glowClass } = useVisualEffects()
 
 // Profile avatar for the menu button. Hydrated lazily on mount so the navbar
@@ -517,6 +527,15 @@ onUnmounted(() => {
                   <Icon icon="mdi:account" class="inline h-4 w-4 mr-2" />
                   Profile
                 </router-link>
+                <button
+                  v-if="isVaultRoute && vault"
+                  class="block w-full px-4 py-2 text-left text-theme-primary hover:bg-theme-primary/10 focus:outline-none focus:bg-theme-primary/15 transition-colors"
+                  role="menuitem"
+                  @click="openGuestPass"
+                >
+                  <Icon icon="mdi:account-plus" class="inline h-4 w-4 mr-2" />
+                  Invite visitor
+                </button>
                 <router-link
                   to="/preferences"
                   class="block px-4 py-2 text-theme-primary hover:bg-theme-primary/10 focus:outline-none focus:bg-theme-primary/15 transition-colors"
@@ -569,6 +588,12 @@ onUnmounted(() => {
                 </button>
               </div>
             </Transition>
+            <GuestPass
+              v-if="guestPassLoaded && vault"
+              :key="`${vault.id}-${authStore.sessionGeneration}`"
+              v-model:open="guestPassOpen"
+              :vault-id="vault.id"
+            />
           </div>
         </div>
       </div>

@@ -169,6 +169,15 @@ describe('DwellersView', () => {
     expect(wrapper.text()).not.toContain('Filter by Age')
   })
 
+  it('offers recently departed dwellers only when someone has left', async () => {
+    const departedButton = 'button[aria-label="Open recently departed dwellers"]'
+    mockEmptyRoster()
+    expect((await mountAt()).find(departedButton).exists()).toBe(false)
+
+    mockEndpoints([{ id: 'gone', first_name: 'Ada', level: 3 }])
+    expect((await mountAt()).find(departedButton).exists()).toBe(true)
+  })
+
   it('restores a room deep link after loading and clears it when the room closes', async () => {
     mockEmptyRoster()
     await router.push('/vault/vault-1/dwellers?roomId=room-1&dweller=dweller-1')

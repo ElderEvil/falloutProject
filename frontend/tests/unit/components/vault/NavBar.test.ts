@@ -377,6 +377,26 @@ describe('NavBar', () => {
     expect(button.attributes('aria-expanded')).toBe('false')
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
   })
+  it('offers the vault guest pass from the user menu, only inside a vault', async () => {
+    const outside = await mountBar({ signedIn: true })
+    await userMenuButton(outside).trigger('click')
+    expect(outside.find('[role="menu"]').text()).not.toContain('Invite visitor')
+    outside.unmount()
+
+    vaultHeader.vault!.value = { number: 7, id: 'vault-1' } as never
+    const wrapper = await mountBar({ signedIn: true, vaultRoute: true })
+    await userMenuButton(wrapper).trigger('click')
+    const invite = wrapper
+      .findAll('[role="menuitem"]')
+      .find((item) => item.text() === 'Invite visitor')
+    await invite!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Vault guest pass')
+  })
   it('uses a terminal-green highlight for user menu items', async () => {
     const wrapper = await mountBar({ signedIn: true })
     await wrapper.find('button[aria-label="User menu for Overseer"]').trigger('click')

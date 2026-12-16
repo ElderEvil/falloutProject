@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { createGuestPass, revokeGuestPass } from '../api/vault'
 
+// Opened from the user menu (issue: keep the vault overview uncluttered), so it owns no trigger.
 const props = defineProps<{ vaultId: string }>()
+const open = defineModel<boolean>('open', { default: false })
 const router = useRouter()
-const open = ref(false)
 const link = ref('')
 const busy = ref(false)
 const message = ref('')
@@ -52,39 +52,34 @@ async function copy() {
 }
 </script>
 <template>
-  <div class="mb-3 flex w-full justify-end">
-    <Button size="sm" variant="outline" @click="open = true"
-      ><Icon icon="mdi:account-plus" />Invite visitor</Button
-    >
-    <TerminalModal v-model:open="open" title="Vault guest pass" size="md">
-      <div class="space-y-4 p-5 text-sm">
-        <p>
-          Anyone signed in with this link can tour your rooms for one hour. Dwellers, supplies and
-          controls stay private.
-        </p>
-        <p class="text-theme-primary/75">
-          Creating a link replaces the previous one. Closing access prevents new visits.
-        </p>
-        <template v-if="link">
-          <code
-            class="block select-all break-all rounded border border-theme-primary/30 bg-surface-sunken p-3 text-xs"
-            >{{ link }}</code
-          >
-          <Button :disabled="busy" @click="copy">Copy link</Button>
-        </template>
-        <div class="flex flex-wrap gap-2">
-          <Button
-            :disabled="busy"
-            :variant="link ? 'outline' : 'default'"
-            @click="updatePass(true)"
-            >{{ link ? 'Replace link' : 'Create link' }}</Button
-          >
-          <Button variant="ghost" :disabled="busy" @click="updatePass(false)"
-            >Close guest access</Button
-          >
-        </div>
-        <p role="status">{{ message }}</p>
+  <TerminalModal v-model:open="open" title="Vault guest pass" icon="mdi:account-plus" size="md">
+    <div class="space-y-4 p-5 text-sm">
+      <p>
+        Anyone signed in can open this link once, within an hour, to tour your rooms. Dwellers,
+        supplies and controls stay private.
+      </p>
+      <p class="text-theme-primary/75">
+        Creating a link replaces the previous one. Closing access prevents new visits.
+      </p>
+      <template v-if="link">
+        <code
+          class="block select-all break-all rounded border border-theme-primary/30 bg-surface-sunken p-3 text-xs"
+          >{{ link }}</code
+        >
+        <Button :disabled="busy" @click="copy">Copy link</Button>
+      </template>
+      <div class="flex flex-wrap gap-2">
+        <Button
+          :disabled="busy"
+          :variant="link ? 'outline' : 'default'"
+          @click="updatePass(true)"
+          >{{ link ? 'Replace link' : 'Create link' }}</Button
+        >
+        <Button variant="ghost" :disabled="busy" @click="updatePass(false)"
+          >Close guest access</Button
+        >
       </div>
-    </TerminalModal>
-  </div>
+      <p v-if="message" role="status">{{ message }}</p>
+    </div>
+  </TerminalModal>
 </template>

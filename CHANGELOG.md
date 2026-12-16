@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.121.2 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** build the petition board from the roster the breeding pass already loaded ([#1898](https://github.com/ElderEvil/falloutProject/issues/1898)) 90ca376
+* **worker:** run three Dramatiq processes with a pool of three per thread ([#1897](https://github.com/ElderEvil/falloutProject/issues/1897)) e85b7ef
+
 ## 3.121.1 (2026-12-16)
 
 ### Performance Improvements

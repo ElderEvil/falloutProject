@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.126.0 (2026-12-16)
+
+### Features
+
+* **dev:** one shell for the /dev pages, grouped index and linkable scenarios ([#1918](https://github.com/ElderEvil/falloutProject/issues/1918)) f98976a
+
 ## 3.125.0 (2026-12-16)
 
 ### Features

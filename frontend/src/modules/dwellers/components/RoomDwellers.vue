@@ -14,6 +14,7 @@ import DwellerPortrait from './DwellerPortrait.vue'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { hasTension } from '@/modules/social/models/relationship'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
@@ -81,6 +82,22 @@ watch(
   { immediate: true }
 )
 
+// Living vault prototype: each dweller drifts on its own rhythm, seeded from its id so a
+// re-render never restarts or reshuffles the walk.
+const { livingVault } = useVisualEffects()
+function wanderStyle(id: string): Record<string, string> {
+  let seed = 0
+  for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
+  const span = 0.5 + (seed % 8) / 10
+  const out = seed % 2 === 0 ? 1 : -1
+  return {
+    '--wander-span': `${out * span}rem`,
+    '--wander-face': String(out),
+    '--wander-duration': `${9 + (seed % 7)}s`,
+    '--wander-delay': `-${seed % 9}s`,
+  }
+}
+
 const failedPetImages = reactive(new Set<string>())
 const petImageUrl = (pet: NonNullable<DwellerShort['pet']>): string | null =>
   getStaticImageUrl(pet.image_url)
@@ -110,13 +127,19 @@ const handleDragEnd = () => {
 </script>
 
 <template>
-  <div v-if="roomDwellers.length > 0" class="room-dwellers">
+  <div
+    v-if="roomDwellers.length > 0"
+    class="room-dwellers"
+    :class="{ 'room-dwellers--living': livingVault }"
+  >
     <Tooltip v-for="dweller in roomDwellers" :key="dweller.id">
       <TooltipTrigger as-child>
         <div
           class="dweller-avatar"
           role="group"
+          :style="livingVault ? wanderStyle(dweller.id) : undefined"
           v-bind="{
+            'data-dweller-id': dweller.id,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           :class="{
@@ -224,6 +247,52 @@ const handleDragEnd = () => {
 .tension-chip-icon {
   width: 0.65rem;
   height: 0.65rem;
+}
+
+/* Living vault prototype: walk out, pause, walk back, facing the way of travel. Individual
+   translate/scale properties so the hover and selection transforms still compose. */
+.room-dwellers--living .dweller-avatar {
+  animation: dweller-wander var(--wander-duration) ease-in-out var(--wander-delay) infinite;
+}
+
+.room-dwellers--living .dweller-avatar :deep(.avatar-image) {
+  animation: dweller-face var(--wander-duration) linear var(--wander-delay) infinite;
+}
+
+.room-dwellers--living .dweller-avatar:hover,
+.room-dwellers--living .dweller-avatar:focus-visible,
+.room-dwellers--living .dweller-avatar:hover :deep(.avatar-image) {
+  animation-play-state: paused;
+}
+
+@keyframes dweller-wander {
+  0%,
+  15% {
+    translate: 0;
+  }
+  45%,
+  60% {
+    translate: var(--wander-span) 0;
+  }
+  90%,
+  100% {
+    translate: 0;
+  }
+}
+
+@keyframes dweller-face {
+  0%,
+  59.9% {
+    scale: var(--wander-face) 1;
+  }
+  60%,
+  89.9% {
+    scale: calc(var(--wander-face) * -1) 1;
+  }
+  90%,
+  100% {
+    scale: var(--wander-face) 1;
+  }
 }
 
 .dweller-avatar {

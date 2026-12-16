@@ -1109,3 +1109,32 @@ async def test_incident_does_not_pull_a_fighter_out_of_arena(async_session, room
         await incident_service.assign_responders(async_session, incident, [helper.id])
     assert helper.status == DwellerStatusEnum.FIGHTING
     assert await crud.team_crud.get_incident_team(async_session, incident.id, room.vault_id) == []
+
+
+async def test_fast_tick_visits_only_vaults_with_an_online_unpaused_player(async_session: AsyncSession, vault: Vault):
+    """Offline and paused vaults return before any work, so the tick must not load them every 2 seconds."""
+    vaults = {"online": vault}
+    for label in ("offline", "paused", "never_ticked"):
+        owner = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
+        vaults[label] = await crud.vault.create(
+            async_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=owner.id)
+        )
+    now = utcnow()
+    async_session.add_all(
+        [
+            GameState(vault_id=vaults["online"].id, last_activity_time=now),
+            GameState(vault_id=vaults["offline"].id, last_activity_time=now - timedelta(hours=1)),
+            GameState(vault_id=vaults["paused"].id, last_activity_time=now, is_paused=True),
+        ]
+    )
+    await async_session.commit()
+
+    with patch(
+        "app.services.combat.incident_tick.process_vault_incidents",
+        new=AsyncMock(return_value={"spawned": 0, "resolved": 0}),
+    ) as visit:
+        result = await incident_service.process_all_vaults_incidents(async_session, 2)
+
+    visited = {call.args[2] for call in visit.await_args_list}
+    assert visited == {vaults["online"].id, vaults["never_ticked"].id}
+    assert result["vaults"] == 2

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.124.0 (2026-12-16)
+
+### Features
+
+* **rooms:** show room relationships on the room detail and keep one dweller order ([#1915](https://github.com/ElderEvil/falloutProject/issues/1915)) 409a3f8
+
 ## 3.123.0 (2026-12-16)
 
 ### Features

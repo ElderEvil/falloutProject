@@ -18,6 +18,11 @@ NEW_VAULT_HOURS = 24
 MIN_RAIDABLE_DWELLERS = 10
 
 
+def is_abandoned(last_seen_at: datetime | None, *, now: datetime, frozen_after_days: int) -> bool:
+    """The owner has been away past the tick freeze; a vault with no game state is never abandoned."""
+    return last_seen_at is not None and now - last_seen_at > timedelta(days=frozen_after_days)
+
+
 def raid_block_reason(
     *,
     now: datetime,

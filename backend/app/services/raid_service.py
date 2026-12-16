@@ -22,6 +22,7 @@ from app.core.game_config import game_config
 from app.crud import raid as raid_crud
 from app.crud import world_location as world_location_crud
 from app.crud.dweller import dweller as dweller_crud
+from app.crud.game_state import game_state_crud
 from app.crud.room import room as room_crud
 from app.crud.storage import storage as storage_crud
 from app.crud.vault import vault as vault_crud
@@ -50,7 +51,7 @@ from app.utils.exceptions import (
     ValidationException,
 )
 from app.utils.item_factory import build_junk
-from app.utils.pvp_targets import raid_block_reason
+from app.utils.pvp_targets import is_abandoned, raid_block_reason
 from app.utils.time import utcnow
 from app.utils.vault_slots import discovered_slot, slot_coords
 
@@ -132,6 +133,13 @@ class RaidService:
         party, attacker_snapshot = await self._freeze_attackers(db_session, attacker, dweller_ids)
         defenders, defender_room = await self._select_defenders(db_session, defender)
         defender_snapshot = build_snapshot(defender, defenders, tuning=attacker_snapshot["tuning"])
+        # Frozen at launch like the guards: an owner gone past the tick freeze cannot defend (issue 1904).
+        defender_state = await game_state_crud.get_by_vault_id(db_session, defender.id)
+        defender_snapshot["abandoned"] = is_abandoned(
+            defender_state.last_seen_at if defender_state is not None else None,
+            now=utcnow(),
+            frozen_after_days=game_config.game_loop.frozen_after_days,
+        )
         self._assert_power_gap(attacker_snapshot, defender_snapshot)
         if defenders and attacker.user_id and attacker.user_id != defender.user_id:
             attacker_snapshot["raid_base_xp"] = game_config.combat.xp_per_difficulty
@@ -474,7 +482,14 @@ class RaidService:
         # never a dweller.
         lethal = attacker.vault_mode == VaultModeEnum.SURVIVAL.value
         attacker_alive, defender_alive, casualties = await self._apply_casualties(
-            db_session, members, locked, damage, attacker, defender, lethal=lethal
+            db_session,
+            members,
+            locked,
+            damage,
+            attacker,
+            defender,
+            lethal=lethal,
+            spare_defenders=bool(raid.defender_snapshot.get("abandoned")),
         )
         # The outcome is the fight's, not the body count: a floored standard-mode guard survives and
         # still loses.
@@ -562,7 +577,9 @@ class RaidService:
         defender: Vault,
         *,
         lethal: bool = True,
+        spare_defenders: bool = False,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[str]]]:
+        """Apply the fight's damage; an abandoned vault's guards lose the fight but take no wounds."""
         valid: dict[str, set[str]] = {"attacker": set(), "defender": set()}
         casualties: dict[str, list[str]] = {"attacker": [], "defender": []}
         dead: dict[str, set[str]] = {"attacker": set(), "defender": set()}
@@ -573,7 +590,7 @@ class RaidService:
                     continue
                 valid[side].add(member["dweller_id"])
                 dealt = damage.get(member["dweller_id"], 0)
-                if dealt <= 0:
+                if dealt <= 0 or (side == "defender" and spare_defenders):
                     continue
                 remaining = max(0, dweller.health - dealt)
                 if not lethal:

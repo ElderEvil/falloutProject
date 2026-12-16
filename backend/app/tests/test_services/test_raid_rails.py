@@ -299,3 +299,26 @@ async def test_failed_launch_leaves_no_war_raid_or_warning(
     assert not (await async_session.exec(select(Notification))).all()
     assert not async_session.info.get("deferred_notification_deliveries")
     publish.assert_not_awaited()
+
+
+async def test_the_atlas_marks_a_vault_whose_owner_is_gone_past_the_freeze(
+    async_session: AsyncSession, vault: Vault, user_with_vault: tuple
+) -> None:
+    from app.crud.game_state import game_state_crud
+
+    _, defender = user_with_vault
+    defender_id = defender.id
+    state = await game_state_crud.get_or_create(async_session, defender_id)
+
+    async def marked() -> bool:
+        atlas = await reads.get_vault_map(async_session, vault)
+        return next(m for m in atlas.player_vaults if m.vault_id == defender_id).abandoned
+
+    assert not await marked()
+    state.last_activity_time = utcnow() - timedelta(days=game_config.game_loop.frozen_after_days + 1)
+    await async_session.commit()
+    assert await marked()
+    # A vault-view heartbeat counts as presence, like the tick freeze.
+    state.last_presence_at = utcnow()
+    await async_session.commit()
+    assert not await marked()

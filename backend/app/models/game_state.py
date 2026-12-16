@@ -96,6 +96,12 @@ class GameState(BaseUUIDModel, GameStateBase, TimeStampMixin, table=True):
         """Update the last activity timestamp to now."""
         self.last_activity_time = utcnow()
 
+    @property
+    def last_seen_at(self) -> datetime:
+        """The owner's last request or vault-view heartbeat, whichever is later."""
+        presence = self.last_presence_at
+        return self.last_activity_time if presence is None else max(self.last_activity_time, presence)
+
     def is_user_online(self, timeout_seconds: int = USER_ONLINE_TIMEOUT_SECONDS) -> bool:
         """Check if user has been active within the timeout window (default 10 minutes)."""
         return (utcnow() - self.last_activity_time).total_seconds() <= timeout_seconds

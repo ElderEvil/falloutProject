@@ -176,6 +176,9 @@ const resourcePercentage = (current: number, maximum: number) =>
         <span v-if="!marker.raidable" class="text-xs text-theme-primary/60">
           {{ marker.raid_blocked_reason }}
         </span>
+        <span v-else-if="marker.abandoned" class="text-xs text-theme-primary/60">
+          Abandoned: no one here gets hurt
+        </span>
       </div>
       <Button variant="secondary" size="sm" @click="open = false">Close</Button>
     </template>

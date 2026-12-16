@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.121.3 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** tick idle vaults every 15 minutes and freeze vaults abandoned for a week ([#1899](https://github.com/ElderEvil/falloutProject/issues/1899)) 4715546
+
 ## 3.121.2 (2026-12-16)
 
 ### Performance Improvements

@@ -304,3 +304,19 @@ async def test_get_state_reports_the_week_standing_and_next_week(async_session: 
 async def test_get_state_without_any_event_returns_empty_state(async_session: AsyncSession, vault: Vault) -> None:
     state = await svc.get_state(async_session, vault.id)
     assert (state.event_id, state.next_week, state.contribution) == (None, None, 0)
+
+
+async def test_get_state_never_teases_the_running_week(
+    async_session: AsyncSession, vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rotation committing between the two reads makes the teaser read return the running week."""
+    event = await _seed_week(async_session)
+
+    async def rotated_scheduled(_session):
+        return event
+
+    monkeypatch.setattr(crud.world_event, "get_scheduled", rotated_scheduled)
+    state = await svc.get_state(async_session, vault.id)
+
+    assert state.event_id == event.id
+    assert state.next_week is None

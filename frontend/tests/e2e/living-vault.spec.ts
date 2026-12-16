@@ -149,6 +149,26 @@ test('the actual vault starts with scaled figures and routes a move through the 
   expect(ride[1]!.y).toBeGreaterThan(ride[0]!.y)
   // The rider is hidden in the car; a lamp in each passed shaft marks it instead.
   await expect(page.locator('body > div > span.bg-warning')).toHaveCount(2)
+  // The selection banner collapses as the move starts, lifting the grid under the fixed
+  // overlay; the copy still hands over exactly where the real figure stands.
+  const handover = await ghost.evaluate(
+    (el) =>
+      new Promise<number[]>((resolve) => {
+        let last = 0
+        const tick = () => {
+          if (el.isConnected) {
+            last = el.getBoundingClientRect().bottom
+            return requestAnimationFrame(tick)
+          }
+          resolve([
+            last,
+            document.querySelector('[data-dweller-id="d1"]')!.getBoundingClientRect().bottom,
+          ])
+        }
+        tick()
+      })
+  )
+  expect(Math.abs(handover[0]! - handover[1]!)).toBeLessThan(3)
   await expect(figure(1)).toBeVisible()
   expect(errors).toEqual([])
 })

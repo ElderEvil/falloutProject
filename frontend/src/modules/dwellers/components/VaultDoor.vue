@@ -6,10 +6,10 @@ defineProps<{ explorers: DwellerShort[] }>()
 </script>
 
 <template>
-  <div class="relative min-h-14">
+  <div class="min-h-14">
     <div
       v-bind="{ 'data-vault-door': '' }"
-      class="pointer-events-none absolute bottom-2 left-0 size-10 rounded-full bg-surface-sunken"
+      class="pointer-events-none absolute bottom-[5px] left-0 top-1 aspect-[1/2] rounded-full bg-surface-sunken"
       aria-hidden="true"
     >
       <svg
@@ -40,13 +40,14 @@ defineProps<{ explorers: DwellerShort[] }>()
       v-for="d in explorers"
       :key="d.id"
       v-bind="{ 'data-explorer': d.id }"
-      class="invisible absolute bottom-2 left-0 size-10"
+      class="invisible absolute bottom-[5px] left-0 top-1 aspect-[1/2]"
       aria-hidden="true"
     >
       <DwellerPortrait
         :thumbnail-url="d.thumbnail_url"
         alt=""
-        image-class="size-full object-cover"
+        full-figure
+        image-class="size-full"
         fallback-class="size-10 text-theme-primary"
       />
     </div>

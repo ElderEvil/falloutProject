@@ -90,10 +90,10 @@ const roster = ref<DwellerShort[]>(
 const fallback = ref(false)
 onMounted(async () => {
   try {
-    const templates = (await readDwellerTemplates()).filter((d) => d.thumbnail_url || d.image_url)
+    const templates = (await readDwellerTemplates()).filter((d) => d.thumbnail_url)
     roster.value.forEach((d, i) => {
       const portrait = templates[i % templates.length]
-      d.thumbnail_url = portrait?.thumbnail_url ?? portrait?.image_url ?? null
+      d.thumbnail_url = portrait?.thumbnail_url ?? null
     })
     fallback.value = !templates.length
   } catch {
@@ -168,7 +168,7 @@ function randomMoves(count: number) {
             v-for="cell in floor"
             :key="cell.name"
             v-bind="{ 'data-units': cell.units, 'data-shaft': cell === shaft ? '' : undefined }"
-            class="relative m-px flex h-36 flex-col justify-end overflow-hidden border border-theme-glow"
+            class="@container relative m-px flex h-36 flex-col justify-end overflow-hidden border border-theme-glow"
           >
             <div
               v-if="cell === shaft"

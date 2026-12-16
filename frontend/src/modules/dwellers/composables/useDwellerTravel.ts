@@ -31,6 +31,7 @@ export const vaultMotion: InjectionKey<{
 const outside = Symbol('wasteland')
 const roomBox = (avatar: HTMLElement | null) =>
   avatar?.closest('.room-content, section')?.getBoundingClientRect()
+const explorerOf = (id: string) => document.querySelector<HTMLElement>(`[data-explorer="${id}"]`)
 const avatarOf = (id: string) => document.querySelector<HTMLElement>(`[data-dweller-id="${id}"]`)
 
 export function useDwellerTravel(
@@ -91,18 +92,16 @@ export function useDwellerTravel(
           leaving || returning ? document.querySelector<HTMLElement>('[data-vault-door]') : null
         if ((leaving || returning) && !door) continue
         const from = avatarOf(id)
-        const source = from ?? document.querySelector<HTMLElement>(`[data-explorer="${id}"]`)
-        const ghost = source && inertCopy(source)
+        // Keep a reference to the departing node across Vue's patch. On return,
+        // prefer the new room avatar so the traveller carries the same badges.
+        const source = from ?? explorerOf(id)
         const startBox = from?.getBoundingClientRect()
         const sourceRoom = roomBox(from)
         void nextTick(() => {
           if (stale || !enabled.value) return
           const to = avatarOf(id)
-          const copy =
-            ghost ??
-            (leaving &&
-              document.querySelector<HTMLElement>(`[data-explorer="${id}"]`)?.cloneNode(true))
-          if (!(copy instanceof HTMLElement) || (!to && !door)) return
+          const traveller = (returning ? to : from) ?? source ?? explorerOf(id)
+          if (!traveller || (!to && !door)) return
           const threshold = door?.getBoundingClientRect()
           // An unassigned explorer crosses just the door chamber.
           const inner =
@@ -112,7 +111,7 @@ export function useDwellerTravel(
           to?.classList.add('arriving')
           const end = to?.getBoundingClientRect() ?? (leaving ? threshold : inner)
           if (!start || !end) return
-          walk(id, copy, start, end, to, door, leaving, sourceRoom)
+          walk(id, inertCopy(traveller), start, end, to, door, leaving, sourceRoom)
         })
       }
     }
@@ -150,7 +149,6 @@ export function useDwellerTravel(
     ghost.removeAttribute('data-explorer')
     ghost.classList.remove('invisible')
     ghost.classList.add('dweller-avatar')
-    ghost.setAttribute('inert', '')
     Object.assign(ghost.style, {
       position: 'fixed',
       left: `${start.left}px`,
@@ -192,7 +190,8 @@ export function useDwellerTravel(
     const image = ghost.querySelector<HTMLElement>('.portrait-clip-all, .portrait-fallback')
     if (image) {
       ghost.classList.add('walking')
-      play(image, footfalls(points))
+      image.style.transformOrigin = 'center bottom'
+      play(image, footfalls(points, start.height))
       play(
         image,
         points.map(({ offset, face }) => ({ offset, scale: `${face} 1`, easing: 'steps(1, end)' }))
@@ -291,18 +290,18 @@ function inertCopy(from: HTMLElement): HTMLElement {
 }
 
 // Split each horizontal leg into whole strides, planting both feet before a ride.
-function footfalls(points: ReturnType<typeof travelRoute>['points']): Keyframe[] {
+function footfalls(points: ReturnType<typeof travelRoute>['points'], height: number): Keyframe[] {
   const frames: Keyframe[] = []
   for (const [i, point] of points.entries()) {
     frames.push({ offset: point.offset, transform: 'none' })
     const next = points[i + 1]
     if (!next || point.ride) continue
-    const steps = Math.max(1, Math.round(Math.abs(next.x - point.x) / 18))
+    const steps = Math.max(1, Math.round(Math.abs(next.x - point.x) / Math.max(18, height * 0.45)))
     for (let step = 0; step < steps; step++) {
       const at = (phase: number) =>
         point.offset + ((next.offset - point.offset) * (step + phase)) / steps
       frames.push(
-        { offset: at(0.5), transform: `translateY(-3px) rotate(${step % 2 ? -3 : 3}deg)` },
+        { offset: at(0.5), transform: `rotate(${step % 2 ? -3 : 3}deg) scaleY(1.02)` },
         { offset: at(0.93), transform: 'scale(1.04, .94)' }
       )
     }

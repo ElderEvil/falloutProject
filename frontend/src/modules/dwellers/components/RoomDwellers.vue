@@ -117,7 +117,7 @@ function wanderStyle(id: string): Record<string, string> {
   return {
     '--play': motion?.paused.value ? 'paused' : 'running',
     '--speed': String(motion?.speed.value ?? 1),
-    '--wander-span': `${out * span}rem`,
+    '--wander-span': `calc(${out} * min(4cqw, ${span}rem))`,
     '--wander-face': String(out),
     '--wander-duration': `${9 + (seed % 7)}s`,
     '--wander-delay': `-${seed % 9}s`,
@@ -172,6 +172,7 @@ const handleDragEnd = () => {
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           :class="{
+            'dweller-avatar--figure': livingVault,
             'dweller-avatar--apprentice': isApprentice(dweller),
             'dweller-avatar--selected': isSelected(dweller.id),
           }"
@@ -189,7 +190,8 @@ const handleDragEnd = () => {
           <DwellerPortrait
             :thumbnail-url="dweller.thumbnail_url"
             :alt="getDwellerDisplayName(dweller)"
-            image-class="avatar-image"
+            :full-figure="livingVault"
+            :image-class="livingVault ? 'size-full' : 'avatar-image'"
             fallback-class="h-10 w-10 icon-primary"
           />
           <div class="dweller-level">{{ dweller.level }}</div>
@@ -278,6 +280,53 @@ const handleDragEnd = () => {
   height: 0.65rem;
 }
 
+/* The grid and lab both position this band against the room interior.
+   Leave space for the head tilt, focus ring and the floor shadow. */
+.room-dwellers--living {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  height: 80%;
+  margin: 0;
+  padding: 4px 12px 5px;
+  gap: 12px;
+  scrollbar-width: none;
+}
+
+.dweller-avatar.dweller-avatar--figure {
+  flex: none;
+  height: 100%;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  aspect-ratio: 1 / 2;
+  border: 0;
+  overflow: visible;
+  transform-origin: center bottom;
+}
+
+.dweller-avatar--figure:not(:hover, :focus-visible, .dweller-avatar--selected) {
+  box-shadow: none;
+}
+
+.dweller-avatar--figure .dweller-level {
+  right: -5px;
+  bottom: 6%;
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.dweller-avatar--figure .apprentice-badge {
+  right: -5px;
+}
+.dweller-avatar--figure .dweller-pet {
+  left: -5px;
+}
+.dweller-avatar--figure > .portrait-fallback {
+  height: 100%;
+  align-items: flex-end;
+}
+
 /* Living vault: walk out, pause, walk back, facing the way of travel. Individual
    translate/scale properties so the hover and selection transforms still compose. */
 .room-dwellers--living .dweller-avatar {
@@ -305,7 +354,7 @@ const handleDragEnd = () => {
   animation-duration: calc(var(--wander-duration) / var(--speed));
   animation-delay: calc(var(--wander-delay) / var(--speed));
   animation-iteration-count: infinite;
-  animation-timing-function: linear;
+  animation-timing-function: steps(1, end), linear, linear;
   animation-play-state: var(--play);
 }
 
@@ -321,8 +370,8 @@ const handleDragEnd = () => {
 /* Work between strides. Each avatar owns only one activity accent. */
 .room-dwellers--living [data-activity]::after {
   position: absolute;
-  top: 2px;
-  right: 3px;
+  top: 22%;
+  right: -4px;
   pointer-events: none;
   color: var(--color-theme-primary);
   font: bold 13px/1 monospace;
@@ -350,6 +399,7 @@ const handleDragEnd = () => {
 }
 .room-dwellers--living [data-activity='rep'] > :first-child {
   animation-name: dweller-face, dweller-stride, reps;
+  animation-composition: replace, replace, add;
 }
 .room-dwellers--living [data-activity='rest'] > :first-child {
   animation-name: dweller-face, dweller-stride, breathe;
@@ -397,7 +447,7 @@ const handleDragEnd = () => {
   55%,
   60%,
   100% {
-    translate: 0;
+    scale: 1;
   }
   2.5%,
   7.5%,
@@ -405,7 +455,7 @@ const handleDragEnd = () => {
   47.5%,
   52.5%,
   57.5% {
-    translate: 0 -5px;
+    scale: 1.04 0.89;
   }
 }
 @keyframes breathe {
@@ -438,9 +488,6 @@ const handleDragEnd = () => {
   }
 }
 
-.room-dwellers--living .dweller-avatar.landed {
-  transform-origin: center bottom;
-}
 .room-dwellers--living .dweller-avatar.landed::after {
   content: '';
   inset: auto auto 1px 42%;
@@ -480,10 +527,10 @@ const handleDragEnd = () => {
     transform: none;
   }
   30% {
-    transform: translateY(-3px) rotate(3deg);
+    transform: rotate(3deg) scaleY(1.02);
   }
   75% {
-    transform: translateY(-3px) rotate(-3deg);
+    transform: rotate(-3deg) scaleY(1.02);
   }
   43%,
   88% {

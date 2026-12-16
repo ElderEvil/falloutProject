@@ -3,13 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import LivingVaultLab from '@/modules/dwellers/views/LivingVaultLab.vue'
 
-vi.mock('@/modules/dwellers/api/management', () => ({
-  readDwellerTemplates: async () => {
-    throw new Error('offline')
-  },
-}))
+const templates = vi.hoisted(() => vi.fn())
+vi.mock('@/modules/dwellers/api/management', () => ({ readDwellerTemplates: templates }))
 
 it('mounts three floors and twelve fallback residents without a backend', async () => {
+  templates.mockRejectedValueOnce(new Error('offline'))
   const wrapper = mount(LivingVaultLab, {
     global: { plugins: [createPinia()] },
   })
@@ -28,5 +26,27 @@ it('mounts three floors and twelve fallback residents without a backend', async 
   expect(
     wrapper.get('[data-dweller-id="lab-0"]').element.closest('section')?.textContent
   ).toContain('Power Generator')
+  wrapper.unmount()
+})
+
+it('uses only full-figure thumbnails in the rooms and at the vault door', async () => {
+  const thumbnail_url = '/static/dweller_thumbnails/base/resident.webp'
+  templates.mockResolvedValueOnce([
+    { image_url: '/large.webp' },
+    { thumbnail_url, image_url: '/large.webp' },
+  ])
+  const wrapper = mount(LivingVaultLab, { global: { plugins: [createPinia()] } })
+  await flushPromises()
+  const figures = wrapper.findAll('[data-dweller-id] img')
+  expect(figures).toHaveLength(12)
+  for (const figure of figures) expect(figure.attributes('src')).toContain(thumbnail_url)
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === 'Send to the wasteland')!
+    .trigger('click')
+  const traveller = wrapper.get('[data-explorer] img').element
+  expect(traveller.src).toContain(thumbnail_url)
+  expect(traveller.style.objectFit).toBe('contain')
+  expect(traveller.style.objectPosition).toBe('center bottom')
   wrapper.unmount()
 })

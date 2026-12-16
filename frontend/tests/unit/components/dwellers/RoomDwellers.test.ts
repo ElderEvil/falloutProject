@@ -260,3 +260,22 @@ it('lets dwellers wander their room only when the living-vault prototype is on',
   expect(first).toContain('--wander-span')
   expect(first).not.toBe(second)
 })
+
+it('keeps the same thumbnail and anchors the whole living figure to the floor', async () => {
+  const thumbnail_url = '/static/dweller_thumbnails/base/standing.webp'
+  setFilteredDwellers([{ ...alice, thumbnail_url }])
+  const original = mountDwellers().get('img').element
+  expect(original.style.objectPosition).toBe('center top')
+  expect(original.style.objectFit).toBe('')
+
+  localStorage.setItem('visual-effects:living-vault', 'true')
+  const avatar = mountDwellers().get('[data-dweller-id="d1"]')
+  localStorage.removeItem('visual-effects:living-vault')
+  const image = avatar.get('img').element
+  expect(image.src).toBe(original.src)
+  expect(image.style.objectPosition).toBe('center bottom')
+  expect(image.style.objectFit).toBe('contain')
+  expect(avatar.text()).toContain('3')
+  await avatar.trigger('keydown.enter')
+  expect(useDwellerTapMove().selected.value?.id).toBe('d1')
+})

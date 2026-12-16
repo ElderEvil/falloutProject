@@ -388,6 +388,10 @@ function handleDragLeave(event: DragEvent): void {
   z-index: 3;
 }
 
+.room-dwellers-container:has(> .room-dwellers--living) {
+  display: contents;
+}
+
 .drop-indicator {
   position: absolute;
   top: 50%;

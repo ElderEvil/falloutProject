@@ -199,12 +199,8 @@ function randomMoves(count: number) {
 
 <template>
   <TooltipProvider>
-    <main class="mx-auto max-w-7xl space-y-5 p-5 font-mono text-theme-primary">
+    <main class="space-y-5">
       <header class="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p class="text-xs uppercase tracking-widest">Motion lab / 03 floors</p>
-          <h1 class="text-3xl font-bold">Living vault</h1>
-        </div>
         <span class="text-xs"
           >{{ fallback ? 'Fallback portraits · ' : '' }}{{ roster.length }} residents ·
           {{ enabled ? (paused ? 'Paused' : speed + '× playback') : 'Motion off' }}</span

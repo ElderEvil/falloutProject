@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
 from app.core.enums import ExplorationPurpose, ExplorationStatus
@@ -80,6 +80,12 @@ class ExplorationRead(ExplorationBase):
     pos_y: float | None = None
     trail: list[dict] = Field(default_factory=list)
     position_as_of: OptionalUTCDateTimeJSON = None
+
+    @field_validator("trail", mode="before")
+    @classmethod
+    def _legacy_trail(cls, value: list[dict] | None) -> list[dict]:
+        """Rows written before the trail column carry NULL, not []."""
+        return [] if value is None else value
 
     # Encounter pause timestamp; NULL while the journey clock is running.
     paused_at: OptionalUTCDateTimeJSON = None

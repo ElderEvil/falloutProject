@@ -26,7 +26,6 @@ from app.crud.dweller import dweller as dweller_crud
 from app.crud.storage import storage as crud_storage
 from app.crud.vault import vault as vault_crud
 from app.crud.vault_slot import vault_slot as vault_slot_crud
-from app.crud.world_snapshot import world_snapshot as world_snapshot_crud
 from app.models.dweller import Dweller
 from app.models.exploration import Exploration
 from app.models.storage import Storage
@@ -40,7 +39,6 @@ from app.services.exploration.coordinator import ERROR_NOT_ACTIVE, exploration_c
 from app.services.exploration.event_generator import event_generator
 from app.services.exploration.event_service import event_service
 from app.services.exploration.loot_calculator import loot_calculator
-from app.services.map.world_generation import WORLD_ID
 from app.services.user_service import user_service
 from app.services.world_snapshot_service import world_snapshot_service
 from app.utils import world_terrain
@@ -676,9 +674,7 @@ class ExplorationService:
         """The world snapshot the run moves through, or None when unavailable."""
         if exploration.world_version is None:
             return None
-        snapshot = await world_snapshot_crud.get_version(
-            db_session, world_id=WORLD_ID, generator_version=exploration.world_version
-        )
+        snapshot = await world_snapshot_service.geography(db_session, exploration.world_version)
         if snapshot is None:
             logger.warning(
                 "No world snapshot for version %s; terrain checks disabled for exploration %s",

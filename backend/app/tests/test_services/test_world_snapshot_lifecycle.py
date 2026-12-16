@@ -291,3 +291,28 @@ async def test_place_connections_reject_invalid_snapshot(async_session: AsyncSes
     if state != "missing":
         await async_session.refresh(snapshot)
         assert snapshot.roads == original
+
+
+async def test_geography_is_read_once_per_process_without_roads(
+    async_session: AsyncSession, default_world_snapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Movement checks run every tick; the immutable terrain must not be re-read and re-parsed each time."""
+    reads: list[int] = []
+    original = snapshot_crud.get_version
+
+    async def counted(*args, **kwargs):
+        reads.append(kwargs["generator_version"])
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(snapshot_crud, "get_version", counted)
+    first = await svc.geography(async_session, 1)
+    second = await svc.geography(async_session, 1)
+    assert reads == [1]
+    assert second is first
+    assert (second.terrain, second.config) == (default_world_snapshot.terrain, default_world_snapshot.config)
+    # connect_places edits roads in place, so a process-lifetime copy must not carry them.
+    assert second.roads is None
+    # An absent version is not remembered: it may be generated later.
+    assert await svc.geography(async_session, 99) is None
+    assert await svc.geography(async_session, 99) is None
+    assert reads == [1, 99, 99]

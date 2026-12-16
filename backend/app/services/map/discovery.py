@@ -15,10 +15,9 @@ from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, Notifi
 from app.crud.exploration import exploration as exploration_crud
 from app.crud.vault import vault as vault_crud
 from app.crud.world_location import world_location as wl_crud
-from app.crud.world_snapshot import world_snapshot as world_snapshot_crud
 from app.schemas.wasteland_location import DiscoveryRoutePoint, DiscoveryRouteRead
-from app.services.map.world_generation import WORLD_ID
 from app.services.notification_service import notification_service
+from app.services.world_snapshot_service import world_snapshot_service
 from app.utils import world_terrain
 from app.utils.places import WORLD_SCALE
 from app.utils.time import utcnow
@@ -128,9 +127,7 @@ async def register_spatial_discovery(
     try:
         coord_x, coord_y = position
         snapshot = (
-            await world_snapshot_crud.get_version(db_session, world_id=WORLD_ID, generator_version=world_version)
-            if world_version is not None
-            else None
+            await world_snapshot_service.geography(db_session, world_version) if world_version is not None else None
         )
         if snapshot is not None:
             radius = world_terrain.reveal_radius_registry(snapshot, world_terrain.SITE_REVEAL_TILES)

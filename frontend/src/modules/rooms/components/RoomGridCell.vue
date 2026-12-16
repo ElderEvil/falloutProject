@@ -22,6 +22,8 @@ interface Props {
   merged: boolean
   rushed?: boolean
   rushOutcome?: 'success' | 'failure' | null
+  nearbyFire?: Incident
+  shaftX?: number
   incident?: Incident | null
   overseerAttentionCount?: number
   petitionCaseCount?: number
@@ -223,7 +225,13 @@ function handleDragLeave(event: DragEvent): void {
 
       <!-- Display dwellers in room -->
       <div class="room-dwellers-container">
-        <RoomDwellers :roomId="room.id" :room="room" />
+        <RoomDwellers
+          :roomId="room.id"
+          :room="room"
+          :room-x="room.coordinate_x ?? 0"
+          :shaft-x="shaftX"
+          :incident="incident ?? nearbyFire"
+        />
       </div>
 
       <!-- Incident action -->

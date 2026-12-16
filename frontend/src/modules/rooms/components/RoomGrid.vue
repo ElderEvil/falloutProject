@@ -484,6 +484,12 @@ const closeDetailModal = () => {
           :show-room-images="showRoomImages"
           :is-power-outage="isPowerOutage"
           :incident="getRoomIncident(room.id)"
+          :shaft-x="shaftX"
+          :nearby-fire="
+            livingVault
+              ? incidents?.find((i) => i.type === 'fire' && i.rooms_affected?.includes(room.id))
+              : undefined
+          "
           :overseer-attention-count="overseerAttentionCount"
           :petition-case-count="petitionCaseCount"
           :selected="selectedRoomId === room.id"

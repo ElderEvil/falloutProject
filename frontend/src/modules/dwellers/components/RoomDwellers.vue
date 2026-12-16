@@ -12,6 +12,8 @@ import {
   isApprentice,
   orderRoomDwellers,
 } from '../models/dweller'
+import RoomIncidentLife from './RoomIncidentLife.vue'
+import { entrySide, type RoomIncident } from '../models/roomIncident'
 import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -27,6 +29,9 @@ import { vaultMotion } from '../composables/useDwellerTravel'
 
 interface Props {
   room?: Pick<Room, 'name' | 'category' | 'ability'>
+  incident?: RoomIncident | null
+  roomX?: number
+  shaftX?: number
   residents?: DwellerShort[]
   roomId: string
 }
@@ -95,6 +100,8 @@ watch(
 // re-render never restarts or reshuffles the walk.
 const motion = inject(vaultMotion, null)
 const livingVault = motion?.enabled ?? useVisualEffects().livingVault
+const scene = computed(() => (livingVault.value ? props.incident : null))
+const side = computed(() => entrySide(props.roomX ?? 0, props.shaftX))
 const showDoor = computed(
   () => livingVault.value && props.room?.name.trim().toLowerCase() === 'vault door'
 )
@@ -158,12 +165,19 @@ const handleDragEnd = () => {
 
 <template>
   <component
-    v-if="roomDwellers.length > 0 || showDoor"
+    v-if="roomDwellers.length > 0 || showDoor || scene"
     :is="showDoor ? VaultDoor : 'div'"
     v-bind="showDoor ? { explorers } : {}"
     class="room-dwellers"
     :class="{ 'room-dwellers--living': livingVault }"
   >
+    <RoomIncidentLife
+      v-if="scene"
+      :key="scene.id"
+      :incident="scene"
+      :side="side"
+      :nearby="scene.room_id !== roomId"
+    />
     <Tooltip v-for="dweller in roomDwellers" :key="dweller.id">
       <TooltipTrigger as-child>
         <div

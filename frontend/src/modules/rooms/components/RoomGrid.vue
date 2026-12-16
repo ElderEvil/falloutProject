@@ -18,6 +18,8 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
+import { useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useTrainingStore } from '@/modules/progression/stores/training'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
@@ -73,6 +75,8 @@ const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 const { filter: dwellerStore, management: dwellerManagementStore } = useDwellerStore()
 const roster = useVaultRoster()
+// Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
+useDwellerTravel(roster, useVisualEffects().livingVault)
 const trainingStore = useTrainingStore()
 const toast = useToast()
 const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()

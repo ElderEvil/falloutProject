@@ -37,6 +37,8 @@ export function useVisualEffects() {
   const flickering = useLocalStorage('visual-effects:flickering', false)
   const scanlines = useLocalStorage('visual-effects:scanlines', true)
   const glowIntensity = useLocalStorage<EffectIntensity>('visual-effects:glow', 'normal')
+  // Prototype: dwellers wander in their rooms and walk between them. Off until it earns its place.
+  const livingVault = useLocalStorage('visual-effects:living-vault', false)
 
   // Users who request reduced motion never get the flicker animation, including
   // the JS-driven opacity loop that a CSS media query alone cannot stop.
@@ -47,6 +49,7 @@ export function useVisualEffects() {
   const isFlickeringEnabled = computed(() => flickering.value && !prefersReducedMotion.value)
   const areScanlinesEnabled = computed(() => scanlines.value)
   const isGlowEnabled = computed(() => glowIntensity.value !== 'off')
+  const isLivingVaultEnabled = computed(() => livingVault.value && !prefersReducedMotion.value)
 
   /**
    * Toggle flickering effect on/off
@@ -186,6 +189,7 @@ export function useVisualEffects() {
     scanlines: areScanlinesEnabled,
     glowIntensity: computed(() => glowIntensity.value),
     isGlowEnabled,
+    livingVault: isLivingVaultEnabled,
     prefersReducedMotion,
     currentConfig,
     glowClass,
@@ -196,6 +200,7 @@ export function useVisualEffects() {
     toggleScanlines,
     setGlowIntensity,
     toggleGlow,
+    toggleLivingVault: () => (livingVault.value = !livingVault.value),
     enableAllEffects,
     disableAllEffects,
     resetToDefaults,

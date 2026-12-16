@@ -59,6 +59,8 @@ const {
   prefersReducedMotion,
   toggleFlickering,
   toggleScanlines,
+  livingVault,
+  toggleLivingVault,
   setGlowIntensity,
   enableAllEffects,
   disableAllEffects,
@@ -327,6 +329,31 @@ const handleGlowSelect = (value: unknown) => {
                           :checked="scanlines"
                           :aria-label="scanlines ? 'Disable scanlines' : 'Enable scanlines'"
                           @update:checked="() => toggleScanlines()"
+                        />
+                      </Label>
+
+                      <!-- Living vault (prototype) -->
+                      <Label class="setting-row cursor-pointer">
+                        <div class="setting-info">
+                          <div class="flex items-center gap-2">
+                            <Icon icon="mdi:walk" class="text-xl text-theme-primary" />
+                            <h4 class="setting-label">Living vault (prototype)</h4>
+                          </div>
+                          <p class="setting-description">
+                            Dwellers wander in their rooms and walk to a new one when they move
+                          </p>
+                        </div>
+                        <Switch
+                          :checked="livingVault"
+                          :disabled="prefersReducedMotion"
+                          :aria-label="
+                            prefersReducedMotion
+                              ? 'Living vault disabled by reduced-motion setting'
+                              : livingVault
+                                ? 'Disable living vault'
+                                : 'Enable living vault'
+                          "
+                          @update:checked="() => toggleLivingVault()"
                         />
                       </Label>
 

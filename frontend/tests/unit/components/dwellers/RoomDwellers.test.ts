@@ -245,3 +245,18 @@ it('ignores a roster loaded for a different vault', () => {
 
   expect(wrapper.find('.dweller-avatar').exists()).toBe(false)
 })
+
+it('lets dwellers wander their room only when the living-vault prototype is on', () => {
+  setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
+  expect(mountDwellers().find('.room-dwellers--living').exists()).toBe(false)
+
+  localStorage.setItem('visual-effects:living-vault', 'true')
+  const wrapper = mountDwellers()
+  localStorage.removeItem('visual-effects:living-vault')
+
+  expect(wrapper.find('.room-dwellers--living').exists()).toBe(true)
+  // Each dweller walks its own seeded span and rhythm, so the room never marches in step.
+  const [first, second] = wrapper.findAll('.dweller-avatar').map((a) => a.attributes('style'))
+  expect(first).toContain('--wander-span')
+  expect(first).not.toBe(second)
+})

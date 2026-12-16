@@ -39,12 +39,34 @@ from app.utils.radiation import (
     radiation_removal_amount,
     stimpack_heal_amount,
 )
+from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
 # Equip bell entries are parked during the event transaction and sent after its commit: sending mid-event would commit
 # the loot/equip work prematurely.
 _PENDING_EQUIP_NOTIFICATIONS = "pending_exploration_equip_notifications"
+
+
+async def _meet_fallen(
+    db_session: AsyncSession, exploration: Exploration, event: CombatEventSchema
+) -> CombatEventSchema:
+    """Sometimes the rolled enemy is another player's fallen dweller (issue 1906); the fight is unchanged.
+
+    Only a name tag shows: never the source vault, its owner or how the dweller died.
+    """
+    if random.random() >= game_config.exploration.fallen_encounter_chance:
+        return event
+    fallen = await dweller_crud.claim_fallen(db_session, explorer_vault_id=exploration.vault_id, now=utcnow())
+    if fallen is None:
+        return event
+    tag = f"{fallen.first_name} {fallen.last_name[:1]}." if fallen.last_name else fallen.first_name
+    ending = "Laid them to rest" if event.victory else "Barely got away"
+    description = (
+        f"A feral ghoul in a tattered vault jumpsuit lurched out. Its name tag read '{tag}'. "
+        f"{ending}. Took {event.health_loss} damage."
+    )
+    return event.model_copy(update={"enemy": f"Feral {tag}", "description": description})
 
 
 async def _register_event_discovery(
@@ -248,6 +270,8 @@ class EventService:
 
         if not event:
             return exploration
+        if isinstance(event, CombatEventSchema):
+            event = await _meet_fallen(db_session, exploration, event)
 
         # Resolve the discovery's world-map location before persisting so the event carries location_id+coordinates.
         # Spatial runs claim an existing place within the fog's site radius in place, else snap a new place near the

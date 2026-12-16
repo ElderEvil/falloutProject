@@ -5,6 +5,7 @@ intercepting.
 """
 
 import logging
+from collections.abc import Collection, Mapping
 from datetime import timedelta
 from types import ModuleType
 from typing import TYPE_CHECKING
@@ -269,7 +270,13 @@ async def create_new_relationships(db_session: AsyncSession, new_relationships: 
     return len(new_relationships)
 
 
-async def notify_open_petition(db_session: AsyncSession, vault_id: UUID) -> bool:
+async def notify_open_petition(
+    db_session: AsyncSession,
+    vault_id: UUID,
+    *,
+    pairs: Collection[Relationship] | None = None,
+    dwellers: Mapping[UUID, Dweller] | None = None,
+) -> bool:
     """Open one PETITION_OPENED notification for a derived case, at most once per cooldown.
 
     The newest notification of this type is the idempotency guard: no flag column, and no
@@ -279,7 +286,9 @@ async def notify_open_petition(db_session: AsyncSession, vault_id: UUID) -> bool
     from app.services.notification_service import NotificationService
     from app.services.petition_service import petition_service
 
-    case = next(iter(await petition_service.get_open_cases(db_session, vault_id, limit=1)), None)
+    case = next(
+        iter(await petition_service.get_open_cases(db_session, vault_id, limit=1, pairs=pairs, dwellers=dwellers)), None
+    )
     if case is None:
         return False
     last_notified = await notification_crud.latest_for_vault(
@@ -454,7 +463,12 @@ async def update_room_relationships(
             stats["social_events"] = stats.get("social_events", 0) + await record_apart_transitions(
                 db_session, vault_id, relationships_map, processed_pairs, last_events
             )
-        notified = await notify_open_petition(db_session, vault_id)
+        notified = await notify_open_petition(
+            db_session,
+            vault_id,
+            pairs=list({rel.id: rel for rel in relationships_map.values()}.values()),
+            dwellers=dwellers_by_id,
+        )
         if notified or stats["relationships_updated"] or stats.get("social_events") or stats.get("social_events_swept"):
             await db_session.commit()
             from app.services.notification_service import NotificationService
@@ -466,7 +480,7 @@ async def update_room_relationships(
         if vault is not None:
             from app.services.petition_service import petition_service
 
-            stats["neglect"] = await petition_service.tick_neglect(db_session, vault)
+            stats["neglect"] = await petition_service.tick_neglect(db_session, vault, dwellers=dwellers_by_id)
 
     except SQLAlchemyError as e:
         await recover_session(db_session)

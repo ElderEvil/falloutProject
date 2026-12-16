@@ -7,6 +7,7 @@ disagree.
 """
 
 import logging
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -83,7 +84,7 @@ def _split_pair(first: Dweller, second: Dweller) -> tuple[Dweller, Dweller]:
 
 
 def _case_for(
-    pair: Relationship, dwellers: dict[UUID, Dweller], cutoff: datetime
+    pair: Relationship, dwellers: Mapping[UUID, Dweller], cutoff: datetime
 ) -> tuple[tuple[int, int, str], PetitionCase] | None:
     """Build the case when the pair is eligible, with its ranking key."""
     tier = tier_for(pair.affinity)
@@ -115,42 +116,72 @@ class PetitionService:
     """Derive the open cases and apply a ruling to the pair behind one."""
 
     @staticmethod
-    async def _ranked_cases(db_session: AsyncSession, vault_id: UUID) -> list[tuple[Relationship, PetitionCase]]:
+    async def _ranked_cases(
+        db_session: AsyncSession,
+        vault_id: UUID,
+        *,
+        pairs: Collection[Relationship] | None = None,
+        dwellers: Mapping[UUID, Dweller] | None = None,
+    ) -> list[tuple[Relationship, PetitionCase]]:
         """Every eligible pair in the vault with the row it was derived from, worst first.
 
         One query for the pairs and one for the dwellers; the row is returned so the neglect pass
-        can count ticks on it without a second lookup.
+        can count ticks on it without a second lookup. The game tick passes the pairs and the living
+        roster it already holds; a dead or missing dweller is never eligible, so the result is the same.
         """
-        pairs = await relationship_crud.get_by_vault(db_session, vault_id)
+        if pairs is None:
+            pairs = await relationship_crud.get_by_vault(db_session, vault_id)
         if not pairs:
             return []
-        dwellers = await dweller_crud.get_by_ids_in_vault(
-            db_session,
-            list({dweller_id for pair in pairs for dweller_id in (pair.dweller_1_id, pair.dweller_2_id)}),
-            vault_id,
-        )
-        by_id = {dweller.id: dweller for dweller in dwellers}
+        by_id = dwellers
+        if by_id is None:
+            loaded = await dweller_crud.get_by_ids_in_vault(
+                db_session,
+                list({dweller_id for pair in pairs for dweller_id in (pair.dweller_1_id, pair.dweller_2_id)}),
+                vault_id,
+            )
+            by_id = {dweller.id: dweller for dweller in loaded}
         cutoff = utcnow() - timedelta(hours=CASE_COOLDOWN_HOURS)
         ranked = [(pair, case) for pair in pairs if (case := _case_for(pair, by_id, cutoff)) is not None]
         ranked.sort(key=lambda item: item[1][0])
         return [(pair, case) for pair, (_key, case) in ranked]
 
     @staticmethod
-    async def _open_cases(db_session: AsyncSession, vault_id: UUID, *, limit: int | None = None) -> list[PetitionCase]:
+    async def _open_cases(
+        db_session: AsyncSession,
+        vault_id: UUID,
+        *,
+        limit: int | None = None,
+        pairs: Collection[Relationship] | None = None,
+        dwellers: Mapping[UUID, Dweller] | None = None,
+    ) -> list[PetitionCase]:
         """Every eligible pair in the vault, worst first, truncated to ``limit`` when given."""
-        ranked = await PetitionService._ranked_cases(db_session, vault_id)
+        ranked = await PetitionService._ranked_cases(db_session, vault_id, pairs=pairs, dwellers=dwellers)
         cases = [case for _pair, case in ranked]
         return cases if limit is None else cases[:limit]
 
     @staticmethod
-    async def get_open_cases(db_session: AsyncSession, vault_id: UUID, *, limit: int) -> list[PetitionCase]:
+    async def get_open_cases(
+        db_session: AsyncSession,
+        vault_id: UUID,
+        *,
+        limit: int,
+        pairs: Collection[Relationship] | None = None,
+        dwellers: Mapping[UUID, Dweller] | None = None,
+    ) -> list[PetitionCase]:
         """The worst ``limit`` eligible pairs, worst first; ``limit`` is the board's capacity."""
         if limit <= 0:
             return []
-        return await PetitionService._open_cases(db_session, vault_id, limit=limit)
+        return await PetitionService._open_cases(db_session, vault_id, limit=limit, pairs=pairs, dwellers=dwellers)
 
     @staticmethod
-    async def tick_neglect(db_session: AsyncSession, vault: Vault, *, commit: bool = True) -> NeglectStats:
+    async def tick_neglect(
+        db_session: AsyncSession,
+        vault: Vault,
+        *,
+        dwellers: Mapping[UUID, Dweller] | None = None,
+        commit: bool = True,
+    ) -> NeglectStats:
         """Charge one tick of neglect to every pair on the board and clear the pairs that left it.
 
         The board is the ranking, so a case is "ignored" for exactly as long as it would be rendered.
@@ -166,7 +197,8 @@ class PetitionService:
             raise ResourceNotFoundException(Vault, vault.id)
         overseer = await get_overseer(db_session, locked)
         capacity = case_capacity(0 if overseer is None else authority(overseer))
-        board = (await PetitionService._ranked_cases(db_session, vault.id))[:capacity]
+        # Pairs are re-read under the lock (a ruling may have moved affinity); the tick's roster is reused.
+        board = (await PetitionService._ranked_cases(db_session, vault.id, dwellers=dwellers))[:capacity]
 
         soured = 0
         for pair, _case in board:

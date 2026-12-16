@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.129.0 (2026-12-16)
+
+### Features
+
+* **dwellers:** living vault: riders vanish into the lift and shaft lamps track the car ([#1922](https://github.com/ElderEvil/falloutProject/issues/1922)) 82d361d
+
 ## 3.128.0 (2026-12-16)
 
 ### Features

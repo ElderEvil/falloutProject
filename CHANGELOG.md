@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.127.1 (2026-12-16)
+
+### Bug Fixes
+
+* **vault:** let the living vault's on default reach returning players ([#1920](https://github.com/ElderEvil/falloutProject/issues/1920)) f88dbaa
+
 ## 3.127.0 (2026-12-16)
 
 ### Features

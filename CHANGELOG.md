@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.131.0 (2026-12-16)
+
+### Features
+
+* **world-events:** rotating "Week of ..." world events with bane, boon and shared bounty ([#1926](https://github.com/ElderEvil/falloutProject/issues/1926)) 275b6b4
+
 ## 3.130.0 (2026-12-16)
 
 ### Features

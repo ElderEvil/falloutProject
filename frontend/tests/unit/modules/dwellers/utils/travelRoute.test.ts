@@ -30,3 +30,13 @@ it('skips empty legs at the shaft and caps long trips proportionally', () => {
   expect(route.duration).toBe(4000)
   expect(route.points.map((p) => p.offset)).toEqual([0, 1 / 3, 2 / 3, 1])
 })
+
+it('keeps feet on the same floor when a crowded room scales down its residents', () => {
+  const route = travelRoute(
+    { ...box(0), top: 0, height: 80 },
+    { ...box(230), top: 50, height: 30 },
+    100
+  )
+  expect(route.points.map((p) => p.y)).toEqual([40, 40])
+  expect(route.duration).toBe(1000)
+})

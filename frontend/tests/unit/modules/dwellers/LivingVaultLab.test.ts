@@ -39,7 +39,9 @@ it('uses only full-figure thumbnails in the rooms and at the vault door', async 
   await flushPromises()
   const figures = wrapper.findAll('[data-dweller-id] img')
   expect(figures).toHaveLength(12)
-  for (const figure of figures) expect(figure.attributes('src')).toContain(thumbnail_url)
+  for (const figure of figures) expect(figure.attributes('src')).toContain('/dweller_thumbnails/')
+  expect(wrapper.get('[data-dweller-id="lab-1"] img').attributes('src')).toContain('/child/')
+  expect(wrapper.get('[data-dweller-id="lab-7"] img').attributes('src')).toContain('Behemoth')
   await wrapper
     .findAll('button')
     .find((b) => b.text() === 'Send to the wasteland')!

@@ -82,19 +82,35 @@ export const DWELLER_PORTRAIT_SCALE: Record<DwellerBodySize, number> = {
   large: 1.18,
 }
 
-export function getDwellerBodySize(dweller: {
+interface DwellerBuild {
   age_group?: string | null
-  visual_attributes?: { race?: string | null } | null
-}): DwellerBodySize {
+  visual_attributes?: {
+    race?: string | null
+    state_of_being?: string | null
+    height?: string | null
+  } | null
+}
+
+export function getDwellerBodySize(dweller: DwellerBuild): DwellerBodySize {
   if (dweller.visual_attributes?.race === 'super_mutant') return 'large'
   if (dweller.age_group === 'child' || dweller.age_group === 'teen') return 'small'
   return 'medium'
 }
 
-export function getDwellerPortraitScale(dweller: {
-  age_group?: string | null
-  visual_attributes?: { race?: string | null } | null
-}): number {
+// Standing height, independent of the crop/zoom used in portrait cards.
+export function getDwellerFigureScale(dweller: DwellerBuild): number {
+  const { race, state_of_being, height } = dweller.visual_attributes ?? {}
+  let scale = 1
+  if (race === 'super_mutant') {
+    scale = state_of_being === 'mild' ? 1.1 : state_of_being === 'behemoth' ? 1.3 : 1.18
+  } else if (!race || race === 'human') {
+    if (dweller.age_group === 'child') scale = 0.6
+    if (dweller.age_group === 'teen') scale = 0.85
+  }
+  return scale * (height === 'tall' ? 1.04 : height === 'short' ? 0.96 : 1)
+}
+
+export function getDwellerPortraitScale(dweller: DwellerBuild): number {
   return DWELLER_PORTRAIT_SCALE[getDwellerBodySize(dweller)]
 }
 

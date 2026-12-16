@@ -58,42 +58,107 @@ const floors = [
   ],
 ]
 const rooms = floors.flat().filter((r) => r !== shaft)
+// The top floor is ordered by level so all eight body types share a baseline.
+const residents = [
+  ['Ada', 'Power Generator', 'adult', 'human', null, 30],
+  [
+    'Bo',
+    'Power Generator',
+    'child',
+    'human',
+    null,
+    50,
+    'variants/child/FOS_Dw_Default_Human_Child_Female_SkinPale_HairBlack',
+  ],
+  [
+    'Cam',
+    'Power Generator',
+    'teen',
+    'human',
+    null,
+    40,
+    'variants/teen/FOS_Dw_Default_Human_Teen_Female_SkinBrown_HairRed',
+  ],
+  [
+    'Dee',
+    'Power Generator',
+    'elder',
+    'human',
+    null,
+    20,
+    'variants/elder/FOS_Dw_Default_Human_Elder_Female_SkinPale_HairGray',
+  ],
+  ['Eli', 'Power Generator', 'adult', 'ghoul', 'sane', 10, 'base/FOS_Dw_Default_Ghoul_Male_Sane'],
+  [
+    'Flo',
+    'Diner',
+    'adult',
+    'super_mutant',
+    'mild',
+    36,
+    'base/FOS_Dw_Default_SuperMutant_Male_Mild',
+  ],
+  [
+    'Gus',
+    'Diner',
+    'adult',
+    'super_mutant',
+    'average',
+    24,
+    'base/FOS_Dw_Default_SuperMutant_Male_Average',
+  ],
+  [
+    'Hope',
+    'Diner',
+    'adult',
+    'super_mutant',
+    'behemoth',
+    12,
+    'base/FOS_Dw_Default_SuperMutant_Male_Behemoth',
+  ],
+  ['Ivy', 'Medbay', 'adult', 'human', null, 26],
+  ['Jay', 'Living Quarters', 'adult', 'human', null, 29],
+  ['Kit', 'Weight Room', 'adult', 'human', null, 32],
+  ['Lou', 'Storage', 'adult', 'synth', 'gen_3', 35, 'base/FOS_Dw_Default_Synth_Female_Gen3'],
+] as const
 const roster = ref<DwellerShort[]>(
-  ['Ada', 'Bo', 'Cam', 'Dee', 'Eli', 'Flo', 'Gus', 'Hope', 'Ivy', 'Jay', 'Kit', 'Lou'].map(
-    (first_name, i) => ({
-      id: `lab-${i}`,
-      first_name,
-      last_name: null,
-      thumbnail_url: null,
-      level: 2 + i * 3,
-      room_id: rooms[1 + (i % (rooms.length - 1))]!.name,
-      status: 'working',
-      gender: 'female',
-      rarity: 'common',
-      age_group: 'adult',
-      health: 100,
-      max_health: 100,
-      effective_max_health: 100,
-      radiation: 0,
-      happiness: 90,
-      strength: 5,
-      perception: 5,
-      endurance: 5,
-      charisma: 5,
-      intelligence: 5,
-      agility: 5,
-      luck: 5,
-      is_default_portrait: true,
-    })
-  )
+  residents.map(([first_name, room_id, age_group, race, state_of_being, level], i) => ({
+    id: `lab-${i}`,
+    first_name,
+    room_id,
+    age_group,
+    level,
+    visual_attributes: { race, state_of_being },
+    last_name: null,
+    thumbnail_url: null,
+    status: 'working',
+    gender: 'female',
+    rarity: 'common',
+    health: 100,
+    max_health: 100,
+    effective_max_health: 100,
+    radiation: 0,
+    happiness: 90,
+    strength: 5,
+    perception: 5,
+    endurance: 5,
+    charisma: 5,
+    intelligence: 5,
+    agility: 5,
+    luck: 5,
+    is_default_portrait: true,
+  }))
 )
 const fallback = ref(false)
 onMounted(async () => {
   try {
     const templates = (await readDwellerTemplates()).filter((d) => d.thumbnail_url)
     roster.value.forEach((d, i) => {
-      const portrait = templates[i % templates.length]
-      d.thumbnail_url = portrait?.thumbnail_url ?? null
+      const fixture = residents[i]?.[6]
+      d.thumbnail_url =
+        fixture && templates.length
+          ? `/static/dweller_thumbnails/${fixture}.webp`
+          : (templates[i % templates.length]?.thumbnail_url ?? null)
     })
     fallback.value = !templates.length
   } catch {
@@ -192,7 +257,11 @@ function randomMoves(count: number) {
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <Select :model-value="chosen" @update:model-value="chosen = String($event)"
-          ><SelectTrigger aria-label="Dweller"><SelectValue /></SelectTrigger>
+          ><SelectTrigger aria-label="Dweller"
+            ><SelectValue
+              >{{ selected.first_name }} · {{ selected.room_id ?? 'Wasteland' }}</SelectValue
+            ></SelectTrigger
+          >
           <SelectContent
             ><SelectItem v-for="d in roster" :key="d.id" :value="d.id"
               >{{ d.first_name }} · {{ d.room_id ?? 'Wasteland' }}</SelectItem

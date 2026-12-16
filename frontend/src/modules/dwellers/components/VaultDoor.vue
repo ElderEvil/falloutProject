@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DwellerShort } from '../models/dweller'
+import { getDwellerFigureScale, type DwellerShort } from '../models/dweller'
 import DwellerPortrait from './DwellerPortrait.vue'
 
 defineProps<{ explorers: DwellerShort[] }>()
@@ -9,7 +9,7 @@ defineProps<{ explorers: DwellerShort[] }>()
   <div class="min-h-14">
     <div
       v-bind="{ 'data-vault-door': '' }"
-      class="pointer-events-none absolute bottom-[5px] left-0 top-1 aspect-[1/2] rounded-full bg-surface-sunken"
+      class="pointer-events-none absolute bottom-[5px] left-0 h-[75%] aspect-[1/2] rounded-full bg-surface-sunken"
       aria-hidden="true"
     >
       <svg
@@ -40,7 +40,8 @@ defineProps<{ explorers: DwellerShort[] }>()
       v-for="d in explorers"
       :key="d.id"
       v-bind="{ 'data-explorer': d.id }"
-      class="invisible absolute bottom-[5px] left-0 top-1 aspect-[1/2]"
+      :style="{ '--figure-scale': getDwellerFigureScale(d) }"
+      class="invisible absolute bottom-[5px] left-0 h-[calc(var(--adult-height)*var(--figure-scale))] aspect-[1/2]"
       aria-hidden="true"
     >
       <DwellerPortrait

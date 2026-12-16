@@ -8,6 +8,7 @@ import {
   canDepartToWasteland,
   getAbilityConfig,
   getDwellerDisplayName,
+  getDwellerFigureScale,
   isApprentice,
   orderRoomDwellers,
 } from '../models/dweller'
@@ -109,15 +110,18 @@ function activity(dweller: DwellerShort) {
   return 'look'
 }
 
-function wanderStyle(id: string): Record<string, string> {
+function wanderStyle(dweller: DwellerShort): Record<string, string> {
+  const { id } = dweller
   let seed = 0
   for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
   const span = 0.75 + (seed % 5) / 10
   const out = seed % 2 === 0 ? 1 : -1
   return {
+    '--occupants': String(roomDwellers.value.length),
+    '--figure-scale': String(getDwellerFigureScale(dweller)),
     '--play': motion?.paused.value ? 'paused' : 'running',
     '--speed': String(motion?.speed.value ?? 1),
-    '--wander-span': `calc(${out} * min(4cqw, ${span}rem))`,
+    '--wander-span': `calc(${out} * min(var(--wander-limit, 3cqw), ${span}rem))`,
     '--wander-face': String(out),
     '--wander-duration': `${9 + (seed % 7)}s`,
     '--wander-delay': `-${seed % 9}s`,
@@ -165,7 +169,7 @@ const handleDragEnd = () => {
         <div
           class="dweller-avatar"
           role="group"
-          :style="livingVault ? wanderStyle(dweller.id) : undefined"
+          :style="livingVault ? wanderStyle(dweller) : undefined"
           v-bind="{
             'data-dweller-id': dweller.id,
             'data-activity': livingVault ? activity(dweller) : undefined,
@@ -286,16 +290,27 @@ const handleDragEnd = () => {
   position: absolute;
   inset: auto 0 0;
   z-index: 3;
-  height: 80%;
+  --adult-height: 65%;
+  height: 100%;
   margin: 0;
-  padding: 4px 12px 5px;
-  gap: 12px;
+  align-items: flex-end;
+  padding: 0 4px;
+  pointer-events: none;
+  gap: 2px;
   scrollbar-width: none;
 }
 
+.room-dwellers--living .tension-chip {
+  pointer-events: auto;
+}
 .dweller-avatar.dweller-avatar--figure {
   flex: none;
-  height: 100%;
+  /* Fit even a row of tall behemoths (1.3 × 1.04) at a 1:2 aspect ratio.
+     Share one baseline height across all occupants to preserve proportions. */
+  --fitted-height: min(var(--adult-height), calc((100cqw - 8px) * 1.45 / var(--occupants)));
+  height: calc(var(--fitted-height) * var(--figure-scale));
+  margin-bottom: 5px;
+  pointer-events: auto;
   width: auto;
   min-width: 0;
   max-width: none;
@@ -325,6 +340,23 @@ const handleDragEnd = () => {
 .dweller-avatar--figure > .portrait-fallback {
   height: 100%;
   align-items: flex-end;
+}
+
+@container (max-width: 190px) {
+  .room-dwellers--living {
+    gap: 0;
+  }
+  .dweller-avatar.dweller-avatar--figure {
+    margin-bottom: 13px;
+    --wander-limit: 1.5px;
+  }
+  .dweller-avatar--figure .dweller-level {
+    right: 50%;
+    bottom: -11px;
+    translate: 50% 0;
+    font-size: 9px;
+    padding: 1px;
+  }
 }
 
 /* Living vault: walk out, pause, walk back, facing the way of travel. Individual

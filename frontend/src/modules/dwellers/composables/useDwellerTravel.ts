@@ -95,21 +95,23 @@ export function useDwellerTravel(
         // Keep a reference to the departing node across Vue's patch. On return,
         // prefer the new room avatar so the traveller carries the same badges.
         const source = from ?? explorerOf(id)
-        const startBox = from?.getBoundingClientRect()
+        const startBox = source?.getBoundingClientRect()
         const sourceRoom = roomBox(from)
         void nextTick(() => {
           if (stale || !enabled.value) return
           const to = avatarOf(id)
           const traveller = (returning ? to : from) ?? source ?? explorerOf(id)
           if (!traveller || (!to && !door)) return
-          const threshold = door?.getBoundingClientRect()
+          to?.classList.add('arriving')
+          const endBox = to?.getBoundingClientRect()
+          const threshold =
+            door && doorThreshold(door, endBox ?? startBox ?? traveller.getBoundingClientRect())
           // An unassigned explorer crosses just the door chamber.
           const inner =
             threshold &&
             new DOMRect(threshold.right + 50, threshold.top, threshold.width, threshold.height)
-          const start = startBox ?? (returning ? threshold : inner)
-          to?.classList.add('arriving')
-          const end = to?.getBoundingClientRect() ?? (leaving ? threshold : inner)
+          const start = returning ? threshold : (startBox ?? inner)
+          const end = endBox ?? (leaving ? threshold : inner)
           if (!start || !end) return
           walk(id, inertCopy(traveller), start, end, to, door, leaving, sourceRoom)
         })
@@ -159,6 +161,7 @@ export function useDwellerTravel(
       zIndex: '60',
       pointerEvents: 'none',
       animation: 'none',
+      transformOrigin: 'center bottom',
       translate: 'none',
     })
     const corridor = document.createElement('div')
@@ -172,7 +175,14 @@ export function useDwellerTravel(
     })
     if (door) {
       const edge = door.getBoundingClientRect()
-      walls.push(cutout(edge.left - 24, edge.top - 6, edge.right, edge.bottom + 6))
+      walls.push(
+        cutout(
+          edge.left - 24,
+          edge.bottom - start.height - 6,
+          edge.right + Math.max(0, (start.width - edge.width) / 2),
+          edge.bottom + 6
+        )
+      )
     }
     if (walls.length)
       corridor.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${walls.join(',')})`
@@ -207,6 +217,10 @@ export function useDwellerTravel(
         { offset: peak, transform: open },
         { offset: Math.min(1, peak + opening), transform: 'none' },
       ])
+    }
+    // A crowded destination can fit a smaller figure. Scale around its soles.
+    if (start.height && start.height !== end.height) {
+      play(ghost, [{ scale: '1' }, { scale: String(end.height / start.height) }])
     }
     const trip = play(
       ghost,
@@ -307,6 +321,16 @@ function footfalls(points: ReturnType<typeof travelRoute>['points'], height: num
     }
   }
   return frames
+}
+
+function doorThreshold(door: HTMLElement, figure: DOMRect) {
+  const box = door.getBoundingClientRect()
+  return new DOMRect(
+    box.left + (box.width - figure.width) / 2,
+    box.bottom - figure.height,
+    figure.width,
+    figure.height
+  )
 }
 
 function cutout(left: number, top: number, right: number, bottom: number) {

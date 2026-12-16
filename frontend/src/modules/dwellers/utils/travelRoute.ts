@@ -8,7 +8,9 @@ function center(box: Box) {
 export function travelRoute(from: Box, to: Box, shaftX: number) {
   const a = center(from)
   const b = center(to)
-  // Different portrait sizes can shift the centre slightly on the same row.
+  // The copy scales about its feet. Follow the floor even when the destination
+  // has less standing room and a different centre height.
+  b.y += (to.height - from.height) / 2
   const across = Math.abs(a.y - b.y) > Math.max(from.height, to.height) / 2
   const stops = across ? [a, { x: shaftX, y: a.y }, { x: shaftX, y: b.y }, b] : [a, b]
   let elapsed = 0

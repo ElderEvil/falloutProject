@@ -332,12 +332,12 @@ const handleGlowSelect = (value: unknown) => {
                         />
                       </Label>
 
-                      <!-- Living vault (prototype) -->
+                      <!-- Living vault -->
                       <Label class="setting-row cursor-pointer">
                         <div class="setting-info">
                           <div class="flex items-center gap-2">
                             <Icon icon="mdi:walk" class="text-xl text-theme-primary" />
-                            <h4 class="setting-label">Living vault (prototype)</h4>
+                            <h4 class="setting-label">Living vault</h4>
                           </div>
                           <p class="setting-description">
                             Dwellers wander in their rooms and walk to a new one when they move

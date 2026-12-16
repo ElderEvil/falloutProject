@@ -181,3 +181,25 @@ it('routes through the shaft and cleans up a detached destination immediately', 
   expect(ghosts()).toHaveLength(0)
   expect(target.style.visibility).toBe('')
 })
+
+it('keeps the size of an explorer returning without a room after its portrait unmounts', async () => {
+  const explorers = ref([{ id: 'amy', status: 'exploring', room_id: null }])
+  const gate = mount(
+    defineComponent({
+      setup() {
+        useDwellerTravel(explorers, enabled)
+        return { explorers }
+      },
+      template: `<div data-vault-door><div v-if="explorers[0].status==='exploring'" data-explorer="amy"/></div>`,
+    }),
+    { attachTo: document.body }
+  )
+  const figure = gate.get('[data-explorer]').element
+  vi.spyOn(figure, 'getBoundingClientRect').mockImplementation(() =>
+    figure.isConnected ? new DOMRect(0, 0, 43, 86) : new DOMRect()
+  )
+  explorers.value[0]!.status = 'idle'
+  await nextTick()
+  await nextTick()
+  expect(document.querySelector<HTMLElement>('[inert]')?.style.height).toBe('86px')
+})

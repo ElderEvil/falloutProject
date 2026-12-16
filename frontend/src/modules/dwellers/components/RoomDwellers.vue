@@ -24,6 +24,7 @@ import {
 import {
   ambientLine,
   bubbleLine,
+  toneIcon,
   toneVar,
   type AmbientKind,
   type AmbientTone,
@@ -288,11 +289,13 @@ const handleDragEnd = () => {
     <span
       v-if="ambientChip"
       class="ambient-chip"
+      role="img"
       :style="{ '--ambient-tone': toneVar(ambientChip.tone) }"
       v-bind="{ 'data-tone': ambientChip.tone }"
       :title="ambientChip.text"
+      :aria-label="ambientChip.text"
     >
-      {{ ambientChip.text }}
+      <Icon :icon="toneIcon(ambientChip.tone)" class="size-3.5" :ariaHidden="true" />
     </span>
   </div>
 </template>
@@ -342,25 +345,17 @@ const handleDragEnd = () => {
   height: 0.65rem;
 }
 
-/* The same frame as the tension chip, tinted by what the pair is doing. It sits
-   in the band (never absolute — .room-content clips overflow), so it stays one
-   line and shrinks its copy rather than the dwellers. */
+/* A tinted speech mark for what the pair is doing; the line itself is the tooltip
+   and accessible name, so the band never truncates copy beside the portraits. */
 .ambient-chip {
   flex: none;
   align-self: center;
-  max-width: 8.5rem;
-  overflow: hidden;
-  padding: 0 0.3rem;
+  display: inline-flex;
+  padding: 0.15rem;
   border: 1px solid color-mix(in srgb, var(--ambient-tone) 55%, transparent);
-  border-radius: 3px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--ambient-tone) 14%, rgb(0 0 0 / 0.85));
   color: var(--ambient-tone);
-  font-family: 'Courier New', monospace;
-  font-size: 0.55rem;
-  letter-spacing: 0.04em;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .dweller-avatar {

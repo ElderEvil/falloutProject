@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import type { AmbientTone } from '../models/ambient'
-import { toneVar } from '../models/ambient'
+import { toneIcon, toneVar } from '../models/ambient'
 
 defineProps<{
   text: string
@@ -17,10 +18,11 @@ defineEmits<{ dismiss: [] }>()
     variant="ghost"
     class="social-bubble"
     :style="{ '--ambient-tone': toneVar(tone) }"
+    :title="text"
     :aria-label="`${text}. Dismiss`"
     @click.stop="$emit('dismiss')"
   >
-    {{ text }}
+    <Icon :icon="toneIcon(tone)" class="size-3.5" :ariaHidden="true" />
   </Button>
 </template>
 
@@ -30,19 +32,12 @@ defineEmits<{ dismiss: [] }>()
 .social-bubble {
   flex: none;
   align-self: center;
-  max-width: 8.5rem;
-  overflow: hidden;
-  padding: 0 0.3rem;
+  height: auto;
+  padding: 0.15rem;
   border: 1px solid color-mix(in srgb, var(--ambient-tone) 55%, transparent);
-  border-radius: 3px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--ambient-tone) 14%, rgb(0 0 0 / 0.85));
   color: var(--ambient-tone);
-  font-family: 'Courier New', monospace;
-  font-size: 0.55rem;
-  letter-spacing: 0.04em;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
   animation: bubble-in 0.3s ease-out both;
 }

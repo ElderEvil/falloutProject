@@ -236,7 +236,9 @@ it('names what a co-located pair is doing in the dweller band', () => {
   const wrapper = mountDwellers()
   const chip = wrapper.get('.ambient-chip')
 
-  expect(AMBIENT_LINES.bonding).toContain(chip.text())
+  expect(AMBIENT_LINES.bonding).toContain(chip.attributes('aria-label'))
+  // Only a speech mark shows in the band: the line no longer truncates beside the portraits.
+  expect(chip.text()).toBe('')
   expect(chip.attributes('data-tone')).toBe('positive')
   // The chip rides the existing band rather than opening a frame of its own.
   expect(chip.element.parentElement).toBe(wrapper.get('.room-dwellers').element)
@@ -264,7 +266,7 @@ it('shows only the worst chip when a room holds a feud and a bond', () => {
   const chips = mountDwellers().findAll('.ambient-chip')
 
   expect(chips).toHaveLength(1)
-  expect(AMBIENT_LINES.feud).toContain(chips[0]!.text())
+  expect(AMBIENT_LINES.feud).toContain(chips[0]!.attributes('aria-label'))
   expect(chips[0]!.attributes('data-tone')).toBe('danger')
 })
 
@@ -281,7 +283,7 @@ it('shows the stronger bond when a room holds two of them', () => {
   const chips = mountDwellers().findAll('.ambient-chip')
 
   expect(chips).toHaveLength(1)
-  expect(chips[0]!.text()).toBe(ambientLine(stronger)?.text)
+  expect(chips[0]!.attributes('aria-label')).toBe(ambientLine(stronger)?.text)
 })
 
 it('shows no chip when no pair in the room has a kind', () => {
@@ -361,7 +363,7 @@ describe('ambient bubble claiming', () => {
     pushBubble(1, 'hello')
     await nextTick()
 
-    expect(wrapper.find('.social-bubble').text()).toBe('hello')
+    expect(wrapper.find('.social-bubble').attributes('title')).toBe('hello')
   })
 
   it('shows the second queued event after the first expires', async () => {
@@ -371,12 +373,12 @@ describe('ambient bubble claiming', () => {
     pushBubble(1, 'first')
     pushBubble(2, 'second')
     await nextTick()
-    expect(wrapper.find('.social-bubble').text()).toBe('first')
+    expect(wrapper.find('.social-bubble').attributes('title')).toBe('first')
 
     vi.advanceTimersByTime(BUBBLE_HOLD_MS)
     await nextTick()
 
-    expect(wrapper.find('.social-bubble').text()).toBe('second')
+    expect(wrapper.find('.social-bubble').attributes('title')).toBe('second')
   })
 
   it('dismissing cancels the hold timer so a later claim is not cleared early', async () => {
@@ -385,7 +387,7 @@ describe('ambient bubble claiming', () => {
     await nextTick()
     pushBubble(1, 'first')
     await nextTick()
-    expect(wrapper.find('.social-bubble').text()).toBe('first')
+    expect(wrapper.find('.social-bubble').attributes('title')).toBe('first')
 
     // Dismiss partway through the first bubble's hold.
     vi.advanceTimersByTime(1000)
@@ -396,11 +398,11 @@ describe('ambient bubble claiming', () => {
     // A second claim arms a fresh timer; the dismissed one's old timer must not clear it.
     pushBubble(2, 'second')
     await nextTick()
-    expect(wrapper.find('.social-bubble').text()).toBe('second')
+    expect(wrapper.find('.social-bubble').attributes('title')).toBe('second')
 
     // Advance past the first bubble's original deadline: only 1000ms of the new hold have elapsed.
     vi.advanceTimersByTime(BUBBLE_HOLD_MS - 1000)
     await nextTick()
-    expect(wrapper.find('.social-bubble').text()).toBe('second')
+    expect(wrapper.find('.social-bubble').attributes('title')).toBe('second')
   })
 })

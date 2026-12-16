@@ -14,6 +14,7 @@ import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { useRoomStore } from '../stores/room'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
@@ -75,6 +76,7 @@ const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 const { filter: dwellerStore, management: dwellerManagementStore } = useDwellerStore()
 const roster = useVaultRoster()
+const incidentStore = useIncidentStore()
 // Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
 const { livingVault } = useVisualEffects()
 useDwellerTravel(roster, livingVault)
@@ -484,6 +486,13 @@ const closeDetailModal = () => {
           :show-room-images="showRoomImages"
           :is-power-outage="isPowerOutage"
           :incident="getRoomIncident(room.id)"
+          :shaft-x="shaftX"
+          :aftermath="livingVault ? incidentStore.aftermathForRoom(room.id) : undefined"
+          :nearby-fire="
+            livingVault
+              ? incidents?.find((i) => i.type === 'fire' && i.rooms_affected?.includes(room.id))
+              : undefined
+          "
           :overseer-attention-count="overseerAttentionCount"
           :petition-case-count="petitionCaseCount"
           :selected="selectedRoomId === room.id"

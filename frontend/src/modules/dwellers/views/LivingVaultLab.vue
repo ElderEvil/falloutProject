@@ -14,6 +14,8 @@ import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { SHAFT_X, UNITS_PER_ROOM } from '@/modules/rooms/models/grid'
 import images from '@/modules/rooms/models/roomGridImages.json'
 import { readDwellerTemplates } from '../api/management'
+import { IncidentStatus, IncidentType } from '@/modules/combat/models/incident'
+import { invaderCount, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
 import RoomDwellers from '../components/RoomDwellers.vue'
 import { useDwellerTravel } from '../composables/useDwellerTravel'
 import type { DwellerShort } from '../models/dweller'
@@ -175,6 +177,50 @@ useDwellerTravel(roster, enabled, { paused, speed, debug })
 const chosen = ref(roster.value[0]!.id)
 const selected = computed(() => roster.value.find((d) => d.id === chosen.value)!)
 const destination = ref('Medbay')
+const incidentRoom = ref('Medbay')
+const incident = ref<RoomIncident | null>(null)
+const aftermath = ref<(RoomAftermath & { roomId: string }) | null>(null)
+// Fights advance one invader at a time; fires a quarter of the containment at a time.
+function advance() {
+  const fight = incident.value
+  if (!fight) return
+  const step =
+    fight.type === IncidentType.FIRE ? 25 : fight.progress.target / invaderCount(fight.difficulty)
+  fight.progress = {
+    ...fight.progress,
+    current: Math.min(fight.progress.target, fight.progress.current + step),
+  }
+  if (fight.type !== IncidentType.FIRE) fight.enemies_defeated += 1
+}
+function finish(outcome: 'victory' | 'defeat') {
+  const fight = incident.value
+  if (!fight) return
+  const loot = outcome === 'victory' ? [{ item_type: 'junk', name: 'Scrap', quantity: 2 }] : []
+  aftermath.value = { incidentId: fight.id, outcome, unclaimed: loot, roomId: fight.room_id }
+  incident.value = null
+}
+let serial = 0
+function startIncident(type: IncidentType) {
+  aftermath.value = null
+  const room_id = incidentRoom.value
+  incident.value = {
+    id: String(++serial),
+    type,
+    room_id,
+    status: IncidentStatus.ACTIVE,
+    difficulty: 6,
+    enemies_defeated: 0,
+    unclaimed_loot: [],
+    progress: { current: 0, target: 100, label: 'Containment' },
+    rooms_affected:
+      type === IncidentType.FIRE
+        ? rooms
+            .filter((r) => r.name !== room_id)
+            .slice(0, 2)
+            .map((r) => r.name)
+        : [],
+  }
+}
 const homes = new Map<string, string>()
 function expedition() {
   const d = selected.value
@@ -223,6 +269,41 @@ function randomMoves(count: number) {
           ><Switch v-model:checked="debug" aria-label="Debug routes" />Debug routes</label
         >
       </div>
+      <fieldset class="flex flex-wrap gap-2 rounded border border-theme-glow p-2">
+        <legend>Room incident</legend>
+        <Select :model-value="incidentRoom" @update:model-value="incidentRoom = String($event)">
+          <SelectTrigger aria-label="Incident room"><SelectValue /></SelectTrigger>
+          <SelectContent
+            ><SelectItem v-for="r in rooms" :key="r.name" :value="r.name">{{
+              r.name
+            }}</SelectItem></SelectContent
+          >
+        </Select>
+        <Button
+          v-for="type in Object.values(IncidentType)"
+          :key="type"
+          size="sm"
+          :variant="incident?.type === type ? 'default' : 'outline'"
+          @click="startIncident(type)"
+          >{{ type.replaceAll('_', ' ') }}</Button
+        >
+        <Button size="sm" variant="outline" :disabled="!incident" @click="advance">{{
+          incident?.type === IncidentType.FIRE ? 'Contain fire' : 'Defeat one'
+        }}</Button>
+        <Button size="sm" variant="outline" :disabled="!incident" @click="finish('victory')"
+          >Resolve</Button
+        >
+        <Button size="sm" variant="outline" :disabled="!incident" @click="finish('defeat')"
+          >Fail</Button
+        >
+        <Button
+          size="sm"
+          variant="outline"
+          :disabled="!aftermath?.unclaimed.length"
+          @click="aftermath = null"
+          >Collect loot</Button
+        >
+      </fieldset>
       <div class="overflow-auto rounded-md border border-theme-glow bg-surface-sunken p-2">
         <div v-for="(floor, index) in floors" :key="index" class="floor grid min-w-[800px]">
           <section
@@ -246,7 +327,19 @@ function randomMoves(count: number) {
               <h2 class="absolute inset-x-0 top-0 bg-surface-sunken/75 px-2 py-1 text-xs uppercase">
                 {{ cell.name }}
               </h2>
-              <RoomDwellers :room-id="cell.name" :residents="roster" :room="cell" />
+              <RoomDwellers
+                :room-id="cell.name"
+                :residents="roster"
+                :room="cell"
+                :room-x="cell === floor[0] ? 0 : SHAFT_X + 1"
+                :incident="
+                  incident &&
+                  (cell.name === incident.room_id || incident.rooms_affected.includes(cell.name))
+                    ? incident
+                    : null
+                "
+                :aftermath="aftermath?.roomId === cell.name ? aftermath : null"
+              />
             </template>
           </section>
         </div>

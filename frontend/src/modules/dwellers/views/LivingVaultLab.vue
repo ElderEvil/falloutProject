@@ -18,29 +18,43 @@ import RoomDwellers from '../components/RoomDwellers.vue'
 import { useDwellerTravel } from '../composables/useDwellerTravel'
 import type { DwellerShort } from '../models/dweller'
 
-function room(name: string, width: number, art = name) {
+import type { Room } from '@/modules/rooms/models/room'
+function room(
+  name: string,
+  width: number,
+  category: Room['category'],
+  ability: Room['ability'],
+  art = name
+) {
   const key = name === 'Vault Door' ? 'Vault Door Adv' : `FOS ${art} 1-${width}`
   return {
     name,
+    category,
+    ability,
     units: width * UNITS_PER_ROOM,
     image: images[`/static/room_images/${key}.png` as keyof typeof images],
   }
 }
-const shaft = { name: 'Lift', units: 1, image: '' }
+const shaft = { name: 'Lift', category: 'misc.' as const, ability: null, units: 1, image: '' }
 const floors = [
   [
-    room('Vault Door', SHAFT_X / UNITS_PER_ROOM),
+    room('Vault Door', SHAFT_X / UNITS_PER_ROOM, 'misc.', null),
     shaft,
-    room('Power Generator', 3, 'Power'),
-    room('Diner', 2),
+    room('Power Generator', 3, 'production', 'strength', 'Power'),
+    room('Diner', 2, 'production', 'agility'),
   ],
-  [room('Medbay', 2), shaft, room('Living Quarters', 3), room('Weight Room', 2)],
   [
-    room('Science Lab', 2, 'Scilab'),
+    room('Medbay', 2, 'production', 'intelligence'),
     shaft,
-    room('Storage', 1),
-    room('Water Treatment', 3, 'Water1'),
-    room('Armory', 1),
+    room('Living Quarters', 3, 'capacity', 'charisma'),
+    room('Weight Room', 2, 'training', 'strength'),
+  ],
+  [
+    room('Science Lab', 2, 'production', 'intelligence', 'Scilab'),
+    shaft,
+    room('Storage', 1, 'capacity', 'endurance'),
+    room('Water Treatment', 3, 'production', 'perception', 'Water1'),
+    room('Armory', 1, 'training', 'perception'),
   ],
 ]
 const rooms = floors.flat().filter((r) => r !== shaft)
@@ -171,11 +185,7 @@ function randomMoves(count: number) {
               <h2 class="absolute inset-x-0 top-0 bg-surface-sunken/75 px-2 py-1 text-xs uppercase">
                 {{ cell.name }}
               </h2>
-              <RoomDwellers
-                :room-id="cell.name"
-                :residents="roster"
-                :vault-door="cell.name === 'Vault Door'"
-              />
+              <RoomDwellers :room-id="cell.name" :residents="roster" :room="cell" />
             </template>
           </section>
         </div>

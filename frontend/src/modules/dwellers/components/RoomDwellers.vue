@@ -2,6 +2,7 @@
 import { computed, inject, reactive, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
+import type { Room } from '@/modules/rooms/models/room'
 import type { DwellerShort } from '../models/dweller'
 import {
   canDepartToWasteland,
@@ -23,7 +24,7 @@ import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTap
 import { vaultMotion } from '../composables/useDwellerTravel'
 
 interface Props {
-  vaultDoor?: boolean
+  room?: Pick<Room, 'name' | 'category' | 'ability'>
   residents?: DwellerShort[]
   roomId: string
 }
@@ -92,10 +93,21 @@ watch(
 // re-render never restarts or reshuffles the walk.
 const motion = inject(vaultMotion, null)
 const livingVault = motion?.enabled ?? useVisualEffects().livingVault
-const showDoor = computed(() => livingVault.value && props.vaultDoor)
+const showDoor = computed(
+  () => livingVault.value && props.room?.name.trim().toLowerCase() === 'vault door'
+)
 const explorers = computed(() =>
   (props.residents ?? roster.value).filter((d) => d.status === 'exploring')
 )
+function activity(dweller: DwellerShort) {
+  const room = props.room
+  if (!room || !dweller.room_id || dweller.status === 'idle') return 'look'
+  if (room.category === 'production') return room.ability === 'intelligence' ? 'bubble' : 'glint'
+  if (room.category === 'training') return 'rep'
+  if (room.category === 'capacity' && room.ability === 'charisma') return 'rest'
+  return 'look'
+}
+
 function wanderStyle(id: string): Record<string, string> {
   let seed = 0
   for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
@@ -198,6 +210,7 @@ const handleDragEnd = () => {
           :style="livingVault ? wanderStyle(dweller.id) : undefined"
           v-bind="{
             'data-dweller-id': dweller.id,
+            'data-activity': livingVault ? activity(dweller) : undefined,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           :class="{
@@ -341,6 +354,126 @@ const handleDragEnd = () => {
 .room-dwellers--living .dweller-avatar:is(:hover, :focus-visible),
 .room-dwellers--living .dweller-avatar:is(:hover, :focus-visible) > :first-child {
   animation-play-state: paused;
+}
+
+/* Work between strides. Each avatar owns only one activity accent. */
+.room-dwellers--living [data-activity]::after {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  pointer-events: none;
+  color: var(--color-theme-primary);
+  font: bold 13px/1 monospace;
+  text-shadow: 0 0 4px currentColor;
+  animation: glint calc(3.7s / var(--speed)) ease-in-out calc(var(--wander-delay) / var(--speed))
+    infinite var(--play);
+}
+.room-dwellers--living [data-activity='glint']::after {
+  content: '✦';
+  color: var(--color-warning);
+}
+.room-dwellers--living [data-activity='bubble']::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 4px currentColor;
+  animation-name: drift;
+}
+.room-dwellers--living [data-activity='rest']::after {
+  content: 'z';
+  animation-name: drift;
+  animation-duration: calc(7s / var(--speed));
+}
+.room-dwellers--living [data-activity='rep'] > :first-child {
+  animation-name: dweller-face, dweller-stride, reps;
+}
+.room-dwellers--living [data-activity='rest'] > :first-child {
+  animation-name: dweller-face, dweller-stride, breathe;
+  animation-composition: replace, replace, add;
+  animation-duration:
+    calc(var(--wander-duration) / var(--speed)), calc(var(--wander-duration) / var(--speed)),
+    calc(4s / var(--speed));
+}
+.room-dwellers--living [data-activity='look'] > :first-child {
+  animation-name: look, dweller-stride;
+}
+@keyframes glint {
+  0%,
+  65%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-40deg);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.2) rotate(40deg);
+  }
+}
+@keyframes drift {
+  0%,
+  60% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.45);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-2px) scale(1.1);
+  }
+}
+@keyframes reps {
+  0%,
+  5%,
+  10%,
+  15%,
+  45%,
+  50%,
+  55%,
+  60%,
+  100% {
+    translate: 0;
+  }
+  2.5%,
+  7.5%,
+  12.5%,
+  47.5%,
+  52.5%,
+  57.5% {
+    translate: 0 -5px;
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    scale: 1 1;
+  }
+  50% {
+    scale: 1 0.94;
+  }
+}
+@keyframes look {
+  0%,
+  6%,
+  14%,
+  50%,
+  56%,
+  59.9%,
+  95%,
+  100% {
+    scale: var(--wander-face) 1;
+  }
+  7%,
+  13%,
+  51%,
+  55%,
+  60%,
+  94% {
+    scale: calc(-1 * var(--wander-face)) 1;
+  }
 }
 
 /* One short stride in each direction, planted throughout both pauses. */

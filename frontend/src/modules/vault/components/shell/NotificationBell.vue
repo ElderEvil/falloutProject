@@ -185,7 +185,11 @@ function processNotification(notificationData: InboxNotification) {
     notificationData.notification_type === 'exploration_update' &&
     notificationData.meta_data?.event === 'site_found'
   ) {
-    toast.info(notificationData.message, 10_000)
+    // Only 2.5% of discoveries were ever entered: the alert opens the site, not just the bell.
+    toast.info(notificationData.message, 10_000, {
+      label: 'Explore site',
+      run: () => handleNotificationClick(newNotif),
+    })
   }
   // A hazard team join surfaces beyond the bell (progression red line).
   if (

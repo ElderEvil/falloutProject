@@ -69,11 +69,11 @@ class Settings(BaseSettings):
     API_DB_SESSION_CONCURRENCY: int = Field(default=10, ge=1)
     API_DB_POOL_TIMEOUT: float = Field(default=10.0, gt=0, allow_inf_nan=False)
 
-    # Dramatiq worker task engines. The worker manifest runs 2 processes with
+    # Dramatiq worker task engines. The worker manifest runs 3 processes with
     # Dramatiq's default 8 threads each; every thread keeps one event loop and
     # therefore one task pool. A tick can hold one session while a nested
-    # objective handler opens a second, so production raises the pool to 4
-    # (3 reserved + 15 API + 2*8*4 task = 82 < POSTGRES_MAX_CONNECTIONS).
+    # objective handler opens a second, so production raises the pool to 3
+    # (3 reserved + 15 API + 3*8*3 task = 90 < POSTGRES_MAX_CONNECTIONS).
     DRAMATIQ_PROCESSES: int = Field(default=2, ge=1)
     DRAMATIQ_THREADS: int = Field(default=8, ge=1)
     TASK_DB_POOL_SIZE: int = Field(default=2, ge=1)

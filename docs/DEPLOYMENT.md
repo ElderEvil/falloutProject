@@ -1192,10 +1192,13 @@ The API deployment is one replica and pins `WEB_CONCURRENCY=1` (uvicorn reads it
 pools behind the budget. The old `POOL_SIZE` calculation from
 `DB_POOL_SIZE // WEB_CONCURRENCY` plus `max_overflow=64` (up to 73 connections for a
 single API process) was both misleading and over budget.
-The worker deployment keeps `replicas: 1` with `DRAMATIQ_PROCESSES=2`; Dramatiq's
-default thread count is 8, now passed explicitly as `--threads "${DRAMATIQ_THREADS:-8}"`.
-A tick holds one session while a nested objective handler can open a second, which is
-why each loop keeps `pool_size=2`.
+The worker deployment keeps `replicas: 1`; Dramatiq's default thread count is 8, passed
+explicitly as `--threads "${DRAMATIQ_THREADS:-8}"`. A tick holds one session while a
+nested objective handler can open a second, which is why each loop keeps `pool_size=2`
+by default. Production overrides both in the worker manifest: `DRAMATIQ_PROCESSES=3`
+(the vault tick is CPU-bound with one GIL per process, and the pod's CPU limit is 3;
+see #1134) with `TASK_DB_POOL_SIZE=3`, for 3 + 15 + 3×8×3 = **90** worst-case
+connections. A pool of 4 with three processes would reach 114 and fail the startup check.
 
 If worker processes, threads, or API replicas change, update the corresponding
 settings in the same change; startup will fail rather than silently exceed PostgreSQL's

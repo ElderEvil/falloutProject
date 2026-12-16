@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.121.0 (2026-12-16)
+
+### Features
+
+* **quests:** rate daily combat quests by danger; harder ones run longer and pay better 7adc35b
+* **quests:** rate daily combat quests by danger; harder ones run longer and pay better ([#1891](https://github.com/ElderEvil/falloutProject/issues/1891)) 50343ed, closes #1889
+
 ## 3.120.1 (2026-12-15)
 
 ### Bug Fixes

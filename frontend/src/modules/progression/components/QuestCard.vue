@@ -278,6 +278,10 @@ const handleAction = () => {
       <Badge variant="outline" class="shrink-0 gap-1 text-xs" :class="typeColor.badge">
         {{ questTypeLabel(quest.quest_type) }}
       </Badge>
+      <Badge v-if="quest.danger" variant="outline" class="shrink-0 gap-1 text-xs text-theme-accent">
+        <Icon icon="mdi:skull-crossbones" ariaHidden="true" />
+        <span class="sr-only">Danger </span>{{ quest.danger }}/5
+      </Badge>
       <Badge v-if="chainProgress" variant="outline" class="shrink-0 gap-1 text-xs">
         <Icon icon="mdi:link-variant" ariaHidden="true" />
         <span class="sr-only">Quest </span>{{ chainProgress }}
@@ -366,10 +370,6 @@ const handleAction = () => {
       >
         <Icon icon="mdi:clock-outline" class="duration-icon" />
         <span>Duration: {{ quest.duration_minutes }} min</span>
-        <span v-if="quest.danger" class="inline-flex items-center gap-1 text-theme-accent">
-          <Icon icon="mdi:skull-crossbones" />
-          Danger {{ quest.danger }}/5
-        </span>
         <span v-if="!hasParty && !isStateQuest" class="duration-hint">(Assign party to start)</span>
       </div>
       <Button

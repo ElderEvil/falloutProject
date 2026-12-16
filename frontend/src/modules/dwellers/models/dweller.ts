@@ -600,20 +600,25 @@ export function isApprentice(
 }
 
 /**
- * Stable room roster order: regular workers first, apprentice slots last.
- * RoomPreviewSection and the room-grid avatars must both use this so the
- * same dwellers appear in the same order everywhere.
+ * Room roster order: regular workers first, apprentices last; each by level (highest first),
+ * then first name, then id. The roster arrives in whatever order the Dwellers page last sorted
+ * it, so the room card and the room detail sort here, never by arrival.
  */
-export function orderRoomDwellers<T extends { apprentice_stat?: string | null }>(
-  dwellers: readonly T[]
-): T[] {
-  const workers: T[] = []
-  const apprentices: T[] = []
-  for (const dweller of dwellers) {
-    if (isApprentice(dweller)) apprentices.push(dweller)
-    else workers.push(dweller)
-  }
-  return [...workers, ...apprentices]
+export function orderRoomDwellers<
+  T extends {
+    id: string
+    apprentice_stat?: string | null
+    level?: number | null
+    first_name?: string | null
+  },
+>(dwellers: readonly T[]): T[] {
+  return [...dwellers].sort(
+    (a, b) =>
+      Number(isApprentice(a)) - Number(isApprentice(b)) ||
+      (b.level ?? 0) - (a.level ?? 0) ||
+      (a.first_name ?? '').localeCompare(b.first_name ?? '') ||
+      a.id.localeCompare(b.id)
+  )
 }
 
 /**

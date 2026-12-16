@@ -167,7 +167,20 @@ describe('roster attention predicates', () => {
 })
 
 describe('orderRoomDwellers', () => {
-  it('keeps workers in stable order and moves apprentices last', () => {
+  it('orders by level, then name, whatever order the roster arrives in', () => {
+    const rows = [
+      { id: 'c', first_name: 'Cara', level: 4 },
+      { id: 'a', first_name: 'Amy', level: 9, apprentice_stat: 'strength' },
+      { id: 'b2', first_name: 'Bob', level: 7 },
+      { id: 'b1', first_name: 'Abe', level: 7 },
+    ]
+    const expected = ['b1', 'b2', 'c', 'a']
+    // The roster's order follows the Dwellers page sort; a room's order must not.
+    expect(orderRoomDwellers(rows).map((d) => d.id)).toEqual(expected)
+    expect(orderRoomDwellers([...rows].reverse()).map((d) => d.id)).toEqual(expected)
+  })
+
+  it('moves apprentices last', () => {
     const apprentice = { id: 'apprentice', apprentice_stat: 'strength' }
     const workerA = { id: 'worker-a', apprentice_stat: null }
     const workerB = { id: 'worker-b' }

@@ -8,7 +8,7 @@ import {
   type InjectionKey,
   type Ref,
 } from 'vue'
-import { travelRoute } from '../utils/travelRoute'
+import { liftSchedule, travelRoute } from '../utils/travelRoute'
 
 interface Placed {
   id: string
@@ -232,6 +232,56 @@ export function useDwellerTravel(
         })
       )
     )
+    // Inside the lift the rider is out of sight; the floor lamps track the car instead.
+    const shafts = [...document.querySelectorAll('[data-shaft]')].map((cell) =>
+      cell.getBoundingClientRect()
+    )
+    const boarding = points.findIndex((p) => p.ride)
+    const [from, onto] = [points[boarding]?.y ?? 0, points[boarding + 1]?.y ?? 0]
+    const floors = shafts
+      .filter((cell) => {
+        const y = cell.top + cell.height / 2
+        return (
+          y >= Math.min(from, onto) - cell.height / 2 && y <= Math.max(from, onto) + cell.height / 2
+        )
+      })
+      .sort((a, b) => (from < onto ? a.top - b.top : b.top - a.top))
+    const lift = liftSchedule(
+      points,
+      floors.map((cell) => cell.top + cell.height / 2)
+    )
+    if (lift) {
+      const fade = Math.min(0.03, (lift.alight - lift.board) / 4)
+      play(ghost, [
+        { offset: lift.board, opacity: 1 },
+        { offset: lift.board + fade, opacity: 0 },
+        { offset: lift.alight - fade, opacity: 0 },
+        { offset: lift.alight, opacity: 1 },
+      ])
+      // Like a floor indicator: each lamp holds until the car reaches the next floor,
+      // then the arrival floor blinks as the doors open.
+      const pulse = 140 / duration
+      floors.forEach((cell, i) => {
+        const lamp = document.createElement('span')
+        lamp.className =
+          'absolute size-2 -translate-x-1/2 rounded-full bg-warning opacity-0 shadow-[0_0_6px_var(--color-warning)]'
+        lamp.style.left = `${cell.left + cell.width / 2}px`
+        lamp.style.top = `${cell.top + 4}px`
+        corridor.append(lamp)
+        const on = lift.lamps[i]
+        const next = lift.lamps[i + 1]
+        const spans = next === undefined ? [0, 2, 4].map((n) => on + pulse * n) : [on]
+        play(
+          lamp,
+          spans.flatMap((start) => [
+            { offset: Math.min(1, start), opacity: 0 },
+            { offset: Math.min(1, start), opacity: 1 },
+            { offset: Math.min(1, next ?? start + pulse), opacity: 1 },
+            { offset: Math.min(1, next ?? start + pulse), opacity: 0 },
+          ])
+        )
+      })
+    }
     const observer = new MutationObserver(() => {
       if (!(to ?? door)?.isConnected) stop()
     })

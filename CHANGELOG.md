@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.135.0 (2026-12-17)
+
+### Features
+
+* **map:** dispatched and redirected explorers take found roads at half time ([#1941](https://github.com/ElderEvil/falloutProject/issues/1941)) 4b361d8
+
 ## 3.134.1 (2026-12-17)
 
 ### Code Refactoring

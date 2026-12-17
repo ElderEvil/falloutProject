@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.133.0 (2026-12-17)
+
+### Features
+
+* **radio:** name the running world week in the daily broadcast; give world events their own icon ([#1937](https://github.com/ElderEvil/falloutProject/issues/1937)) f107256
+
+### Bug Fixes
+
+* **raids:** refuse same-owner targets in atlas, launch and recon ([#1935](https://github.com/ElderEvil/falloutProject/issues/1935)) c8734db, closes #1927
+* **vault:** keep walking dwellers at grid level, under modals and banners ([#1936](https://github.com/ElderEvil/falloutProject/issues/1936)) 266ee0c
+
 ## 3.132.1 (2026-12-17)
 
 ### Bug Fixes

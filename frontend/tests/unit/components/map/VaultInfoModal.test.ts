@@ -153,9 +153,23 @@ describe('VaultInfoModal', () => {
       raidsEnabled: true,
     })
 
-    const raid = wrapper.findAll('button').find((button) => button.text().includes('Raid this vault'))
+    const raid = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Raid this vault'))
     expect(raid).toBeTruthy()
     expect(raid!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('tells a raider that an abandoned vault\u2019s guards will not be hurt', () => {
+    const show = (abandoned: boolean) =>
+      mountModal({
+        open: true,
+        vault: null,
+        marker: createMarker({ raidable: true, abandoned }),
+        raidsEnabled: true,
+      }).text()
+    expect(show(true)).toContain('Abandoned: no one here gets hurt')
+    expect(show(false)).not.toContain('Abandoned')
   })
 
   it('disables the raid action and shows the server\u2019s reason', () => {
@@ -166,7 +180,9 @@ describe('VaultInfoModal', () => {
       raidsEnabled: true,
     })
 
-    const raid = wrapper.findAll('button').find((button) => button.text().includes('Raid this vault'))
+    const raid = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Raid this vault'))
     expect(raid!.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('Shielded for 4 h.')
   })

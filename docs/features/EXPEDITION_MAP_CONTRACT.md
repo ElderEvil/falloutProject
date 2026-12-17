@@ -61,6 +61,21 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
   roads are decoration: restyle them as background texture and stop calling them a network.
 - **Deferred:** roads as faster-but-more-exposed vs slower wilderness. Do not add the
   exposure/risk system yet.
+- **Decided 2026-12-17 (maintainer):** routes may use only *found* roads. A road counts as
+  found once any part of it lies in the vault's explored area; the route may then follow the
+  whole road, and walking it reveals the rest. A planned route is drawn only through explored
+  tiles. Redirects are unlimited.
+- **Plan:** (0) *measured 2026-12-17* on the default world (8,900 slot-to-place trips, every
+  road counted as found): at 0.7x road time only 7.5% of trips arrive a whole hour sooner after
+  rounding; at **0.5x**, 41% do (60% take a road, 1.38 h saved on average). Roads therefore cost
+  0.5x. Off-road walking keeps today's speed: terrain multipliers would make 20-46% of trips
+  slower than now, so roads only ever help. (1) a backend route finder over the stored road
+  graph plus short land-checked off-road links; (2) dispatch and redirect legs walk the route
+  polyline (nullable per-leg route column; empty keeps today's straight line) and take their
+  one ETA from it; *(1) and (2) shipped: `app/utils/road_routes.py`, `exploration.route`;* (3) *shipped:* roamers join and follow found roads that run near their heading. The
+  map draws each run's route and a dispatch preview (`GET /explorations/route-preview`) beneath the fog. The
+  explored area that decides "found" is derived once, on the backend (`explored_mask` in
+  `app/utils/world_terrain.py`), and served with the vault map for the fog.
 - **Dependency:** road semantics **gate the ETA freeze**. Changing road cost retunes every
   ETA, so decide DD3 before treating any ETA as stable.
 
@@ -147,8 +162,9 @@ consumer re-derives it.
 | Selection / hit-testing | No-op. A hidden place must never become the selection. |
 | Route origin | Origin must be a visible tile. A hidden vault cannot set the origin in player mode. |
 | Route destination | Must be a discovered marker **and** a visible tile. |
-| Pathfinding | Search **explored + traversable** cells only. A known destination must not yield a route through unknown cells. If none exists: "No known route". |
-| ETA | Derived from the same constrained path. No full-world cost. No number when the route is not known. |
+| Pathfinding | Search **explored + traversable** cells, plus the full length of any *found* road (one with at least one explored cell; see DD3). No other unknown cell. If none exists: "No known route". |
+| ETA | Derived from the same constrained path, found roads included. No full-world cost. No number when the route is not known. |
+| Route drawing | Draw the planned route only through explored tiles, even where it follows a found road beyond them. *Shipped:* routes draw beneath `FogLayer`, so the fog hides any stretch the vault has not explored. |
 | Detail panel | Discovered markers only. |
 | Index / lists | Discovered markers only. |
 | Keyboard / touch / focus | Focus lands only on visible entries. A known-location list is the non-mouse access path. |

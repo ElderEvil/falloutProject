@@ -37,6 +37,15 @@ export function useVisualEffects() {
   const flickering = useLocalStorage('visual-effects:flickering', false)
   const scanlines = useLocalStorage('visual-effects:scanlines', true)
   const glowIntensity = useLocalStorage<EffectIntensity>('visual-effects:glow', 'normal')
+  // Only an explicit choice is stored: v3.125.0 wrote its off default under the old key as if the
+  // player had picked it, which kept the later on default from ever reaching them.
+  const livingVault = useLocalStorage('visual-effects:living-vault-choice', true, {
+    writeDefaults: false,
+  })
+  // Playback rate for the living vault's walks and wandering: 0.5 slow, 1 normal, 1.5 fast.
+  const livingVaultPace = useLocalStorage('visual-effects:living-vault-pace', 1, {
+    writeDefaults: false,
+  })
 
   // Users who request reduced motion never get the flicker animation, including
   // the JS-driven opacity loop that a CSS media query alone cannot stop.
@@ -47,6 +56,7 @@ export function useVisualEffects() {
   const isFlickeringEnabled = computed(() => flickering.value && !prefersReducedMotion.value)
   const areScanlinesEnabled = computed(() => scanlines.value)
   const isGlowEnabled = computed(() => glowIntensity.value !== 'off')
+  const isLivingVaultEnabled = computed(() => livingVault.value && !prefersReducedMotion.value)
 
   /**
    * Toggle flickering effect on/off
@@ -87,6 +97,7 @@ export function useVisualEffects() {
     flickering.value = true
     scanlines.value = true
     glowIntensity.value = 'normal'
+    livingVault.value = true
   }
 
   /**
@@ -96,6 +107,7 @@ export function useVisualEffects() {
     flickering.value = false
     scanlines.value = false
     glowIntensity.value = 'off'
+    livingVault.value = false
   }
 
   /**
@@ -105,6 +117,7 @@ export function useVisualEffects() {
     flickering.value = false
     scanlines.value = true
     glowIntensity.value = 'normal'
+    livingVault.value = true
   }
 
   /**
@@ -186,6 +199,8 @@ export function useVisualEffects() {
     scanlines: areScanlinesEnabled,
     glowIntensity: computed(() => glowIntensity.value),
     isGlowEnabled,
+    livingVault: isLivingVaultEnabled,
+    livingVaultPace,
     prefersReducedMotion,
     currentConfig,
     glowClass,
@@ -196,6 +211,7 @@ export function useVisualEffects() {
     toggleScanlines,
     setGlowIntensity,
     toggleGlow,
+    toggleLivingVault: () => (livingVault.value = !livingVault.value),
     enableAllEffects,
     disableAllEffects,
     resetToDefaults,

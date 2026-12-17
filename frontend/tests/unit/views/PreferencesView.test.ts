@@ -10,6 +10,8 @@ import { useToast } from '@/core/composables/useToast'
 import axios from '@/core/plugins/axios'
 import type { UserProfile } from '@/models/profile'
 
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
+
 vi.mock('@/core/plugins/axios')
 
 const mockProfile: UserProfile = Object.assign(
@@ -236,6 +238,15 @@ describe('PreferencesView', () => {
     await wrapper.find('[aria-label="Set glow to Strong"]').trigger('click')
     expect(pressed(wrapper, 'Set glow to Strong')).toBe('true')
     expect(pressed(wrapper, 'Set glow to Normal')).toBe('false')
+  })
+
+  it('slows the living vault through the pace toggle and remembers the choice', async () => {
+    useProfileStore().profile = mockProfile
+    const wrapper = await mountView()
+    expect(pressed(wrapper, 'Set vault pace to Normal')).toBe('true')
+    await wrapper.find('[aria-label="Set vault pace to Slow"]').trigger('click')
+    expect(pressed(wrapper, 'Set vault pace to Slow')).toBe('true')
+    expect(useVisualEffects().livingVaultPace.value).toBe(0.5)
   })
 
   it.each([

@@ -34,7 +34,7 @@ async def test_private_code_only_opens_a_pending_hail_for_its_owner(
             await vault_slot.claim_next(db_session=async_session, vault_id=home.id)
     me = f"/vaults/{vault.id}/envoy"
     them = f"/vaults/{other.id}/envoy"
-    assert (await async_client.post(f"{them}/radio-code")).status_code == 403
+    assert (await async_client.post(f"{them}/radio-code")).status_code == 404
     first = (await async_client.post(f"{me}/radio-code")).json()
     assert (await async_client.post(f"{me}/find", json=first)).status_code == 400
     second = (await async_client.post(f"{me}/radio-code")).json()

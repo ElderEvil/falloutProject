@@ -10,6 +10,8 @@ interface Props {
   track: ExplorerTrack
   x: number
   y: number
+  /** The explorer is still heading out alone and can be steered from the map. */
+  steerable?: boolean
 }
 
 const props = defineProps<Props>()
@@ -17,6 +19,7 @@ const props = defineProps<Props>()
 const emit = defineEmits<{
   close: []
   'view-details': []
+  steer: []
 }>()
 
 // Fixed-size card; the anchor is the marker's screen point, offset so the card
@@ -152,7 +155,12 @@ onUnmounted(() => {
         <span class="text-theme-primary">{{ taskLabel }}</span>
       </p>
 
-      <Button size="sm" class="mt-3 w-full" @click="emit('view-details')">View details</Button>
+      <div class="mt-3 flex gap-2">
+        <Button v-if="steerable" size="sm" variant="outline" class="flex-1" @click="emit('steer')">
+          Steer
+        </Button>
+        <Button size="sm" class="flex-1" @click="emit('view-details')">View details</Button>
+      </div>
     </div>
   </Teleport>
 </template>

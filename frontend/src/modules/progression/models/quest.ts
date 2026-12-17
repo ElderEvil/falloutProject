@@ -103,6 +103,10 @@ export interface VaultQuest extends Quest {
   granted_rewards?: GrantedReward[] | null
   /** Server quote for a rush right now, in bottles; `null`/absent means not rushable. */
   rush_price_bottles?: number | null
+  /** Power thresholds a combat quest bands the party against at start; absent = cannot fail on strength. */
+  encounter?: components['schemas']['QuestEncounterRead'] | null
+  /** Catalog combat danger 1-5: harder dailies run longer and pay better. */
+  danger?: number | null
   quest_requirements?: QuestRequirement[]
   quest_rewards?: QuestReward[]
 }

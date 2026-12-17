@@ -13,6 +13,8 @@ import {
   type ExplorationPartyMember,
   type ExplorationReadShort,
   type ExplorationSendRequest,
+  type RedirectTarget,
+  type RoutePreview,
 } from '../api/exploration'
 import type { ExplorationEventType } from '@/modules/exploration/models/exploration'
 import type { components } from '@/core/types/api.generated'
@@ -97,6 +99,8 @@ export interface Exploration {
   /** Authoritative registry position for spatial runs; absent on legacy runs. */
   pos_x?: number | null
   pos_y?: number | null
+  /** The current leg's planned road path, registry [x, y, hours]; null walks straight. */
+  route?: number[][] | null
 }
 
 /**
@@ -464,6 +468,26 @@ export const useExplorationStore = defineStore('exploration', () => {
       isLoading.value = false
     }
   }
+  async function redirectExploration(
+    explorationId: string,
+    target: RedirectTarget
+  ): Promise<Exploration> {
+    try {
+      const exploration = (await explorationApi.redirect(
+        explorationId,
+        target
+      )) as unknown as Exploration
+      upsertExploration(exploration)
+      return exploration
+    } catch (err) {
+      handleStoreError(err, 'Failed to redirect explorer')
+      throw err
+    }
+  }
+  /** The way a dispatch to a known place would go: registry waypoints and its travel hours. */
+  function previewRoute(vaultId: string, locationId: string): Promise<RoutePreview> {
+    return explorationApi.previewRoute(vaultId, locationId)
+  }
   async function fetchExplorationsByVault(
     vaultId: string,
     activeOnly = true,
@@ -670,6 +694,8 @@ export const useExplorationStore = defineStore('exploration', () => {
     // Actions
     sendDwellerToWasteland,
     dispatchToLocation,
+    redirectExploration,
+    previewRoute,
     fetchExplorationsByVault,
     fetchPartiesForActiveExplorations,
     refreshActiveExplorations,

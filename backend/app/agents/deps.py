@@ -33,3 +33,16 @@ class VisualAttributesDeps:
     race: RaceEnum | None = None
     faction: FactionEnum | None = None
     equipped_items: list[str] = field(default_factory=list)
+
+
+@dataclass
+class MilestoneLineDeps:
+    """Dependencies for the social milestone voice-line agent."""
+
+    dweller1_name: str
+    dweller2_name: str
+    dweller1_special: str
+    dweller2_special: str
+    kind: str
+    direction: str
+    room_name: str

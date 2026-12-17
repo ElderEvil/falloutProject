@@ -177,11 +177,13 @@ Answer these in the feature issue before building a new system or a meaningful e
 
 Review targets and trends — the definitions below are the report's own, so the numbers cannot drift apart:
 
-- Handwritten backend production (excluding migrations and catalog data): **~90k** advisory target, 78k today.
-- Handwritten frontend production (excluding generated types and catalog data): **~90k** advisory target, 81k today.
-- Test:production ratios are tracked as trends, not targets: they must not grow. Today, backend **1.27**
-  excluding migrations and 1.12 including them — the migrations flatter the digit, so quote 1.27 —
-  and frontend 1.07.
+- Handwritten backend production (excluding migrations and catalog data): **~90k** advisory target,
+  93.1k on 2026-12-15 (78.1k on 2026-11-21) — over target.
+- Handwritten frontend production (excluding generated types and catalog data): **~90k** advisory target,
+  96.7k on 2026-12-15 (81.3k on 2026-11-21) — over target.
+- Test:production ratios are tracked as trends, not targets: they must not grow. On 2026-12-15, backend
+  **0.98** excluding migrations (0.97 including them; the squashed baseline left only 730 migration lines)
+  and frontend 0.90, down from 1.28 and 1.07 on 2026-11-21 after the #1496 test diet and a month of features.
 - A material overage calls for a short explanation in the PR body; it is not a merge blocker.
 - Track these as trends alongside module count and feature-doc count. Preserve the distinct coverage
   families in rule 10.
@@ -210,4 +212,4 @@ In Zed, use the project tasks: `Fallout: Run Podman infrastructure`, then `Fallo
 
 ---
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-12-15_

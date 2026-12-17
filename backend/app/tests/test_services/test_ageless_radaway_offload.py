@@ -48,7 +48,6 @@ async def _science_lab(async_session: AsyncSession, vault) -> Room:
             coordinate_y=1,
         ),
     )
-    return room
 
 
 async def _storage(async_session: AsyncSession, vault, radaway: int) -> Storage:

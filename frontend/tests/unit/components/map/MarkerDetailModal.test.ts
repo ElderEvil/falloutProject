@@ -429,6 +429,16 @@ describe('MarkerDetailModal', () => {
     })
   })
 
+  it('credits the first vault to find a shared place', () => {
+    expect(mountModal({ location: loc({ found_first: true }) }).text()).toContain(
+      'You found it first'
+    )
+    expect(mountModal({ location: loc({ first_found_by: 7 }) }).text()).toContain(
+      'First found by Vault 007'
+    )
+    expect(mountModal({ location: loc() }).text()).not.toMatch(/found it first|First found by/)
+  })
+
   describe('Send-team section (issue 772 phase 2)', () => {
     const clearableState = {
       clearable: true,
@@ -458,6 +468,31 @@ describe('MarkerDetailModal', () => {
         ...overrides,
       })
     }
+
+    it('offers a roaming explorer the point, and only when one dweller can take it', async () => {
+      const roamers = [{ explorationId: 'exp-9', name: 'Lucy MacLean' }]
+      const wrapper = mountActionable({ roamers })
+      const send = findButton(wrapper, 'Send Lucy MacLean here')
+      expect(send).toBeTruthy()
+      await send!.trigger('click')
+      expect(wrapper.emitted('redirect')).toEqual([['exp-9']])
+
+      const team = mountActionable({
+        roamers,
+        location: loc({ clear_state: { ...clearableState, min_party: 2 } }),
+      })
+      expect(findButton(team, 'Send Lucy MacLean here')).toBeUndefined()
+    })
+
+    it('says how long the dispatch takes and whether it goes by road', async () => {
+      const wrapper = mountActionable({ travel: { hours: 3, on_road: true } })
+      expect(wrapper.text()).toContain('3 h to get there, by road')
+      await wrapper.setProps({ travel: { hours: 5, on_road: false } })
+      expect(wrapper.text()).toContain('5 h to get there')
+      expect(wrapper.text()).not.toContain('by road')
+      await wrapper.setProps({ travel: null })
+      expect(wrapper.text()).not.toContain('to get there')
+    })
 
     it('renders the party slots, dweller list and supply sliders when actionable', () => {
       const wrapper = mountActionable()

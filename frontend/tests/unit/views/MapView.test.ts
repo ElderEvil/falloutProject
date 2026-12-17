@@ -169,6 +169,7 @@ describe('MapView', () => {
               'selectedMarkerId',
               'fogDisabled',
               'matchingLocationIds',
+              'previewRoute',
             ],
             emits: [
               'marker-click',
@@ -176,6 +177,8 @@ describe('MapView', () => {
               'vault-info',
               'player-vault-info',
               'clear-filters',
+              'dweller-click',
+              'map-point',
             ],
           },
           MarkerDetailModal: {
@@ -191,6 +194,7 @@ describe('MapView', () => {
               'maxStimpaks',
               'maxRadaways',
               'suppliesLoading',
+              'travel',
             ],
             emits: ['update:modelValue', 'dispatch'],
           },
@@ -217,16 +221,6 @@ describe('MapView', () => {
     const wrapper = mountView(withRealHeader)
     await flushPromises()
     return wrapper
-  }
-
-  /** Emit a WorldMap marker click and let the view react. */
-  async function clickMarker(
-    wrapper: ReturnType<typeof mountView>,
-    kind: 'location' | 'vault',
-    data: unknown
-  ) {
-    map(wrapper).vm.$emit('marker-click', { kind, data })
-    await flushPromises()
   }
 
   describe('?place= query param handling', () => {
@@ -313,6 +307,71 @@ describe('MapView', () => {
 
       expect(viewedSpy).toHaveBeenCalledTimes(1)
       expect(mockPush).toHaveBeenCalledTimes(1)
+    })
+
+    it('previews the dispatch route on the map and its hours in the modal while a place is open', async () => {
+      seed()
+      const explorationStore = useExplorationStore()
+      const preview = vi.spyOn(explorationStore, 'previewRoute').mockResolvedValue({
+        points: [
+          [10, 20],
+          [30, 20],
+        ],
+        hours: 3,
+        on_road: true,
+      })
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+
+      expect(preview).toHaveBeenCalledWith('vault-1', 'loc-1')
+      expect(detail(wrapper).props('travel')).toMatchObject({ hours: 3, on_road: true })
+      expect(map(wrapper).props('previewRoute')).toEqual([
+        [16, 32],
+        [48, 32],
+      ])
+
+      detail(wrapper).vm.$emit('update:modelValue', false)
+      await flushPromises()
+      expect(map(wrapper).props('previewRoute')).toBeNull()
+    })
+
+    it('drops a preview that answers after the dialog has closed', async () => {
+      seed()
+      let answer!: (preview: { points: number[][]; hours: number; on_road: boolean }) => void
+      vi.spyOn(useExplorationStore(), 'previewRoute').mockReturnValue(
+        new Promise((resolve) => (answer = resolve))
+      )
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+      detail(wrapper).vm.$emit('update:modelValue', false)
+      await flushPromises()
+      answer({
+        points: [
+          [10, 20],
+          [30, 20],
+        ],
+        hours: 3,
+        on_road: true,
+      })
+      await flushPromises()
+
+      expect(map(wrapper).props('previewRoute')).toBeNull()
+    })
+
+    it('shows no preview when the place cannot be dispatched to', async () => {
+      seed()
+      vi.spyOn(useExplorationStore(), 'previewRoute').mockRejectedValue(new Error('unknown place'))
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+
+      expect(detail(wrapper).props('travel')).toBeNull()
+      expect(map(wrapper).props('previewRoute')).toBeNull()
     })
 
     it('should not push a duplicate entry when ?place= already matches', async () => {
@@ -551,6 +610,96 @@ describe('MapView', () => {
       modal.vm.$emit('update:open', false)
       await flushPromises()
       expect(modal.props('open')).toBe(false)
+    })
+  })
+
+  describe('steering an explorer from the map', () => {
+    const track = {
+      explorationId: 'expl-1',
+      dwellerId: 'dweller-1',
+      dwellerName: 'Ada',
+      partyNames: [],
+      status: 'active' as const,
+      health: 100,
+      radiation: 0,
+      maxHealth: 100,
+      targetLocationId: null,
+      lastKnown: { coord_x: 50, coord_y: 50 },
+    }
+
+    // Registry 31.25 renders at map 50, where the clicked track sits.
+    const roaming = () => exploration({ pos_x: 31.25, pos_y: 31.25 })
+
+    it('turns a roaming explorer toward the tapped ground', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [roaming()]
+      const redirect = vi
+        .spyOn(explorationStore, 'redirectExploration')
+        .mockResolvedValue(exploration())
+      vi.spyOn(mapStore, 'refreshMap').mockResolvedValue(undefined)
+      const wrapper = await mountReady()
+
+      // Ground taps do nothing until the player asks to steer.
+      map(wrapper).vm.$emit('map-point', { coord_x: 60, coord_y: 50 })
+      await flushPromises()
+      expect(redirect).not.toHaveBeenCalled()
+
+      map(wrapper).vm.$emit('dweller-click', { track, x: 10, y: 10 })
+      await flushPromises()
+      const steer = wrapper.findAll('button').find((button) => button.text() === 'Steer')
+      await steer!.trigger('click')
+      expect(wrapper.text()).toContain('Tap open ground to turn')
+
+      // The explorer moved on since Steer was pressed: aim from where it is now.
+      explorationStore.explorations = [exploration({ pos_x: 31.25, pos_y: 37.5 })]
+      await flushPromises()
+      map(wrapper).vm.$emit('map-point', { coord_x: 50, coord_y: 40 })
+      await flushPromises()
+      expect(redirect).toHaveBeenCalledWith('expl-1', { heading_degrees: 0 })
+      expect(wrapper.text()).not.toContain('Tap open ground')
+    })
+
+    it('drops steering when the player switches vault', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [roaming()]
+      const redirect = vi.spyOn(explorationStore, 'redirectExploration')
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('dweller-click', { track, x: 10, y: 10 })
+      await flushPromises()
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Steer')!
+        .trigger('click')
+      mockRoute.params = { id: 'vault-2' }
+      try {
+        await flushPromises()
+        map(wrapper).vm.$emit('map-point', { coord_x: 60, coord_y: 50 })
+        await flushPromises()
+        expect(redirect).not.toHaveBeenCalled()
+        expect(wrapper.text()).not.toContain('Tap open ground')
+      } finally {
+        mockRoute.params = { id: 'vault-1' }
+      }
+    })
+
+    it('offers no steering for an explorer bound for a site', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [
+        exploration({ pos_x: 31, pos_y: 31, target_location_id: 'loc-1' }),
+      ]
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('dweller-click', {
+        track: { ...track, targetLocationId: 'loc-1' },
+        x: 10,
+        y: 10,
+      })
+      await flushPromises()
+      expect(wrapper.findAll('button').some((button) => button.text() === 'Steer')).toBe(false)
     })
   })
 

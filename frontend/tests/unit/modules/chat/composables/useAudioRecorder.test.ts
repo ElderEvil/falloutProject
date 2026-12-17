@@ -116,6 +116,7 @@ describe('useAudioRecorder scope disposal', () => {
     class Disconnectable extends MediaRecorderStub {
       constructor(input: typeof stream) {
         super(input)
+        // oxlint-disable-next-line typescript/no-this-alias -- capturing the instance the composable constructs
         device = this
       }
     }
@@ -150,6 +151,7 @@ describe('useAudioRecorder scope disposal', () => {
 
   it('stops the acquired stream when the scope is disposed while permission is pending', async () => {
     let resolveMedia!: (value: unknown) => void
+    // oxlint-disable-next-line typescript/unbound-method -- the cast types the mock; it is not a detached call
     const getUserMedia = navigator.mediaDevices.getUserMedia as unknown as ReturnType<typeof vi.fn>
     getUserMedia.mockImplementation(
       () =>
@@ -191,7 +193,7 @@ describe('useAudioRecorder scope disposal', () => {
   })
   it('stops the acquired stream when the recorder cannot be constructed', async () => {
     MediaRecorderStub.failConstruct = true
-    const { scope, recorder } = setup()
+    const { recorder } = setup()
 
     await expect(recorder.startRecording()).rejects.toThrow('Failed to access microphone')
 
@@ -203,7 +205,7 @@ describe('useAudioRecorder scope disposal', () => {
 
   it('releases the recorder and the stream when start throws', async () => {
     MediaRecorderStub.failStart = true
-    const { scope, recorder } = setup()
+    const { recorder } = setup()
 
     await expect(recorder.startRecording()).rejects.toThrow('Failed to access microphone')
 
@@ -218,12 +220,13 @@ describe('useAudioRecorder scope disposal', () => {
   it('stops the second acquired stream when a retry fails after a completed recording', async () => {
     const secondTrackStop = vi.fn()
     const secondStream = { getTracks: () => [{ stop: secondTrackStop }] }
+    // oxlint-disable-next-line typescript/unbound-method -- the cast types the mock; it is not a detached call
     const getUserMedia = navigator.mediaDevices.getUserMedia as unknown as ReturnType<typeof vi.fn>
     getUserMedia
       .mockImplementationOnce(async () => stream)
       .mockImplementationOnce(async () => secondStream)
 
-    const { scope, recorder } = setup()
+    const { recorder } = setup()
 
     await recorder.startRecording()
     await recorder.stopRecording()

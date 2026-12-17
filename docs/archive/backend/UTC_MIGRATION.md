@@ -6,10 +6,10 @@ record. B4/B5 shipped in v3.0.0 (migration `4b3cbd7b15ff`, `UTCDateTime` on all 
 `utcnow`, SQLAlchemy 2.1 / SQLModel 0.0.48); local B6 evidence is in
 [B6_REHEARSAL.md](B6_REHEARSAL.md) and the production-clone rehearsal, including downgrade and
 re-upgrade against the pinned v2.295.1 image, is recorded in
-[the 3.0.0 runbook](../releases/3.0.0.md#4-production-clone-rehearsal).
+[the 3.0.0 runbook](../../releases/3.0.0.md#4-production-clone-rehearsal).
 Remaining: regenerate the Alembic fresh-install baseline after the schema settles.
 Status and follow-ups live in
-[the roadmap](../ROADMAP.md#platform-boundary-30-shipped-31-gated).
+[the roadmap](../../ROADMAP.md#platform-boundary-30-shipped-31-gated).
 
 ## Current schema
 
@@ -387,7 +387,7 @@ remain separate validation work before cutover. No subscription or delivery owne
    Include bounded lock/statement timeouts based on clone measurements. Do not roll old naive-clock
    workers together with aware-clock workers against the converted schema.
 4. Restore a production dump into isolated infrastructure using
-   [`scripts/restore-drill.sh`](../../scripts/restore-drill.sh). Verify old revision/image readiness,
+   [`scripts/restore-drill.sh`](../../../scripts/restore-drill.sh). Verify old revision/image readiness,
    record archive hash/size and image digests. Use `--keep` for a staged drill so the script retains
    its scratch containers/network; run the exact candidate image's migration only against that clone,
    then explicitly remove the retained infrastructure after verification.
@@ -405,7 +405,7 @@ remain separate validation work before cutover. No subscription or delivery owne
    `maintenance_mode=true` in the existing deployment workflow: stop API and worker/scheduler writers,
    verify no other Jobs/CLI/cron writers are active, and create the verified pre-migration dump after
    quiescence. Keep writers stopped if migration or verification fails. See
-   [deployment and recovery](../DEPLOYMENT.md#backup--restore) for the current workflow and restore drill.
+   [deployment and recovery](../../DEPLOYMENT.md#backup--restore) for the current workflow and restore drill.
 8. Migrate, validate revision/schema/instants, start the matching new API and worker, then check readiness,
    real gameplay deadlines and desktop/phone date displays before reopening play. Release notes need
    the reviewed breaking-change declaration; Semantic Release owns the version.

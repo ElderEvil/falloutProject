@@ -91,6 +91,7 @@ Older raids without a frozen rate award zero XP.
 | **Power gap** | Cannot raid a party more than 25 % weaker than yours | No seal-clubbing — raiding up is allowed |
 | **New-vault protection** | No raids on vaults younger than 24 h or under 10 dwellers | A first day is not a loot piñata |
 | **Target eligibility** | Real player vaults on the atlas; scenario and incident-disabled vaults excluded | Test surfaces never become targets |
+| **Abandoned vaults** | Owner last seen more than `game_loop.frozen_after_days` (7) before launch: the fight and its loot run as usual, the guards take no wounds and cannot die. Frozen into `defender_snapshot.abandoned`; the atlas labels the vault | An owner who cannot defend loses nothing they would come back to ([#1904](https://github.com/ElderEvil/falloutProject/issues/1904)) |
 
 **Radio Relay → Raids → Vault Defence** shows who would defend against a new raid.
 `GET /vaults/{id}/envoy/defence` checks vault access and uses the same selection and power
@@ -111,6 +112,7 @@ changes, or when the player chooses **Check again**. It never changes a raid in 
 
 **Rules in `raid_service`**
 - mode pairing check at launch;
+- a vault owned by the same account is never a target: atlas, launch and recon share the refusal;
 - shield, attacker cooldown, power gap and new-vault checks at launch, inside the vault lock;
 - settlement sets `shielded_until` on the defender;
 - standard-mode settlement floors wounds at 25 % and never calls `death_service`;

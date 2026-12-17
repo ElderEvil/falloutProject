@@ -66,11 +66,3 @@ async def apply_chat_happiness(
     )
 
     return new_happiness, vault_happiness
-
-
-def compute_neutral_delta() -> int:
-    """Return a neutral delta when happiness change cannot be computed.
-
-    Used as fallback when AI analysis fails or returns invalid data.
-    """
-    return 0

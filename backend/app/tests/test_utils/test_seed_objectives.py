@@ -81,34 +81,6 @@ async def test_seed_objectives_rollback_on_error(async_session: AsyncSession, tm
     assert len((await async_session.execute(select(Objective))).scalars().all()) == 0
 
 
-@pytest.mark.asyncio
-async def test_get_multi_complete_returns_only_complete_objectives(async_session: AsyncSession, tmp_path: Path) -> None:
-    objectives_dir = _dir(tmp_path)
-    food, wildcard = {"resource_type": "food"}, {"room_type": "*"}
-    _put(
-        objectives_dir,
-        "mixed.json",
-        [
-            _objective("Collect 100 food", "50 caps", objective_type="collect", target_entity=food, target_amount=100),
-            _objective("Incomplete 1", "10 caps"),
-            _objective("Assign 5 dwellers", "150 caps", objective_type="assign", target_amount=5),
-            _objective("Build 1 Room", "100 caps", objective_type="build", target_entity=wildcard, target_amount=1),
-            _objective("Build 3 Rooms", "1000 caps", objective_type="build", target_entity=wildcard, target_amount=3),
-        ],
-    )
-    assert await seed_objectives_from_json(async_session, objectives_dir=objectives_dir) == 5
-
-    complete_objectives = await objective_crud.get_multi_complete(async_session, skip=0, limit=10)
-    assert len(complete_objectives) == 3, (
-        f"Expected 3, got {len(complete_objectives)}: {[o.challenge for o in complete_objectives]}"
-    )
-    challenges = {obj.challenge for obj in complete_objectives}
-    assert challenges == {"Collect 100 food", "Assign 5 dwellers", "Build 3 Rooms"}
-    for obj in complete_objectives:
-        assert obj.objective_type is not None
-        assert obj.target_amount > 1
-
-
 def test_starter_seed_file_integrity() -> None:
     starter_file = DATA_DIR / "objectives" / "starter.json"
     assert starter_file.exists(), "starter.json must exist"

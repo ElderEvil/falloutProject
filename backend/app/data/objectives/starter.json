@@ -209,7 +209,7 @@
     },
     "target_amount": 1,
     "sequence": 15,
-    "description": "Build the Office for 1000 caps at population 18 to unlock quests. Equip your guaranteed rare weapon for a first mission; check available quest requirements and choose eligible crew.",
+    "description": "Build the Office for 1000 caps at population 18 to unlock quests. Equip your guaranteed rare weapon for a first mission; check available quest requirements and choose eligible crew. Short on caps? Sell stored items or destroy a room for a refund.",
     "template_key": "starter:build overseer's office#v3"
   },
   {

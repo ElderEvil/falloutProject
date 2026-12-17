@@ -50,6 +50,9 @@ const NOTIFICATION_SOUNDS = {
   location_cleared: 'locationCleared',
   location_ready: 'locationReady',
   world_event_completed: 'success',
+  world_event_started: 'notification',
+  overseer_elected: 'notification',
+  assembly_ruled: 'notification',
 } as const satisfies Record<components['schemas']['NotificationType'], SoundKey>
 
 /** Resolve a notification type to its bell cue, falling back to the generic alert. */
@@ -135,6 +138,8 @@ export function getNotificationRoute(notification: NotificationNavigationContext
     case 'pregnancy_detected':
     case 'radio_new_dweller':
     case 'map_registration_failed':
+    case 'overseer_elected':
+    case 'assembly_ruled':
       return dwellerId ? `${vaultPath}/dwellers/${dwellerId}` : `${vaultPath}/dwellers`
     case 'rush_succeeded':
     case 'rush_failed': {
@@ -160,6 +165,9 @@ export function getNotificationRoute(notification: NotificationNavigationContext
         ? `${vaultPath}/map?place=${encodeURIComponent(locationId)}`
         : `${vaultPath}/map`
     }
+    case 'world_event_started':
+    case 'world_event_completed':
+      return `${vaultPath}/world-event`
     case 'objectives_refreshed':
     case 'objective_completed':
     case 'achievement_unlocked':

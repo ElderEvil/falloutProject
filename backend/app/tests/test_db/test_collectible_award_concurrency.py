@@ -28,15 +28,16 @@ async def vault_with_dweller(
     *,
     prefix: str = "bobble",
     surname: str = "Finder",
-    password: str = "bobblepw123",  # ruff: ignore[hardcoded-password-default]
+    passphrase: str | None = None,
 ) -> tuple:
     number = random_vault_number()
     # The live-Postgres tests share one database across xdist workers and never
     # clean up users, so the identity must be unique by construction, not by luck.
     handle = f"{prefix}{number}-{uuid4().hex[:8]}"
+    passphrase = passphrase or f"pw-{uuid4().hex}"
     user = await user_crud.create(
         db_session=db,
-        obj_in=UserCreate(username=handle, email=f"{handle}@example.com", password=password),
+        obj_in=UserCreate(username=handle, email=f"{handle}@example.com", password=passphrase),
     )
     # Register immediately: `create` has already committed, so a failure further down must not
     # leave an orphan the teardown never learns about.

@@ -2,12 +2,12 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.ai_constants import AI_USAGE_CACHE_KEY, QUOTA_TRACKING_OPERATION
 from app.core.config import settings
@@ -63,9 +63,15 @@ class QuotaService:
         self,
         user_id: UUID,
         db_session: AsyncSession,
+        *,
+        lock: bool = True,
     ) -> QuotaCheckResult:
-        """Lock the user until the caller commits usage, then evaluate this month's quota."""
-        user = await user_crud.get_for_update(db_session, user_id)
+        """Evaluate this month's quota, by default locking the user until the caller commits usage.
+
+        ``lock=False`` is a plain read for callers that must not hold the row lock across a
+        slow external call; they lock when they record usage.
+        """
+        user = await (user_crud.get_for_update if lock else user_crud.get)(db_session, user_id)
 
         user = ensure_found(user, User, user_id)
 
@@ -82,7 +88,7 @@ class QuotaService:
         quota_limit = user.monthly_token_limit if user.monthly_token_limit is not None else DEFAULT_QUOTA_LIMIT
 
         now = utcnow()
-        current_month_start = datetime(now.year, now.month, 1)
+        current_month_start = datetime(now.year, now.month, 1, tzinfo=UTC)
 
         quota_used = await llm_interaction_crud.total_tokens_since(db_session, user_id, current_month_start)
 

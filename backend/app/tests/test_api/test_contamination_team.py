@@ -102,7 +102,7 @@ async def test_set_place_requires_vault_ownership(
         json={"active": True},
         headers=normal_user_token_headers,
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 async def _equip_catalog_outfit(async_session: AsyncSession, dweller_id, name: str, storage_id) -> None:

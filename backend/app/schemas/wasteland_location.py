@@ -126,6 +126,10 @@ class WastelandLocationWithDwellers(WastelandLocationRead):
     dwellers: list[DwellerRef]
     is_unlocked: bool = False
     dispatch_in_progress: bool = False
+    #: This vault discovered the place before any other (issue 1908).
+    found_first: bool = False
+    #: The vault number that discovered it first, when that was another vault.
+    first_found_by: int | None = None
 
 
 class VaultMarkerRead(SQLModel):
@@ -153,6 +157,8 @@ class PlayerVaultMarkerRead(SQLModel):
     raid_blocked_reason: str | None = None
     #: "standard" or "survival": the raid sheet words its warning from this.
     vault_mode: str = "standard"
+    #: The overseer is gone past the tick freeze: a raid here wounds no one (issue 1904).
+    abandoned: bool = False
 
 
 class DiscoveryRoutePoint(SQLModel):
@@ -213,6 +219,8 @@ class VaultMapResponse(SQLModel):
     vault_markers: list[VaultMarkerRead]
     player_vaults: list[PlayerVaultMarkerRead] = []
     discovery_routes: list[DiscoveryRouteRead] = []
+    #: Fog of war: row-major tiles of the world grid, "1" explored, "0" not (issue: one mask for map and routing).
+    explored: str = ""
     place_groups: list[PlaceGroupRead] = []
     expedition_sites: list[ExpeditionSiteMarkerRead] = []
     collectible_sets: list[CollectibleSetProgressRead] = []

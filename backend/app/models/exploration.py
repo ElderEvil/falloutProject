@@ -1,5 +1,6 @@
 """Exploration models for wasteland expeditions."""
 
+import itertools
 import math
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -11,9 +12,9 @@ from sqlmodel import Field, SQLModel
 
 from app.core.enums import ExpeditionRunStatus, ExplorationPurpose, ExplorationStatus
 from app.models.base import BaseUUIDModel, TimeStampMixin
-from app.utils import exploration_carry
+from app.utils import exploration_carry, road_routes, world_terrain
 from app.utils.serialize import serialize_naive_utc_datetime
-from app.utils.time import as_utc, utcnow
+from app.utils.time import utcnow
 from app.utils.types import UTCDateTime
 
 # The trip home takes half the time the dweller spent exploring.
@@ -51,6 +52,9 @@ class ExplorationBase(SQLModel):
     pos_x: float | None = Field(default=None, description="Authoritative position, registry x")
     pos_y: float | None = Field(default=None, description="Authoritative position, registry y")
     trail: list[dict] = Field(default_factory=list, sa_column=sa.Column(JSONB))
+    # The current leg's planned path over found roads, [[x, y, hours from the leg's start], ...] in registry
+    # space (app.utils.road_routes). NULL walks the straight heading, as every run did before routing.
+    route: list[list[float]] | None = Field(default=None, sa_column=sa.Column(JSONB, nullable=True))
     position_as_of: datetime | None = Field(
         sa_type=UTCDateTime, default=None, description="Last processed movement timestamp"
     )
@@ -215,19 +219,39 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
             return 0.0
         return math.dist((origin_x, origin_y), (pos_x, pos_y))
 
+    def is_redirected(self) -> bool:
+        """True once the run was turned toward a map point mid-journey (issue 1840)."""
+        return any(step.get("redirect") for step in self.trail)
+
+    def aim_home(self) -> None:
+        """Turn the run for home: a redirected run walks straight back, a routed one retraces its route."""
+        origin_x, origin_y, pos_x, pos_y = self.origin_x, self.origin_y, self.pos_x, self.pos_y
+        if origin_x is None or origin_y is None or pos_x is None or pos_y is None:
+            return
+        if self.is_redirected():
+            self.heading_degrees = world_terrain.heading_to((origin_x, origin_y), (pos_x, pos_y))
+            self.route = None
+        elif self.route:
+            self.route = road_routes.back(self.route, road_routes.hours_at(self.route, (pos_x, pos_y)))
+
+    def return_hours(self) -> float:
+        """How long the walk home takes from where the run stands (call after aim_home)."""
+        from app.core.game_config import game_config
+
+        if self.route:
+            return self.route[-1][2]
+        return self._spatial_traveled() * game_config.exploration.dispatch.travel_hours_per_unit
+
     def start_return(self, *, recalled: bool = False) -> None:
         """Begin the trip home, lasting half the time spent exploring."""
         now = utcnow()
         exploring_seconds = self.exploring_seconds()
         self.return_started_at = now
         if self.heading_degrees is not None:
+            self.aim_home()
             # Spatial runs retrace the traveled path at the same speed: the return leg lasts as long as the outbound
             # phase, not the old half rule.
-            from app.core.game_config import game_config
-
-            self.return_completes_at = now + timedelta(
-                hours=self._spatial_traveled() * game_config.exploration.dispatch.travel_hours_per_unit
-            )
+            self.return_completes_at = now + timedelta(hours=self.return_hours())
         else:
             self.return_completes_at = now + timedelta(seconds=int(exploring_seconds * RETURN_LEG_FRACTION))
         self.recalled_early = recalled
@@ -253,6 +277,15 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
         if self.origin_x is None or self.origin_y is None:
             return self.total_distance
         origin = (self.origin_x, self.origin_y)
+        points = [(float(step["x"]), float(step["y"])) for step in self.trail if "x" in step and "y" in step]
+        redirected = self.is_redirected()
+        if redirected or self.route:
+            # A redirected run doglegs out and walks straight home; a routed one bends along roads and retraces
+            # them home: measure the path, not the reach.
+            walked = sum(itertools.starmap(math.dist, itertools.pairwise([origin, *points])))
+            if self.return_started_at is not None and points:
+                walked += math.dist(points[-1], origin) if redirected else walked
+            return max(self.total_distance, round(walked))
         farthest = max(
             (
                 math.dist(origin, (float(step["x"]), float(step["y"])))
@@ -273,18 +306,6 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
         # Settle the distance here, with the rest of the terminal outcome: the report is built from
         # it, and a spatial run would otherwise arrive home claiming 0 miles.
         self.total_distance = self.journey_distance()
-
-    def should_generate_event(self, last_event_time: datetime | None = None) -> bool:
-        """Check if a new event should be generated (every ~10 minutes)."""
-        if not self.is_active():
-            return False
-
-        if not last_event_time:
-            # First event should happen after 5-10 minutes
-            return self.elapsed_time_seconds() >= 300
-
-        time_since_last_event = (as_utc(utcnow()) - as_utc(last_event_time)).total_seconds()
-        return time_since_last_event >= 600  # 10 minutes
 
     def complete(self) -> None:
         """Mark exploration as completed."""

@@ -27,9 +27,11 @@ from app.schemas.exploration import (
     ExplorationProgress,
     ExplorationRead,
     ExplorationReadShort,
+    ExplorationRedirectRequest,
     ExplorationSendRequest,
     HeadingSuggestion,
     PendingOverflowRead,
+    RoutePreview,
 )
 from app.schemas.overflow import OverflowActionRequest, OverflowActionResponse
 from app.services.exploration.expedition import expedition_service
@@ -109,6 +111,19 @@ async def suggest_heading(
     await get_user_vault_or_403(vault_id, user, db_session)
     heading = await exploration_service.suggest_heading(db_session, vault_id, duration=duration, seed=seed)
     return HeadingSuggestion(heading_degrees=heading)
+
+
+@router.get("/route-preview", response_model=RoutePreview)
+async def preview_route(
+    vault_id: Annotated[UUID, Query()],
+    location_id: Annotated[UUID, Query()],
+    user: CurrentActiveUser,
+    db_session: DBSession,
+    exploration_id: Annotated[UUID | None, Query()] = None,
+) -> RoutePreview:
+    """The way a dispatch (or, with exploration_id, a redirect) to a known place would go, and its hours."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await exploration_service.preview_route(db_session, vault_id, location_id, exploration_id)
 
 
 @router.get("/vault/{vault_id}", response_model=list[ExplorationReadShort])
@@ -206,6 +221,25 @@ async def recall_dweller(
     return ExplorationCompleteResponse(
         exploration=exploration,
         rewards_summary=rewards.model_dump() if rewards else None,
+    )
+
+
+@router.post("/{exploration_id}/redirect", response_model=ExplorationRead)
+async def redirect_dweller(
+    exploration_id: UUID,
+    request: ExplorationRedirectRequest,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> Exploration:
+    """Steer a solo explorer under way toward a known clearable map point, or a roamer onto a new heading.
+
+    Raises:
+        ResourceNotFoundException: If the exploration or the location is unknown to this vault.
+        ValidationException: If the run cannot be steered, or the point cannot be cleared now.
+    """
+    await verify_exploration_access(exploration_id, user, db_session)
+    return await exploration_service.redirect(
+        db_session, exploration_id, location_id=request.location_id, heading_degrees=request.heading_degrees
     )
 
 

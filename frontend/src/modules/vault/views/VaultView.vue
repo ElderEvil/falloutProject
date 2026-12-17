@@ -17,7 +17,6 @@ import { Button } from '@/core/components/ui/button'
 import BuildModeButton from '@/core/components/common/BuildModeButton.vue'
 import RoomMenu from '@/modules/rooms/components/RoomMenu.vue'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
-import GuestPass from '../components/GuestPass.vue'
 import RaidTravelBanner from '@/modules/envoy/components/RaidTravelBanner.vue'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import WorldEventBanner from '@/modules/world-event/components/WorldEventBanner.vue'
@@ -414,11 +413,6 @@ const retryLoad = () => {
             <WastelandPanel />
           </div>
 
-          <GuestPass
-            v-if="vaultId && !buildModeActive"
-            :key="`${vaultId}-${authStore.sessionGeneration}`"
-            :vault-id="vaultId"
-          />
           <!-- Room Grid -->
           <div class="relative w-full" :class="{ 'build-mode-grid': buildModeActive }">
             <RoomGrid

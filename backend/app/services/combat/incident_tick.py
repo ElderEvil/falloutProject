@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,6 +14,7 @@ from app.crud import game_state_crud
 from app.crud.incident import incident_crud
 from app.crud.room import room as room_crud
 from app.crud.vault import vault as vault_crud
+from app.models.game_state import USER_ONLINE_TIMEOUT_SECONDS
 from app.services.combat import incident_spawning
 from app.services.notification_service import notification_service
 from app.utils.exceptions import ResourceNotFoundException
@@ -156,8 +158,9 @@ async def process_all_vaults_incidents(
             return {"vaults": 0, "spawned": 0, "resolved": 0}
 
         try:
-            vaults = await vault_crud.get_active_ordered(db_session)
-            vault_ids = [vault.id for vault in vaults]
+            # Offline and paused vaults return before any work, so skip them in the query.
+            active_since = utcnow() - timedelta(seconds=USER_ONLINE_TIMEOUT_SECONDS)
+            vault_ids = await vault_crud.get_ids_with_live_player(db_session, active_since)
 
             totals = {"vaults": len(vault_ids), "spawned": 0, "resolved": 0}
             for vault_id in vault_ids:

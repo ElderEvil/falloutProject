@@ -12,6 +12,7 @@ from pathlib import Path
 from app.core.enums import SPECIAL_STATS, ExpeditionSceneId
 from app.schemas.expedition import EnemySpec, ExpeditionSiteList, SiteDefinition, TriviaRaider
 from app.schemas.exploration_event import EnemySchema
+from app.schemas.world_event import WorldWeek
 from app.services.combat import incident_math
 from app.utils.exceptions import ValidationException
 
@@ -244,6 +245,13 @@ def load_themes() -> list[dict]:
 
     with themes_file.open() as f:
         return json.load(f)
+
+
+@lru_cache(maxsize=1)
+def load_world_weeks() -> dict[str, WorldWeek]:
+    """The "Week of ..." world-event rotation, keyed by week key; validated so a typo fails at load."""
+    with (VAULT_DIR / "world_weeks.json").open() as f:
+        return {week.key: week for week in map(WorldWeek.model_validate, json.load(f))}
 
 
 @lru_cache(maxsize=1)

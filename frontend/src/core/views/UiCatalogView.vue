@@ -94,10 +94,9 @@ const setSlider = (value: number[] | undefined) => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-6xl px-6 py-8">
-    <h1 class="text-3xl font-bold terminal-glow text-theme-primary">UI Catalog</h1>
-    <p class="mt-2 text-sm text-theme-primary/60">
-      Dev-only regression catalog for the shadcn-vue primitives in
+  <div>
+    <p class="text-sm text-theme-primary/60">
+      Regression catalog for the shadcn-vue primitives in
       <code class="text-theme-primary">@/core/components/ui</code>, captured by the Playwright
       visual net.
     </p>

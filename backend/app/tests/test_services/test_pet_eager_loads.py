@@ -183,15 +183,6 @@ async def test_quest_eligible_applies_pet_stat(async_session: AsyncSession, vaul
     assert effective_stat(eligible[0], "strength") == 7
 
 
-async def test_quest_team_dwellers_apply_pet_combat_power(
-    async_session: AsyncSession, vault: Vault, fighter: Dweller
-) -> None:
-    team = await _team(async_session, fighter, quest_id=uuid4())
-    party = await crud.team_crud.get_quest_team_dwellers(async_session, team.quest_id, vault.id)
-    assert len(party) == 1
-    assert effective_stat(party[0], "strength") == 7
-
-
 async def test_exploration_team_dwellers_apply_pet_combat_power(
     async_session: AsyncSession, vault: Vault, fighter: Dweller
 ) -> None:
@@ -210,20 +201,6 @@ async def test_deleted_list_applies_pet_max_health(
     await async_session.commit()
     loaded = (await crud.dweller.get_deleted_by_vault(async_session, vault.id))[0]
     assert loaded.effective_max_health == WAREHOUSE
-
-
-async def test_tradable_list_applies_pet_max_health(
-    async_session: AsyncSession, vault: Vault, dweller: Dweller, wounded
-) -> None:
-    dweller.is_deleted = True
-    async_session.add(dweller)
-    await async_session.commit()
-    loaded = (await crud.dweller.get_tradable(async_session, vault_id=vault.id))[0]
-    assert loaded.effective_max_health == WAREHOUSE
-
-
-async def test_count_living_with_effective_stat_includes_pet(async_session: AsyncSession, vault: Vault, strong) -> None:
-    assert await crud.dweller.count_living_with_effective_stat(async_session, vault.id, "strength", 7) == 1
 
 
 async def test_resource_tick_applies_pet_stat(async_session: AsyncSession, vault: Vault, strong) -> None:

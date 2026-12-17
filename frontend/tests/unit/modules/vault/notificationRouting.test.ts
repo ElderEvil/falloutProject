@@ -61,6 +61,11 @@ describe('getNotificationRoute', () => {
       '/vault/vault-1/map',
     ],
     [
+      'the world week for its start and its payout',
+      { notification_type: 'world_event_started' },
+      '/vault/vault-1/world-event',
+    ],
+    [
       'the map place deep link for a ready location',
       { notification_type: 'location_ready', meta_data: { location_id: 'loc-1' } },
       '/vault/vault-1/map?place=loc-1',

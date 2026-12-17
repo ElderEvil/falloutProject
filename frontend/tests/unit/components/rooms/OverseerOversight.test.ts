@@ -101,6 +101,73 @@ describe('OverseerOversight', () => {
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('chair is vacant'))
   })
 
+  it('shows Vault 99’s election instead of a recall', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-17T12:00:00Z') })
+    try {
+      getBoard.mockResolvedValue({
+        ...board(true, []),
+        election: {
+          held_at: '2026-12-17T06:00:00Z',
+          next_election_at: '2026-12-18T06:00:00Z',
+          voters: 7,
+          tally: [
+            { name: 'Nora', votes: 4 },
+            { name: 'Alice', votes: 3 },
+          ],
+        },
+      })
+      const wrapper = mountPanel()
+      await flushPromises()
+
+      expect(wrapper.find('.overseer-label').text()).toBe('OVERSIGHT · Nora · elected · 2 cases')
+      expect(wrapper.find('.overseer-recall').exists()).toBe(false)
+      expect(wrapper.find('.election-clock').text()).toContain('Next election in 18h 0m')
+      expect(wrapper.find('.election-tally').text()).toBe('Last vote: Nora 4 · Alice 3 · 7 voters')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits for the Office before Vault 99’s first vote', async () => {
+    getBoard.mockResolvedValue({
+      ...board(false, []),
+      election: { held_at: null, next_election_at: null, voters: 0, tally: [] },
+    })
+    const wrapper = mountPanel()
+    await flushPromises()
+
+    expect(wrapper.find('.election-clock').text()).toContain('First election once')
+    expect(wrapper.find('.election-tally').exists()).toBe(false)
+  })
+
+  it('shows Vault 66’s assembly with no seat to recall', async () => {
+    getBoard.mockResolvedValue({
+      ...board(false, []),
+      capacity: 2,
+      assembly: {
+        held_at: '2026-12-17T06:00:00Z',
+        next_session_at: null,
+        voters: 5,
+        ruling: 'reconcile',
+        case: 'Ada Vance and Bea Cole',
+        separate: 2,
+        reconcile: 3,
+        unaffordable: false,
+      },
+    })
+    const wrapper = mountPanel()
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-label').text()).toBe('OVERSIGHT · assembly · 2 cases')
+    expect(wrapper.find('.overseer-recall').exists()).toBe(false)
+    expect(wrapper.find('.election-clock').text()).toBe(
+      'Residents rule by assembly · The assembly meets when a petition is open'
+    )
+    expect(wrapper.find('.election-tally').text()).toBe(
+      'Last session: reconciled Ada Vance and Bea Cole, 3–2 · 5 voters'
+    )
+  })
+
   it('offers a retry in place when the board read fails', async () => {
     getBoard.mockRejectedValueOnce(new Error('board unavailable'))
     const wrapper = mountPanel()

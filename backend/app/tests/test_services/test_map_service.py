@@ -483,3 +483,43 @@ async def test_expedition_site_offers_union_across_journeys(async_session, vault
     assert {"red_rocket", "super_duper_mart"} <= set(by_id)
     assert by_id["red_rocket"].exploration_id is not None
     assert by_id["red_rocket"].exploration_id != by_id["super_duper_mart"].exploration_id
+
+
+async def test_the_map_credits_the_first_vault_to_find_a_shared_place(
+    async_session: AsyncSession, vault: Vault, user_with_vault: tuple
+) -> None:
+    """Issue 1908: the earliest explorer discovery wins; bio rows are not discoveries."""
+    _, rival = user_with_vault
+    place = WorldLocation(
+        name="Shared Crater",
+        normalized_name="shared crater",
+        kind=PlaceKindEnum.PLACE,
+        source="discovery",
+        coord_x=40.0,
+        coord_y=40.0,
+    )
+    async_session.add(place)
+    await async_session.flush()
+    earlier = utcnow() - timedelta(days=3)
+    async_session.add_all(
+        [
+            # The rival "knew" it from a recruit's bio first; that is not a find.
+            VaultLocationState(
+                vault_id=rival.id, location_id=place.id, type=LocationTypeEnum.ORIGIN, created_at=earlier
+            ),
+            VaultLocationState(
+                vault_id=vault.id,
+                location_id=place.id,
+                type=LocationTypeEnum.DISCOVERY,
+                created_at=earlier + timedelta(days=1),
+            ),
+        ]
+    )
+    await async_session.commit()
+
+    def credit(atlas):
+        marker = next(loc for loc in atlas.locations if loc.id == place.id)
+        return marker.found_first, marker.first_found_by
+
+    assert credit(await reads.get_vault_map(async_session, vault)) == (True, None)
+    assert credit(await reads.get_vault_map(async_session, rival)) == (False, vault.number)

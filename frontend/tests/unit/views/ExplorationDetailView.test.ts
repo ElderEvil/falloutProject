@@ -214,7 +214,7 @@ describe('ExplorationDetailView', () => {
       ],
     })
 
-    router.push('/vault/test-vault/exploration/expl-1')
+    await router.push('/vault/test-vault/exploration/expl-1')
     await router.isReady()
   })
 

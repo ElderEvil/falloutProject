@@ -27,3 +27,16 @@ async def test_tick_publishes_sse_once_per_vault_and_never_when_paused(async_ses
         result = await game_loop_service.process_vault_tick(async_session, vault.id)
         assert result["status"] == "paused"
         mock_publish.assert_not_called()
+
+
+async def test_tick_publishes_only_after_its_commit(async_session, vault):
+    """A client refetching on the SSE event must read committed tick state, never pre-commit."""
+    await game_loop_service.process_vault_tick(async_session, vault.id)
+    open_at_publish: list[bool] = []
+
+    with patch.object(
+        sse_manager, "publish", side_effect=lambda *_a: open_at_publish.append(async_session.in_transaction())
+    ):
+        await game_loop_service.process_vault_tick(async_session, vault.id)
+
+    assert open_at_publish == [False]

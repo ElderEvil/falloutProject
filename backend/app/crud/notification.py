@@ -170,6 +170,25 @@ class CRUDNotification(CRUDBase[Notification, NotificationCreate, NotificationUp
         await db.commit()
         return cast("CursorResult", result).rowcount or 0
 
+    async def get_latest_unread_for_update(
+        self, db: AsyncSession, user_id: UUID, vault_id: UUID, notification_type: NotificationType
+    ) -> Notification | None:
+        """The newest visible unread row of one type in one vault, locked for folding into its successor."""
+        result = await db.execute(  # ty: ignore[deprecated] -- Compatible with tick/test SQLAlchemy sessions.
+            select(Notification)
+            .where(
+                Notification.user_id == user_id,
+                Notification.vault_id == vault_id,
+                Notification.notification_type == notification_type,
+                ~col(Notification.is_read),
+                ~col(Notification.is_dismissed),
+            )
+            .order_by(col(Notification.created_at).desc())
+            .limit(1)
+            .with_for_update()
+        )
+        return result.scalars().first()
+
     async def dismiss(
         self, db: AsyncSession, notification_id: UUID, user_id: UUID, *, commit: bool = True
     ) -> Notification | None:

@@ -8,6 +8,7 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { apiGet } from '@/core/utils/api'
+import { useDevQuery } from '@/core/views/dev/useDevQuery'
 import { useLocalStorage } from '@vueuse/core'
 import { CREATURE_ASSETS } from '@/core/utils/creatureAssets'
 
@@ -29,7 +30,8 @@ const dwellers = ref<DwellerTemplate[]>([])
 const junks = ref<Junk[]>([])
 const failedUrls = ref<Set<string>>(new Set())
 const search = ref('')
-const activeTab = ref('creatures')
+const TABS = ['creatures', 'raiders', 'weapons', 'outfits', 'dwellers', 'pets', 'junk'] as const
+const activeTab = useDevQuery('tab', TABS, 'creatures')
 const loadError = ref('')
 const token = useLocalStorage<string | null>('token', null)
 
@@ -216,7 +218,7 @@ const missingCount = computed(
 )
 
 function setActiveTab(value: unknown) {
-  activeTab.value = String(value)
+  activeTab.value = TABS.find((tab) => tab === value) ?? 'creatures'
 }
 
 onMounted(async () => {
@@ -239,9 +241,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-7xl px-6 py-8">
-    <h1 class="terminal-glow text-2xl font-bold">Asset gallery <span class="flicker">▮</span></h1>
-    <p class="mt-1 text-sm opacity-70">
+  <div>
+    <p class="text-sm opacity-70">
       {{ weapons.length }} weapons · {{ outfits.length }} outfits · {{ dwellers.length }} dweller
       templates · {{ junks.length }} junk · {{ creatures.length }} creatures ·
       {{ raiders.length }} raider sprites · {{ missingCount }} missing images

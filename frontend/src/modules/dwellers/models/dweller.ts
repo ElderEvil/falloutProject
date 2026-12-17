@@ -82,19 +82,35 @@ export const DWELLER_PORTRAIT_SCALE: Record<DwellerBodySize, number> = {
   large: 1.18,
 }
 
-export function getDwellerBodySize(dweller: {
+interface DwellerBuild {
   age_group?: string | null
-  visual_attributes?: { race?: string | null } | null
-}): DwellerBodySize {
+  visual_attributes?: {
+    race?: string | null
+    state_of_being?: string | null
+    height?: string | null
+  } | null
+}
+
+export function getDwellerBodySize(dweller: DwellerBuild): DwellerBodySize {
   if (dweller.visual_attributes?.race === 'super_mutant') return 'large'
   if (dweller.age_group === 'child' || dweller.age_group === 'teen') return 'small'
   return 'medium'
 }
 
-export function getDwellerPortraitScale(dweller: {
-  age_group?: string | null
-  visual_attributes?: { race?: string | null } | null
-}): number {
+// Standing height, independent of the crop/zoom used in portrait cards.
+export function getDwellerFigureScale(dweller: DwellerBuild): number {
+  const { race, state_of_being, height } = dweller.visual_attributes ?? {}
+  let scale = 1
+  if (race === 'super_mutant') {
+    scale = state_of_being === 'mild' ? 1.1 : state_of_being === 'behemoth' ? 1.3 : 1.18
+  } else if (!race || race === 'human') {
+    if (dweller.age_group === 'child') scale = 0.6
+    if (dweller.age_group === 'teen') scale = 0.85
+  }
+  return scale * (height === 'tall' ? 1.04 : height === 'short' ? 0.96 : 1)
+}
+
+export function getDwellerPortraitScale(dweller: DwellerBuild): number {
   return DWELLER_PORTRAIT_SCALE[getDwellerBodySize(dweller)]
 }
 
@@ -249,8 +265,6 @@ export interface MapPlaceLink {
   locationId: string
 }
 
-// Death system types
-export type DeathCause = components['schemas']['DeathCauseEnum']
 export type DwellerDead = components['schemas']['DwellerDeadRead']
 export type DwellerReviveResponse = components['schemas']['DwellerReviveResponse']
 export type RevivalCostResponse = components['schemas']['RevivalCostResponse']
@@ -541,8 +555,8 @@ export const STATUS_CONFIG_MAP: Record<string, StatusConfig> = {
 
 /** Get status config, defaulting to unknown */
 export function getStatusConfig(status: string | null | undefined): StatusConfig {
-  if (!status) return STATUS_CONFIG_MAP.unknown!
-  return STATUS_CONFIG_MAP[status] ?? STATUS_CONFIG_MAP.unknown!
+  if (!status) return STATUS_CONFIG_MAP.unknown
+  return STATUS_CONFIG_MAP[status] ?? STATUS_CONFIG_MAP.unknown
 }
 
 export type HappinessLevel = 'high' | 'medium' | 'low' | 'critical'
@@ -602,20 +616,25 @@ export function isApprentice(
 }
 
 /**
- * Stable room roster order: regular workers first, apprentice slots last.
- * RoomPreviewSection and the room-grid avatars must both use this so the
- * same dwellers appear in the same order everywhere.
+ * Room roster order: regular workers first, apprentices last; each by level (highest first),
+ * then first name, then id. The roster arrives in whatever order the Dwellers page last sorted
+ * it, so the room card and the room detail sort here, never by arrival.
  */
-export function orderRoomDwellers<T extends { apprentice_stat?: string | null }>(
-  dwellers: readonly T[]
-): T[] {
-  const workers: T[] = []
-  const apprentices: T[] = []
-  for (const dweller of dwellers) {
-    if (isApprentice(dweller)) apprentices.push(dweller)
-    else workers.push(dweller)
-  }
-  return [...workers, ...apprentices]
+export function orderRoomDwellers<
+  T extends {
+    id: string
+    apprentice_stat?: string | null
+    level?: number | null
+    first_name?: string | null
+  },
+>(dwellers: readonly T[]): T[] {
+  return [...dwellers].sort(
+    (a, b) =>
+      Number(isApprentice(a)) - Number(isApprentice(b)) ||
+      (b.level ?? 0) - (a.level ?? 0) ||
+      (a.first_name ?? '').localeCompare(b.first_name ?? '') ||
+      a.id.localeCompare(b.id)
+  )
 }
 
 /**

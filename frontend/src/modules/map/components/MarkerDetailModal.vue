@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatPower, getClearanceOutlook, sumCombatPower } from '../utils/clearanceOutlook'
+import { getClearanceOutlook, sumCombatPower } from '../utils/clearanceOutlook'
 import { riskLabel } from '../utils/dangerStyle'
 import { computed, nextTick, useId, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -22,6 +22,7 @@ import type {
 import { useMapStore } from '../stores/map'
 import { isHintLocation, isKnownLocation } from '../utils/visibility'
 import { markerTypeMeta } from '../models/markerTypeMeta'
+import PartyOutlook from './PartyOutlook.vue'
 
 interface Props {
   modelValue: boolean
@@ -36,6 +37,10 @@ interface Props {
   maxRadaways?: number
   /** True while the vault/dweller data feeding the Send-team section loads. */
   suppliesLoading?: boolean
+  /** Explorers out on a free roam, who can be turned toward this point (issue 1840). */
+  roamers?: { explorationId: string; name: string }[]
+  /** How long a dispatch from the vault takes, and whether it follows a road; null while unknown. */
+  travel?: { hours: number; on_road: boolean } | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -45,6 +50,8 @@ const props = withDefaults(defineProps<Props>(), {
   maxStimpaks: 0,
   maxRadaways: 0,
   suppliesLoading: false,
+  roamers: () => [],
+  travel: null,
 })
 
 const emit = defineEmits<{
@@ -61,6 +68,8 @@ const emit = defineEmits<{
       purpose: 'clear' | 'trade'
     }
   ): void
+  /** Turn this roaming explorer toward the point; the map routes it to the redirect service. */
+  (e: 'redirect', explorationId: string): void
 }>()
 
 const router = useRouter()
@@ -110,6 +119,13 @@ const description = computed(() => {
   if (props.vaultMarker) return props.vaultMarker.description
   if (props.site) return props.site.flavor
   return ''
+})
+
+// Shared-map credit (issue 1908): the earliest explorer discovery among live vaults.
+const firstFind = computed(() => {
+  if (props.location?.found_first) return 'You found it first'
+  const number = props.location?.first_found_by
+  return number == null ? null : `First found by Vault ${String(number).padStart(3, '0')}`
 })
 
 const recordStatus = computed(() => {
@@ -179,7 +195,7 @@ const reclearCountdown = computed(() =>
 const lootTableLabel = computed(() => clearState.value?.loot_table ?? '')
 const missingPiece = computed(() => {
   const site = props.location
-  if (!site || !isKnownLocation(site)) return
+  if (!site || !isKnownLocation(site)) return null
   return mapStore.collectibleSets
     .flatMap((set) => set.items ?? [])
     .find((item) => !item.found && item.location_id === site.id)
@@ -295,6 +311,16 @@ const minParty = computed(() => {
   const value = clearState.value?.min_party
   return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? value : null
 })
+// A redirect sends one dweller, so only a soloable clear offers it.
+const redirectable = computed(
+  () =>
+    actionable.value &&
+    isClearable.value &&
+    !isTrade.value &&
+    !isSalvage.value &&
+    (minParty.value ?? 1) <= 1 &&
+    props.roamers.length > 0
+)
 const requiredPower = computed(() => {
   const value = clearState.value?.required_power
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -359,20 +385,6 @@ const outlookMessage = computed(() => {
       return ''
   }
 })
-const outlookBadgeClass = computed(() => {
-  switch (outlookBand.value) {
-    case 'clean':
-      return 'border-theme-primary bg-theme-primary/10 text-theme-primary'
-    case 'costly':
-      return 'border-warning/60 bg-warning/10 text-warning'
-    case 'repelled':
-    case 'blocked':
-      return 'border-destructive/60 bg-destructive/10 text-destructive'
-    default:
-      return ''
-  }
-})
-
 watch(
   () => props.modelValue,
   (open) => {
@@ -671,43 +683,25 @@ function dwellerDisplayName(first: string, last: string | null) {
               {{ minParty }} required
             </span>
           </div>
+          <p v-if="travel" class="flex items-center gap-1.5 text-xs text-theme-primary/65">
+            <Icon :icon="travel.on_road ? 'mdi:road-variant' : 'mdi:walk'" class="h-3.5 w-3.5" />
+            {{ travel.hours }} h to get there{{ travel.on_road ? ', by road' : '' }}
+          </p>
           <PartySlots
             :selected-dwellers="selectedDwellers"
             :selected-count="selectedDwellerIds.length"
             :max-party-size="partyCap"
             @remove="toggleDweller"
           />
-          <section v-if="showOutlook" class="rounded border border-theme-primary/20 bg-surface p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
-                CLEARANCE OUTLOOK
-              </p>
-              <Badge :class="outlookBadgeClass">{{ outlookBand?.toUpperCase() }}</Badge>
-            </div>
-            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-theme-primary/80">
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:sword-cross" class="size-4" />
-                Estimated power {{ partyPower === null ? '—' : formatPower(partyPower) }}
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:shield-alert" class="size-4" />
-                Required {{ requiredPower === null ? '—' : formatPower(requiredPower) }}
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:shield-check" class="size-4" />
-                Clean at {{ completePower === null ? '—' : formatPower(completePower) }}
-              </span>
-            </div>
-            <p
-              class="mt-2 text-sm leading-6 text-theme-primary/80"
-              :class="{ 'sr-only': !outlookMessage }"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {{ outlookBand?.toUpperCase() }}{{ outlookMessage ? ` — ${outlookMessage}` : '' }}
-            </p>
-          </section>
+          <PartyOutlook
+            v-if="showOutlook"
+            title="CLEARANCE OUTLOOK"
+            :band="outlookBand"
+            :message="outlookMessage"
+            :party-power="partyPower"
+            :required-power="requiredPower"
+            :complete-power="completePower"
+          />
           <AvailableDwellers
             :dwellers="dwellers"
             :selected-ids="selectedDwellerIds"
@@ -728,6 +722,24 @@ function dwellerDisplayName(first: string, last: string | null) {
             @update:stimpaks="setStimpaks"
             @update:radaways="setRadaways"
           />
+        </section>
+
+        <section v-if="redirectable" class="space-y-2 border-t border-theme-primary/20 pt-4">
+          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
+            REDIRECT AN EXPLORER
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="roamer in roamers"
+              :key="roamer.explorationId"
+              variant="secondary"
+              size="sm"
+              @click="emit('redirect', roamer.explorationId)"
+            >
+              <Icon icon="mdi:directions-fork" class="h-4 w-4" />
+              Send {{ roamer.name }} here
+            </Button>
+          </div>
         </section>
 
         <!-- Dossier: rewards, site notes, and known dwellers. -->
@@ -767,6 +779,10 @@ function dwellerDisplayName(first: string, last: string | null) {
         <section class="border-l-2 border-theme-primary/50 bg-surface p-4">
           <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">SITE NOTES</p>
           <p class="mt-2 text-sm leading-6 text-theme-primary/85">{{ description }}</p>
+          <p v-if="firstFind" class="mt-2 flex items-center gap-1.5 text-xs text-theme-primary/70">
+            <Icon icon="mdi:flag-checkered" class="h-3.5 w-3.5" />
+            {{ firstFind }}
+          </p>
           <p
             v-if="isVaultMarker"
             class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"

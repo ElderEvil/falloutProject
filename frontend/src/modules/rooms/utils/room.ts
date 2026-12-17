@@ -13,6 +13,25 @@ export function getTrainingRoomCapacity(room: Pick<Room, 'size' | 'size_min'>): 
 }
 
 /**
+ * Whether any room can take one more worker. Elevators hold no one, and an apprentice
+ * does not take a worker slot. Needs the whole roster: a filtered page under-counts.
+ */
+export function hasFreeWorkerSlot(
+  rooms: Pick<Room, 'id' | 'name' | 'size' | 'size_min'>[],
+  dwellers: { room_id?: string | null; apprentice_stat?: string | null }[]
+): boolean {
+  const workers = new Map<string, number>()
+  for (const { room_id, apprentice_stat } of dwellers) {
+    if (room_id && !apprentice_stat) workers.set(room_id, (workers.get(room_id) ?? 0) + 1)
+  }
+  return rooms.some(
+    (room) =>
+      room.name.toLowerCase() !== 'elevator' &&
+      (workers.get(room.id) ?? 0) < getTrainingRoomCapacity(room)
+  )
+}
+
+/**
  * How many base segments a room occupies. Merged rooms span more than one, and
  * build/upgrade/refund costs are charged per segment.
  */

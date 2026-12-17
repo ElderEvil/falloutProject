@@ -9,8 +9,10 @@ from app.core.enums import IncidentStatus, IncidentType, WorldEventStatus
 from app.core.game_config import game_config
 from app.crud.user_profile import profile_crud
 from app.models.world_event import WorldEvent, WorldEventParticipation
+from app.services.catalog_service import load_world_weeks
 from app.services.combat import incident_math, incident_round
 from app.services.combat.incident_service import incident_service
+from app.services.world_event_service import _week_row
 from app.tests.test_services._hazard_team_helpers import empty_room, full_health, raise_incident
 from app.utils.time import utcnow
 
@@ -23,19 +25,11 @@ async def _profile(session: AsyncSession, vault):
     return profile
 
 
-async def _create_world_event(session: AsyncSession) -> WorldEvent:
-    now = utcnow()
-    event = WorldEvent(
-        kind="migration",
-        title="Migration surge",
-        description="Creatures are on the move.",
-        target_amount=100,
-        personal_min=0,
-        reward=[],
-        starts_at=now - timedelta(hours=1),
-        ends_at=now + timedelta(hours=1),
-        status=WorldEventStatus.ACTIVE,
-    )
+async def _create_world_event(session: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> WorldEvent:
+    """A running Week of the Raider, which counts beaten raids."""
+    monkeypatch.setattr(game_config.features, "world_events", True)
+    event = _week_row(load_world_weeks()["RAIDER_WEEK"], utcnow() - timedelta(hours=1))
+    event.status = WorldEventStatus.ACTIVE
     session.add(event)
     await session.commit()
     await session.refresh(event)
@@ -133,7 +127,7 @@ async def test_won_incident_credits_active_world_event_once(
     async_session: AsyncSession, room_with_dwellers: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     vault_id = room_with_dwellers["vault"].id
-    event = await _create_world_event(async_session)
+    event = await _create_world_event(async_session, monkeypatch)
     incident = await _won_fight(async_session, room_with_dwellers, monkeypatch)
     assert incident.status == IncidentStatus.RESOLVED
     totals = await _world_event_totals(async_session, event.id, vault_id)
@@ -148,7 +142,7 @@ async def test_only_a_victory_credits_the_world_event(
     async_session: AsyncSession, room_with_dwellers: dict, monkeypatch: pytest.MonkeyPatch, outcome: str
 ) -> None:
     vault = await crud.vault.get(async_session, room_with_dwellers["vault"].id)
-    event = await _create_world_event(async_session)
+    event = await _create_world_event(async_session, monkeypatch)
     room = room_with_dwellers["room"]
     if outcome == "undecided":
         await full_health(async_session, room_with_dwellers["dwellers"])

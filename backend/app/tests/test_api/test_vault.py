@@ -286,7 +286,7 @@ async def test_auto_assign_crafting_rejects_foreign_vault(async_client, normal_u
     response = await async_client.post(
         f"/vaults/{vault.id}/dwellers/auto-assign-crafting", headers=normal_user_token_headers
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 @pytest.mark.smoke
@@ -390,13 +390,17 @@ async def test_vault_scenarios_list_vault_1(async_client, superuser_token_header
     scenarios = response.json()
     assert [(scenario["number"], scenario["key"]) for scenario in scenarios] == [
         (1, "vault_1_test"),
+        (66, "vault_66_assembly"),
         (67, "vault_67_short_rations"),
         (68, "vault_68_test"),
         (69, "vault_69_test"),
+        (99, "vault_99_elected_overseer"),
     ]
     test_start, *experiments = scenarios
-    assert experiments[1]["title"] == "Vault 68 — Eight Men, One Woman"
-    assert experiments[-1]["title"] == "Vault 69 — Eight Women, One Man"
+    assert experiments[0]["title"] == "Vault 66 — Governed Collectively"
+    assert experiments[2]["title"] == "Vault 68 — Eight Men, One Woman"
+    assert experiments[3]["title"] == "Vault 69 — Eight Women, One Man"
+    assert experiments[-1]["title"] == "Vault 99 — Elected Overseer"
     assert test_start["default_boosted"]
     assert test_start["expedition"]
     assert all(not scenario["default_on"] for scenario in scenarios)

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mockApi, json } from './support/api'
-import { standardApi, VAULT } from './support/data'
+import { standardApi, EXPLORED_ALL, VAULT } from './support/data'
 import { seedSessionBeforeLoad } from './support/session'
 
 test('a wounded guard can reach Stimpack controls without spending one', async ({
@@ -31,7 +31,10 @@ test('a wounded guard can reach Stimpack controls without spending one', async (
         { path: '/api/v1/system/features', reply: json({ vault_diplomacy: true }) },
         { path: '/api/v1/vaults/vault-1', reply: json({ ...VAULT, vault_mode: 'standard' }) },
         { path: '/api/v1/vaults/vault-1/envoy/raids', reply: json([raid]) },
-        { path: '/api/v1/map/vault/vault-1', reply: json({ locations: [] }) },
+        {
+          path: '/api/v1/map/vault/vault-1',
+          reply: json({ locations: [], explored: EXPLORED_ALL }),
+        },
         {
           path: `/api/v1/dwellers/${id}`,
           reply: json({

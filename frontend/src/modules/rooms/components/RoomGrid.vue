@@ -14,10 +14,13 @@ import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { useRoomStore } from '../stores/room'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
+import { useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useTrainingStore } from '@/modules/progression/stores/training'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
@@ -73,6 +76,10 @@ const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 const { filter: dwellerStore, management: dwellerManagementStore } = useDwellerStore()
 const roster = useVaultRoster()
+const incidentStore = useIncidentStore()
+// Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
+const { livingVault, livingVaultPace } = useVisualEffects()
+useDwellerTravel(roster, livingVault, { speed: livingVaultPace })
 const trainingStore = useTrainingStore()
 const toast = useToast()
 const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()
@@ -431,7 +438,11 @@ const closeDetailModal = () => {
 
 <template>
   <TooltipProvider :delay-duration="200">
-    <div ref="gridContainer" class="room-grid-container">
+    <div
+      ref="gridContainer"
+      class="room-grid-container isolate"
+      v-bind="{ 'data-vault-scene': '' }"
+    >
       <!-- Room Detail Modal -->
       <RoomDetailModal
         v-if="showDetailModal"
@@ -473,11 +484,19 @@ const closeDetailModal = () => {
         <RoomGridCell
           v-for="room in rooms"
           :key="room.id"
+          v-bind="livingVault && room.name.toLowerCase() === 'elevator' ? { 'data-shaft': '' } : {}"
           :room="room"
           :onboarding-anchor="powerRoomId === room.id ? 'room-power' : undefined"
           :show-room-images="showRoomImages"
           :is-power-outage="isPowerOutage"
           :incident="getRoomIncident(room.id)"
+          :shaft-x="shaftX"
+          :aftermath="livingVault ? incidentStore.aftermathForRoom(room.id) : undefined"
+          :nearby-fire="
+            livingVault
+              ? incidents?.find((i) => i.type === 'fire' && i.rooms_affected?.includes(room.id))
+              : undefined
+          "
           :overseer-attention-count="overseerAttentionCount"
           :petition-case-count="petitionCaseCount"
           :selected="selectedRoomId === room.id"

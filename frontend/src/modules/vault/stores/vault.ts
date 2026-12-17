@@ -8,6 +8,7 @@ import { useSse } from '@/core/composables/useEventStream'
 import { getAuthToken } from '@/core/utils/authToken'
 import { useToast } from '@/core/composables/useToast'
 import { useStorageStore } from '@/modules/storage/stores/storage'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
 import type { DwellerTickSnapshot } from '@/modules/dwellers/models/dweller'
 import type { components } from '@/core/types/api.generated'
@@ -46,6 +47,8 @@ interface GameTickUpdate {
     resources?: ResourceTickUpdate
     crafting?: CraftingTickUpdate
     dweller_snapshot?: DwellerTickSnapshot[]
+    /** Vault 99 or 66 committed a vote this tick. */
+    election?: boolean
   }
 }
 
@@ -428,6 +431,8 @@ export const useVaultStore = defineStore('vault', () => {
         const tickData = (evt.data as { results?: GameTickUpdate } | null | undefined)?.results
         if (!tickData) return
         if (tickData.vault_id && tickData.vault_id !== vaultId) return
+        // A vote refreshes the board whatever the player's notification preferences.
+        if (tickData.updates?.election) usePetitionBoardStore().refreshIfCurrent(vaultId)
         const resourceUpdate = tickData.updates?.resources
         const vault = loadedVaults.value[vaultId]
         if (resourceUpdate && vault) {

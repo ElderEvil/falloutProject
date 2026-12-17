@@ -1,0 +1,139 @@
+[
+  {
+    "key": "GHOUL_WEEK",
+    "title": "Week of the Ghoul",
+    "description": "Ferals pour out of the ruins, and ghoul drifters follow them to the vault door.",
+    "bane": "Feral ghoul attacks are far more common.",
+    "boon": "Radio recruits are often ghouls, and beaten ferals pay 50% more caps.",
+    "spawn_multipliers": { "feral_ghoul_attack": 8 },
+    "win_type": "feral_ghoul_attack",
+    "win_caps": 1.5,
+    "recruit_race": "ghoul",
+    "recruit_chance": 0.35,
+    "bounty_source": "incident",
+    "bounty_label": "feral attacks beaten",
+    "tiers": [
+      { "at": 2, "caps": 100 },
+      { "at": 4, "caps": 200 },
+      { "at": 8, "caps": 400 }
+    ]
+  },
+  {
+    "key": "RADROACH_WEEK",
+    "title": "Week of the Radroach",
+    "description": "The roaches are breeding in the pipes again.",
+    "bane": "Radroach infestations are much more common.",
+    "boon": "Squashing roaches teaches defenders twice the XP.",
+    "spawn_multipliers": { "radroach_infestation": 2 },
+    "win_type": "radroach_infestation",
+    "win_xp": 2,
+    "bounty_source": "incident",
+    "bounty_label": "infestations cleared",
+    "tiers": [
+      { "at": 3, "caps": 100 },
+      { "at": 6, "caps": 200 },
+      { "at": 12, "caps": 400 }
+    ]
+  },
+  {
+    "key": "RAIDER_WEEK",
+    "title": "Week of the Raider",
+    "description": "A raider gang has set up camp nearby and keeps testing the door.",
+    "bane": "Raider attacks are far more common.",
+    "boon": "Raiders carry their haul with them: beaten raids pay double caps.",
+    "spawn_multipliers": { "raider_attack": 4 },
+    "win_type": "raider_attack",
+    "win_caps": 2,
+    "bounty_source": "incident",
+    "bounty_label": "raids driven off",
+    "tiers": [
+      { "at": 2, "caps": 100 },
+      { "at": 4, "caps": 200 },
+      { "at": 8, "caps": 400 }
+    ]
+  },
+  {
+    "key": "DEATHCLAW_WEEK",
+    "title": "Week of the Deathclaw",
+    "description": "Something big is nesting in the hills. Only vaults large enough draw its eye.",
+    "bane": "Deathclaws attack far more often, in vaults big enough to attract them.",
+    "boon": "A slain deathclaw pays double caps and double XP.",
+    "spawn_multipliers": { "deathclaw_attack": 10 },
+    "win_type": "deathclaw_attack",
+    "win_caps": 2,
+    "win_xp": 2,
+    "bounty_source": "incident",
+    "bounty_label": "deathclaws slain",
+    "tiers": [
+      { "at": 1, "caps": 150 },
+      { "at": 2, "caps": 300 },
+      { "at": 4, "caps": 600 }
+    ]
+  },
+  {
+    "key": "MOLE_RAT_WEEK",
+    "title": "Week of the Mole Rat",
+    "description": "The ground is full of tunnels this week.",
+    "bane": "Mole rats burrow in much more often.",
+    "boon": "Beaten mole rats pay 50% more caps and XP.",
+    "spawn_multipliers": { "mole_rat_attack": 2.5 },
+    "win_type": "mole_rat_attack",
+    "win_caps": 1.5,
+    "win_xp": 1.5,
+    "bounty_source": "incident",
+    "bounty_label": "mole rat attacks beaten",
+    "tiers": [
+      { "at": 3, "caps": 100 },
+      { "at": 6, "caps": 200 },
+      { "at": 12, "caps": 400 }
+    ]
+  },
+  {
+    "key": "RADSCORPION_WEEK",
+    "title": "Week of the Radscorpion",
+    "description": "Radscorpions are swarming out of the glowing sea.",
+    "bane": "Radscorpion attacks are far more common.",
+    "boon": "Beaten radscorpions pay 50% more caps and XP.",
+    "spawn_multipliers": { "radscorpion_attack": 3 },
+    "win_type": "radscorpion_attack",
+    "win_caps": 1.5,
+    "win_xp": 1.5,
+    "bounty_source": "incident",
+    "bounty_label": "radscorpion attacks beaten",
+    "tiers": [
+      { "at": 2, "caps": 100 },
+      { "at": 4, "caps": 200 },
+      { "at": 8, "caps": 400 }
+    ]
+  },
+  {
+    "key": "PET_WEEK",
+    "title": "Week of the Stray",
+    "description": "Lost animals are wandering the wasteland looking for a home.",
+    "bane": "None: a quiet week.",
+    "boon": "Every incident your vault wins has a 40% chance to turn up a pet carrier.",
+    "pet_carrier_chance": 0.4,
+    "bounty_source": "pet_carrier",
+    "bounty_label": "pet carriers found",
+    "tiers": [
+      { "at": 2, "caps": 100 },
+      { "at": 4, "caps": 200 },
+      { "at": 8, "caps": 400 }
+    ]
+  },
+  {
+    "key": "MERCHANT_WEEK",
+    "title": "Week of the Merchant",
+    "description": "The trade roads are open and the caravans are in a generous mood.",
+    "bane": "None: a quiet week.",
+    "boon": "Caravans that arrive this week sell everything 30% cheaper.",
+    "caravan_price": 0.7,
+    "bounty_source": "caravan",
+    "bounty_label": "caravan items bought",
+    "tiers": [
+      { "at": 2, "caps": 100 },
+      { "at": 4, "caps": 200 },
+      { "at": 8, "caps": 400 }
+    ]
+  }
+]

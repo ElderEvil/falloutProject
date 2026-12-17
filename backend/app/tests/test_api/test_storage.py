@@ -258,7 +258,8 @@ async def test_storage_maintenance_summary_is_read_only(
 
 async def test_storage_maintenance_refuses_another_players_vault(async_client, normal_user_token_headers, vault):
     response = await async_client.get(f"/storage/vault/{vault.id}/maintenance", headers=normal_user_token_headers)
-    assert response.status_code == 403
+    # A foreign vault is indistinguishable from an absent one.
+    assert response.status_code == 404
 
 
 async def test_storage_space_missing_storage_returns_exact_404(async_client, async_session, superuser_token_headers):
@@ -386,4 +387,4 @@ async def test_gear_plan_requires_authentication(async_client, vault):
 async def test_gear_plan_refuses_another_players_vault(async_client, normal_user_token_headers, vault):
     response = await async_client.get(f"/storage/vault/{vault.id}/gear-plan", headers=normal_user_token_headers)
 
-    assert response.status_code == 403
+    assert response.status_code == 404

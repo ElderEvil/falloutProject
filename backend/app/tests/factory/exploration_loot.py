@@ -105,7 +105,7 @@ async def process_loot_event(async_session: AsyncSession, exploration, loot_even
     """Run one loot event through the real event service and return the notify mock."""
     with (
         patch("app.services.exploration.event_service.event_generator.generate_event", return_value=loot_event),
-        patch("app.services.exploration.event_service.sse_manager.publish", new_callable=AsyncMock),
+        patch("app.core.stream_manager.sse_manager.publish", new_callable=AsyncMock),
         patch(
             "app.services.exploration.event_service.notification_service.notify_exploration_update",
             new_callable=AsyncMock,

@@ -1,5 +1,8 @@
 # Server Co-op Events — Design Contract
 
+> **Superseded:** world events now run as a rotation of themed weeks with automatic payouts; see
+> "World events (server co-op)" in `docs/backend/GAME_MECHANICS.md`. This record covers the original relay design.
+
 > **Archived:** implemented in #1464. The as-built contract now lives in
 > `docs/backend/GAME_MECHANICS.md` (World events); this file preserves the original design, candidate kinds
 > and open questions. Where they disagree with the code, the code and `GAME_MECHANICS.md` win.

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 import { createIconifyMock } from '../../../helpers/mocks'
 import { mount, flushPromises } from '@vue/test-utils'
 import RelationshipList from '@/modules/social/components/relationships/RelationshipList.vue'
+import { AMBIENT_LINES } from '@/modules/social/models/ambient'
 
 vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
@@ -99,6 +100,65 @@ describe('RelationshipList', () => {
     expect(cards(wrapper)[0].props('dweller1')).toEqual(dweller1)
     expect(cards(wrapper)[0].props('dweller2')).toEqual(dweller2)
     expect(wrapper.text()).not.toContain('Refresh')
+  })
+
+  it('puts the ambient line under a pair that shares its room', async () => {
+    allDwellers.push(dweller1, dweller2)
+    relationships.push(relationship({ shares_room: true, ambient_kind: 'bonding' }))
+
+    const wrapper = mountList()
+    await flushPromises()
+
+    const line = wrapper.get('.ambient-line')
+    expect(AMBIENT_LINES.bonding).toContain(line.text())
+    expect(line.attributes('data-tone')).toBe('positive')
+  })
+
+  it.each([
+    ['the pair is apart', { shares_room: false, ambient_kind: 'bonding' }],
+    ['the tick named nothing', { shares_room: true, ambient_kind: null }],
+  ])('leaves the card unadorned when %s', async (_name, overrides) => {
+    allDwellers.push(dweller1, dweller2)
+    relationships.push(relationship(overrides))
+
+    const wrapper = mountList()
+    await flushPromises()
+
+    expect(cards(wrapper)).toHaveLength(1)
+    expect(wrapper.find('.ambient-line').exists()).toBe(false)
+  })
+
+  it('remembers the last interaction when the pair has no live cue', async () => {
+    allDwellers.push(dweller1, dweller2)
+    const anHourAgo = new Date(Date.now() - 60 * 60_000).toISOString()
+    relationships.push(
+      relationship({ ambient_last_kind: 'bonding', ambient_last_at: anHourAgo }),
+      relationship({ id: 'r2' })
+    )
+
+    const wrapper = mountList()
+    await flushPromises()
+
+    expect(wrapper.findAll('.ambient-last-seen')).toHaveLength(1)
+    expect(wrapper.get('.ambient-last-seen').text()).toContain('last seen bonding,')
+  })
+
+  it('keeps the live ambient line alone for a co-located pair with a kind', async () => {
+    allDwellers.push(dweller1, dweller2)
+    relationships.push(
+      relationship({
+        shares_room: true,
+        ambient_kind: 'bonding',
+        ambient_last_kind: 'feud',
+        ambient_last_at: new Date(Date.now() - 60 * 60_000).toISOString(),
+      })
+    )
+
+    const wrapper = mountList()
+    await flushPromises()
+
+    expect(wrapper.find('.ambient-last-seen').exists()).toBe(false)
+    expect(wrapper.find('.ambient-line').exists()).toBe(true)
   })
 
   it.each([

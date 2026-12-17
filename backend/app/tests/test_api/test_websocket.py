@@ -132,6 +132,11 @@ class TestChatWebSocketStreaming:
         ):
             ws.send_json({"type": "message", "content": "Hello!"})
             assert ws.receive_json() == {"type": "error", "detail": "User not found"}
+            # The error is sent inside the handler's session block. Messages are handled in order, so the
+            # pong proves that session closed; closing the socket sooner cancels its close mid-way and the
+            # stranded aiosqlite connection deadlocks (or crashes the xdist worker) when it is collected.
+            ws.send_json({"type": "ping"})
+            assert ws.receive_json() == {"type": "pong"}
 
     def test_stream_error_chunk_forwarded(self, ws_client: TestClient) -> None:
         user_id = uuid4()

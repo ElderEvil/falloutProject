@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import { getIncidentIcon } from '@/modules/combat/models/incident'
-import type { Incident } from '@/modules/combat/models/incident'
+import type { Incident, IncidentAftermath } from '@/modules/combat/models/incident'
 import type { Room } from '../models/room'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl } from '@/core/utils/image'
@@ -22,6 +22,9 @@ interface Props {
   merged: boolean
   rushed?: boolean
   rushOutcome?: 'success' | 'failure' | null
+  nearbyFire?: Incident
+  aftermath?: IncidentAftermath
+  shaftX?: number
   incident?: Incident | null
   overseerAttentionCount?: number
   petitionCaseCount?: number
@@ -223,7 +226,14 @@ function handleDragLeave(event: DragEvent): void {
 
       <!-- Display dwellers in room -->
       <div class="room-dwellers-container">
-        <RoomDwellers :roomId="room.id" />
+        <RoomDwellers
+          :roomId="room.id"
+          :room="room"
+          :room-x="room.coordinate_x ?? 0"
+          :shaft-x="shaftX"
+          :incident="incident ?? nearbyFire"
+          :aftermath="aftermath"
+        />
       </div>
 
       <!-- Incident action -->
@@ -386,6 +396,10 @@ function handleDragLeave(event: DragEvent): void {
   margin-top: auto;
   padding: 5px;
   z-index: 3;
+}
+
+.room-dwellers-container:has(> .room-dwellers--living) {
+  display: contents;
 }
 
 .drop-indicator {

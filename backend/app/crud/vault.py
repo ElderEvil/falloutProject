@@ -1,9 +1,10 @@
 from collections.abc import Sequence
+from datetime import datetime
 from logging import getLogger
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import CursorResult, Row, and_, func
+from sqlalchemy import CursorResult, Row, and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -170,6 +171,23 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
         if limit is not None:
             query = query.limit(limit)
         return (await db_session.execute(query)).scalars().all()
+
+    @staticmethod
+    async def get_ids_with_live_player(db_session: AsyncSession, active_since: datetime) -> list[UUID]:
+        """Non-deleted vault ids, oldest first, whose player is active and not paused (or that have no state yet)."""
+        query = (
+            select(Vault.id)
+            .outerjoin(GameState, col(GameState.vault_id) == Vault.id)
+            .where(
+                ~col(Vault.is_deleted),
+                or_(
+                    col(GameState.id).is_(None),
+                    and_(~col(GameState.is_paused), col(GameState.last_activity_time) >= active_since),
+                ),
+            )
+            .order_by(Vault.created_at)
+        )
+        return list((await db_session.execute(query)).scalars().all())
 
     async def get_population_space(self, *, db_session: AsyncSession, vault_id: UUID) -> tuple[int | None, int]:
         """Population cap with total living-dweller count; (None, 0) when the vault is missing.

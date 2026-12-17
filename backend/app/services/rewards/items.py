@@ -80,7 +80,7 @@ async def ensure_claim_capacity(db_session: AsyncSession, vault_id: UUID, slots:
         raise ResourceConflictException(storage_full_message(slots, available))
 
 
-async def _ensure_storage(db_session: AsyncSession, vault_id: UUID, quantity: int):
+async def ensure_storage(db_session: AsyncSession, vault_id: UUID, quantity: int):
     storage_obj = await _storage_for(db_session, vault_id)
     available = await get_available_space(db_session, storage_obj.id)
     if available < quantity:
@@ -286,7 +286,7 @@ async def grant_item(
     # Space-free by design (app.utils.storage_policy): bottles live in storage but occupy no slot, so a full vault
     # must not reject them.
     space_required = 0 if is_nuka_cola_consumable(item_type, item_name) else quantity
-    storage_obj = await _ensure_storage(db_session, vault_id, space_required)
+    storage_obj = await ensure_storage(db_session, vault_id, space_required)
     created_ids: list[str] = []
     for _ in range(quantity):
         match item_type:

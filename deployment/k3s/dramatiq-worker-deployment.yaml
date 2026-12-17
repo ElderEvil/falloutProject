@@ -42,17 +42,18 @@ spec:
               value: "1"
             - name: LOG_JSON_FORMAT
               value: "true"
+            # 3 processes: the vault tick is CPU-bound, one GIL per process, and the pod's limit is 3 CPUs (#1134).
             - name: DRAMATIQ_PROCESSES
-              value: "2"
+              value: "3"
             - name: DRAMATIQ_THREADS
               value: "8"
             - name: POSTGRES_MAX_CONNECTIONS
               value: "100"
-            # 4 per thread loop: a tick holds one session while a nested objective
-            # handler opens a second, and a concurrent handler needs headroom.
-            # Budget: 3 reserved + 15 API + 2*8*4 task = 82 < POSTGRES_MAX_CONNECTIONS.
+            # 3 per thread loop: a tick holds one session while a nested objective
+            # handler opens a second, plus one spare.
+            # Budget: 3 reserved + 15 API + 3*8*3 task = 90 < POSTGRES_MAX_CONNECTIONS.
             - name: TASK_DB_POOL_SIZE
-              value: "4"
+              value: "3"
             - name: TASK_DB_MAX_OVERFLOW
               value: "0"
           command: ["sh", "-c"]

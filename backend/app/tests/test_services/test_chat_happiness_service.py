@@ -11,7 +11,6 @@ from app.services.chat_happiness_service import (
     VAULT_HAPPINESS_MAX,
     VAULT_HAPPINESS_MIN,
     apply_chat_happiness,
-    compute_neutral_delta,
 )
 from app.utils.exceptions import ResourceNotFoundException
 
@@ -39,10 +38,6 @@ async def test_remainder_survives_a_delta_but_not_a_clamp(
     await apply_chat_happiness(async_session, dweller.id, delta=5)
     await async_session.refresh(dweller)
     assert (dweller.happiness, dweller.happiness_remainder) == (55, 0.5)
-
-
-def test_neutral_delta_is_zero():
-    assert compute_neutral_delta() == 0
 
 
 def test_dweller_bounds():

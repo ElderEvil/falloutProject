@@ -37,7 +37,7 @@ async def _run_combat_zone_tick(chain_token: str | None) -> tuple[str | None, Co
 
 
 @dramatiq.actor(actor_name="combat_zone_tick", max_retries=0)
-def combat_zone_tick(chain_token: str | None = None):
+def combat_zone_tick(chain_token: str | None = None) -> None:
     """Resolve one Combat Zone micro-round every ``tick_seconds`` while the feature is on.
 
     The chain lease keeps a single 2 s loop alive; the periodiq cron is only a

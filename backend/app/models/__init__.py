@@ -31,6 +31,7 @@ from .quest_reward import QuestReward
 from .raid import Raid
 from .relationship import Relationship
 from .room import Room
+from .social_event import SocialEvent
 from .storage import Storage
 from .team import Team, TeamMember
 from .training import Training

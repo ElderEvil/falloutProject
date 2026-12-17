@@ -230,7 +230,7 @@ async def test_process_event_publishes_followup_events(
             "app.services.exploration.event_service.event_generator.generate_event",
             return_value=_weapon_loot_event("Fire hydrant bat", "Legendary", 19, 31, 500),
         ),
-        patch("app.services.exploration.event_service.sse_manager.publish", new_callable=AsyncMock) as publish_mock,
+        patch("app.core.stream_manager.sse_manager.publish", new_callable=AsyncMock) as publish_mock,
     ):
         await event_service.process_event(async_session, exploration)
     # Only the exploration-channel publishes are journey events; the equip bell's
@@ -285,103 +285,3 @@ async def test_auto_stimpak_gate_uses_full_max_health(
     assert dweller.health == health_after
     item_use = [e for e in exploration.events if e["type"] == "item_use"]
     assert bool(item_use) is uses_item
-
-
-async def _create_world_event(
-    async_session: AsyncSession, *, status: WorldEventStatus = WorldEventStatus.ACTIVE
-) -> WorldEvent:
-    now = utcnow()
-    event = WorldEvent(
-        kind="migration",
-        title="Migration surge",
-        description="Creatures are on the move.",
-        target_amount=100,
-        personal_min=0,
-        reward=[],
-        starts_at=now - timedelta(hours=1),
-        ends_at=now + timedelta(hours=1),
-        status=status,
-    )
-    async_session.add(event)
-    await async_session.commit()
-    await async_session.refresh(event)
-    return event
-
-
-async def _event_totals(async_session: AsyncSession, event_id, vault_id) -> tuple[int, int]:
-    """(shared event progress, this vault's contribution)."""
-    event = await async_session.get(WorldEvent, event_id)
-    rows = (
-        (
-            await async_session.execute(
-                select(WorldEventParticipation).where(
-                    WorldEventParticipation.world_event_id == event_id,
-                    WorldEventParticipation.vault_id == vault_id,
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return event.progress_amount, sum(row.contribution for row in rows)
-
-
-async def _returning_run(async_session: AsyncSession, vault: Vault, dweller: Dweller) -> Exploration:
-    """A free-roam run that has explored its full duration and is due home."""
-    exploration = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4)
-    await _finish(async_session, exploration)
-    return exploration
-
-
-@pytest.mark.parametrize(("clear_tier", "credited"), [(None, 1), (2, 3)])
-async def test_finalize_return_credits_active_world_event_exactly_once(
-    async_session: AsyncSession,
-    vault: Vault,
-    dweller: Dweller,
-    make_vault_storage,
-    clear_tier: int | None,
-    credited: int,
-) -> None:
-    # The already-finished guard, not the world-event code, makes a second call a no-op.
-    await make_vault_storage()
-    event = await _create_world_event(async_session)
-    exploration = await _returning_run(async_session, vault, dweller)
-    if clear_tier is not None:
-        exploration.clear_tier = clear_tier
-        async_session.add(exploration)
-        await async_session.commit()
-    # Read the id before the call: the failed world-event contribution rolls the run back and
-    # expires the instance, and an expired attribute read outside the greenlet raises
-    # MissingGreenlet (the coordinator caches the same ids for this reason).
-    exploration_id = exploration.id
-    rewards = await exploration_coordinator.finalize_return(async_session, exploration_id)
-    assert rewards.exploration_id == exploration_id
-    totals = await _event_totals(async_session, event.id, vault.id)
-    assert totals == (credited, credited)
-    with pytest.raises(ValidationException):
-        await exploration_coordinator.finalize_return(async_session, exploration.id)
-    assert await _event_totals(async_session, event.id, vault.id) == totals
-
-
-async def test_finalize_return_survives_world_event_failure(
-    async_session: AsyncSession,
-    vault: Vault,
-    dweller: Dweller,
-    make_vault_storage,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    await make_vault_storage()
-    event = await _create_world_event(async_session)
-    exploration = await _returning_run(async_session, vault, dweller)
-
-    async def _boom(*args, **kwargs):
-        raise RuntimeError("world event store down")
-
-    monkeypatch.setattr(world_event_service, "record_contribution", _boom)
-    # Read every id before the call: the failed world-event contribution rolls the run back and
-    # expires these instances too, and an expired attribute read outside the greenlet raises
-    # MissingGreenlet (the coordinator caches the same ids for this reason).
-    exploration_id, event_id, vault_id = exploration.id, event.id, vault.id
-    rewards = await exploration_coordinator.finalize_return(async_session, exploration_id)
-    assert rewards.exploration_id == exploration_id
-    assert await _event_totals(async_session, event_id, vault_id) == (0, 0)

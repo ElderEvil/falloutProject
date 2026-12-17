@@ -1,0 +1,261 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { defineComponent, nextTick, ref } from 'vue'
+import { useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
+
+const roster = ref([
+  { id: 'amy', room_id: 'kitchen' },
+  { id: 'bob', room_id: 'kitchen' },
+])
+const enabled = ref(true)
+let landed: () => void
+let animate: ReturnType<typeof vi.fn>
+
+// Two room cards, each listing its dwellers the way RoomDwellers tags them.
+const Grid = defineComponent({
+  setup() {
+    useDwellerTravel(roster, enabled)
+    return { roster }
+  },
+  template: `<div data-vault-scene>
+    <section v-for="room in ['kitchen', 'diner']" :key="room" :data-room="room">
+      <div
+        v-for="d in roster.filter((x) => x.room_id === room)"
+        :key="d.id"
+        :data-dweller-id="d.id"
+        data-onboarding="dweller-drag-source"
+        tabindex="0"
+      >
+        <span class="portrait-clip-all"><img class="avatar-image" /></span>
+      </div>
+    </section>
+  </div>`,
+})
+
+const ghosts = () => document.body.querySelectorAll('[aria-hidden="true"]')
+
+beforeEach(() => {
+  roster.value = [
+    { id: 'amy', room_id: 'kitchen' },
+    { id: 'bob', room_id: 'kitchen' },
+  ]
+  enabled.value = true
+  animate = vi.fn(
+    () =>
+      ({
+        cancel: vi.fn(),
+        pause: vi.fn(),
+        finished: new Promise<void>((resolve) => (landed = resolve)),
+      }) as unknown as Animation
+  )
+  HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
+})
+
+enableAutoUnmount(afterEach)
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+it('walks a copy of the avatar to the new room and reveals the real one when it lands', async () => {
+  const wrapper = mount(Grid, { attachTo: document.body })
+  roster.value = [
+    { id: 'amy', room_id: 'diner' },
+    { id: 'bob', room_id: 'kitchen' },
+  ]
+  await nextTick()
+  await nextTick()
+
+  expect(ghosts()).toHaveLength(1)
+  const arrived = wrapper.get('[data-room="diner"] [data-dweller-id="amy"]').element as HTMLElement
+  expect(arrived.style.visibility).toBe('hidden')
+
+  landed()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(ghosts()).toHaveLength(0)
+  expect(arrived.style.visibility).toBe('')
+  expect(animate.mock.contexts.at(-1)).toBe(arrived)
+  expect(animate.mock.calls.at(-1)![0]).toContainEqual(
+    expect.objectContaining({ scale: '1.1 .86' })
+  )
+  const settle = animate.mock.results.at(-1)!.value
+  landed()
+  await nextTick()
+  expect(settle.cancel).toHaveBeenCalledOnce()
+})
+
+it('stays still when the prototype is off, and on the first roster load', async () => {
+  enabled.value = false
+  mount(Grid, { attachTo: document.body })
+  roster.value = [
+    { id: 'amy', room_id: 'diner' },
+    { id: 'bob', room_id: 'kitchen' },
+  ]
+  await nextTick()
+  await nextTick()
+
+  expect(ghosts()).toHaveLength(0)
+  expect(animate).not.toHaveBeenCalled()
+  expect(avatar('diner').style.visibility).toBe('')
+})
+
+const move = async (amy: string) => {
+  roster.value = [
+    { id: 'amy', room_id: amy },
+    { id: 'bob', room_id: 'kitchen' },
+  ]
+  await nextTick()
+  await nextTick()
+}
+const avatar = (room: string) =>
+  document.querySelector<HTMLElement>(`[data-room="${room}"] [data-dweller-id="amy"]`)!
+
+it('keeps the walking copy and the hidden arrival out of focus and onboarding', async () => {
+  mount(Grid, { attachTo: document.body })
+  await move('diner')
+
+  const [ghost] = ghosts() as unknown as HTMLElement[]
+  expect(ghost!.hasAttribute('inert')).toBe(true)
+  expect(ghost!.hasAttribute('tabindex')).toBe(false)
+  expect(document.querySelectorAll('[data-onboarding]')).toHaveLength(1)
+  expect(avatar('diner').hasAttribute('data-onboarding')).toBe(false)
+
+  landed()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(avatar('diner').getAttribute('data-onboarding')).toBe('dweller-drag-source')
+})
+
+it('replaces a walk that is rolled back mid-way with a visible walk home', async () => {
+  mount(Grid, { attachTo: document.body })
+  await move('diner')
+  await move('kitchen')
+
+  const all = ghosts() as unknown as HTMLElement[]
+  expect(all).toHaveLength(1)
+  expect(all[0]!.style.visibility).toBe('')
+  expect(avatar('kitchen').style.visibility).toBe('hidden')
+})
+
+it('drops walks in flight when the prototype turns off or the grid goes away', async () => {
+  const wrapper = mount(Grid, { attachTo: document.body })
+  await move('diner')
+  enabled.value = false
+  await nextTick()
+  expect(ghosts()).toHaveLength(0)
+  expect(avatar('diner').style.visibility).toBe('')
+
+  enabled.value = true
+  await nextTick()
+  await move('kitchen')
+  expect(ghosts()).toHaveLength(1)
+  wrapper.unmount()
+  expect(ghosts()).toHaveLength(0)
+})
+
+it('routes through the shaft and cleans up a detached destination immediately', async () => {
+  mount(Grid, { attachTo: document.body })
+  const shaft = document.createElement('div')
+  shaft.dataset.shaft = ''
+  document.body.append(shaft)
+  const rect = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      const end = this.parentElement?.dataset.room === 'diner'
+      return new DOMRect(this === shaft ? 90 : end ? 200 : 0, end ? 120 : 0, 20, 20)
+    })
+  await move('diner')
+  rect.mockRestore()
+  const frames = animate.mock.calls.map((call) => call[0] as Keyframe[])
+  const trip = frames.find((set) => String(set[0]?.transform).startsWith('translate('))!
+  expect(trip.map((frame) => frame.transform)).toEqual([
+    'translate(0px, 0px)',
+    'translate(90px, 0px)',
+    'translate(90px, 120px)',
+    'translate(200px, 120px)',
+  ])
+  // Out of sight between floors, while the shaft's lamp marks the car and blinks on arrival.
+  const [boarding, alighting] = [trip[1]!.offset!, trip[2]!.offset!]
+  const hidden = frames.find((set) =>
+    set.some((frame) => frame.opacity === 0 && !('transform' in frame))
+  )!
+  expect(hidden.filter((frame) => frame.opacity === 0).map((frame) => frame.offset)).toEqual([
+    expect.closeTo(boarding + 0.03),
+    expect.closeTo(alighting - 0.03),
+  ])
+  expect(document.querySelectorAll('.bg-warning')).toHaveLength(1)
+  const lamp = frames.at(-1)!
+  expect(lamp.filter((frame, i) => frame.opacity === 1 && lamp[i - 1]?.opacity === 0)).toHaveLength(
+    3
+  )
+  const stride = animate.mock.calls[0]![0] as Keyframe[]
+  // 90 and 110 pixels produce five and six steps, separated by a planted ride.
+  expect(stride.filter((frame) => String(frame.transform).includes('rotate'))).toHaveLength(11)
+  expect(stride.some((frame) => String(frame.transform).includes('translateY'))).toBe(false)
+  expect(stride.slice(11, 13).map((frame) => frame.transform)).toEqual(['none', 'none'])
+  const target = avatar('diner')
+  target.remove()
+  await nextTick()
+  expect(ghosts()).toHaveLength(0)
+  expect(target.style.visibility).toBe('')
+})
+
+it('keeps the size of an explorer returning without a room after its portrait unmounts', async () => {
+  const explorers = ref([{ id: 'amy', status: 'exploring', room_id: null }])
+  const gate = mount(
+    defineComponent({
+      setup() {
+        useDwellerTravel(explorers, enabled)
+        return { explorers }
+      },
+      template: `<div data-vault-scene data-vault-door><div v-if="explorers[0].status==='exploring'" data-explorer="amy"/></div>`,
+    }),
+    { attachTo: document.body }
+  )
+  const figure = gate.get('[data-explorer]').element
+  vi.spyOn(figure, 'getBoundingClientRect').mockImplementation(() =>
+    figure.isConnected ? new DOMRect(0, 0, 43, 86) : new DOMRect()
+  )
+  explorers.value[0]!.status = 'idle'
+  await nextTick()
+  await nextTick()
+  expect(document.querySelector<HTMLElement>('[inert]')?.style.height).toBe('86px')
+})
+
+it('walks inside the vault scene, under page overlays, at scene coordinates', async () => {
+  mount(Grid, { attachTo: document.body })
+  const rect = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-vault-scene')) return new DOMRect(50, 30, 400, 300)
+      const diner = this.closest<HTMLElement>('[data-room]')?.dataset.room === 'diner'
+      return new DOMRect(diner ? 200 : 60, diner ? 120 : 40, 20, 20)
+    })
+  await move('diner')
+  rect.mockRestore()
+
+  const ghost = ghosts()[0] as HTMLElement
+  // A body-level layer would paint over modals and the control bar; the scene keeps it at grid level.
+  expect(ghost.parentElement!.parentElement).toBe(document.querySelector('[data-vault-scene]'))
+  expect([ghost.style.position, ghost.style.left, ghost.style.top]).toEqual([
+    'absolute',
+    '10px',
+    '10px',
+  ])
+})
+
+it('keeps the walk on its route when the rooms shift inside the scene', async () => {
+  mount(Grid, { attachTo: document.body })
+  let shift = 0
+  const rect = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-vault-scene')) return new DOMRect(0, 0, 400, 300)
+      const diner = this.closest<HTMLElement>('[data-room]')?.dataset.room === 'diner'
+      return new DOMRect(diner ? 200 : 0, (diner ? 120 : 0) + shift, 20, 20)
+    })
+  await move('diner')
+  // A banner inside the grid container collapses mid-walk and lifts every room by 100 pixels.
+  shift = -100
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  rect.mockRestore()
+  expect(ghosts()[0]!.parentElement!.style.translate).toBe('0px -100px')
+})

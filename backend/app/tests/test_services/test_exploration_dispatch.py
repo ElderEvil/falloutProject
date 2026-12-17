@@ -1,11 +1,11 @@
 import math
 import random
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, update
+from sqlalchemy import event, func, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -32,11 +32,13 @@ from app.services.game_tick.dwellers_tick import process_explorations
 from app.services.map import bio_registration, reads
 from app.services.notification_service import NotificationService
 from app.services.world_snapshot_service import world_snapshot_service
+from app.utils import road_routes
 from app.utils.encounter import profile_for
 from app.utils.exceptions import ResourceNotFoundException, ValidationException
 from app.utils.place_groups import get_place_group, location_xp_for
 from app.utils.place_loot import loot_table
-from app.utils.time import utcnow
+from app.utils.road_routes import ROAD_TIME
+from app.utils.time import as_utc, utcnow
 
 SPECIAL = ("strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck")
 STRONG_STATS = {**dict.fromkeys(SPECIAL, 10), "level": 30, "health": 100, "max_health": 100, "radiation": 0}
@@ -226,6 +228,50 @@ async def test_dispatch_creates_targeted_run_with_anchor_snapshot(
     await async_session.refresh(state)
     assert state.cleared_at is not None
     assert exploration.location_xp == get_place_group(location.group_key)["xp_reward"]
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_dispatch_follows_a_found_road_there_and_back(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    origin = await exploration_service._vault_origin(async_session, vault.id)
+    assert origin is not None
+    target = (location.coord_x, location.coord_y)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    # One highway from the vault's door to the place's: both ends sit in explored ground, so it is found.
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [{"id": "door-to-door", "kind": "highway", "points": [list(origin), list(target)]}],
+    }
+    await _commit(async_session, snapshot)
+
+    run = await exploration_service.dispatch(async_session, vault.id, [dweller.id], location.id)
+
+    road_hours = math.dist(origin, target) * ROAD_TIME * game_config.exploration.dispatch.travel_hours_per_unit
+    midpoint = ((origin[0] + target[0]) / 2, (origin[1] + target[1]) / 2)
+    assert run.route is not None
+    assert run.route[-1] == pytest.approx([*target, road_hours])
+    assert run.duration == dispatch_travel_hours(math.dist(origin, target) * ROAD_TIME)
+    # Depart a road's length ago, so the walk there ends now and the walk home starts on the real clock.
+    shift = timedelta(hours=road_hours)
+    run.start_time -= shift
+    run.position_as_of -= shift
+    run.trail[0]["t"] = run.start_time.isoformat()
+    await _commit(async_session, run)
+    halfway = await exploration_service.advance(async_session, run.id, now=run.start_time + shift / 2)
+    assert (halfway.pos_x, halfway.pos_y) == pytest.approx(midpoint)
+    run = await exploration_service.advance(async_session, run.id)
+    assert await exploration_service.has_arrived(async_session, run)
+
+    await resolve_dispatch_arrival(async_session, run.id, arrived=True)
+    await async_session.refresh(run)
+    assert run.is_returning()
+    assert run.route[-1] == pytest.approx([*origin, road_hours])
+    assert (run.return_completes_at - run.return_started_at).total_seconds() == pytest.approx(road_hours * 3600)
+    run = await exploration_service.advance(async_session, run.id, now=run.return_started_at + shift / 2)
+    assert (run.pos_x, run.pos_y) == pytest.approx(midpoint)
+    assert run.journey_distance() == round(2 * math.dist(origin, target))
 
 
 async def test_dispatch_rejects_ineligible_target(async_session: AsyncSession, vault: Vault, dweller: Dweller) -> None:
@@ -1127,3 +1173,407 @@ async def test_resolving_an_arrival_twice_changes_nothing(
         await async_session.refresh(obj)
 
     assert (state.clear_count, exploration.total_caps_found, dweller.health) == before
+
+
+async def _roaming(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, target: WorldLocation, *, minutes: int = 30
+) -> Exploration:
+    """A free-roam run that has walked for *minutes*, angled 25 degrees off the target so the redirect doglegs."""
+    from app.utils import world_terrain
+
+    origin = await exploration_service._vault_origin(async_session, vault.id)
+    assert origin is not None
+    heading = (world_terrain.heading_to(origin, (target.coord_x, target.coord_y)) + 25) % 360
+    exploration = await exploration_service.send_dweller(
+        async_session, vault.id, dweller.id, duration=8, heading_degrees=heading
+    )
+    shift = timedelta(minutes=minutes)
+    exploration.start_time -= shift
+    exploration.position_as_of -= shift
+    exploration.trail[0]["t"] = (exploration.start_time).isoformat()
+    await _commit(async_session, exploration)
+    return exploration
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_redirect_turns_a_roam_into_a_dispatch_that_arrives_and_walks_straight_home(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    from app.utils import world_terrain
+
+    location, state = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+
+    run = await exploration_service.redirect(async_session, roam.id, location_id=location.id)
+
+    origin = (run.origin_x, run.origin_y)
+    turn = (run.pos_x, run.pos_y)
+    target = (location.coord_x, location.coord_y)
+    assert turn != origin  # it was already under way
+    assert run.target_location_id == location.id
+    assert run.clear_tier == 0
+    assert run.encounter_snapshot is not None
+    assert run.encounter_snapshot["damage"].keys() == {str(dweller.id)}
+    assert run.team_id is not None
+    assert run.heading_degrees == pytest.approx(world_terrain.heading_to(turn, target))
+    assert run.trail[-1]["redirect"] is True
+    assert run.duration == 1 + dispatch_travel_hours(math.dist(turn, target))
+
+    later = run.start_time + timedelta(hours=run.duration)
+    run = await exploration_service.advance(async_session, run.id, now=later)
+    assert (run.pos_x, run.pos_y) == pytest.approx(target)
+    assert await exploration_service.has_arrived(async_session, run)
+    await resolve_dispatch_arrival(async_session, run.id, arrived=True)
+    await async_session.refresh(run)
+    await async_session.refresh(state)
+    assert state.cleared_at is not None
+    assert run.is_returning()
+    # Home is the vault, straight from the target, not back through the turn.
+    assert run.heading_degrees == pytest.approx(world_terrain.heading_to(origin, target))
+    # Movement was settled to `later`, past the real clock the return started on: step well beyond both.
+    run = await exploration_service.advance(async_session, run.id, now=later + timedelta(days=1))
+    assert (run.pos_x, run.pos_y) == pytest.approx(origin)
+    walked = math.dist(origin, turn) + math.dist(turn, target) + math.dist(target, origin)
+    assert run.journey_distance() == round(walked)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_redirect_takes_a_found_road_and_keeps_its_place_on_it_across_a_site_pause(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    origin = await exploration_service._vault_origin(async_session, vault.id)
+    assert origin is not None
+    target = (location.coord_x, location.coord_y)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [{"id": "door-to-door", "kind": "highway", "points": [list(origin), list(target)]}],
+    }
+    await _commit(async_session, snapshot)
+    roam = await _roaming(async_session, vault, dweller, location)
+
+    run = await exploration_service.redirect(async_session, roam.id, location_id=location.id)
+
+    turn = (run.trail[-1]["x"], run.trail[-1]["y"])
+    assert run.route is not None
+    assert [point[:2] for point in run.route] == [pytest.approx(list(turn)), list(origin), list(target), list(target)]
+    planned = list(run.route)
+    turned_at = as_utc(datetime.fromisoformat(run.trail[-1]["t"]))
+    # Into a site and out again an hour later: the walk picks up where it stopped, on the same road.
+    entered = turned_at + timedelta(hours=0.6)
+    await exploration_service.pause_for_encounter(async_session, run, now=entered)
+    exploration_service.resume_from_encounter(run, now=entered + timedelta(hours=1))
+    await _commit(async_session, run)
+    run = await exploration_service.advance(async_session, run.id, now=entered + timedelta(hours=1.1))
+    assert (run.pos_x, run.pos_y) == pytest.approx(road_routes.position(planned, 0.7))
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_redirect_refuses_runs_and_targets_a_dispatch_could_not_take(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, dweller_data: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    roam_id, location_id = roam.id, location.id
+    stranger = await _make_dweller(async_session, vault, dweller_data)
+    other = await _make_dweller(async_session, vault, dweller_data, **STRONG_STATS)
+    unknown, _ = await _register_place(async_session, vault, stranger, "Super Duper Mart")
+    unknown_id, other_id, vault_id = unknown.id, other.id, vault.id
+
+    with pytest.raises(ValidationException, match="not known"):
+        await exploration_service.redirect(async_session, roam_id, location_id=unknown_id)
+    await async_session.rollback()
+
+    await exploration_service.dispatch(async_session, vault_id, [other_id], location_id)
+    with pytest.raises(ValidationException, match="already on its way"):
+        await exploration_service.redirect(async_session, roam_id, location_id=location_id)
+    await async_session.rollback()
+    # A race past the pre-check hits the partial index; the redirect leaves no team and no turn behind.
+    monkeypatch.setattr(exploration_crud, "has_active_dispatch_to", AsyncMock(return_value=False))
+    with pytest.raises(ValidationException, match="already on its way"):
+        await exploration_service.redirect(async_session, roam_id, location_id=location_id)
+    monkeypatch.undo()
+
+    roam = await exploration_crud.get(async_session, roam_id)
+    await async_session.refresh(roam)
+    assert roam.target_location_id is None
+    assert roam.team_id is None
+    assert not roam.is_redirected()
+    teams = (
+        await async_session.execute(select(func.count()).select_from(Team).where(Team.vault_id == vault_id))
+    ).scalar_one()
+    assert teams == 1  # the rival dispatch's
+
+    roam.status = ExplorationStatus.RETURNING
+    roam.return_started_at = utcnow()
+    roam.return_completes_at = utcnow() + timedelta(hours=1)
+    await _commit(async_session, roam)
+    with pytest.raises(ValidationException, match="under way"):
+        await exploration_service.redirect(async_session, roam_id, location_id=location_id)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_redirect_retargets_a_redirected_run_and_frees_the_first_site(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, dweller_data: dict
+) -> None:
+    first, _ = await _settled(async_session, vault, dweller)
+    second, second_state = await _register_place(async_session, vault, dweller, "Super Duper Mart")
+    await _link_visited(async_session, dweller, second_state)
+    roam = await _roaming(async_session, vault, dweller, first)
+    first_id, second_id, vault_id = first.id, second.id, vault.id
+
+    dweller_id = dweller.id
+    run = await exploration_service.redirect(async_session, roam.id, location_id=first_id)
+    run_id, team_id = run.id, run.team_id
+    with pytest.raises(ValidationException, match="already heading there"):
+        await exploration_service.redirect(async_session, run_id, location_id=first_id)
+    await async_session.rollback()
+    run = await exploration_service.redirect(async_session, run_id, location_id=second_id)
+
+    assert run.target_location_id == second_id
+    assert run.team_id == team_id
+    members = await crud.team_crud.get_exploration_team_members(async_session, run.id)
+    assert [member.dweller_id for member in members] == [dweller_id]
+    assert sum(1 for step in run.trail if step.get("redirect")) == 2
+    # The first site is free again: another dweller can be dispatched there.
+    other = await _make_dweller(async_session, vault, dweller_data, **STRONG_STATS)
+    rival = await exploration_service.dispatch(async_session, vault_id, [other.id], first_id)
+    assert rival.target_location_id == first_id
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_roam_follows_a_found_road_farther_on_the_same_deadline(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    from app.utils import world_terrain
+
+    await _settled(async_session, vault, dweller)
+    # No home marker yet: the vault's own placement still counts as explored home ground.
+    origin = await exploration_service._vault_origin(async_session, vault.id)
+    assert origin is not None
+    heading = world_terrain.heading_to(origin, (50, 50))
+    far = (origin[0] + (50 - origin[0]) * 3, origin[1] + (50 - origin[1]) * 3)
+    count = 40
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    # A highway leaving the vault's door along the roam's heading, with a vertex every unit or so.
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [
+            {
+                "id": "out",
+                "kind": "highway",
+                "points": [
+                    [origin[0] + (far[0] - origin[0]) * i / count, origin[1] + (far[1] - origin[1]) * i / count]
+                    for i in range(count + 1)
+                ],
+            }
+        ],
+    }
+    await _commit(async_session, snapshot)
+
+    run = await exploration_service.send_dweller(
+        async_session, vault.id, dweller.id, duration=4, heading_degrees=heading
+    )
+
+    reach = 2 / game_config.exploration.dispatch.travel_hours_per_unit  # two outbound hours of walking
+    assert run.route is not None
+    aim = (run.route[-1][0], run.route[-1][1])
+    assert math.dist(origin, aim) > reach
+    assert run.route[-1][2] <= 2
+    run = await exploration_service.advance(async_session, run.id, now=run.start_time + timedelta(hours=2, minutes=1))
+    assert run.is_returning()
+    assert (run.pos_x, run.pos_y) == pytest.approx(aim)
+    assert run.return_completes_at - run.return_started_at <= timedelta(hours=2)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_steer_onto_a_road_that_fails_late_leaves_the_roam_on_its_old_way(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    from app.utils import world_terrain
+
+    await _settled(async_session, vault, dweller)
+    origin = await exploration_service._vault_origin(async_session, vault.id)
+    assert origin is not None
+    heading = world_terrain.heading_to(origin, (50, 50))
+    far = (origin[0] + (50 - origin[0]) * 3, origin[1] + (50 - origin[1]) * 3)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [
+            {
+                "id": "out",
+                "kind": "highway",
+                "points": [
+                    [origin[0] + (far[0] - origin[0]) * i / 40, origin[1] + (far[1] - origin[1]) * i / 40]
+                    for i in range(41)
+                ],
+            }
+        ],
+    }
+    await _commit(async_session, snapshot)
+    # Roam away from the road, then steer back onto it: the steer plans a route that must not survive a failure.
+    run = await exploration_service.send_dweller(
+        async_session, vault.id, dweller.id, duration=8, heading_degrees=(heading + 180) % 360
+    )
+    run_id, trail_before = run.id, list(run.trail)
+    assert run.route is None
+    connection = (await async_session.connection()).sync_connection
+
+    def fail_run_update(_conn, _cursor, statement, _params, _context, _executemany):
+        if statement.startswith("UPDATE exploration"):
+            raise RuntimeError("run update failed")
+
+    event.listen(connection, "before_cursor_execute", fail_run_update)
+    try:
+        with pytest.raises(RuntimeError, match="run update failed"):
+            await exploration_service.redirect(async_session, run_id, heading_degrees=heading)
+    finally:
+        event.remove(connection, "before_cursor_execute", fail_run_update)
+    await async_session.rollback()
+
+    run = await exploration_crud.get(async_session, run_id)
+    await async_session.refresh(run)
+    assert run.route is None
+    assert run.heading_degrees == pytest.approx((heading + 180) % 360)
+    assert run.trail == trail_before
+    # The same steer on a clean session does take the road.
+    run = await exploration_service.redirect(async_session, run_id, heading_degrees=heading)
+    assert run.route is not None
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_run_from_an_older_world_never_plans_on_the_new_roads(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    roam.world_version = (roam.world_version or 0) - 1  # departed before the world was regenerated
+    await _commit(async_session, roam)
+
+    assert await exploration_service._routing_snapshot(async_session, roam) is None
+    assert await exploration_service._plan_leg(async_session, vault.id, None, (0, 0), (3, 4)) == (None, 5)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_redirect_steers_a_roam_onto_a_new_heading_on_the_same_deadline(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    old_heading, duration = roam.heading_degrees, roam.duration
+    roam = await exploration_service.advance(async_session, roam.id)
+    turn = (roam.pos_x, roam.pos_y)
+    snapshot = await exploration_service._load_snapshot(async_session, roam)
+    speed = exploration_service._speed()
+    heading = next(
+        float(h)
+        for h in range(0, 360, 15)
+        if abs((h - old_heading + 180) % 360 - 180) >= 45
+        and exploration_service._clear_distance(snapshot, turn, h, speed) >= speed
+    )
+
+    run = await exploration_service.redirect(async_session, roam.id, heading_degrees=heading)
+
+    assert run.heading_degrees == heading
+    assert run.duration == duration
+    assert run.target_location_id is None
+    assert run.team_id is None
+    assert run.trail[-1]["redirect"] is True
+    turned_at = as_utc(datetime.fromisoformat(run.trail[-1]["t"])).replace(tzinfo=UTC)
+    run = await exploration_service.advance(async_session, run.id, now=turned_at + timedelta(minutes=30))
+    radians = math.radians(heading)
+    expected = (turn[0] + math.sin(radians) * speed / 2, turn[1] - math.cos(radians) * speed / 2)
+    assert (run.pos_x, run.pos_y) == pytest.approx(expected, abs=1e-3)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_redirect_refuses_parties_mixed_requests_and_headings_for_a_bound_run(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, dweller_data: dict
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    roam_id, location_id, vault_id = roam.id, location.id, vault.id
+
+    first = await _make_dweller(async_session, vault, dweller_data, **STRONG_STATS)
+    second = await _make_dweller(async_session, vault, dweller_data, **STRONG_STATS)
+    other, other_state = await _register_place(async_session, vault, first, "Super Duper Mart")
+    await _link_visited(async_session, first, other_state)
+    party = await exploration_service.dispatch(async_session, vault_id, [first.id, second.id], other.id)
+    with pytest.raises(ValidationException, match="party cannot be redirected"):
+        await exploration_service.redirect(async_session, party.id, location_id=location_id)
+    await async_session.rollback()
+
+    with pytest.raises(ValidationException, match="either a location or a heading"):
+        await exploration_service.redirect(async_session, roam_id)
+    with pytest.raises(ValidationException, match="either a location or a heading"):
+        await exploration_service.redirect(async_session, roam_id, location_id=location_id, heading_degrees=90.0)
+    run = await exploration_service.redirect(async_session, roam_id, location_id=location_id)
+    with pytest.raises(ValidationException, match="another location"):
+        await exploration_service.redirect(async_session, run.id, heading_degrees=90.0)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_steered_roam_does_not_walk_while_inside_a_site(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    roam = await exploration_service.advance(async_session, roam.id)
+    snapshot = await exploration_service._load_snapshot(async_session, roam)
+    speed = exploration_service._speed()
+    heading = next(
+        float(h)
+        for h in range(0, 360, 15)
+        if exploration_service._clear_distance(snapshot, (roam.pos_x, roam.pos_y), h, speed) >= speed
+    )
+    run = await exploration_service.redirect(async_session, roam.id, heading_degrees=heading)
+    entered = datetime.fromisoformat(run.trail[-1]["t"]).replace(tzinfo=UTC) + timedelta(minutes=10)
+
+    await exploration_service.pause_for_encounter(async_session, run, now=entered)
+    await _commit(async_session, run)
+    at_entry = (run.pos_x, run.pos_y)
+    left = entered + timedelta(hours=2)
+    exploration_service.resume_from_encounter(run, now=left)
+    await _commit(async_session, run)
+    run = await exploration_service.advance(async_session, run.id, now=left + timedelta(minutes=30))
+
+    # Thirty minutes of walking after the site, not two and a half hours.
+    assert math.dist(at_entry, (run.pos_x, run.pos_y)) == pytest.approx(speed / 2, abs=1e-3)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_redirect_that_fails_late_leaves_the_roam_untouched(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    roam_id, location_id, vault_id = roam.id, location.id, vault.id
+    trail_before = list(roam.trail)
+    connection = (await async_session.connection()).sync_connection
+
+    def fail_roster_insert(_conn, _cursor, statement, _params, _context, _executemany):
+        if statement.startswith("INSERT INTO team_member"):
+            raise RuntimeError("roster insert failed")
+
+    # The team row and the run's new leg flush first; the roster write fails after them.
+    event.listen(connection, "before_cursor_execute", fail_roster_insert)
+    try:
+        with pytest.raises(RuntimeError, match="roster insert failed"):
+            await exploration_service.redirect(async_session, roam_id, location_id=location_id)
+    finally:
+        event.remove(connection, "before_cursor_execute", fail_roster_insert)
+    await async_session.rollback()
+
+    roam = await exploration_crud.get(async_session, roam_id)
+    await async_session.refresh(roam)
+    assert roam.target_location_id is None
+    assert roam.team_id is None
+    assert roam.encounter_snapshot is None
+    assert not roam.is_redirected()
+    assert len(roam.trail) == len(trail_before)
+    teams = (
+        await async_session.execute(select(func.count()).select_from(Team).where(Team.vault_id == vault_id))
+    ).scalar_one()
+    assert teams == 0

@@ -6,6 +6,7 @@ import {
   type DwellerShort,
   canUseRadaway,
   getDwellerDisplayName,
+  getDwellerFigureScale,
   getHappinessColor,
   getHappinessLevel,
   isApprentice,
@@ -23,7 +24,7 @@ import {
  */
 describe('ADULT_AGE_GROUPS', () => {
   it('mirrors the backend set, elders included', () => {
-    expect([...ADULT_AGE_GROUPS].sort()).toEqual(['adult', 'elder'])
+    expect([...ADULT_AGE_GROUPS].sort((a, b) => a.localeCompare(b))).toEqual(['adult', 'elder'])
   })
 })
 
@@ -167,7 +168,20 @@ describe('roster attention predicates', () => {
 })
 
 describe('orderRoomDwellers', () => {
-  it('keeps workers in stable order and moves apprentices last', () => {
+  it('orders by level, then name, whatever order the roster arrives in', () => {
+    const rows = [
+      { id: 'c', first_name: 'Cara', level: 4 },
+      { id: 'a', first_name: 'Amy', level: 9, apprentice_stat: 'strength' },
+      { id: 'b2', first_name: 'Bob', level: 7 },
+      { id: 'b1', first_name: 'Abe', level: 7 },
+    ]
+    const expected = ['b1', 'b2', 'c', 'a']
+    // The roster's order follows the Dwellers page sort; a room's order must not.
+    expect(orderRoomDwellers(rows).map((d) => d.id)).toEqual(expected)
+    expect(orderRoomDwellers([...rows].reverse()).map((d) => d.id)).toEqual(expected)
+  })
+
+  it('moves apprentices last', () => {
     const apprentice = { id: 'apprentice', apprentice_stat: 'strength' }
     const workerA = { id: 'worker-a', apprentice_stat: null }
     const workerB = { id: 'worker-b' }
@@ -186,5 +200,40 @@ describe('orderRoomDwellers', () => {
     [null, false],
   ] as const)('detects apprentices by apprentice_stat only (%o)', (dweller, apprentice) => {
     expect(isApprentice(dweller)).toBe(apprentice)
+  })
+})
+
+describe('standing figure height relative to an adult', () => {
+  it.each([
+    ['child', 0.6],
+    ['teen', 0.85],
+    ['adult', 1],
+    ['elder', 1],
+  ] as const)('scales a %s without requiring visual attributes', (age_group, scale) => {
+    expect(getDwellerFigureScale({ age_group })).toBe(scale)
+  })
+  it.each([
+    ['super_mutant', 'mild', 1.1],
+    ['super_mutant', 'average', 1.18],
+    ['super_mutant', 'behemoth', 1.3],
+    ['super_mutant', null, 1.18],
+    ['ghoul', 'sane', 1],
+    ['synth', 'gen_3', 1],
+  ] as const)('scales %s %s', (race, state_of_being, scale) => {
+    expect(getDwellerFigureScale({ visual_attributes: { race, state_of_being } })).toBe(scale)
+  })
+  it('combines height with age or mutation and defaults missing data to adult size', () => {
+    expect(getDwellerFigureScale({})).toBe(1)
+    expect(
+      getDwellerFigureScale({
+        age_group: 'teen',
+        visual_attributes: { race: 'human', height: 'short' },
+      })
+    ).toBeCloseTo(0.85 * 0.96)
+    expect(
+      getDwellerFigureScale({
+        visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth', height: 'tall' },
+      })
+    ).toBeCloseTo(1.3 * 1.04)
   })
 })

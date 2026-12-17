@@ -612,3 +612,45 @@ async def test_departure_through_a_raw_session_keeps_the_tick_actor_contract(raw
         await exploration_service.send_dweller(raw_session, vault.id, other.id, duration=4, stimpaks=3)
     await raw_session.refresh(storage)
     assert (storage.stimpack, storage.radaway) == (2, 0)
+
+
+async def _fallen(db_session: AsyncSession, vault: Vault, first_name: str, last_name: str) -> Dweller:
+    fallen = Dweller(**{**create_fake_adult_dweller(), "first_name": first_name, "last_name": last_name})
+    fallen.vault_id = vault.id
+    fallen.is_dead = True
+    db_session.add(fallen)
+    await db_session.commit()
+    await db_session.refresh(fallen)
+    return fallen
+
+
+async def test_a_roam_fight_meets_another_vaults_fallen_dweller_once(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue 1906: a fallen stranger takes the rolled enemy's place, named by tag only, and is met once."""
+    from app.services.exploration import event_service as event_module
+
+    _, elsewhere = user_with_vault
+    await _fallen(async_session, vault, "Own", "Kin")  # the explorer's own dead never come back
+    stranger = await _fallen(async_session, elsewhere, "Amy", "Wong")
+    monkeypatch.setattr(game_config.exploration, "fallen_encounter_chance", 1.0)
+    rolled = CombatEventSchema(
+        description="Defeated Radroach! Took 3 damage.", health_loss=3, enemy="Radroach", victory=True
+    )
+    monkeypatch.setattr(event_module.event_generator, "generate_event", lambda *_args: rolled)
+    run = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4)
+
+    run = await exploration_service.process_event(async_session, run)
+    met = run.events[-1]
+    assert "Amy W." in met["description"]
+    assert "Wong" not in met["description"]
+    assert met["health_loss"] == 3, "the rolled enemy's damage stands"
+    await async_session.refresh(stranger)
+    assert stranger.fallen_met_at is not None
+
+    run = await exploration_service.process_event(async_session, run)
+    assert run.events[-1]["description"] == "Defeated Radroach! Took 3 damage.", "no one is left to meet"

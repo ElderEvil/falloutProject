@@ -59,6 +59,9 @@ const {
   prefersReducedMotion,
   toggleFlickering,
   toggleScanlines,
+  livingVault,
+  livingVaultPace,
+  toggleLivingVault,
   setGlowIntensity,
   enableAllEffects,
   disableAllEffects,
@@ -198,6 +201,12 @@ const handleThemeChange = (themeName: ThemeName) => {
 // Get injected glow class from App.vue (with fallback)
 const injectedGlowClass = inject('glowClass', glowClass)
 
+const VAULT_PACES = [
+  { value: 0.5, label: 'Slow' },
+  { value: 1, label: 'Normal' },
+  { value: 1.5, label: 'Fast' },
+]
+
 const glowIntensityOptions: { value: EffectIntensity; label: string; description: string }[] = [
   { value: 'off', label: 'Off', description: 'No glow effects' },
   { value: 'subtle', label: 'Subtle', description: 'Minimal glow for readability' },
@@ -329,6 +338,61 @@ const handleGlowSelect = (value: unknown) => {
                           @update:checked="() => toggleScanlines()"
                         />
                       </Label>
+
+                      <!-- Living vault -->
+                      <Label class="setting-row cursor-pointer">
+                        <div class="setting-info">
+                          <div class="flex items-center gap-2">
+                            <Icon icon="mdi:walk" class="text-xl text-theme-primary" />
+                            <h4 class="setting-label">Living vault</h4>
+                          </div>
+                          <p class="setting-description">
+                            Dwellers wander in their rooms and walk to a new one when they move
+                          </p>
+                        </div>
+                        <Switch
+                          :checked="livingVault"
+                          :disabled="prefersReducedMotion"
+                          :aria-label="
+                            prefersReducedMotion
+                              ? 'Living vault disabled by reduced-motion setting'
+                              : livingVault
+                                ? 'Disable living vault'
+                                : 'Enable living vault'
+                          "
+                          @update:checked="() => toggleLivingVault()"
+                        />
+                      </Label>
+
+                      <!-- Living vault pace -->
+                      <div class="setting-row">
+                        <div class="setting-info">
+                          <div class="flex items-center gap-2">
+                            <Icon icon="mdi:speedometer-slow" class="text-xl text-theme-primary" />
+                            <h4 class="setting-label">Vault pace</h4>
+                          </div>
+                          <p class="setting-description">
+                            How fast dwellers walk between rooms and wander inside them
+                          </p>
+                        </div>
+                        <ToggleGroup
+                          type="single"
+                          :model-value="String(livingVaultPace)"
+                          :spacing="8"
+                          :disabled="!livingVault"
+                          aria-label="Vault pace"
+                          @update:model-value="(pace) => pace && (livingVaultPace = Number(pace))"
+                        >
+                          <ToggleGroupItem
+                            v-for="pace in VAULT_PACES"
+                            :key="pace.value"
+                            :value="String(pace.value)"
+                            :aria-label="`Set vault pace to ${pace.label}`"
+                            class="glow-option"
+                            >{{ pace.label }}</ToggleGroupItem
+                          >
+                        </ToggleGroup>
+                      </div>
 
                       <!-- Glow Intensity -->
                       <div class="setting-row">

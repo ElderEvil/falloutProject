@@ -14,14 +14,16 @@ from uuid import UUID
 from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, NotificationPriority, NotificationType
 from app.crud.exploration import exploration as exploration_crud
 from app.crud.vault import vault as vault_crud
+from app.crud.vault_slot import vault_slot as vault_slot_crud
 from app.crud.world_location import world_location as wl_crud
-from app.crud.world_snapshot import world_snapshot as world_snapshot_crud
 from app.schemas.wasteland_location import DiscoveryRoutePoint, DiscoveryRouteRead
-from app.services.map.world_generation import WORLD_ID
+from app.services.map.world_generation import GENERATOR_VERSION, WorldConfig
 from app.services.notification_service import notification_service
+from app.services.world_snapshot_service import world_snapshot_service
 from app.utils import world_terrain
 from app.utils.places import WORLD_SCALE
 from app.utils.time import utcnow
+from app.utils.vault_slots import slot_coords
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -128,9 +130,7 @@ async def register_spatial_discovery(
     try:
         coord_x, coord_y = position
         snapshot = (
-            await world_snapshot_crud.get_version(db_session, world_id=WORLD_ID, generator_version=world_version)
-            if world_version is not None
-            else None
+            await world_snapshot_service.geography(db_session, world_version) if world_version is not None else None
         )
         if snapshot is not None:
             radius = world_terrain.reveal_radius_registry(snapshot, world_terrain.SITE_REVEAL_TILES)
@@ -255,3 +255,54 @@ async def sweep_reclears(db_session: AsyncSession) -> int:
     await db_session.commit()
     await notification_service.deliver_deferred_notifications(db_session)
     return len(pairs)
+
+
+async def grid_tiles(db_session: AsyncSession) -> int:
+    """Tiles per side of the current world grid (the fog mask's resolution)."""
+    snapshot = await world_snapshot_service.geography(db_session, GENERATOR_VERSION)
+    return snapshot.config["width"] if snapshot is not None else WorldConfig().width
+
+
+def explored_from(
+    tiles: int,
+    *,
+    home: tuple[float, float] | None,
+    known: list[tuple[float, float]],
+    routes: list[DiscoveryRouteRead],
+) -> bytearray:
+    """The fog mask from wire-space known places and discovery routes: the one rule for map and routing."""
+    return world_terrain.explored_mask(
+        tiles=tiles,
+        home=home,
+        known=known,
+        trail_points=[(p.coord_x, p.coord_y) for route in routes for p in route.points],
+        # Movement trails (every point location-free) reveal their segments; legacy hops do not.
+        travel_routes=[
+            [(p.coord_x, p.coord_y) for p in route.points]
+            for route in routes
+            if route.points and all(p.location_id is None for p in route.points)
+        ],
+    )
+
+
+async def vault_explored(db_session: AsyncSession, vault_id: UUID) -> tuple[bytearray, int]:
+    """The vault's fog mask and grid size, loaded the way the map read builds it (home or unlocked = known)."""
+    pairs = await wl_crud.get_states_by_vault(db_session, vault_id)
+    refs = await wl_crud.get_dweller_refs(db_session, vault_id, [state.location_id for _, state in pairs])
+    home: tuple[float, float] | None = None
+    known: list[tuple[float, float]] = []
+    for location, state in pairs:
+        wire = (round(location.coord_x * WORLD_SCALE, 1), round(location.coord_y * WORLD_SCALE, 1))
+        is_home = state.type == LocationTypeEnum.HOME_VAULT
+        if is_home and home is None:
+            home = wire
+        if is_home or any(ref.get("is_unlocked") for ref in refs.get(state.location_id, [])):
+            known.append(wire)
+    if home is None and (slot := await vault_slot_crud.get_by_vault(db_session, vault_id)) is not None:
+        # Before the map first creates the home marker, the vault's own placement is still home ground.
+        slot_x, slot_y = slot_coords(slot.slot_index)
+        home = (round(slot_x * WORLD_SCALE, 1), round(slot_y * WORLD_SCALE, 1))
+        known.append(home)
+    tiles = await grid_tiles(db_session)
+    routes = await get_discovery_routes(db_session, vault_id)
+    return explored_from(tiles, home=home, known=known, routes=routes), tiles

@@ -7,8 +7,8 @@ import WorldMap from '@/modules/map/components/WorldMap.vue'
 import { MAX_ZOOM } from '@/modules/map/composables/useMapZoomPan'
 import { PLACE_MARKER_BODY_SCALE } from '@/modules/map/models/markerTypeMeta'
 import { bearingDegrees } from '@/modules/map/utils/bearing'
-import { isExploredTile } from '@/modules/map/utils/fog'
-import { ATLAS_TILES, registryToTile } from '@/modules/map/utils/atlasProjection'
+import { decodeExploredMask } from '@/modules/map/utils/fog'
+import { ATLAS_TILES, wireToTile } from '@/modules/map/utils/atlasProjection'
 import { useMapStore, VIEWED_LOCATIONS_STORAGE_KEY } from '@/modules/map/stores/map'
 import { createSite } from '../../helpers/mapFixtures'
 import type {
@@ -71,7 +71,10 @@ const ButtonStub = {
 }
 
 const IconStub = { name: 'Icon', props: ['icon'], template: '<span class="icon-stub" />' }
-const AtlasTerrainStub = { name: 'AtlasTerrain', template: '<g class="atlas-terrain-stub" />' }
+const AtlasTerrainStub = {
+  name: 'AtlasTerrain',
+  template: '<g class="atlas-terrain-stub atlas-terrain" />',
+}
 const FogLayerStub = {
   name: 'FogLayer',
   props: ['explored'],
@@ -87,10 +90,28 @@ const defaultStubs = {
   FogLayer: FogLayerStub,
 }
 
+const TILES = ATLAS_TILES * ATLAS_TILES
+
+/** A served fog mask that explores a square of tiles around each wire point, fog elsewhere. */
+function exploredAround(...points: [number, number][]): string {
+  const tiles = Array<string>(TILES).fill('0')
+  for (const [x, y] of points) {
+    const cx = wireToTile(x)
+    const cy = wireToTile(y)
+    for (let dy = -4; dy <= 4; dy++)
+      for (let dx = -4; dx <= 4; dx++)
+        if (cx + dx >= 0 && cx + dx < ATLAS_TILES && cy + dy >= 0 && cy + dy < ATLAS_TILES)
+          tiles[(cy + dy) * ATLAS_TILES + cx + dx] = '1'
+  }
+  return tiles.join('')
+}
+
+/** Mounts the map with the fog the backend would serve: fully explored unless a test says otherwise. */
 function mountMap(
   props: Record<string, unknown> = {},
-  options: { slots?: Record<string, string> } = {}
+  options: { slots?: Record<string, string>; explored?: string } = {}
 ) {
+  useMapStore().explored = decodeExploredMask(options.explored ?? '1'.repeat(TILES))
   return mount(WorldMap, {
     props: { locations: [], vaultMarkers: [], selectedMarkerId: null, ...props },
     global: { stubs: defaultStubs },
@@ -266,10 +287,10 @@ describe('WorldMap', () => {
 
   describe('Marker rendering', () => {
     it('hides seeded vault signals until the area is explored', () => {
-      const names = mountMap({
-        locations: createLocations(3),
-        vaultMarkers: createVaultMarkers(4),
-      })
+      const names = mountMap(
+        { locations: createLocations(3), vaultMarkers: createVaultMarkers(4) },
+        { explored: '0'.repeat(TILES) }
+      )
         .findAllComponents(MapMarkerStub)
         .map((m) => m.props('name'))
       expect(names).not.toContain('Vault 100')
@@ -421,13 +442,17 @@ describe('WorldMap', () => {
       }
     })
 
-    it('draws only active routes while the fog still uses inactive ones', () => {
-      const wrapper = mountMap({
-        discoveryRoutes: [
-          makeRoute('active-1', [[10, 10]]),
-          makeRoute('done-1', [[70, 10]], false),
-        ],
-      })
+    it('draws only active routes and fogs with the mask the backend served', () => {
+      const served = exploredAround([70, 10])
+      const wrapper = mountMap(
+        {
+          discoveryRoutes: [
+            makeRoute('active-1', [[10, 10]]),
+            makeRoute('done-1', [[70, 10]], false),
+          ],
+        },
+        { explored: served }
+      )
 
       const drawn = wrapper.findAll('.discovery-route-line')
       expect(drawn).toHaveLength(1)
@@ -435,14 +460,14 @@ describe('WorldMap', () => {
       expect(drawn.some((line) => line.attributes('d')!.includes('70 10'))).toBe(false)
 
       const explored = wrapper.findComponent({ name: 'FogLayer' }).props('explored') as Uint8Array
-      expect(
-        isExploredTile(
-          explored,
-          registryToTile(70, ATLAS_TILES),
-          registryToTile(10, ATLAS_TILES),
-          ATLAS_TILES
-        )
-      ).toBe(true)
+      expect(Array.from(explored).join('')).toBe(served)
+    })
+
+    it('keeps the whole grid fogged until the map has served a mask', () => {
+      const wrapper = mountMap({}, { explored: '' })
+      const explored = wrapper.findComponent({ name: 'FogLayer' }).props('explored') as Uint8Array
+      expect(explored).toHaveLength(TILES)
+      expect(explored.every((tile) => tile === 0)).toBe(true)
     })
   })
 
@@ -754,12 +779,15 @@ describe('WorldMap', () => {
       created_at: '2026-01-01T00:00:00Z',
       resolves_at: '2026-01-01T00:30:00Z',
     }))
-    const wrapper = mountMap({
-      locations: [currentVault({ coord_x: 20, coord_y: 20 })],
-      playerVaults: [near, far, ownedVault()],
-      travelling,
-      raidsEnabled: true,
-    })
+    const wrapper = mountMap(
+      {
+        locations: [currentVault({ coord_x: 20, coord_y: 20 })],
+        playerVaults: [near, far, ownedVault()],
+        travelling,
+        raidsEnabled: true,
+      },
+      { explored: exploredAround([20, 20]) }
+    )
     const panel = wrapper.getComponent(MarkerListPanelStub)
     expect(panel.props('playerVaults')).toEqual([near])
     await wrapper.get('[aria-label="Jump to map marker"]').trigger('keydown', { key: 'Enter' })
@@ -906,9 +934,10 @@ describe('WorldMap', () => {
     })
 
     it('hides a locked discovery in the fog until its area is explored', () => {
-      const wrapper = mountMap({
-        locations: [discoveryLocation('loc-1', 10, 20, { is_unlocked: false })],
-      })
+      const wrapper = mountMap(
+        { locations: [discoveryLocation('loc-1', 10, 20, { is_unlocked: false })] },
+        { explored: '0'.repeat(TILES) }
+      )
       expect(markerEls(wrapper)).toHaveLength(0)
     })
 
@@ -1567,10 +1596,10 @@ describe('WorldMap', () => {
       }
       const near = ownedVault({ vault_id: 'v-near', coord_x: 22, coord_y: 22 })
       const far = ownedVault({ vault_id: 'v-far', number: 777, coord_x: 140, coord_y: 140 })
-      const names = mountMap({
-        locations: [homeLocation],
-        playerVaults: [near, far],
-      })
+      const names = mountMap(
+        { locations: [homeLocation], playerVaults: [near, far] },
+        { explored: exploredAround([20, 20]) }
+      )
         .findAllComponents(MapMarkerStub)
         .map((m) => m.props('name'))
 
@@ -1590,9 +1619,50 @@ describe('WorldMap', () => {
       expect(wrapper.emitted('vault-info')).toEqual([['v-mine']])
       expect(wrapper.emitted('marker-click')).toBeUndefined()
     })
+
+    it('emits map-point in map units for open ground, never for a marker', async () => {
+      const wrapper = mountMap({ playerVaults: [ownedVault()], fogDisabled: true })
+      const svg = wrapper.find('svg.world-map-svg').element as SVGSVGElement
+      // A 2x screen scale offset by (10, 20): screen (50, 80) is map (20, 30).
+      const ctm = { a: 2, b: 0, c: 0, d: 2, e: 10, f: 20 }
+      Object.assign(svg, { getScreenCTM: () => ctm })
+
+      await markerNamed(wrapper, 'Vault 121')!.trigger('click')
+      expect(wrapper.emitted('map-point')).toBeUndefined()
+
+      await wrapper.find('.atlas-terrain').trigger('click', { clientX: 50, clientY: 80 })
+      expect(wrapper.emitted('map-point')).toEqual([[{ coord_x: 20, coord_y: 30 }]])
+    })
   })
 
   describe('Atlas layer order', () => {
+    it('draws planned and previewed routes under the fog, so unexplored stretches stay hidden', () => {
+      const wrapper = mountMap({
+        explorerTracks: [
+          makeExplorerTrack({
+            plannedRoute: [
+              [10, 10],
+              [40, 10],
+            ],
+          }),
+        ],
+        previewRoute: [
+          [20, 20],
+          [60, 20],
+        ],
+      })
+
+      const lines = wrapper.findAll('.planned-route')
+      expect(lines).toHaveLength(2)
+      // Straight segments through the waypoints, like the roads themselves.
+      expect(lines[0]!.attributes('d')).toBe('M 10 10 L 40 10')
+      expect(lines[1]!.classes()).toContain('preview-route')
+      const order = wrapper
+        .findAll('.planned-routes, .fog-layer-stub')
+        .map((el) => (el.classes().includes('planned-routes') ? 'routes' : 'fog'))
+      expect(order).toEqual(['routes', 'fog'])
+    })
+
     it('draws roads above terrain and below fog and markers', async () => {
       useMapStore().worldSnapshot = {
         world_id: 'atlas',
@@ -1620,7 +1690,7 @@ describe('WorldMap', () => {
         },
       } satisfies WorldSnapshotRead
 
-      const wrapper = mountMap({ locations: createLocations(5) })
+      const wrapper = mountMap({ locations: createLocations(5) }, { explored: '1111' })
       await zoomPastDeclutterThreshold(wrapper)
 
       const order = wrapper

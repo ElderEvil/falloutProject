@@ -27,20 +27,9 @@ export const FILING_LABEL: Record<DiplomaticFilingKind, string> = {
   EMBARGO: 'EMBARGO',
   DECLARATION: 'DECLARATION',
 }
-
 /** The three offers that move the ladder. */
 export const TREATY_LABEL: Record<TreatyKind, string> = {
   ACCORD: 'TRADE PACT',
   COMPACT: 'ALLIANCE',
   CEASEFIRE: 'TRUCE',
-}
-
-/** What each rung means, for a tooltip or a tooltip-less reader. */
-export const STATUS_MEANING: Record<VaultRelationStatus, string> = {
-  UNMET: 'Neither vault has called the other. No trade, no treaties.',
-  CONTACT: 'The line is open: a hail was answered, but nothing is traded or promised yet.',
-  ACCORD: 'Trade pact: the trade gate is open both ways, against a daily upkeep.',
-  COMPACT: 'Alliance: the top rung. Trade stays open at a higher daily upkeep.',
-  CEASEFIRE: 'Truce: the war drain stops until the clock runs out.',
-  WAR: 'At war: upkeep runs per vault level, and a raid can be sent.',
 }

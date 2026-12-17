@@ -138,7 +138,7 @@ async def test_rush_denies_another_users_vault(async_client, async_session: Asyn
 
     response = await async_client.post(f"/quests/{vault_id}/{quest_id}/rush", headers=outsider_headers)
 
-    assert response.status_code == 403
+    assert response.status_code == 404
     assert await _bottle_count(async_session, vault_id) == 5
 
 

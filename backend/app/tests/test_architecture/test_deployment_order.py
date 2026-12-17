@@ -153,7 +153,6 @@ def test_maintenance_backup_verification_and_failure_recovery(tmp_path: Path, sc
     script = textwrap.dedent(block.split("<< 'SHELL'\n", 1)[1].split("          SHELL\n", 1)[0])
     for expression, value in {
         "inputs.run_migrations": "true",
-        "inputs.image_tag": "v1.2.3",
         "inputs.public_traffic_gate": "false",
         "github.run_id": "885",
         "github.run_attempt": "1",
@@ -244,6 +243,8 @@ def test_maintenance_backup_verification_and_failure_recovery(tmp_path: Path, sc
             "TMPDIR": str(pod_tmp),
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
             "POSTGRES_USER": "postgres",
+            # The workflow hands the tag to the remote shell as `IMAGE_TAG=... bash -s`.
+            "IMAGE_TAG": "v1.2.3",
             "BACKUP_TEST_SCENARIO": scenario,
             "BACKUP_TEST_LOG": str(log),
             "BACKUP_TEST_TIMEOUT": shutil.which("timeout") or "timeout",

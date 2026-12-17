@@ -5,7 +5,7 @@ invalidates the user:{user_id}:ai_usage cache key via Redis DELETE when tokens a
 """
 
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -34,7 +34,7 @@ class AIUsageService:
     ) -> AIUsageResponse:
         try:
             now = utcnow()
-            current_month_start = datetime(now.year, now.month, 1)
+            current_month_start = datetime(now.year, now.month, 1, tzinfo=UTC)
             month_str = now.strftime("%Y-%m")
 
             user = await user_crud.get_or_none(db_session, user_id, include_deleted=True)
@@ -53,7 +53,7 @@ class AIUsageService:
             quota_exceeded = quota_percentage >= 100.0
 
             next_month = now.replace(day=28) + timedelta(days=4)
-            reset_date = datetime(next_month.year, next_month.month, 1).strftime("%Y-%m-%d")
+            reset_date = datetime(next_month.year, next_month.month, 1, tzinfo=UTC).strftime("%Y-%m-%d")
 
             return AIUsageResponse(
                 all_time=all_time_stats,

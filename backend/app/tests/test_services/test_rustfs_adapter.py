@@ -99,26 +99,6 @@ class TestUploadFile:
             adapter.upload_file(b"test data", "test.txt")
 
 
-class TestDownloadFile:
-    def test_download_success(self, client_adapter):
-        adapter, mock_client = client_adapter
-        mock_body = MagicMock()
-        mock_body.read.return_value = b"downloaded content"
-        mock_client.get_object.return_value = {"Body": mock_body}
-        assert adapter.download_file(file_name="test.txt") == b"downloaded content"
-        mock_client.get_object.assert_called_once_with(Bucket="test-bucket", Key="test.txt")
-
-    def test_download_disabled_raises(self, adapter_disabled):
-        with pytest.raises(FileDownloadError):
-            adapter_disabled.download_file(file_name="test.txt")
-
-    def test_download_client_error_raises(self, client_adapter):
-        adapter, mock_client = client_adapter
-        mock_client.get_object.side_effect = _error("NoSuchKey", "Key not found", "GetObject")
-        with pytest.raises(FileDownloadError):
-            adapter.download_file(file_name="missing.txt")
-
-
 class TestPublicUrl:
     def test_public_url_disabled_returns_empty(self, adapter_disabled):
         assert adapter_disabled.public_url(file_name="test.txt") == ""
@@ -168,23 +148,6 @@ class TestFileExists:
 
     def test_file_exists_disabled_returns_false(self, adapter_disabled):
         assert adapter_disabled.file_exists(file_name="test.txt") is False
-
-
-class TestListFiles:
-    def test_list_files_with_prefix(self, client_adapter):
-        adapter, mock_client = client_adapter
-        mock_client.list_objects_v2.return_value = {"Contents": [{"Key": "images/photo.png"}]}
-        result = adapter.list_files(prefix="images/")
-        mock_client.list_objects_v2.assert_called_once_with(Bucket="test-bucket", Prefix="images/")
-        assert result == ["images/photo.png"]
-
-    def test_list_files_disabled_returns_empty(self, adapter_disabled):
-        assert adapter_disabled.list_files() == []
-
-    def test_list_files_client_error_returns_empty(self, client_adapter):
-        adapter, mock_client = client_adapter
-        mock_client.list_objects_v2.side_effect = _error("InternalError", "Error", "ListObjectsV2")
-        assert adapter.list_files() == []
 
 
 class TestUploadThumbnail:

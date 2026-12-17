@@ -31,7 +31,7 @@ async def _run_arena_tick(chain_token: str | None) -> tuple[str | None, dict | N
 
 
 @dramatiq.actor(actor_name="arena_tick", max_retries=0)
-def arena_tick(chain_token: str | None = None):
+def arena_tick(chain_token: str | None = None) -> None:
     """Fast arena fight tick across all vaults.
 
     Self-reschedules every arena_tick_seconds because periodiq crons only

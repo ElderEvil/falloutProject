@@ -36,3 +36,11 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: uv run --locked --only-group lint prek run actionlint gitleaks --from-ref "$BASE_REF" --to-ref "$HEAD_REF"
+
+      - name: Audit workflows with zizmor
+        working-directory: backend
+        env:
+          # Without a token zizmor skips its online audits (impostor-commit, known-vulnerable-actions,
+          # ref-confusion). The workflow's contents: read token is enough for public action repos.
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked --only-group lint zizmor --no-progress --min-severity high ..

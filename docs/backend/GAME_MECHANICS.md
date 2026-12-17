@@ -31,6 +31,18 @@ return postings, and historical incident references follow the resulting rooms.
 Splitting does not immediately invoke automatic merging; subsequent construction
 or upgrades retain their existing automatic merge behavior.
 
+## Tick cadence by owner activity
+
+A vault ticks every round (`tick_interval`, 60 s) while its owner was seen in the last `idle_after_hours` (24 h),
+either by a request or by a vault-view heartbeat (`last_presence_at`). After that it ticks every `idle_tick_interval`
+(15 min), and after `frozen_after_days` (7 d) it stops. The owner's return resumes it on the next round, with the
+usual `max_offline_catchup` (1 h) cap. `GameLoopService._get_active_vaults` owns the selection.
+
+Each tick covers `seconds_passed`, so anything advanced per tick must scale with it: resources, XP and happiness use
+the elapsed time, and relationship affinity moves `seconds_passed // tick_interval` rounds' worth. A new per-tick
+mechanic that ignores `seconds_passed` runs 15× slower in idle vaults. Conception is the deliberate exception: it is
+gated by pregnancy length and cooldown hours, not by the roll.
+
 ## Progression visibility (red line)
 
 Every player-facing progression event — level-up, loot, training completion, quest/objective completion —
@@ -516,22 +528,40 @@ and hazard-team confirmations are always enabled. Every `NotificationType` must 
 
 ## World events (server co-op)
 
-`WorldEvent` is server-wide: at most one row may be `ACTIVE` (partial unique index, mirrored on SQLite).
-Each vault owns one `WorldEventParticipation` per event, unique on `(world_event_id, vault_id)`.
-Contributions come from ordinary play — the per-kind source map in `world_event_service` decides which
-game events credit — and never raise into the gameplay path. A vault claims its reward at most once:
-`reward_claimed_at` is set once and never cleared, and the claim requires the event to be `COMPLETED` and
-the vault to have reached `personal_min`. A claim targets the **newest** `COMPLETED` event the vault took
-part in (`order_by(ends_at).limit(1)`); joining two completed events does not leave the older one claimable
-in a later request, because the claim only ever resolves the newest. **Completion** stages one notification
-per participating vault through the notification stack; **claiming** commits the grant and returns it in the
-response without sending its own notification, so the two paths must not be described as one. The
-progression-visibility red line applies to both. The as-built design record is
-`docs/archive/features/WORLD_EVENTS.md`; the code and this section are the source of truth.
+World events are a rotation of server-wide **weeks** ("Week of the Ghoul", "Week of the Merchant", …), defined
+as data in `backend/app/data/vault/world_weeks.json` and validated by `WorldWeek` at load. A new week is a
+catalog entry; only a new *kind* of effect needs code. Each week has three parts:
 
-With `world_events` enabled, an empty schedule seeds a seven-day **Wasteland Relay** (100 shared expedition
-units, 5 per vault, 250 caps). A finished event gets one day off before the next relay. Existing scheduled rows
-are preserved, and a disabled flag never auto-creates events.
+- **Bane:** a multiplier on the incident *mix* (`spawn_multipliers`). It never changes the overall spawn rate,
+  and population gates still apply, so a Deathclaw week leaves small vaults alone.
+- **Boon:** extra caps and XP for beating the week's creature (`win_caps`/`win_xp`), a recruit-race bias for
+  the radio (`recruit_race`/`recruit_chance`), a pet-carrier chance on any incident win, or a caravan price
+  factor frozen with the visit's shelf.
+- **Bounty:** a shared server total fed by one source (`incident` wins of `win_type`, `pet_carrier` finds, or
+  `caravan` items bought). It has tiers. At week end, every vault with at least one contribution is paid the
+  highest tier the server reached, automatically. There is nothing to claim.
+
+`WorldEvent` stores each week: `kind` is the week key, `target_amount` is the top tier, `reward` holds the
+tiers (`{"at", "reward_type", "amount"}`), and `reward_claimed_at` on `WorldEventParticipation` marks the
+payout. At most one row is `ACTIVE` (partial unique index); the next week waits as `SCHEDULED`, so the UI can
+name it in advance. The rotation avoids the last `NO_REPEAT` kinds.
+
+`world_event_service.advance` runs every five minutes and is the only transaction owner for the lifecycle:
+
+1. Finish the week that is due: `COMPLETED` if a tier was reached, otherwise `EXPIRED`.
+2. Start the scheduled week and stage a `WORLD_EVENT_STARTED` notification for every active vault.
+3. Schedule the following week.
+4. Pay every `COMPLETED` event that still owes qualifying vaults, staging a `WORLD_EVENT_COMPLETED`
+   notification for each payout.
+
+Notifications are delivered only after the commit. Both notification types toast as well as ring the bell
+(progression red line). Contributions never raise into gameplay.
+
+Rows that predate the weeks are handled on the next advance. An `ACTIVE` event whose kind is not in the
+catalog is finished immediately. An untiered `COMPLETED` event pays its whole reward list to participants that
+reached its `personal_min`, which back-pays relays that finished under the old claim flow. With the flag off,
+the tick still finishes and pays the running week but starts no new one.
+The as-built record of the original co-op design is `docs/archive/features/WORLD_EVENTS.md`.
 
 ## Relationship affinity
 
@@ -588,7 +618,11 @@ combined production multiplier never drops below the discomfort floor.
 Relationship changes stay **silent**: no bell or toast for promotions, demotions, or rivalry. A first rivalry is
 written into both dwellers' bios instead. The vault relationships API returns the signed `bond_change_per_tick`,
 `same_race`, `average_charisma`, `can_make_partners`, `discomfort_severity` and `discomfort_source` so the UI can
-explain a bond and disable the Partner action when either dweller is already committed.
+explain a bond and disable the Partner action when either dweller is already committed. It also returns
+`ambient_kind` — what a co-located pair is visibly doing this tick: `feud`, `rivalry` or `friction` when the stored
+band says so, else `awkward` on a loss above zero, `quiet_company` on a committed pair's stalled tick, `romance` on
+a romantic gain and `bonding` on any other gain; tension outranks the delta, and a pair that is not in Living
+Quarters reads `quiet_company` only if committed, because the read path reports a delta of 0 for a tick it never ran.
 
 ## Exit requests (Someone Wants Out)
 
@@ -1135,3 +1169,25 @@ charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_c
 `grant_item`, and records the sale in `sold`; the whole purchase is one transaction. The grant is
 deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
 once the purchase commits.
+
+## Self-governed vaults (Vaults 66 and 99)
+
+Two opt-in scenarios take the Overseer's seat from the player (#1928): `appoint` and `recall` refuse with a 400
+and the board always opens `CASE_CAPACITY_WITH_OVERSEER` cases. `election_service.hold_due_vote` runs in the
+tick's `election` phase at most every `ELECTION_TERM_HOURS` once the Office stands. It locks the vault row and
+re-checks that the vote is due, so a retried tick never votes twice. Pausing shifts the clock forward on resume.
+The last vote is stored on `vault.overseer_ballot` and served on the petition board.
+
+**Electorate:** living adults at home. Dwellers exploring, questing, raiding or with an off-vault Combat Zone
+party neither vote nor stand; an in-vault arena fighter does.
+
+**Vault 99 — Elected Overseer.** Each voter backs the other adult with the highest
+`charisma × ELECTION_CHARISMA_WEIGHT + affinity (+ ELECTION_INCUMBENT_BONUS for the incumbent)`. The most votes win;
+ties go to the incumbent, then the higher charisma, then the lower id. A lone adult wins unopposed; with nobody
+home, a living incumbent keeps the chair. Each result sends `OVERSEER_ELECTED` from the winner.
+
+**Vault 66 — Governed Collectively.** No Overseer. While a petition is open, the assembly votes on the worst case:
+a voter whose affinity with both parties sums above zero votes to reconcile, anyone else to separate (the parties
+themselves always separate). Reconcile needs a majority and `RECONCILE_CAPS`; otherwise the pair is separated.
+The ruling goes through `petition_service.rule(commit=False)`, so ruling, caps, session and the `ASSEMBLY_RULED`
+notification commit together. The player still rules the second case.

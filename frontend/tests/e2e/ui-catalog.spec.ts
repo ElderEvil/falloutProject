@@ -16,7 +16,9 @@ test.describe('UI catalog', () => {
   test('renders every primitive and matches the baseline', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto('/dev/ui-catalog')
-    await expect(page.getByRole('heading', { name: 'UI Catalog' })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { name: 'UI catalog', exact: true })).toBeVisible({
+      timeout: 10000,
+    })
 
     await expect(page).toMatchAriaSnapshot()
     await expect(page).toHaveScreenshot('ui-catalog.png', {
@@ -30,7 +32,9 @@ test.describe('UI catalog', () => {
   // not as `background-color` (which drops a gradient and renders no fill at all).
   test('renders a gradient fill as a background image', async ({ page }) => {
     await page.goto('/dev/ui-catalog')
-    await expect(page.getByRole('heading', { name: 'UI Catalog' })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { name: 'UI catalog', exact: true })).toBeVisible({
+      timeout: 10000,
+    })
 
     const indicator = page.locator('[aria-label="Gradient fill"] [data-slot="progress-indicator"]')
     await expect(indicator).toHaveCSS('background-image', /linear-gradient/)
@@ -42,7 +46,7 @@ test.describe('UI catalog', () => {
     test(`meter fill follows the ${theme} palette`, async ({ page }) => {
       await page.addInitScript((name) => window.localStorage.setItem('theme', name), theme)
       await page.goto('/dev/ui-catalog')
-      await expect(page.getByRole('heading', { name: 'UI Catalog' })).toBeVisible({
+      await expect(page.getByRole('heading', { name: 'UI catalog', exact: true })).toBeVisible({
         timeout: 10000,
       })
 

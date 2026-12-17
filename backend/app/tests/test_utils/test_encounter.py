@@ -1,8 +1,20 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
-from app.core.enums import EncounterBand
+from app.core.enums import EncounterBand, RequirementType
 from app.core.game_config import game_config
-from app.utils.encounter import BASELINE_SPECIAL, band_damage, profile_for, reference_power
+from app.schemas.quest import QuestJSON
+from app.utils.encounter import (
+    BASELINE_SPECIAL,
+    band_damage,
+    profile_for,
+    quest_encounter_profile,
+    quest_profile,
+    reference_power,
+)
 
 
 def _baseline_body_power() -> float:
@@ -78,3 +90,45 @@ def test_quest_profile_uses_count_and_level():
     assert profile.min_party == 2
     assert profile.required_power == pytest.approx(required)
     assert profile.complete_power == pytest.approx(required * game_config.exploration.dispatch.complete_mult)
+
+
+def _level_gate(level: int, count: int = 1, *, mandatory: bool = True) -> SimpleNamespace:
+    return SimpleNamespace(
+        requirement_type=RequirementType.LEVEL,
+        requirement_data={"level": level, "count": count},
+        is_mandatory=mandatory,
+    )
+
+
+def test_danger_bands_an_open_combat_quest_on_the_quest_scale():
+    # A daily open to every dweller has no level gate; its catalog danger alone must band it.
+    row = game_config.exploration.dispatch.quest_danger_profiles[3]
+    expected = quest_profile(row.ref_level, row.min_party)
+
+    profile = quest_encounter_profile("combat", None, 0, [], danger=3)
+
+    assert (profile.min_party, profile.required_power) == (expected.min_party, expected.required_power)
+    assert quest_encounter_profile("combat", None, 0, []) is None
+    assert quest_encounter_profile("collection", None, 0, [], danger=5) is None
+
+
+def test_the_harder_of_level_gate_and_danger_wins():
+    weak_gate, strong_gate = _level_gate(1), _level_gate(50, 3)
+    danger = quest_encounter_profile("combat", None, 0, [], danger=2)
+
+    assert quest_encounter_profile("combat", None, 0, [weak_gate], danger=2).required_power == danger.required_power
+    assert (
+        quest_encounter_profile("combat", None, 0, [strong_gate], danger=2).required_power
+        == quest_profile(50, 3).required_power
+    )
+
+
+def test_every_daily_combat_quest_is_rated_and_harder_runs_longer():
+    path = Path(__file__).parents[2] / "data" / "quests" / "daily" / "daily_pool.json"
+    combat = [QuestJSON.model_validate(q) for q in json.loads(path.read_text()) if q["quest_category"] == "combat"]
+
+    assert combat
+    assert all(quest.danger is not None for quest in combat), "an unrated daily can never fail on strength"
+    by_danger = sorted(combat, key=lambda quest: quest.danger)
+    minutes = [quest.duration_minutes for quest in by_danger]
+    assert minutes == sorted(minutes), "a harder daily must not finish sooner than an easier one"

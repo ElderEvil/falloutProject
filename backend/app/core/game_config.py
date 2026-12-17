@@ -43,6 +43,18 @@ class GameLoopConfig(BaseSettings):
     max_offline_catchup: int = Field(
         default=3600, description="Maximum seconds to catch up after offline (1 hour)", ge=0, le=86400
     )
+    # Cadence by owner activity (#1134): most ticking vaults have not been opened in weeks.
+    idle_after_hours: int = Field(
+        default=24, description="Hours without the owner before a vault ticks at idle_tick_interval", ge=1
+    )
+    idle_tick_interval: int = Field(
+        default=900, description="Seconds between ticks of an idle vault; each tick covers the elapsed time", ge=60
+    )
+    frozen_after_days: int = Field(
+        default=7,
+        description="Days without the owner before a vault stops ticking; their return resumes it with the capped catch-up",
+        ge=1,
+    )
     arena_tick_seconds: int = Field(
         default=2, description="Seconds between arena fight ticks (independent of the vault round)", ge=1, le=60
     )
@@ -1073,6 +1085,9 @@ class DispatchConfig(BaseSettings):
     # are non-lethal).
     lethal_tier: int = Field(default=2, ge=0, description="Tier at which dispatch damage can kill")
     complete_mult: float = Field(default=1.3, gt=1.0, description="CLEAN threshold over the reference budget")
+    quest_mishap_chance: float = Field(
+        default=0.05, ge=0.0, le=1.0, description="Baseline chance any quest party comes home empty-handed"
+    )
     band_damage_pct: dict[str, float] = Field(
         default_factory=lambda: {"clean": 0.0, "costly": 0.25, "repelled": 0.40},
         description="Per-band damage as a fraction of each member's max HP",
@@ -1086,6 +1101,16 @@ class DispatchConfig(BaseSettings):
             5: DangerProfileConfig(min_party=3, ref_level=9),
         },
         description="Danger profiles keyed by effective difficulty (1-5)",
+    )
+    quest_danger_profiles: dict[int, DangerProfileConfig] = Field(
+        default_factory=lambda: {
+            1: DangerProfileConfig(min_party=1, ref_level=5),
+            2: DangerProfileConfig(min_party=1, ref_level=15),
+            3: DangerProfileConfig(min_party=2, ref_level=20),
+            4: DangerProfileConfig(min_party=2, ref_level=30),
+            5: DangerProfileConfig(min_party=3, ref_level=40),
+        },
+        description="Quest-scale profiles for a catalog danger rating (1-5); map profiles top out at level 9",
     )
 
     @field_validator("band_damage_pct")
@@ -1101,7 +1126,7 @@ class DispatchConfig(BaseSettings):
             raise ValueError("band damage is a fraction of max HP, at most 1")
         return value
 
-    @field_validator("danger_profiles")
+    @field_validator("danger_profiles", "quest_danger_profiles")
     @classmethod
     def _validate_danger_profiles(cls, value: dict[int, DangerProfileConfig]) -> dict[int, DangerProfileConfig]:
         if set(value) != {1, 2, 3, 4, 5}:
@@ -1178,6 +1203,12 @@ class ExplorationConfig(BaseSettings):
     # Discovery event (location discovery, independent flat roll)
     event_discovery_chance: float = Field(
         default=0.10, ge=0.0, le=1.0, description="10% chance per event of discovering a location"
+    )
+    fallen_encounter_chance: float = Field(
+        default=0.10,
+        ge=0.0,
+        le=1.0,
+        description="Chance a roam fight meets another player's fallen dweller instead of the rolled enemy",
     )
 
     luck_multiplier_min: float = Field(default=0.5, description="Luck 1 = 0.5x", ge=0.0)
@@ -1398,6 +1429,22 @@ class FeatureConfig(BaseSettings):
             "Treat an ungrouped emergent PLACE (from a bio or discovery) as the default clearable "
             "'Wasteland Site' archetype so it can be dispatched. Off keeps such places narrative-only."
         ),
+    )
+    dweller_room_seeking: bool = Field(
+        default=False,
+        description=(
+            "Unhappy idle/resting dwellers autonomously move toward company each tick. Ships dark until "
+            "the first playtest wave; the tuning knobs stay live without it."
+        ),
+    )
+    seeking_happiness_threshold: int = Field(
+        default=40, ge=0, le=100, description="Dwellers at or below this happiness seek company"
+    )
+    seeking_cooldown_ticks: int = Field(
+        default=10, ge=0, description="Ticks a dweller waits after a seeking move before seeking again"
+    )
+    seeking_max_moves_per_tick: int = Field(
+        default=5, ge=1, description="Most seeking moves a single vault tick performs"
     )
 
 

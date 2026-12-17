@@ -48,6 +48,7 @@ import DwellerBulkActions from '../components/DwellerBulkActions.vue'
 import DwellersList from '../components/DwellersList.vue'
 import DeadDwellersPanel from '../components/DeadDwellersPanel.vue'
 import RecentlyDepartedDialog from '../components/RecentlyDepartedDialog.vue'
+import { getDeletedDwellers } from '../api/management'
 
 // Lazy load room modal
 const RoomDetailModal = defineAsyncComponent({
@@ -75,6 +76,8 @@ const router = useRouter()
 const route = useRoute()
 const happinessOverviewOpen = ref(false)
 const recentlyDepartedOpen = ref(false)
+// Releasing a dweller is rare, so the toolbar offers the way back only once someone has left.
+const hasDeparted = ref(false)
 
 // Room detail modal state
 const showDetailModal = ref(false)
@@ -445,6 +448,22 @@ const retryVaultLoad = async (): Promise<void> => {
   }
 }
 
+// Re-checked on a vault switch and whenever the dialog closes, since a restore can empty it.
+watch(
+  [vaultId, recentlyDepartedOpen],
+  async ([id, open]) => {
+    if (!id || open) return
+    try {
+      const rows = await getDeletedDwellers(id, 1)
+      if (id === vaultId.value) hasDeparted.value = rows.length > 0
+    } catch (error) {
+      console.warn('Recently departed check failed; hiding the entry point', error)
+      hasDeparted.value = false
+    }
+  },
+  { immediate: true }
+)
+
 onMounted(async () => {
   await loadVaultOverview()
 
@@ -678,6 +697,7 @@ const handleViewLowHappiness = () => {
             <DwellerDisplayControls :show-view="true" />
             <div class="flex items-center gap-3">
               <Button
+                v-if="hasDeparted"
                 variant="outline"
                 size="sm"
                 aria-label="Open recently departed dwellers"

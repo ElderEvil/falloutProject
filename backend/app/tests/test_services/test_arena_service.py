@@ -543,9 +543,9 @@ async def test_process_arena_ticks_fights_once_then_stops(async_session, arena_r
     result = await service.process_arena_ticks(async_session, 3600)
     assert (result["arena"]["rooms"], bool(result["arena"]["rounds"])) == (1, True)
     assert result["arena"]["rounds"][0]["status"] == "finished"
-    # The room is done after one match: the next tick must not re-fight it
+    # The room is done after one match: the next tick must not even visit it
     result_2 = await service.process_arena_ticks(async_session, 3600)
-    assert (result_2["arena"]["rooms"], result_2["arena"]["rounds"]) == (1, [])
+    assert (result_2["arena"]["rooms"], result_2["arena"]["rounds"]) == (0, [])
 
 
 async def test_arena_tick_respects_countdown_and_understaffed_room(async_session, arena_room, fighter_a, fighter_b):
@@ -554,7 +554,22 @@ async def test_arena_tick_respects_countdown_and_understaffed_room(async_session
     assert (await ArenaService().process_arena_ticks(async_session, 3600))["arena"]["rounds"] == []
     await ArenaService().stop_fight(async_session, arena_room.id, arena_room.vault_id)
     await configure_arena(async_session, arena_room, fighter_a_id=None, fighter_b_id=None)
-    assert (await ArenaService().process_arena_ticks(async_session, 60))["arena"] == {"rooms": 1, "rounds": []}
+    assert (await ArenaService().process_arena_ticks(async_session, 60))["arena"] == {"rooms": 0, "rounds": []}
+
+
+async def test_arena_tick_skips_idle_rooms_but_releases_a_stale_fighter(async_session, arena_room, fighter_a):
+    """The 2-second tick must not lock arena rooms with no match and nobody left fighting."""
+    await _place(async_session, arena_room, fighter_a)
+    with patch.object(arena_state_crud, "get_for_update", wraps=arena_state_crud.get_for_update) as lock:
+        result = await ArenaService().process_arena_ticks(async_session, 60)
+    assert (lock.await_count, result["arena"]["rooms"]) == (0, 0)
+
+    fighter_a.status = DwellerStatusEnum.FIGHTING
+    async_session.add(fighter_a)
+    await async_session.commit()
+    assert (await ArenaService().process_arena_ticks(async_session, 60))["arena"]["rooms"] == 1
+    await async_session.refresh(fighter_a)
+    assert fighter_a.status == DwellerStatusEnum.IDLE
 
 
 async def test_start_fight_validates_then_arms_the_room(async_session, arena_room, fighter_a, fighter_b):
@@ -1549,7 +1564,7 @@ async def test_skill_endpoint_authorizes_vault_and_queues_once(
     url = f"/arena/vault/{arena_room.vault_id}/rooms/{arena_room.id}/skill"
     payload = {"fighter_id": str(fighter_a.id)}
     forbidden = await async_client.post(url, json=payload, headers=normal_user_token_headers)
-    assert (forbidden.status_code, state.skill_charge[str(fighter_a.id)]) == (403, 100)
+    assert (forbidden.status_code, state.skill_charge[str(fighter_a.id)]) == (404, 100)
     accepted = await async_client.post(url, json=payload, headers=superuser_token_headers)
     assert accepted.status_code == 200
     assert accepted.json() == {"room_id": str(arena_room.id), "fighter_id": str(fighter_a.id)}

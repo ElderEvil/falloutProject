@@ -8,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
+from app.models.game_state import GameState
 from app.models.user import User
 from app.models.vault import Vault
 from app.models.vault_slot import VaultSlot
@@ -56,7 +57,7 @@ class CRUDVaultSlot:
         return (await db_session.execute(select(VaultSlot).where(VaultSlot.vault_id == vault_id))).scalar_one_or_none()
 
     async def list_markers(self, db_session: AsyncSession) -> Sequence[dict]:
-        """One mapping per live, slotted vault: identity, mode, age, population and shield.
+        """One mapping per live, slotted vault: identity, mode, age, population, shield and owner activity.
 
         The atlas needs these to apply ``raid_block_reason`` without a query per marker.
         """
@@ -84,10 +85,13 @@ class CRUDVaultSlot:
                 Vault.created_at,
                 Vault.shielded_until,
                 living.label("dweller_count"),
+                GameState.last_activity_time,
+                GameState.last_presence_at,
             )
             .select_from(VaultSlot)
             .join(Vault, Vault.id == VaultSlot.vault_id)
             .outerjoin(User, User.id == Vault.user_id)
+            .outerjoin(GameState, GameState.vault_id == Vault.id)
             .where(Vault.is_deleted == False)  # ruff: ignore[true-false-comparison]
         )
         return [dict(row) for row in result.mappings().all()]

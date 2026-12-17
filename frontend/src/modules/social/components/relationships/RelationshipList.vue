@@ -48,6 +48,20 @@
           @marry="marry(entry.relationship.id)"
           @break-up="breakUp(entry.relationship.id)"
         />
+        <p
+          v-if="entry.ambient"
+          class="ambient-line mt-1 px-1 font-mono text-xs"
+          :class="toneClass(entry.ambient.tone)"
+          v-bind="{ 'data-tone': entry.ambient.tone }"
+        >
+          {{ entry.ambient.text }}
+        </p>
+        <p
+          v-else-if="entry.lastSeen"
+          class="ambient-last-seen mt-1 px-1 font-mono text-xs text-theme-primary/50"
+        >
+          {{ entry.lastSeen }}
+        </p>
       </div>
     </div>
   </div>
@@ -78,6 +92,7 @@ import {
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import RelationshipCard from './RelationshipCard.vue'
+import { ambientLine, lastSeenLine, toneClass, type AmbientLine } from '../../models/ambient'
 import { childrenOfCouple, generationOf } from '../../models/dwellerFamily'
 import { pregnancyForCouple } from '../../models/pregnancy'
 import type { Pregnancy } from '../../models/pregnancy'
@@ -116,6 +131,10 @@ interface ResolvedRelationship {
   relationship: Relationship
   dweller1: DwellerShort
   dweller2: DwellerShort
+  /** What the pair is doing in its shared room; null when apart or idle. */
+  ambient: AmbientLine | null
+  /** The memory of their last interaction, for pairs with no live cue right now. */
+  lastSeen: string | null
 }
 
 /**
@@ -127,7 +146,14 @@ const resolvedRelationships = computed<ResolvedRelationship[]>(() =>
   filteredRelationships.value.flatMap((relationship) => {
     const dweller1 = getDweller(relationship.dweller_1_id)
     const dweller2 = getDweller(relationship.dweller_2_id)
-    return dweller1 && dweller2 ? [{ relationship, dweller1, dweller2 }] : []
+    if (!dweller1 || !dweller2) return []
+    const ambient = relationship.shares_room ? ambientLine(relationship) : null
+    // A live cue outranks the memory: a pair doing the thing now never also reads
+    // "last seen". The memory only speaks when the room or the tick went quiet.
+    const lastSeen = ambient
+      ? null
+      : lastSeenLine(relationship.ambient_last_kind, relationship.ambient_last_at)
+    return [{ relationship, dweller1, dweller2, ambient, lastSeen }]
   })
 )
 

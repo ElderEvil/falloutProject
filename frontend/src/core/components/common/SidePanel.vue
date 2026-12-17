@@ -136,7 +136,7 @@ const navItems = computed((): NavItem[] => {
     navItems.push({
       id: 'world-event',
       label: 'World Event',
-      icon: 'mdi:radio-tower',
+      icon: 'mdi:earth',
       path: `/vault/${vaultId.value}/world-event`,
     })
   }

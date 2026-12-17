@@ -146,7 +146,7 @@ async def test_rush_requires_room_ownership(async_client, async_session: AsyncSe
         client=async_client, email="room-rush-visitor@example.com", db_session=async_session
     )
     response = await async_client.post(f"/rooms/{room.id}/rush", headers=visitor_headers)
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 async def test_rush_rejects_unpowered_non_strength_room(async_client, async_session: AsyncSession) -> None:

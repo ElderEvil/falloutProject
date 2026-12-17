@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mockApi, json } from './support/api'
-import { standardApi, VAULT } from './support/data'
+import { standardApi, EXPLORED_ALL, VAULT } from './support/data'
 import { seedSessionBeforeLoad } from './support/session'
 
 for (const [width, mode] of [
@@ -57,6 +57,7 @@ for (const [width, mode] of [
             reply: () =>
               json({
                 locations: [home],
+                explored: EXPLORED_ALL,
                 vault_markers: [],
                 player_vaults: [
                   active.length === 1

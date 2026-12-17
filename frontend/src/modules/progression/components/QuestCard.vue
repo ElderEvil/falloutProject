@@ -232,7 +232,7 @@ const rushButtonText = computed(() => {
 
 const rushTooltip = computed(() =>
   canAffordRush.value
-    ? `Spend ${rushBottlesLabel(rushPrice.value ?? 0)} to finish this leg now. A repelled party still spends them.`
+    ? `Spend ${rushBottlesLabel(rushPrice.value ?? 0)} to finish this leg now. A party that fails still spends them.`
     : 'Collect Nuka-Cola from storage before you can rush this quest.'
 )
 
@@ -277,6 +277,10 @@ const handleAction = () => {
     <template #badges>
       <Badge variant="outline" class="shrink-0 gap-1 text-xs" :class="typeColor.badge">
         {{ questTypeLabel(quest.quest_type) }}
+      </Badge>
+      <Badge v-if="quest.danger" variant="outline" class="shrink-0 gap-1 text-xs text-theme-accent">
+        <Icon icon="mdi:skull-crossbones" ariaHidden="true" />
+        <span class="sr-only">Danger </span>{{ quest.danger }}/5
       </Badge>
       <Badge v-if="chainProgress" variant="outline" class="shrink-0 gap-1 text-xs">
         <Icon icon="mdi:link-variant" ariaHidden="true" />

@@ -60,7 +60,7 @@ async def open_pet_carrier(db_session: AsyncSession, vault_id: UUID, item_id: UU
     item = await get_unopened_container(db_session, item_id, vault_id, item_type=PET_CARRIER_ITEM_TYPE)
     item = ensure_found(item, Item, item_id)
     pet_data = _roll_pet()
-    storage_obj = await items._ensure_storage(db_session, vault_id, 0)
+    storage_obj = await items.ensure_storage(db_session, vault_id, 0)
     async with defer_reward_delivery(db_session):
         await db_session.delete(item)
         pet = build_pet(pet_data, pet_data["rarity"], storage_obj.id)

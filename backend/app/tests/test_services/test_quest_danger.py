@@ -1,11 +1,14 @@
 from datetime import timedelta
 
 import pytest
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import DwellerStatusEnum, RequirementType
+from app.core.game_config import game_config
 from app.models.dweller import Dweller
+from app.models.notification import Notification
 from app.models.quest_requirement import QuestRequirement
 from app.models.room import Room
 from app.schemas.quest import QuestCreate
@@ -13,7 +16,9 @@ from app.services.progression.quests.service import quest_service
 from app.services.team_service import team_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.rooms import create_overseers_office
+from app.utils.encounter import quest_profile
 from app.utils.exceptions import ValidationException
+from app.utils.quest_scene import quest_scene
 from app.utils.time import utcnow
 
 SPECIAL = ("strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck")
@@ -78,6 +83,12 @@ async def test_clean_party_completes_a_combat_quest(async_session: AsyncSession,
     quest, link, dweller = await _started_combat_quest(async_session, vault, special=10, level=5)
     assert link.encounter_snapshot is not None
     assert link.encounter_snapshot["band"] == "clean"
+    # The party outlook reads the very thresholds the start snapshot banded against.
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest.id, vault_id=vault.id)
+    snapshot = link.encounter_snapshot
+    assert read.encounter.model_dump() == {
+        key: snapshot[key] for key in ("min_party", "required_power", "complete_power")
+    }
 
     await _arrive(async_session, quest, link, vault)
     await async_session.refresh(dweller)
@@ -107,6 +118,49 @@ async def test_failed_combat_quest_is_retryable_and_nonlethal(
 async def test_legacy_non_combat_quest_skips_the_band(async_session: AsyncSession, vault) -> None:
     quest, link, _dweller = await _started_combat_quest(
         async_session, vault, special=1, level=1, quest_category="collection"
+    )
+    assert link.encounter_snapshot is None
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest.id, vault_id=vault.id)
+    assert read.encounter is None
+
+    await _arrive(async_session, quest, link, vault)
+
+    assert link.is_reward_ready is True
+
+
+@pytest.mark.parametrize(("category", "special"), [("collection", 1), ("combat", 10)])
+async def test_mishap_fails_any_party_without_damage(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch, category: str, special: int
+) -> None:
+    """The baseline mishap can send even a clean party home empty-handed; it is rolled once, at start."""
+    monkeypatch.setattr(game_config.exploration.dispatch, "quest_mishap_chance", 1.0)
+    quest, link, dweller = await _started_combat_quest(
+        async_session, vault, special=special, level=5, quest_category=category
+    )
+    assert link.encounter_snapshot is not None
+    assert link.encounter_snapshot["mishap"] is True
+
+    # Lowering the chance after the start cannot rescue the party: the roll is already stored.
+    monkeypatch.setattr(game_config.exploration.dispatch, "quest_mishap_chance", 0.0)
+    await _arrive(async_session, quest, link, vault)
+    await async_session.refresh(dweller)
+
+    assert (link.is_reward_ready, link.started_at, link.encounter_snapshot) == (False, None, None)
+    assert (dweller.status, dweller.health) == (DwellerStatusEnum.IDLE, 100)
+
+
+async def test_training_chain_never_mishaps(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(game_config.exploration.dispatch, "quest_mishap_chance", 1.0)
+    quest, link, _dweller = await _started_combat_quest(
+        async_session,
+        vault,
+        special=10,
+        level=5,
+        quest_category="collection",
+        chain_id="vault_tec_training",
+        chain_order=2,
     )
     assert link.encounter_snapshot is None
 
@@ -165,3 +219,60 @@ async def test_failed_arrival_rolls_back_damage_on_late_commit_failure(
     await async_session.refresh(link)
     assert dweller.health == 100
     assert link.is_reward_ready is False
+
+
+async def _arrival_message(async_session: AsyncSession, vault) -> str:
+    rows = (await async_session.execute(select(Notification).where(Notification.vault_id == vault.id))).scalars().all()
+    [message] = [row.message for row in rows if (row.meta_data or {}).get("phase") in {"returned", "failed"}]
+    return message
+
+
+@pytest.mark.parametrize("mishap", [False, True])
+async def test_arrival_tells_the_quest_scene(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch, mishap: bool
+) -> None:
+    """The arrival toast carries the quest's scene: its setup line and the outcome that happened."""
+    monkeypatch.setattr(game_config.exploration.dispatch, "quest_mishap_chance", 1.0 if mishap else 0.0)
+    quest, link, _dweller = await _started_combat_quest(async_session, vault, special=10, level=5)
+
+    await _arrive(async_session, quest, link, vault)
+    message = await _arrival_message(async_session, vault)
+
+    assert quest_scene(quest.id, "combat", success=not mishap) in message
+    assert "repelled" not in message
+
+
+async def test_outlook_party_floor_counts_every_mandatory_gate(async_session: AsyncSession, vault) -> None:
+    # Start refuses a party short of any mandatory count, so the outlook's floor must not undercount it.
+    quest = await crud.quest_crud.create(async_session, obj_in=_quest_in())
+    gates = [
+        (RequirementType.LEVEL, {"level": 4, "count": 2}, True),
+        (RequirementType.LEVEL, {"level": 1, "count": 3}, True),
+        (RequirementType.STAT, {"stat": "strength", "value": 3, "count": 4}, True),
+        (RequirementType.ATTACK, {"attack": 5, "count": 6}, False),
+    ]
+    async_session.add_all(
+        QuestRequirement(quest_id=quest.id, requirement_type=kind, requirement_data=data, is_mandatory=mandatory)
+        for kind, data, mandatory in gates
+    )
+    await crud.quest_crud.assign_to_vault(async_session, quest.id, vault.id, is_visible=True)
+    await async_session.commit()
+
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest.id, vault_id=vault.id)
+
+    strongest = quest_profile(4, 2)
+    assert read.encounter.model_dump() == {
+        "min_party": 4,
+        "required_power": strongest.required_power,
+        "complete_power": strongest.complete_power,
+    }
+
+
+async def test_catalog_danger_bands_a_quest_its_level_gate_would_wave_through(
+    async_session: AsyncSession, vault
+) -> None:
+    # A level-1 gate alone would band this strong dweller clean; danger 5 asks for a full veteran squad.
+    _quest, link, _dweller = await _started_combat_quest(async_session, vault, special=10, level=5, danger=5)
+
+    assert link.encounter_snapshot["band"] == "repelled"
+    assert link.encounter_snapshot["min_party"] == game_config.exploration.dispatch.quest_danger_profiles[5].min_party

@@ -1,7 +1,7 @@
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -24,12 +24,19 @@ from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.core.game_config import game_config
 
 # Disable rate limiting for tests before importing main
 settings.ENABLE_RATE_LIMITING = False
 
 # Enable quota enforcement for tests (override .env setting)
 settings.QUOTA_DISABLED = False
+
+# Quest timings are asserted at real speed; a local .env may shorten them for playtesting.
+settings.QUEST_DURATION_MULTIPLIER = 1.0
+
+# The baseline quest mishap is random; tests that exercise it set the chance themselves.
+game_config.exploration.dispatch.quest_mishap_chance = 0.0
 
 # Mock storage service before importing main
 mock_storage_module = MagicMock()
@@ -52,6 +59,14 @@ from app.tests.factory.vaults import random_vault_number
 from app.tests.utils.user import authentication_token_from_email
 from app.tests.utils.utils import get_superuser_token_headers
 from main import app
+
+if TYPE_CHECKING:
+    from app.models.dweller import Dweller
+    from app.models.outfit import Outfit
+    from app.models.room import Room
+    from app.models.user import User
+    from app.models.vault import Vault
+    from app.models.weapon import Weapon
 
 # Cheap password hashing for the test session only. Argon2's production cost is
 # deliberately high and is paid on every fixture-created user and login; lower
@@ -151,6 +166,16 @@ async def session_factory(async_session: AsyncSession):
         yield async_session
 
     return _factory
+
+
+@pytest.fixture(autouse=True)
+def _forget_world_geography() -> Any:
+    """Each test builds its own world rows; the per-process geography cache must not carry one over."""
+    from app.services.world_snapshot_service import world_snapshot_service
+
+    world_snapshot_service._geography.clear()
+    yield
+    world_snapshot_service._geography.clear()
 
 
 @pytest_asyncio.fixture(scope="session")

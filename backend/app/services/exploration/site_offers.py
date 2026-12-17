@@ -9,10 +9,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import ExpeditionRunStatus
-from app.crud.world_snapshot import world_snapshot as world_snapshot_crud
 from app.models.exploration import Exploration
 from app.schemas.expedition import SiteDefinition
-from app.services.map.world_generation import WORLD_ID
+from app.services.world_snapshot_service import world_snapshot_service
 from app.utils import world_terrain
 from app.utils.time import utcnow
 
@@ -41,9 +40,7 @@ async def journey_offer_context(db_session: AsyncSession, exploration: Explorati
     """Trail offer inputs for a spatial run, or None when terrain/version is unavailable."""
     if exploration.heading_degrees is None or exploration.world_version is None:
         return None
-    snapshot = await world_snapshot_crud.get_version(
-        db_session, world_id=WORLD_ID, generator_version=exploration.world_version
-    )
+    snapshot = await world_snapshot_service.geography(db_session, exploration.world_version)
     if snapshot is None:
         return None
     consumed = await crud.expedition_run.get_consumed_site_ids_for_exploration(

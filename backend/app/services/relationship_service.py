@@ -6,12 +6,15 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.config import settings
 from app.core.enums import PARTNER_LINKED_STAGES, SPECIAL_STATS, NotificationType, RelationshipTypeEnum
 from app.core.game_config import game_config
 from app.crud import dweller as dweller_crud
 from app.crud.relationship import relationship_crud
+from app.crud.social_event import canonical_pair, social_event_crud
 from app.models.dweller import Dweller
 from app.models.relationship import Relationship
+from app.options.ambient import ambient_kind
 from app.options.identity_modifiers import effective_stat
 from app.options.races import DISCOMFORT_EFFECTS, RaceOption, discomfort_between, race_of
 from app.options.tensions import next_tier_at, tier_for
@@ -149,6 +152,10 @@ class RelationshipService:
         )
         dwellers_by_id = {dweller.id: dweller for dweller in dwellers}
         living_quarters_ids = {dweller.id for dweller in living_quarters_dwellers}
+        # One batched read for the whole vault: each pair's newest journal row.
+        last_events = (
+            await social_event_crud.get_latest_by_vault(db_session, vault_id) if settings.SOCIAL_EVENTS_ENABLED else {}
+        )
         committed_ids = {
             dweller_id
             for relationship in relationships
@@ -175,6 +182,8 @@ class RelationshipService:
                 change = max(change, floor - relationship.affinity)
             discomfort = discomfort_between(first, second)
             tension = tier_for(relationship.affinity)
+            shares_room = first.room_id is not None and first.room_id == second.room_id
+            last_event = last_events.get(canonical_pair(relationship.dweller_1_id, relationship.dweller_2_id))
             result.append(
                 VaultRelationshipRead.model_validate(
                     relationship,
@@ -188,7 +197,16 @@ class RelationshipService:
                         "discomfort_source": discomfort.source.value if discomfort else None,
                         "tension_tier": tension.key if tension else None,
                         "tension_next_at": next_tier_at(tension),
-                        "shares_room": first.room_id is not None and first.room_id == second.room_id,
+                        "shares_room": shares_room,
+                        "ambient_kind": ambient_kind(
+                            delta=change,
+                            relationship_type=relationship.relationship_type,
+                            affinity=relationship.affinity,
+                            shares_room=shares_room,
+                        ),
+                        "ambient_last_kind": last_event.kind if last_event else None,
+                        "ambient_last_at": last_event.created_at if last_event else None,
+                        "ambient_line": last_event.voice_line if last_event else None,
                         "can_make_partners": (
                             purposeful_action_error(first, DwellerAction.SOCIAL) is None
                             and purposeful_action_error(second, DwellerAction.SOCIAL) is None
@@ -383,7 +401,6 @@ class RelationshipService:
             msg = "Relationship not found between dwellers"
             raise ValidationException(detail=msg)
 
-        config = game_config.relationship
         floor = 0 if relationship.relationship_type in PARTNER_LINKED_STAGES else _AFFINITY_MIN
         new_affinity = max(floor, relationship.affinity - amount)
         demoted_from = relationship.relationship_type

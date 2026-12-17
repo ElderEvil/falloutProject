@@ -18,10 +18,16 @@ NEW_VAULT_HOURS = 24
 MIN_RAIDABLE_DWELLERS = 10
 
 
+def is_abandoned(last_seen_at: datetime | None, *, now: datetime, frozen_after_days: int) -> bool:
+    """The owner has been away past the tick freeze; a vault with no game state is never abandoned."""
+    return last_seen_at is not None and now - last_seen_at > timedelta(days=frozen_after_days)
+
+
 def raid_block_reason(
     *,
     now: datetime,
     viewer_vault_id: UUID,
+    viewer_owner_id: UUID | None,
     viewer_mode: str,
     target_vault_id: UUID,
     target_mode: str,
@@ -43,6 +49,8 @@ def raid_block_reason(
     """``None`` when the raid is legal, otherwise the sentence the player sees."""
     if target_vault_id == viewer_vault_id:
         return "This is your own vault."
+    if viewer_owner_id is not None and viewer_owner_id == target_owner_id:
+        return "That vault belongs to your own account."
     # The launch path refuses these before it looks at the target, so every marker
     # reads as blocked while they hold. Mirror them here or the atlas offers a
     # raid that can only end in a 409.

@@ -54,11 +54,16 @@ def test_default_connection_budget_keeps_headroom() -> None:
 
 
 def test_production_worker_pool_size_keeps_headroom() -> None:
-    settings = _settings_with_documented_defaults(TASK_DB_POOL_SIZE=4)
+    settings = _settings_with_documented_defaults(DRAMATIQ_PROCESSES=3, TASK_DB_POOL_SIZE=3)
 
-    assert settings.task_pool_connections == 64
-    assert settings.peak_database_connections == 82
-    assert settings.POSTGRES_MAX_CONNECTIONS - settings.peak_database_connections == 18
+    assert settings.task_pool_connections == 72
+    assert settings.peak_database_connections == 90
+    assert settings.POSTGRES_MAX_CONNECTIONS - settings.peak_database_connections == 10
+
+
+def test_third_worker_process_needs_the_smaller_pool() -> None:
+    with pytest.raises(ValidationError, match="connection budget"):
+        _settings_with_documented_defaults(DRAMATIQ_PROCESSES=3, TASK_DB_POOL_SIZE=4)
 
 
 def test_worker_process_increase_is_rejected() -> None:

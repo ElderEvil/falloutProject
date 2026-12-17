@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createAxiosMock } from '../../helpers/mocks'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, nextTick } from 'vue'
+import { defineComponent, nextTick, reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
+import { useRelationshipStore } from '@/modules/social/stores/relationship'
+import { AMBIENT_LINES } from '@/modules/social/models/ambient'
+import type { Relationship } from '@/modules/social/models/relationship'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { makeDweller } from '../../helpers/dwellerFixtures'
 import { useRoomStore } from '@/modules/rooms/stores/room'
@@ -54,6 +57,22 @@ const bob = {
 
 function setFilteredDwellers(dwellers: Array<Record<string, unknown>>) {
   useDwellerFilterStore().dwellers = dwellers as never
+}
+
+const ambientRelationship = (overrides: Partial<Relationship> = {}): Relationship => ({
+  id: 'rel-1',
+  dweller_1_id: 'd1',
+  dweller_2_id: 'd2',
+  relationship_type: 'friend',
+  affinity: 40,
+  shares_room: true,
+  ambient_kind: 'bonding',
+  ...overrides,
+})
+
+/** Put a pair in the relationship store the component already reads. */
+function setRelationships(rows: Relationship[]) {
+  useRelationshipStore().relationships = rows
 }
 
 const mountDwellers = () =>
@@ -205,6 +224,16 @@ it('keeps the worker visible while a build refresh reloads the filtered page', a
   expect(wrapper.get('.dweller-avatar').attributes('aria-label')).toContain('Alice Smith')
 })
 
+it("keeps social copy off the room card: that is the room detail's job", () => {
+  setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
+  setRelationships([ambientRelationship()])
+
+  const wrapper = mountDwellers()
+
+  expect(wrapper.findAll('.dweller-avatar')).toHaveLength(2)
+  expect(AMBIENT_LINES.bonding.some((line) => wrapper.text().includes(line))).toBe(false)
+})
+
 it('ignores a roster loaded for a different vault', () => {
   const filter = useDwellerFilterStore()
   filter.allDwellers = [alice] as never
@@ -215,4 +244,113 @@ it('ignores a roster loaded for a different vault', () => {
   const wrapper = mountDwellers()
 
   expect(wrapper.find('.dweller-avatar').exists()).toBe(false)
+})
+
+it('lets dwellers wander their room only when the living vault is on', () => {
+  setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
+  localStorage.setItem('visual-effects:living-vault-choice', 'false')
+  expect(mountDwellers().find('.room-dwellers--living').exists()).toBe(false)
+
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  const wrapper = mountDwellers()
+  localStorage.removeItem('visual-effects:living-vault-choice')
+
+  expect(wrapper.find('.room-dwellers--living').exists()).toBe(true)
+  // Each dweller walks its own seeded span and rhythm, so the room never marches in step.
+  const [first, second] = wrapper.findAll('.dweller-avatar').map((a) => a.attributes('style'))
+  expect(first).toContain('--wander-span')
+  expect(first).not.toBe(second)
+})
+
+it('keeps the same thumbnail and anchors the whole living figure to the floor', async () => {
+  const thumbnail_url = '/static/dweller_thumbnails/base/standing.webp'
+  setFilteredDwellers([{ ...alice, thumbnail_url }])
+  localStorage.setItem('visual-effects:living-vault-choice', 'false')
+  const original = mountDwellers().get('img').element
+  expect(original.style.objectPosition).toBe('center top')
+  expect(original.style.objectFit).toBe('')
+
+  localStorage.removeItem('visual-effects:living-vault-choice')
+  const avatar = mountDwellers().get('[data-dweller-id="d1"]')
+  const image = avatar.get('img').element
+  expect(image.src).toBe(original.src)
+  expect(image.style.objectPosition).toBe('center bottom')
+  expect(image.style.objectFit).toBe('contain')
+  expect(avatar.text()).toContain('3')
+  await avatar.trigger('keydown.enter')
+  expect(useDwellerTapMove().selected.value?.id).toBe('d1')
+})
+
+const mountRoom = (props: Record<string, unknown>) =>
+  mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      setup: () => ({ props }),
+      template:
+        '<TooltipProvider :delay-duration="0"><RoomDwellers room-id="r1" v-bind="props" /></TooltipProvider>',
+    }),
+    { attachTo: document.body }
+  )
+const raid = {
+  id: 'i1',
+  type: 'raider_attack',
+  room_id: 'r1',
+  status: 'active',
+  difficulty: 6,
+  progress: { current: 0, target: 90, label: '' },
+  rooms_affected: [],
+  enemies_defeated: 0,
+  unclaimed_loot: [],
+}
+
+it('drops work to face an incident in the room, and only while it is being fought', () => {
+  setFilteredDwellers([alice])
+  const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
+  const band = room.get('.room-dwellers')
+  expect(band.attributes('data-scene')).toBe('fight')
+  expect(band.attributes('style')).toContain('--threat-face: 1')
+  expect(room.find('[data-activity]').exists()).toBe(false)
+  expect(room.findAll('.invader')).toHaveLength(2)
+
+  // A fire next door only warms the room: nobody stops working.
+  const nearby = mountRoom({
+    incident: { ...raid, type: 'fire', room_id: 'r2', rooms_affected: ['r1'] },
+  })
+  expect(nearby.get('.room-dwellers').attributes('data-scene')).toBeUndefined()
+})
+
+it('fells invaders as the fight is won', () => {
+  setFilteredDwellers([alice])
+  const room = mountRoom({
+    incident: { ...raid, progress: { current: 45, target: 90, label: '' } },
+  })
+  expect(room.findAll('.invader.down')).toHaveLength(1)
+})
+
+it('cheers briefly after a win and keeps loot glinting until it is collected', async () => {
+  vi.useFakeTimers()
+  setFilteredDwellers([alice])
+  const props = reactive<Record<string, unknown>>({ incident: raid, aftermath: null })
+  const room = mountRoom(props)
+  const band = () => room.get('.room-dwellers')
+
+  props.incident = null
+  props.aftermath = {
+    incidentId: 'i1',
+    outcome: 'victory',
+    unclaimed: [{ item_type: 'junk', name: 'Scrap' }],
+  }
+  await nextTick()
+  expect(band().attributes('data-scene')).toBe('victory')
+  expect(room.find('.loot-glint').exists()).toBe(true)
+
+  vi.advanceTimersByTime(1600)
+  await nextTick()
+  expect(band().attributes('data-scene')).toBeUndefined()
+  expect(room.find('.loot-glint').exists()).toBe(true)
+
+  props.aftermath = null
+  await nextTick()
+  expect(room.find('.loot-glint').exists()).toBe(false)
+  vi.useRealTimers()
 })

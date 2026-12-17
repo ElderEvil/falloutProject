@@ -42,7 +42,7 @@ import AtlasTerrain from './AtlasTerrain.vue'
 import AtlasRoads from './AtlasRoads.vue'
 import FogLayer from './FogLayer.vue'
 import { registryToTile, ATLAS_TILES } from '../utils/atlasProjection'
-import { computeExploredMask, isExploredTile } from '../utils/fog'
+import { isExploredTile } from '../utils/fog'
 import { useMarkerSelection } from '../composables/useMarkerSelection'
 import { smoothPath } from '../utils/tracePath'
 import { useMapZoomPan, MAX_ZOOM } from '../composables/useMapZoomPan'
@@ -64,6 +64,8 @@ interface Props {
   expeditionSites?: ExpeditionSiteMarkerRead[]
   combatZone?: CombatZoneMarkerRead | null
   explorerTracks?: ExplorerTrack[]
+  /** A dispatch's planned way to the selected place, in wire units; drawn under the fog. */
+  previewRoute?: [number, number][] | null
   groupColors?: boolean
   fogDisabled?: boolean
   siteTypeFilter?: string | null
@@ -79,6 +81,7 @@ const props = withDefaults(defineProps<Props>(), {
   expeditionSites: () => [],
   combatZone: null,
   explorerTracks: () => [],
+  previewRoute: null,
   groupColors: true,
   fogDisabled: false,
   siteTypeFilter: null,
@@ -98,6 +101,8 @@ const emit = defineEmits<{
   (e: 'dweller-click', payload: { track: ExplorerTrack; x: number; y: number }): void
   /** Active filters left no non-home places: the overlay asks to reset them. */
   (e: 'clear-filters'): void
+  /** Open ground clicked (not a marker): the point in map (wire) units. */
+  (e: 'map-point', point: { coord_x: number; coord_y: number }): void
 }>()
 
 // ── Marker visibility filter ─────────────────────────────────────
@@ -130,24 +135,12 @@ const filtersHideOtherPlaces = computed(() => {
 const gridTiles = computed(() => mapStore.worldSnapshot?.width ?? ATLAS_TILES)
 const homeVault = computed(() => props.locations.find((loc) => loc.type === 'home_vault'))
 
-const exploredMask = computed(() =>
-  computeExploredMask(
-    {
-      home: homeVault.value ?? null,
-      discovered: props.locations.filter(isKnownLocation),
-      trailPoints: props.discoveryRoutes.flatMap((route) => route.points),
-      // Movement trails (every point location-free) interpolate their
-      // segments; legacy discovery hops keep circle-only reveals.
-      travelRoutes: props.discoveryRoutes
-        .filter(
-          (route) =>
-            route.points.length > 0 && route.points.every((point) => point.location_id == null)
-        )
-        .map((route) => route.points),
-    },
-    gridTiles.value
-  )
-)
+// The backend serves the fog with the map; until it arrives, the whole grid stays fogged.
+const exploredMask = computed(() => {
+  const tiles = gridTiles.value
+  const mask = mapStore.explored
+  return mask.length === tiles * tiles ? mask : new Uint8Array(tiles * tiles)
+})
 
 function isExploredCoord(coord: { coord_x: number; coord_y: number }): boolean {
   return isExploredTile(
@@ -239,6 +232,21 @@ const discoveryRouteLines = computed(() =>
         ...route.points.map((point): [number, number] => [point.coord_x, point.coord_y]),
       ])
     )
+)
+
+// Planned road routes of runs under way, plus a dispatch preview. They sit under the fog, so a route
+// only shows where the vault has explored, even when it follows a found road into the unknown.
+// Straight segments, like the roads they follow: smoothing would bend them off the waypoints.
+const polyline = (points: [number, number][]) =>
+  points.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' ')
+const plannedRouteLines = computed(() =>
+  props.explorerTracks
+    .map((track) => track.plannedRoute ?? [])
+    .filter((points) => points.length >= 2)
+    .map(polyline)
+)
+const previewRouteLine = computed(() =>
+  props.previewRoute && props.previewRoute.length >= 2 ? polyline(props.previewRoute) : null
 )
 
 // ── Explorer tracking ────────────────────────────────────────────────────
@@ -637,6 +645,20 @@ function handleTouchMove(event: TouchEvent) {
 function handleTouchEnd(event: TouchEvent) {
   onTouchEnd(event)
 }
+
+// Terrain and fog are the only ground layers that take clicks; markers handle their own.
+function onGroundClick(event: MouseEvent) {
+  const ground = (event.target as Element | null)?.closest('.atlas-terrain, .atlas-fog')
+  if (hasDragMoved.value || !ground) return
+  const ctm = svgRef.value?.getScreenCTM()
+  if (!ctm) return
+  // Invert the affine screen matrix by hand: x = a*u + c*v + e, y = b*u + d*v + f.
+  const { a, b, c, d, e, f } = ctm
+  const det = a * d - b * c
+  const x = event.clientX - e
+  const y = event.clientY - f
+  emit('map-point', { coord_x: (d * x - c * y) / det, coord_y: (a * y - b * x) / det })
+}
 </script>
 
 <template>
@@ -693,6 +715,7 @@ function handleTouchEnd(event: TouchEvent) {
         preserveAspectRatio="xMidYMid slice"
         focusable="false"
         @mousedown="handleMouseDown"
+        @click="onGroundClick"
       >
         <!-- Shared backend cartography beneath fog and private discovery trails. -->
         <AtlasTerrain />
@@ -702,6 +725,16 @@ function handleTouchEnd(event: TouchEvent) {
           :fog-disabled="fogDisabled"
           :zoom="zoom"
         />
+
+        <g class="planned-routes pointer-events-none" fill="none" aria-hidden="true">
+          <path
+            v-for="(line, i) in plannedRouteLines"
+            :key="`planned-${i}`"
+            :d="line"
+            class="planned-route"
+          />
+          <path v-if="previewRouteLine" :d="previewRouteLine" class="planned-route preview-route" />
+        </g>
 
         <!-- Fog of war: derived explored mask over the terrain -->
         <FogLayer v-if="!fogDisabled" :explored="exploredMask" :tiles="gridTiles" />
@@ -1143,6 +1176,19 @@ function handleTouchEnd(event: TouchEvent) {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 2 1.4;
+}
+
+.planned-route {
+  stroke: var(--color-theme-primary);
+  stroke-width: 0.6;
+  opacity: 0.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.preview-route {
+  opacity: 0.9;
+  stroke-dasharray: 1.2 0.8;
 }
 
 .discovery-route-line {

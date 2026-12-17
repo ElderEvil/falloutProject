@@ -22,6 +22,7 @@ from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.wasteland_location import (
     CaravanStockLineRead,
     CombatZoneMarkerRead,
+    DiscoveryRouteRead,
     DwellerRef,
     ExpeditionSiteMarkerRead,
     LocationClearStateRead,
@@ -49,7 +50,7 @@ from app.utils.encounter import profile_for
 from app.utils.place_groups import effective_place_group, load_place_groups, location_xp_for, trade_entry, trade_terms
 from app.utils.place_loot import loot_table
 from app.utils.places import WORLD_SCALE
-from app.utils.pvp_targets import raid_block_reason
+from app.utils.pvp_targets import is_abandoned, raid_block_reason
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
 
@@ -317,6 +318,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         db_session, vault_id=vault.id, statuses=IN_PROGRESS_STATUSES
     )
     has_slot = await vault_slot_crud.get_by_vault(db_session, vault.id) is not None
+    first_finders = await wl_crud.first_finders(db_session, location_ids)
     now = utcnow()
 
     locations: list[WastelandLocationWithDwellers] = []
@@ -347,9 +349,12 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
             has_slot=has_slot,
             now=now,
         )
+        finder_id, finder_number = first_finders.get(state.location_id, (None, None))
         locations.append(
             WastelandLocationWithDwellers(
                 id=state.location_id,
+                found_first=finder_id == vault.id,
+                first_found_by=finder_number if finder_id not in (None, vault.id) else None,
                 name=location.name,
                 normalized_name=location.normalized_name,
                 type=state.type,
@@ -384,6 +389,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
     ]
 
     discovery_routes = await discovery.get_discovery_routes(db_session, vault.id)
+    explored = await _explored(db_session, locations, discovery_routes)
 
     # --- real player vaults on the shared atlas (discoverable by all users) ---
     # The raid flag comes from the same predicate the launch path applies, so the atlas never
@@ -399,6 +405,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         reason = raid_block_reason(
             now=now,
             viewer_vault_id=vault.id,
+            viewer_owner_id=vault.user_id,
             viewer_mode=vault.vault_mode,
             target_vault_id=row["vault_id"],
             target_mode=row["vault_mode"],
@@ -415,6 +422,9 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
             viewer_last_raid_at=viewer_last_raid_at,
             raid_cooldown_hours=game_config.diplomacy.raid_cooldown_hours,
         )
+        presence = row["last_presence_at"]
+        activity = row["last_activity_time"]
+        last_seen = activity if presence is None or activity is None else max(activity, presence)
         player_vaults.append(
             PlayerVaultMarkerRead(
                 vault_id=row["vault_id"],
@@ -426,6 +436,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
                 raidable=reason is None,
                 raid_blocked_reason=reason,
                 vault_mode=row["vault_mode"],
+                abandoned=is_abandoned(last_seen, now=now, frozen_after_days=game_config.game_loop.frozen_after_days),
             )
         )
 
@@ -463,11 +474,32 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         vault_markers=vault_markers,
         player_vaults=player_vaults,
         discovery_routes=discovery_routes,
+        explored=explored,
         place_groups=[PlaceGroupRead(**group) for group in load_place_groups()],
         expedition_sites=expedition_sites,
         collectible_sets=collectible_sets,
         combat_zone=combat_zone,
     )
+
+
+async def _explored(
+    db_session: AsyncSession,
+    locations: list[WastelandLocationWithDwellers],
+    discovery_routes: list[DiscoveryRouteRead],
+) -> str:
+    """The vault's fog mask as one row-major string of 0/1 tiles, from the payload it ships with."""
+    home = next((loc for loc in locations if loc.type == LocationTypeEnum.HOME_VAULT), None)
+    mask = discovery.explored_from(
+        await discovery.grid_tiles(db_session),
+        home=(home.coord_x, home.coord_y) if home is not None else None,
+        known=[
+            (loc.coord_x, loc.coord_y)
+            for loc in locations
+            if loc.type == LocationTypeEnum.HOME_VAULT or loc.is_unlocked
+        ],
+        routes=discovery_routes,
+    )
+    return "".join("1" if tile else "0" for tile in mask)
 
 
 def _site_marker(

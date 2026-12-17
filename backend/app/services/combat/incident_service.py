@@ -388,10 +388,6 @@ class IncidentService:
             for member in members
         ]
 
-    async def _spread_incident(self, db_session: AsyncSession, incident: Incident) -> bool:
-        """Spread orchestration — see incident_spawning."""
-        return await incident_spawning.spread_incident(db_session, incident)
-
     async def _award_combat_xp(self, db_session: AsyncSession, incident: Incident, dwellers: list[Dweller]) -> None:
         """Round engine — see incident_round."""
         await incident_round.award_combat_xp(db_session, incident, dwellers)

@@ -183,6 +183,8 @@ describe('RoomGrid', () => {
 
   describe('touch selection focus', () => {
     const scrollIntoView = vi.fn()
+    // Re-installed on the prototype, so the original is never called detached.
+    // oxlint-disable-next-line typescript/unbound-method -- see above.
     const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
 
     beforeEach(() => {

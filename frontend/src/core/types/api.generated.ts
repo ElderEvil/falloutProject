@@ -1700,6 +1700,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorations/route-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Route
+         * @description The way a dispatch (or, with exploration_id, a redirect) to a known place would go, and its hours.
+         */
+        get: operations["preview_route_api_v1_explorations_route_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explorations/vault/{vault_id}": {
         parameters: {
             query?: never;
@@ -1835,6 +1855,30 @@ export interface paths {
          *         ValidationException: If the exploration cannot be recalled.
          */
         post: operations["recall_dweller_api_v1_explorations__exploration_id__recall_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/explorations/{exploration_id}/redirect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redirect Dweller
+         * @description Steer a solo explorer under way toward a known clearable map point, or a roamer onto a new heading.
+         *
+         *     Raises:
+         *         ResourceNotFoundException: If the exploration or the location is unknown to this vault.
+         *         ValidationException: If the run cannot be steered, or the point cannot be cleared now.
+         */
+        post: operations["redirect_dweller_api_v1_explorations__exploration_id__redirect_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5372,9 +5416,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Invite Guest */
+        /**
+         * Invite Guest
+         * @description Replace this vault's guest pass with a fresh one-hour invitation.
+         */
         post: operations["invite_guest_api_v1_vaults__vault_id__guest_pass_post"];
-        /** Revoke Guest Pass */
+        /**
+         * Revoke Guest Pass
+         * @description Disable future visits through the current link.
+         */
         delete: operations["revoke_guest_pass_api_v1_vaults__vault_id__guest_pass_delete"];
         options?: never;
         head?: never;
@@ -5566,31 +5616,11 @@ export interface paths {
         };
         /**
          * Get World Event
-         * @description Return global progress plus this vault's contribution and claim eligibility.
+         * @description Return the running week, the shared bounty, this vault's standing and next week.
          */
         get: operations["get_world_event_api_v1_vaults__vault_id__world_event_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/world-event/claim": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Claim World Event
-         * @description Pay the completed event's reward list to a qualifying vault exactly once.
-         */
-        post: operations["claim_world_event_api_v1_vaults__vault_id__world_event_claim_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6334,6 +6364,40 @@ export interface components {
         ArenaState: {
             /** Rooms */
             rooms: components["schemas"]["ArenaRoomState"][];
+        };
+        /**
+         * AssemblySessionRead
+         * @description Vault 66's last assembly session; null times mean no session yet.
+         */
+        AssemblySessionRead: {
+            /** Held At */
+            held_at?: string | null;
+            /** Next Session At */
+            next_session_at?: string | null;
+            /**
+             * Voters
+             * @default 0
+             */
+            voters: number;
+            /** Ruling */
+            ruling?: string | null;
+            /** Case */
+            case?: string | null;
+            /**
+             * Separate
+             * @default 0
+             */
+            separate: number;
+            /**
+             * Reconcile
+             * @default 0
+             */
+            reconcile: number;
+            /**
+             * Unaffordable
+             * @default false
+             */
+            unaffordable: boolean;
         };
         /**
          * AssignToRoomAction
@@ -8943,6 +9007,13 @@ export interface components {
              */
             unlocked_places?: components["schemas"]["UnlockedPlace"][];
         };
+        /** ElectionTallyRead */
+        ElectionTallyRead: {
+            /** Name */
+            name: string;
+            /** Votes */
+            votes: number;
+        };
         /**
          * EligibleDwellerRead
          * @description Eligible dweller for a quest.
@@ -9542,6 +9613,8 @@ export interface components {
             trail?: {
                 [key: string]: unknown;
             }[];
+            /** Route */
+            route?: number[][] | null;
             /** Position As Of */
             position_as_of?: string | null;
             /** Paused At */
@@ -9613,6 +9686,18 @@ export interface components {
             pos_x?: number | null;
             /** Pos Y */
             pos_y?: number | null;
+            /** Route */
+            route?: number[][] | null;
+        };
+        /**
+         * ExplorationRedirectRequest
+         * @description Steer a solo explorer: toward a known clearable map point (issue 1840), or a roamer onto a heading.
+         */
+        ExplorationRedirectRequest: {
+            /** Location Id */
+            location_id?: string | null;
+            /** Heading Degrees */
+            heading_degrees?: number | null;
         };
         /**
          * ExplorationSendRequest
@@ -9685,6 +9770,8 @@ export interface components {
             vault_diplomacy: boolean;
             /** Combat Zone */
             combat_zone: boolean;
+            /** Dweller Room Seeking */
+            dweller_room_seeking: boolean;
         };
         /**
          * GameBalanceResponse
@@ -10862,7 +10949,7 @@ export interface components {
          * @description Types of notifications
          * @enum {string}
          */
-        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "petition_opened" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed";
+        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "petition_opened" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed" | "world_event_started" | "overseer_elected" | "assembly_ruled";
         /** OAuthHandoffRequest */
         OAuthHandoffRequest: {
             /** Code */
@@ -11315,6 +11402,26 @@ export interface components {
             dweller_id: string;
         };
         /**
+         * OverseerElectionRead
+         * @description Vault 99's election clock and last result; null times mean no vote yet.
+         */
+        OverseerElectionRead: {
+            /** Held At */
+            held_at?: string | null;
+            /** Next Election At */
+            next_election_at?: string | null;
+            /**
+             * Voters
+             * @default 0
+             */
+            voters: number;
+            /**
+             * Tally
+             * @default []
+             */
+            tally: components["schemas"]["ElectionTallyRead"][];
+        };
+        /**
          * OverseerRead
          * @description Who holds the chair and how many cases that opens.
          */
@@ -11544,6 +11651,8 @@ export interface components {
             overseer: components["schemas"]["OverseerRead"] | null;
             /** Cases */
             cases: components["schemas"]["PetitionCaseRead"][];
+            election?: components["schemas"]["OverseerElectionRead"] | null;
+            assembly?: components["schemas"]["AssemblySessionRead"] | null;
         };
         /**
          * PetitionCaseRead
@@ -11687,6 +11796,11 @@ export interface components {
              * @default standard
              */
             vault_mode: string;
+            /**
+             * Abandoned
+             * @default false
+             */
+            abandoned: boolean;
         };
         /**
          * PopulationBucket
@@ -11942,6 +12056,11 @@ export interface components {
              * @default 60
              */
             duration_minutes: number;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /**
@@ -11949,6 +12068,18 @@ export interface components {
              * @default 0
              */
             chain_order: number;
+        };
+        /**
+         * QuestEncounterRead
+         * @description Party-power thresholds a combat quest resolves against; only a clean band succeeds.
+         */
+        QuestEncounterRead: {
+            /** Min Party */
+            min_party: number;
+            /** Required Power */
+            required_power: number;
+            /** Complete Power */
+            complete_power: number;
         };
         /** QuestPartyAssign */
         QuestPartyAssign: {
@@ -12011,6 +12142,11 @@ export interface components {
              * @default 60
              */
             duration_minutes: number;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /**
@@ -12063,6 +12199,8 @@ export interface components {
             quest_requirements?: components["schemas"]["QuestRequirementRead"][] | null;
             /** Quest Rewards */
             quest_rewards?: components["schemas"]["QuestRewardRead"][] | null;
+            /** @description Thresholds the start-time band is computed from, for a party outlook. None means the quest cannot fail on party strength; it can still suffer the baseline mishap. */
+            encounter?: components["schemas"]["QuestEncounterRead"] | null;
             /**
              * Rush Price Bottles
              * @description The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. None means it is not rushable (feature off, no live leg, or a window outside the NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price.
@@ -12156,6 +12294,11 @@ export interface components {
              * @description Quest duration in minutes
              */
             duration_minutes?: number | null;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /** Chain Order */
@@ -12883,6 +13026,18 @@ export interface components {
          */
         RoomTypeEnum: "capacity" | "crafting" | "misc." | "production" | "quests" | "theme" | "training" | "arena" | "response";
         /**
+         * RoutePreview
+         * @description The way a leg to a known place would go: registry [x, y] waypoints and its travel hours.
+         */
+        RoutePreview: {
+            /** Points */
+            points: number[][];
+            /** Hours */
+            hours: number;
+            /** On Road */
+            on_road: boolean;
+        };
+        /**
          * SPECIALEnum
          * @enum {string}
          */
@@ -13565,6 +13720,10 @@ export interface components {
             arena_morale_awarded_at?: string | null;
             /** Shielded Until */
             shielded_until?: string | null;
+            /** Overseer Ballot */
+            overseer_ballot?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** VaultCreate */
         VaultCreate: {
@@ -13654,6 +13813,11 @@ export interface components {
              * @default []
              */
             discovery_routes: components["schemas"]["DiscoveryRouteRead"][];
+            /**
+             * Explored
+             * @default
+             */
+            explored: string;
             /**
              * Place Groups
              * @default []
@@ -14160,6 +14324,14 @@ export interface components {
              * @default false
              */
             shares_room: boolean;
+            /** Ambient Kind */
+            ambient_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
+            /** Ambient Last Kind */
+            ambient_last_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
+            /** Ambient Last At */
+            ambient_last_at?: string | null;
+            /** Ambient Line */
+            ambient_line?: string | null;
         };
         /** VaultScenarioRead */
         VaultScenarioRead: {
@@ -14341,6 +14513,13 @@ export interface components {
              * @default false
              */
             dispatch_in_progress: boolean;
+            /**
+             * Found First
+             * @default false
+             */
+            found_first: boolean;
+            /** First Found By */
+            first_found_by?: number | null;
         };
         /** WeaponCreate */
         WeaponCreate: {
@@ -14463,31 +14642,10 @@ export interface components {
             storage_id?: string | null;
         };
         /**
-         * WorldEventClaimRead
-         * @description Outcome of a successful one-time claim.
-         */
-        WorldEventClaimRead: {
-            /**
-             * Event Id
-             * Format: uuid
-             */
-            event_id: string;
-            /**
-             * Claimed
-             * @default true
-             */
-            claimed: boolean;
-            /**
-             * Contribution
-             * @default 0
-             */
-            contribution: number;
-        };
-        /**
          * WorldEventRead
-         * @description Current (or latest) event plus this vault's standing.
+         * @description Current (or latest) week plus this vault's standing.
          *
-         *     Every event field is optional so an empty table yields a valid body instead of an error.
+         *     Every field is optional so an empty table yields a valid body instead of an error.
          */
         WorldEventRead: {
             /** Event Id */
@@ -14498,6 +14656,12 @@ export interface components {
             title?: string | null;
             /** Description */
             description?: string | null;
+            /** Bane */
+            bane?: string | null;
+            /** Boon */
+            boon?: string | null;
+            /** Bounty Label */
+            bounty_label?: string | null;
             /**
              * Target Amount
              * @default 0
@@ -14518,27 +14682,18 @@ export interface components {
              * @default 0
              */
             contribution: number;
-            /**
-             * Personal Min
-             * @default 0
-             */
-            personal_min: number;
-            /**
-             * Can Claim
-             * @default false
-             */
-            can_claim: boolean;
             status?: components["schemas"]["WorldEventStatus"] | null;
             /** Starts At */
             starts_at?: string | null;
             /** Ends At */
             ends_at?: string | null;
-            /** Extended At */
-            extended_at?: string | null;
             /** Reward */
             reward?: {
                 [key: string]: unknown;
             }[];
+            /** Paid Caps */
+            paid_caps?: number | null;
+            next_week?: components["schemas"]["WorldWeekTeaser"] | null;
         };
         /**
          * WorldEventStatus
@@ -14615,6 +14770,18 @@ export interface components {
             /** Slots */
             slots: components["schemas"]["WorldSlotRead"][];
             roads?: components["schemas"]["WorldRoadsRead"] | null;
+        };
+        /**
+         * WorldWeekTeaser
+         * @description Next week, named in advance.
+         */
+        WorldWeekTeaser: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Starts At */
+            starts_at?: string | null;
         };
     };
     responses: never;
@@ -17038,6 +17205,39 @@ export interface operations {
             };
         };
     };
+    preview_route_api_v1_explorations_route_preview_get: {
+        parameters: {
+            query: {
+                vault_id: string;
+                location_id: string;
+                exploration_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_explorations_by_vault_api_v1_explorations_vault__vault_id__get: {
         parameters: {
             query?: {
@@ -17214,6 +17414,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExplorationCompleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redirect_dweller_api_v1_explorations__exploration_id__redirect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exploration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplorationRedirectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationRead"];
                 };
             };
             /** @description Validation Error */
@@ -23220,37 +23455,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorldEventRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    claim_world_event_api_v1_vaults__vault_id__world_event_claim_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorldEventClaimRead"];
                 };
             };
             /** @description Validation Error */

@@ -249,6 +249,9 @@ async def test_failed_settlement_discards_level_up_and_retry_delivers_once(
     exploration.location_xp = 500
     async_session.add(exploration)
     await async_session.refresh(dweller)
+    # The fixture rolls a level of 1-50; at the max level no XP can level the dweller, so the retry
+    # rightly surfaces nothing and the assertion below failed one run in fifty (#1514).
+    dweller.level = 10
     dweller.experience = LevelingService.calculate_xp_required(dweller.level + 1) - 1
     async_session.add(dweller)
     await async_session.commit()

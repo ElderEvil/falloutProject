@@ -8,18 +8,17 @@ import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { Progress } from '@/core/components/ui/progress'
-import { Button } from '@/core/components/ui/button'
 import { useCountdown } from '@/core/composables/useCountdown'
 import { usePolling } from '@/core/composables/usePolling'
-import { useToast } from '@/core/composables/useToast'
 import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
+import { weekIcon } from '../models/weeks'
 import { useWorldEventStore } from '../stores/worldEvent'
 
 const route = useRoute()
 const store = useWorldEventStore()
-const toast = useToast()
 
 const vaultId = computed(() => route.params.id as string)
+const running = computed(() => store.event?.status === 'ACTIVE')
 
 const remainingSeconds = computed(() => {
   const endsAt = store.event?.ends_at
@@ -28,42 +27,22 @@ const remainingSeconds = computed(() => {
 const { secondsLeft } = useCountdown(remainingSeconds)
 
 const countdownLabel = computed(() => {
-  if (!store.event?.ends_at) return 'No deadline'
-  if (secondsLeft.value <= 0) return 'Ended'
+  if (!running.value || secondsLeft.value <= 0) return 'Ended'
   return formatDuration(secondsLeft.value, { omitZeroHours: true, suffix: 'left' })
 })
 
-const progressPercent = computed(() => store.progressPercent)
-
-const STATUS_ICONS: Record<string, string> = {
-  ACTIVE: 'mdi:access-point',
-  COMPLETED: 'mdi:check-decagram',
-  EXPIRED: 'mdi:close-octagon-outline',
-}
-
-const statusText = computed(() => store.event?.status ?? 'UNKNOWN')
-const statusIcon = computed(() => STATUS_ICONS[statusText.value] ?? 'mdi:help-circle-outline')
-const statusTone = computed<'primary' | 'danger'>(() =>
-  statusText.value === 'EXPIRED' ? 'danger' : 'primary'
-)
-
-const rewardSummary = computed(() => {
-  const rewards = store.event?.reward ?? []
-  return rewards
-    .map((item) => {
-      const rewardType = String(item.reward_type ?? '').toLowerCase()
-      const amount = item.amount
-      if (amount === null || amount === undefined || amount === '') return rewardType
-      return `${String(amount)} ${rewardType}`.trim()
-    })
-    .filter((label) => label.length > 0)
-    .join(' + ')
+const standing = computed(() => {
+  const event = store.event
+  if (!event) return ''
+  if (event.paid_caps != null) return `The bounty paid your vault ${event.paid_caps} caps.`
+  if (event.contribution > 0)
+    return running.value
+      ? 'Your vault has a share: every tier the server reaches pays you at week end.'
+      : 'Your vault took part, but the server fell short of the first tier.'
+  return running.value
+    ? `Add one to the bounty (${event.bounty_label ?? 'any'}) to earn a share.`
+    : 'Your vault sat this week out.'
 })
-
-async function claim() {
-  const ok = await store.claim(vaultId.value)
-  if (ok) toast.success('World event reward claimed')
-}
 
 onMounted(() => store.load(vaultId.value))
 usePolling(() => store.load(vaultId.value, { silent: true }), {
@@ -77,9 +56,9 @@ usePolling(() => store.load(vaultId.value, { silent: true }), {
     <VaultPageShell flicker>
       <PageContentRail class="flex flex-col gap-6">
         <PageHeader
-          title="Relay"
-          icon="mdi:radio-tower"
-          subtitle="Every vault on this server feeds the same signal"
+          title="World week"
+          icon="mdi:earth"
+          subtitle="Every vault on this server lives the same week"
         />
 
         <TerminalLoadingState
@@ -88,78 +67,98 @@ usePolling(() => store.load(vaultId.value, { silent: true }), {
         />
 
         <div
-          v-else-if="!store.hasEvent"
+          v-else-if="!store.hasEvent || !store.event"
           class="rounded border-2 border-terminal-green/40 bg-surface-raised p-8 text-center"
         >
-          <Icon icon="mdi:radio-tower" class="mx-auto mb-3 h-8 w-8 text-terminal-green/50" />
-          <p class="text-terminal-green/80">No world event is broadcasting right now.</p>
+          <Icon icon="mdi:earth" class="mx-auto mb-3 h-8 w-8 text-terminal-green/50" />
+          <p class="text-terminal-green/80">No week is broadcasting right now.</p>
         </div>
 
-        <template v-else-if="store.event">
+        <template v-else>
           <div class="rounded border-2 border-terminal-green/40 bg-surface-raised p-6">
             <div class="flex flex-wrap items-center gap-3">
+              <Icon :icon="weekIcon(store.event.kind)" class="h-8 w-8" ariaHidden="true" />
               <h2 class="text-2xl font-bold">{{ store.event.title }}</h2>
               <span
-                class="status-chip inline-flex items-center gap-1.5 rounded border border-terminal-green/40 px-2 py-0.5 text-xs font-bold tracking-[0.12em]"
+                v-if="!running"
+                class="rounded border border-terminal-green/40 px-2 py-0.5 text-xs font-bold tracking-[0.12em]"
               >
-                <Icon
-                  :icon="statusIcon"
-                  class="h-3.5 w-3.5"
-                  :class="statusTone === 'danger' ? 'text-danger' : 'text-terminal-green'"
-                  ariaHidden="true"
-                />
-                {{ statusText }}
+                ENDED
               </span>
             </div>
             <p v-if="store.event.description" class="mt-2 text-sm text-terminal-green/80">
               {{ store.event.description }}
             </p>
-            <p
-              v-if="rewardSummary"
-              class="reward-line mt-2 flex items-center gap-1.5 text-sm text-terminal-green/80"
-            >
-              <Icon icon="mdi:coins" class="h-4 w-4 text-(--color-caps)" ariaHidden="true" />
-              <span>{{ rewardSummary }}</span>
-            </p>
+
+            <dl class="mt-4 grid gap-3 sm:grid-cols-2">
+              <div v-if="store.event.bane" class="week-bane flex gap-2">
+                <Icon icon="mdi:alert-outline" class="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+                <div>
+                  <dt class="text-xs font-bold tracking-[0.12em] text-danger">BANE</dt>
+                  <dd class="text-sm">{{ store.event.bane }}</dd>
+                </div>
+              </div>
+              <div v-if="store.event.boon" class="week-boon flex gap-2">
+                <Icon icon="mdi:star-four-points-outline" class="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <dt class="text-xs font-bold tracking-[0.12em]">BOON</dt>
+                  <dd class="text-sm">{{ store.event.boon }}</dd>
+                </div>
+              </div>
+            </dl>
 
             <div class="mt-6">
               <div class="mb-1 flex justify-between text-sm">
-                <span>{{ store.event.progress_amount }} / {{ store.event.target_amount }}</span>
-                <span>{{ progressPercent }}%</span>
+                <span>
+                  Bounty: {{ store.event.progress_amount }} {{ store.event.bounty_label }}
+                </span>
+                <span>{{ store.progressPercent }}%</span>
               </div>
-              <Progress :model-value="progressPercent" label="Event progress" />
+              <Progress :model-value="store.progressPercent" label="Shared bounty" />
+              <ol class="mt-3 grid grid-cols-3 gap-2 text-xs">
+                <li
+                  v-for="tier in store.tiers"
+                  :key="tier.at"
+                  class="bounty-tier flex items-center gap-1.5 rounded border px-2 py-1"
+                  :class="tier.reached ? 'border-terminal-green' : 'border-terminal-green/30'"
+                >
+                  <Icon
+                    :icon="tier.reached ? 'mdi:check-circle' : 'mdi:circle-outline'"
+                    class="h-3.5 w-3.5 shrink-0"
+                    ariaHidden="true"
+                  />
+                  <span>{{ tier.at }} → {{ tier.caps }} caps</span>
+                </li>
+              </ol>
             </div>
 
-            <div class="event-metrics mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
               <TerminalMetric
-                label="YOUR CONTRIBUTION"
+                label="YOUR SHARE"
                 icon="mdi:account-star"
-                :value="`${store.event.contribution} / ${store.event.personal_min}`"
+                :value="store.event.contribution"
               />
               <TerminalMetric
                 label="VAULTS"
                 icon="mdi:account-group"
                 :value="store.event.participant_count"
               />
-              <TerminalMetric
-                label="STATUS"
-                :icon="statusIcon"
-                :tone="statusTone"
-                :value="statusText"
-              />
               <TerminalMetric label="ENDS" icon="mdi:clock-outline" :value="countdownLabel" />
             </div>
 
-            <div class="mt-6 flex items-center gap-4">
-              <Button :disabled="!store.event.can_claim || store.claiming" @click="claim">
-                {{ store.claiming ? 'Claiming...' : 'Claim reward' }}
-              </Button>
-              <p v-if="store.claimError" class="text-sm text-danger">{{ store.claimError }}</p>
-              <p v-else-if="store.claimed" class="text-sm text-success">Reward claimed.</p>
-              <p v-else-if="!store.event.can_claim" class="text-sm text-terminal-green/60">
-                Contribute {{ store.event.personal_min }} to qualify.
-              </p>
-            </div>
+            <p class="week-standing mt-4 flex items-center gap-1.5 text-sm">
+              <Icon icon="mdi:coins" class="h-4 w-4 text-(--color-caps)" ariaHidden="true" />
+              {{ standing }}
+            </p>
+          </div>
+
+          <div
+            v-if="store.event.next_week"
+            class="next-week flex items-center gap-3 rounded border border-terminal-green/30 bg-surface-raised px-4 py-3 text-sm"
+          >
+            <Icon :icon="weekIcon(store.event.next_week.kind)" class="h-5 w-5 shrink-0" />
+            <span class="text-terminal-green/70">Next week:</span>
+            <span class="font-bold">{{ store.event.next_week.title }}</span>
           </div>
 
           <p v-if="store.error" class="text-sm text-danger">{{ store.error }}</p>

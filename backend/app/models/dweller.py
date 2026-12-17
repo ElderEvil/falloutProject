@@ -165,6 +165,8 @@ class Dweller(BaseUUIDModel, DwellerBase, TimeStampMixin, SoftDeleteMixin, table
     )
 
     vault_id: UUID | None = Field(default=None, foreign_key="vault.id", ondelete="CASCADE", index=True)
+    # When another vault's explorer met this fallen dweller in the wasteland (issue 1906); NULL until then.
+    fallen_met_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
     vault: "Vault" = Relationship(
         back_populates="dwellers", sa_relationship_kwargs={"foreign_keys": "Dweller.vault_id"}
     )

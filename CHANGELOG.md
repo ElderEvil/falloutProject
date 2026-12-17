@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.137.0 (2026-12-17)
+
+### Features
+
+* **map:** draw road routes and preview a dispatch's way and hours ([#1943](https://github.com/ElderEvil/falloutProject/issues/1943)) d3556d6
+
 ## 3.136.0 (2026-12-17)
 
 ### Features

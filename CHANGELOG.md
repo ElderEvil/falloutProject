@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.134.0 (2026-12-17)
+
+### Features
+
+* **map:** steer a roaming explorer from the map, as often as you like ([#1939](https://github.com/ElderEvil/falloutProject/issues/1939)) 19c0726
+
 ## 3.133.0 (2026-12-17)
 
 ### Features

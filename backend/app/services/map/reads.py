@@ -403,6 +403,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         reason = raid_block_reason(
             now=now,
             viewer_vault_id=vault.id,
+            viewer_owner_id=vault.user_id,
             viewer_mode=vault.vault_mode,
             target_vault_id=row["vault_id"],
             target_mode=row["vault_mode"],

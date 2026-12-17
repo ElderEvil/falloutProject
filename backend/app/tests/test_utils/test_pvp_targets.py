@@ -13,6 +13,7 @@ from app.utils.time import utcnow
 
 NOW = utcnow()
 VIEWER = uuid4()
+VIEWER_OWNER = uuid4()
 TARGET = uuid4()
 
 
@@ -20,6 +21,7 @@ def reason(**overrides: Any) -> str | None:
     kwargs: dict[str, Any] = {
         "now": NOW,
         "viewer_vault_id": VIEWER,
+        "viewer_owner_id": VIEWER_OWNER,
         "viewer_mode": "standard",
         "target_vault_id": TARGET,
         "target_mode": "standard",
@@ -42,6 +44,11 @@ def test_a_plain_neighbour_is_raidable() -> None:
 
 def test_own_vault_is_refused() -> None:
     assert reason(target_vault_id=VIEWER) == "This is your own vault."
+
+
+def test_a_same_owner_target_is_refused() -> None:
+    # One account's two vaults are not opponents: launch, recon and the atlas share this rule.
+    assert reason(target_owner_id=VIEWER_OWNER) == "That vault belongs to your own account."
 
 
 def test_a_raid_already_in_the_field_blocks_every_marker() -> None:

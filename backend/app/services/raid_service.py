@@ -141,7 +141,7 @@ class RaidService:
             frozen_after_days=game_config.game_loop.frozen_after_days,
         )
         self._assert_power_gap(attacker_snapshot, defender_snapshot)
-        if defenders and attacker.user_id and attacker.user_id != defender.user_id:
+        if defenders and attacker.user_id:
             attacker_snapshot["raid_base_xp"] = game_config.combat.xp_per_difficulty
         raid = await self._persist_raid_transaction(
             db_session,
@@ -192,7 +192,7 @@ class RaidService:
         """Read one known opponent without declaring war or reserving either party."""
         defender = await vault_crud.get_or_none(db_session, target_vault_id)
         slot = await vault_slot.get_by_vault(db_session, target_vault_id)
-        if not defender or not slot or defender.user_id == attacker.user_id or attacker.user_id is None:
+        if not defender or not slot or attacker.user_id is None:
             raise NotFoundException("No guard report available.")
         if not superuser:
             relation = await relation_crud.get_pair(db_session, vault_id=attacker.id, other_vault_id=defender.id)
@@ -213,6 +213,7 @@ class RaidService:
         reason = raid_block_reason(
             now=now,
             viewer_vault_id=attacker.id,
+            viewer_owner_id=attacker.user_id,
             viewer_mode=attacker.vault_mode,
             target_vault_id=defender.id,
             target_mode=defender.vault_mode,

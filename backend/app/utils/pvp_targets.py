@@ -27,6 +27,7 @@ def raid_block_reason(
     *,
     now: datetime,
     viewer_vault_id: UUID,
+    viewer_owner_id: UUID | None,
     viewer_mode: str,
     target_vault_id: UUID,
     target_mode: str,
@@ -48,6 +49,8 @@ def raid_block_reason(
     """``None`` when the raid is legal, otherwise the sentence the player sees."""
     if target_vault_id == viewer_vault_id:
         return "This is your own vault."
+    if viewer_owner_id is not None and viewer_owner_id == target_owner_id:
+        return "That vault belongs to your own account."
     # The launch path refuses these before it looks at the target, so every marker
     # reads as blocked while they hold. Mirror them here or the atlas offers a
     # raid that can only end in a 409.

@@ -413,19 +413,14 @@ async def test_unopposed_raid_wins_and_takes_caps(
     assert defender.bottle_caps == 4_500
 
 
-@pytest.mark.parametrize(("same_owner", "xp"), [(False, 60), (True, 0)])
 async def test_settlement_is_idempotent(
     async_session: AsyncSession,
     vault: Vault,
     dweller: Dweller,
     user_with_vault: tuple,
     dweller_in_vault: Dweller,
-    same_owner: bool,
-    xp: int,
 ) -> None:
     _, defender = user_with_vault
-    if same_owner:
-        defender.user_id = vault.user_id
     _set_up_winning_attack(dweller, dweller_in_vault, await _door(async_session, defender))
     second = Dweller(**create_fake_adult_dweller(), vault_id=vault.id)
     second.experience = 0
@@ -442,7 +437,7 @@ async def test_settlement_is_idempotent(
     )
     await _resolve_now(async_session, launched.raid_id)
     report = (await raid_service.list_raids(async_session, vault.id))[0]
-    assert report.xp_per_survivor == xp
+    assert report.xp_per_survivor == 60
     await async_session.refresh(vault)
     await async_session.refresh(defender)
     caps_after_first = (vault.bottle_caps, defender.bottle_caps)
@@ -453,9 +448,9 @@ async def test_settlement_is_idempotent(
     assert (vault.bottle_caps, defender.bottle_caps) == caps_after_first
     for member in (dweller, second):
         await async_session.refresh(member)
-        assert member.experience == xp
+        assert member.experience == 60
     await async_session.refresh(dweller_in_vault)
-    assert dweller_in_vault.experience == xp // 2
+    assert dweller_in_vault.experience == 30
 
 
 async def test_a_wiped_raiding_party_loses_and_takes_no_loot(

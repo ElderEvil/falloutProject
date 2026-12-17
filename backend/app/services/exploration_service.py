@@ -614,7 +614,7 @@ class ExplorationService:
             identifier=exploration.dweller_id,
         )
         target = (location.coord_x, location.coord_y)
-        snapshot = await world_snapshot_service.get_or_generate(db_session)
+        snapshot = await self._routing_snapshot(db_session, exploration)
         route, distance = await self._plan_leg(db_session, vault_id, snapshot, turn, target)
         duration = math.ceil(exploration.elapsed_time_seconds() / 3600) + dispatch_travel_hours(distance)
         if duration > 24:
@@ -664,7 +664,7 @@ class ExplorationService:
         exploration.route = await self._plan_roam(
             db_session,
             exploration.vault_id,
-            await world_snapshot_service.get_or_generate(db_session),
+            await self._routing_snapshot(db_session, exploration),
             turn,
             heading_degrees,
             max(0.0, outbound_left.total_seconds() / 3600),
@@ -672,10 +672,21 @@ class ExplorationService:
         self._append_trail(exploration, turn[0], turn[1], now)
         exploration.trail[-1]["redirect"] = True
 
+    @staticmethod
+    async def _routing_snapshot(db_session: AsyncSession, exploration: Exploration):
+        """The snapshot, with roads, to route a run under way through; None once the world has moved on.
+
+        Routed legs skip the terrain march, so a run may only follow roads of the world version it departed in.
+        """
+        snapshot = await world_snapshot_service.get_or_generate(db_session)
+        return snapshot if snapshot.generator_version == exploration.world_version else None
+
     async def _plan_leg(
         self, db_session: AsyncSession, vault_id: UUID, snapshot, start: tuple[float, float], goal: tuple[float, float]
     ) -> tuple[list[list[float]] | None, float]:
         """A leg's path over the vault's found roads and its walking-equivalent distance; None walks straight."""
+        if snapshot is None:
+            return None, math.dist(start, goal)
         explored, tiles = await discovery.vault_explored(db_session, vault_id)
         planned = road_routes.plan(snapshot, snapshot.roads, explored, tiles, start, goal)
         if planned is None or len(planned[0]) == 2:
@@ -693,6 +704,8 @@ class ExplorationService:
         hours: float,
     ) -> list[list[float]] | None:
         """A roam's path over found roads for *hours* of walking out along *heading*; None walks straight."""
+        if snapshot is None:
+            return None
         explored, tiles = await discovery.vault_explored(db_session, vault_id)
         path = road_routes.roam(snapshot, snapshot.roads, explored, tiles, start, heading, self._speed() * hours)
         return None if path is None else road_routes.timed(path, game_config.exploration.dispatch.travel_hours_per_unit)

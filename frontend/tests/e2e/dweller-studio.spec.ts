@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import palette from '../../src/modules/dwellers/dev/assets/palette.json' with { type: 'json' }
 
 /** The frame scrubber is the shared Slider (a thumb, not an input): step to a frame by keyboard. */
 async function scrub(page: Page, frame: string | number) {
@@ -226,29 +227,43 @@ test('scrubs work actions on both rigs with planted boots and mirrored targets',
   const button = (name: string) => studio.getByRole('button', { name, exact: true })
   await expect(button('Play')).toBeEnabled()
   const figures = () =>
-    studio.locator('canvas').evaluate((stage) => {
-      const ctx = (stage as HTMLCanvasElement).getContext('2d')!
-      return [0, 450].map((x) => {
-        const pixels = ctx.getImageData(x, 0, 450, 900).data
-        // Ignore antialiasing inside the silhouette. Track the soles in the bottom strip.
-        const boots = { left: 450, right: 0, floor: 0 }
-        let left = 450,
-          right = 0
-        for (let i = 3; i < pixels.length; i += 4) {
-          if (pixels[i]! < 128) continue
-          const col = Math.floor(i / 4) % 450
-          left = Math.min(left, col)
-          right = Math.max(right, col)
-          const row = Math.floor(i / (450 * 4))
-          if (row >= 846) {
-            boots.left = Math.min(boots.left, col)
-            boots.right = Math.max(boots.right, col)
-            boots.floor = row
+    studio.locator('canvas').evaluate(
+      (stage, target) => {
+        const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+        return [0, 450].map((x) => {
+          const pixels = ctx.getImageData(x, 0, 450, 900).data
+          // Ignore antialiasing inside the silhouette. Track the soles in the bottom strip.
+          const boots = { left: 450, right: 0, floor: 0 }
+          let left = 450,
+            right = 0,
+            top = 900,
+            bottom = 0
+          for (let i = 3; i < pixels.length; i += 4) {
+            if (pixels[i]! < 128) continue
+            const col = Math.floor(i / 4) % 450
+            const row = Math.floor(i / (450 * 4))
+            const color = (pixels[i - 3]! << 16) | (pixels[i - 2]! << 8) | pixels[i - 1]!
+            if (color === target) {
+              left = Math.min(left, col)
+              right = Math.max(right, col)
+              top = Math.min(top, row)
+              bottom = Math.max(bottom, row)
+            }
+            if (row >= 846) {
+              boots.left = Math.min(boots.left, col)
+              boots.right = Math.max(boots.right, col)
+              boots.floor = row
+            }
           }
-        }
-        return { boots, left, right }
-      })
-    })
+          // The crosshair has a transparent center. Only the hand or tool can fill it.
+          const cx = Math.round((left + right) / 2)
+          const cy = Math.round((top + bottom) / 2)
+          const contact = pixels[4 * (450 * cy + cx) + 3]
+          return { boots, left, right, cy, contact }
+        })
+      },
+      parseInt(palette.target.slice(1), 16)
+    )
   await scrub(page, 0)
   const rest = await figures()
   await scrub(page, 16)
@@ -259,7 +274,43 @@ test('scrubs work actions on both rigs with planted boots and mirrored targets',
   for (const [i, figure] of working.entries()) {
     expect(figure.boots.floor).toBeGreaterThan(846)
     expect(figure.boots).toEqual(rest[i]!.boots)
-    expect(figure.right).toBeGreaterThan(rest[i]!.right + 50)
+    expect(figure.left).toBeLessThan(figure.right)
+    expect(figure.cy).toBeGreaterThan(figure.boots.floor - 135)
+    expect(figure.cy).toBe(rest[i]!.cy)
+    expect(rest[i]!.contact).toBe(0)
+    expect(figure.contact).toBe(255)
+    expect(mirrored[i]!.contact).toBe(255)
     expect(Math.abs(figure.right + mirrored[i]!.left - 449)).toBeLessThan(3)
   }
+  await button('Right').click()
+  await button('Reach').click()
+  for (const height of ['High', 'Waist', 'Low']) {
+    await button(height).click()
+    await expect(button(height)).toHaveAttribute('aria-pressed', 'true')
+    for (const figure of await figures()) expect(figure.contact).toBe(255)
+  }
+})
+
+test('the case grip uses each dweller’s skin or the mechanic gloves', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?action=hold')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  await scrub(page, 16)
+  const grips = () =>
+    page.locator('canvas').evaluate((stage) => {
+      const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+      // Sample the knuckles above the case handle on both rigs.
+      return [
+        [257, 586],
+        [721, 557],
+      ].map(([x, y]) =>
+        Array.from(ctx.getImageData(x!, y!, 1, 1).data.slice(0, 3), (n) =>
+          n.toString(16).padStart(2, '0')
+        ).join('')
+      )
+    })
+  expect(await grips()).toEqual([palette.skin.male.slice(1), palette.skin.female.slice(1)])
+  await page.getByRole('button', { name: 'Mechanic', exact: true }).click()
+  const glove = palette.outfits.teal.gloves.slice(1)
+  expect(await grips()).toEqual([glove, glove])
 })

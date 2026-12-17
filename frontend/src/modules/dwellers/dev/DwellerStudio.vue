@@ -5,7 +5,7 @@ import { Button } from '@/core/components/ui/button'
 import { Slider } from '@/core/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/core/components/ui/toggle-group'
 import { useDevQuery } from '@/core/views/dev/useDevQuery'
-import { actions, sample, type Sequence } from './rigActions'
+import { actions, presets, targets, sample, type Sequence } from './rigActions'
 import { referenceFrame } from './portraitRig'
 import { crew, duration, frames, render, type Expression, type Motion } from './dwellerRig'
 
@@ -38,35 +38,19 @@ const outfit = option('Outfit', { blue: 'Blue & yellow', teal: 'Mechanic' }, 'bl
 const camera = option('Camera', { full: 'Full body', face: 'Close-up' }, 'full')
 const action = option('Action', { none: 'None', ...actions, sequence: 'Sequence' }, 'none')
 const side = option('Target', { right: 'Right', left: 'Left' }, 'right')
-const height = option('Height', { high: 'High', low: 'Low' }, 'high')
+const height = option('Height', { high: 'High', waist: 'Waist', low: 'Low' }, 'high')
 const sequence = computed<Sequence | undefined>(() => {
   const name = action.selected.value
   if (name === 'none' || art.selected.value === 'original') return undefined
-  const tool = name === 'useTool' || name === 'sequence'
-  const direction = side.selected.value === 'right' ? 1 : -1
-  return {
-    target: [
-      direction * (tool ? 72 : 46),
-      name === 'sequence' ? 166 : height.selected.value === 'high' ? 96 : 146,
-    ],
-    prop: tool ? 'ratchet' : name === 'hold' || name === 'carry' ? 'case' : undefined,
-    cues:
-      name === 'sequence'
-        ? [
-            ['lookAt', 0, 1],
-            ['crouch', 0.05, 0.95],
-            ['bend', 0.12, 0.88],
-            ['useTool', 0.2, 0.8],
-          ]
-        : [[name, 0, 1]],
-  }
+  const preset = presets[name]
+  const level = height.selected.value
+  const [x, y] = level === 'high' ? preset.target : (targets[name]?.[level] ?? preset.target)
+  return { ...preset, target: [side.selected.value === 'right' ? x : -x, y] }
 })
 const groups = computed(() => [
   art,
   ...(sequence.value ? [action, side] : [motion, action]),
-  ...(sequence.value && ['reach', 'lookAt', 'useTool'].includes(action.selected.value)
-    ? [height]
-    : []),
+  ...(sequence.value && action.selected.value in targets ? [height] : []),
   expression,
   outfit,
   camera,
@@ -164,7 +148,7 @@ watchEffect(() => {
         phase,
         playback.value,
         expression.selected.value,
-        outfit.selected.value === 'blue',
+        outfit.selected.value,
         pose
       )
     ctx.restore()

@@ -1,5 +1,5 @@
 import { expect, it } from 'vite-plus/test'
-import { sample, solveArm, type Sequence } from '@/modules/dwellers/dev/rigActions'
+import { presets, sample, solveArm, type Sequence } from '@/modules/dwellers/dev/rigActions'
 
 it('keeps both arm segments rigid and clamps an unreachable hand', () => {
   for (const x of [0, 60, 100]) {
@@ -34,7 +34,7 @@ it.each([-1, 1])('pivots the tool around a fixed target while bending toward sid
     } = sample(sequence, phase)
     expect(reach).toBe(1)
     expect((x + 32 * Math.cos(swing)) * facing).toBeCloseTo(sequence.target[0])
-    expect(y + 32 * Math.sin(swing)).toBeCloseTo(sequence.target[1])
+    expect(y - 32 * Math.sin(swing)).toBeCloseTo(sequence.target[1])
   }
   expect(sample(sequence, 1)).toEqual(sample(sequence, 0))
 })
@@ -53,4 +53,17 @@ it('turns toward the target before lifting a case and blending into a carry', ()
   expect(sample(sequence, 0.4)).toMatchObject({ facing: -1, lift: 1, carry: 0 })
   expect(sample(sequence, 0.55)).toMatchObject({ facing: -1, lift: 1, carry: 1 })
   expect(sample(sequence, 1)).toEqual(sample(sequence, 0))
+})
+
+it('selects working posture from height above the floor', () => {
+  const at = (height: number) => sample({ target: [60, height], cues: [['reach', 0, 1]] }, 0.5)
+  expect(at(190).tilt).toBeGreaterThan(0)
+  expect(at(190).drop).toBe(0)
+  expect(at(110).tilt).toBeGreaterThan(at(190).tilt)
+  expect(at(110).drop).toBe(0)
+  expect(at(55).drop).toBeGreaterThan(30)
+})
+
+it('mirrors the solo turn and returns during the middle of the loop', () => {
+  expect([0.2, 0.5, 0.8].map((phase) => sample(presets.turn, phase).facing)).toEqual([-1, 1, -1])
 })

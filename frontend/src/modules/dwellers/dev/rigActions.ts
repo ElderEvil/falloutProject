@@ -1,5 +1,3 @@
-// Coordinates are in rig units, relative to the standing center line and canvas top.
-// Author poses facing right. The renderer mirrors the whole figure for a left target.
 export type Point = [number, number]
 export const actions = {
   reach: 'Reach',
@@ -16,12 +14,38 @@ type Action = keyof typeof actions
 type Cue = [action: Action, start: number, end: number]
 export type Sequence = {
   cues: Cue[]
+  // Signed distance from center and height above the floor, in rig units.
   target: Point
   hand?: 'near' | 'far'
   prop?: 'case' | 'ratchet'
   depth?: number
   bend?: number
   intensity?: number
+}
+
+export const presets: Record<Action | 'sequence', Sequence> = {
+  reach: { target: [67, 190], cues: [['reach', 0, 1]] },
+  crouch: { target: [1, 0], cues: [['crouch', 0, 1]] },
+  bend: { target: [1, 0], cues: [['bend', 0, 1]] },
+  turn: { target: [1, 0], cues: [['turn', 0.25, 0.75]] },
+  lookAt: { target: [76, 267], cues: [['lookAt', 0, 1]] },
+  hold: { target: [1, 0], prop: 'case', cues: [['hold', 0, 1]] },
+  carry: { target: [1, 0], prop: 'case', cues: [['carry', 0, 1]] },
+  useTool: { target: [76, 172], prop: 'ratchet', cues: [['useTool', 0, 1]] },
+  sequence: {
+    target: [76, 51],
+    prop: 'ratchet',
+    cues: [
+      ['lookAt', 0, 1],
+      ['useTool', 0.15, 0.85],
+    ],
+  },
+}
+
+export const targets: Partial<Record<keyof typeof presets, Record<'waist' | 'low', Point>>> = {
+  reach: { waist: [60, 115], low: [66, 67] },
+  lookAt: { waist: [76, 113], low: [76, 59] },
+  useTool: { waist: [76, 113], low: [76, 59] },
 }
 
 export function sample(sequence: Sequence, phase: number) {
@@ -41,26 +65,34 @@ export function sample(sequence: Sequence, phase: number) {
   const turn = weight('turn')
   const turning = cues.some(([name]) => name === 'turn')
   const direction = Math.sign(target[0]) || 1
-  const tilt = bend * weight('bend')
-  const drop = depth * weight('crouch')
-  const swing = tool ? intensity * Math.sin(phase * 8 * Math.PI) * tool : 0
+  const reach = Math.max(weight('reach'), tool)
+  const low = target[1] < 90
+  const lean = low ? 0.6 : target[1] < 150 ? 0.46 : 0.15
+  // Settle into position before the hand makes contact.
+  const approach = Math.min(1, reach * 1.6)
+  const tilt = Math.max(bend * weight('bend'), lean * approach)
+  const drop = Math.max(depth * weight('crouch'), low ? 43 * approach : 0)
+  const swing = tool ? ((low ? 0.7 : 0) + intensity * Math.sin(phase * 8 * Math.PI)) * tool : 0
   const x = Math.abs(target[0])
   const y = target[1]
   const grip: Point =
-    prop === 'ratchet' ? [x - 32 * Math.cos(swing), y - 32 * Math.sin(swing)] : [x, y]
+    prop === 'ratchet' ? [x - 32 * Math.cos(swing), y + 32 * Math.sin(swing)] : [x, y]
   return {
+    // Three-quarter art only. Mirror the entire rig together at the pivot.
     facing: direction * (turning && turn < 0.5 ? -1 : 1),
-    // The gaze changes before the shoulders on the way in, after them on return.
-    headScale: turning && turn >= 0.3 && turn < 0.5 ? -1 : 1,
+    target: cues.some(([name]) => name === 'reach' || name === 'useTool' || name === 'lookAt')
+      ? target
+      : undefined,
     pivot: 4 * turn * (1 - turn),
     tilt,
     drop,
+    brace: drop / 43,
     prop,
     swing,
     grip,
     hand,
-    look: weight('lookAt') * Math.atan2(y - 65 - drop, x) * 0.32,
-    reach: Math.max(weight('reach'), tool),
+    look: Math.max(reach, weight('lookAt')) * Math.atan2(224 - drop - y, x) * 0.34 - tilt * 0.65,
+    reach,
     lift: Math.max(weight('hold'), carry),
     carry,
   }

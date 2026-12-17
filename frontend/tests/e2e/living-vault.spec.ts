@@ -128,11 +128,17 @@ test('the actual vault starts with scaled figures and routes a move through the 
   await page.setViewportSize(desktop)
   await figure(1).press('Enter')
   await page.getByRole('heading', { name: 'Medbay' }).click()
-  const ghost = page.locator('body > div > [inert].walking')
+  const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
   await expect(ghost).toBeVisible()
   const ride = await ghost.evaluate((el) => {
     const shaft = document.querySelector('[data-shaft]')!.getBoundingClientRect()
-    const left = Number.parseFloat(el.style.left)
+    // The copy sits at scene coordinates; shift it back to the viewport to meet the shaft.
+    const scene = el.closest<HTMLElement>('[data-vault-scene]')!
+    const left =
+      Number.parseFloat(el.style.left) +
+      scene.getBoundingClientRect().left +
+      scene.clientLeft -
+      scene.scrollLeft
     const frames = el
       .getAnimations()
       .flatMap((animation) => (animation.effect as KeyframeEffect).getKeyframes())
@@ -148,9 +154,9 @@ test('the actual vault starts with scaled figures and routes a move through the 
   expect(Math.abs(ride[1]!.x)).toBeLessThan(1)
   expect(ride[1]!.y).toBeGreaterThan(ride[0]!.y)
   // The rider is hidden in the car; a lamp in each passed shaft marks it instead.
-  await expect(page.locator('body > div > span.bg-warning')).toHaveCount(2)
-  // The selection banner collapses as the move starts, lifting the grid under the fixed
-  // overlay; the copy still hands over exactly where the real figure stands.
+  await expect(page.locator('[data-vault-scene] > div > span.bg-warning')).toHaveCount(2)
+  // The selection banner inside the scene collapses as the move starts, lifting the rooms
+  // under the walk; the copy still hands over exactly where the real figure stands.
   const handover = await ghost.evaluate(
     (el) =>
       new Promise<number[]>((resolve) => {

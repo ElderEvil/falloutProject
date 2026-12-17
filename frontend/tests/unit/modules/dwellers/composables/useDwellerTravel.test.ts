@@ -17,7 +17,7 @@ const Grid = defineComponent({
     useDwellerTravel(roster, enabled)
     return { roster }
   },
-  template: `<div>
+  template: `<div data-vault-scene>
     <section v-for="room in ['kitchen', 'diner']" :key="room" :data-room="room">
       <div
         v-for="d in roster.filter((x) => x.room_id === room)"
@@ -206,7 +206,7 @@ it('keeps the size of an explorer returning without a room after its portrait un
         useDwellerTravel(explorers, enabled)
         return { explorers }
       },
-      template: `<div data-vault-door><div v-if="explorers[0].status==='exploring'" data-explorer="amy"/></div>`,
+      template: `<div data-vault-scene data-vault-door><div v-if="explorers[0].status==='exploring'" data-explorer="amy"/></div>`,
     }),
     { attachTo: document.body }
   )
@@ -220,17 +220,40 @@ it('keeps the size of an explorer returning without a room after its portrait un
   expect(document.querySelector<HTMLElement>('[inert]')?.style.height).toBe('86px')
 })
 
-it('keeps the walk on its route when the grid shifts under the fixed overlay', async () => {
+it('walks inside the vault scene, under page overlays, at scene coordinates', async () => {
+  mount(Grid, { attachTo: document.body })
+  const rect = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-vault-scene')) return new DOMRect(50, 30, 400, 300)
+      const diner = this.closest<HTMLElement>('[data-room]')?.dataset.room === 'diner'
+      return new DOMRect(diner ? 200 : 60, diner ? 120 : 40, 20, 20)
+    })
+  await move('diner')
+  rect.mockRestore()
+
+  const ghost = ghosts()[0] as HTMLElement
+  // A body-level layer would paint over modals and the control bar; the scene keeps it at grid level.
+  expect(ghost.parentElement!.parentElement).toBe(document.querySelector('[data-vault-scene]'))
+  expect([ghost.style.position, ghost.style.left, ghost.style.top]).toEqual([
+    'absolute',
+    '10px',
+    '10px',
+  ])
+})
+
+it('keeps the walk on its route when the rooms shift inside the scene', async () => {
   mount(Grid, { attachTo: document.body })
   let shift = 0
   const rect = vi
     .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
     .mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-vault-scene')) return new DOMRect(0, 0, 400, 300)
       const diner = this.closest<HTMLElement>('[data-room]')?.dataset.room === 'diner'
       return new DOMRect(diner ? 200 : 0, (diner ? 120 : 0) + shift, 20, 20)
     })
   await move('diner')
-  // A banner above the grid collapses mid-walk and lifts every room by 100 pixels.
+  // A banner inside the grid container collapses mid-walk and lifts every room by 100 pixels.
   shift = -100
   await new Promise((resolve) => requestAnimationFrame(resolve))
   rect.mockRestore()

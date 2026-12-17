@@ -438,7 +438,11 @@ const closeDetailModal = () => {
 
 <template>
   <TooltipProvider :delay-duration="200">
-    <div ref="gridContainer" class="room-grid-container">
+    <div
+      ref="gridContainer"
+      class="room-grid-container isolate"
+      v-bind="{ 'data-vault-scene': '' }"
+    >
       <!-- Room Detail Modal -->
       <RoomDetailModal
         v-if="showDetailModal"

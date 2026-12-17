@@ -530,21 +530,30 @@ class ExplorationService:
             await db_session.rollback()
             raise ValidationException("A party is already on its way to this location") from None
 
-    async def redirect(self, db_session: AsyncSession, exploration_id: UUID, location_id: UUID) -> Exploration:
-        """Aim a roaming explorer at a known clearable map point (issue 1840).
+    async def redirect(
+        self,
+        db_session: AsyncSession,
+        exploration_id: UUID,
+        *,
+        location_id: UUID | None = None,
+        heading_degrees: float | None = None,
+    ) -> Exploration:
+        """Steer a solo explorer under way: toward a known clearable map point, or a roamer onto a new heading.
 
-        The run becomes a targeted dispatch from where the dweller stands: a new leg toward the point, the
-        encounter frozen now, random events off. Loot already in the pack stays. The way home is a straight
-        line from wherever the run turns back, not a retrace through the turn.
+        A point turns the run into a targeted dispatch from where the dweller stands (issue 1840): a new leg,
+        the encounter frozen now, random events off, loot in the pack kept. A heading keeps a roam roaming on
+        the same deadline. Redirects are unlimited. The way home is a straight line from wherever the run
+        turns back, not a retrace through the turns.
         """
+        if (location_id is None) == (heading_degrees is None):
+            raise ValidationException("Redirect to either a location or a heading")
         exploration = await lock_exploration_with_vault_claim(db_session, exploration_id)
-        if (
-            not exploration.is_active()
-            or exploration.heading_degrees is None
-            or exploration.is_dispatch_run()
-            or exploration.team_id is not None
-        ):
-            raise ValidationException("Only a roaming explorer can be redirected")
+        if not exploration.is_active() or exploration.heading_degrees is None:
+            raise ValidationException("Only an explorer under way can be redirected")
+        if exploration.team_id is not None:
+            team = await team_crud.get_exploration_team(db_session, exploration.id)
+            if team is not None and len(team.members) > 1:
+                raise ValidationException("A party cannot be redirected yet")
         if exploration.paused_at is not None:
             raise ValidationException("Finish the expedition site first")
         now = utcnow()
@@ -552,6 +561,29 @@ class ExplorationService:
         if not exploration.is_active():
             await db_session.commit()
             raise ValidationException("The explorer has already turned for home")
+        if exploration.is_dispatch_run() and await self.has_arrived(db_session, exploration):
+            raise ValidationException("The explorer has already arrived")
+        turn = self._position(exploration)
+        if location_id is None:
+            await self._steer(db_session, exploration, turn, heading_degrees, now)
+        else:
+            await self._retarget(db_session, exploration, turn, location_id, now)
+        db_session.add(exploration)
+        await db_session.commit()
+        await db_session.refresh(exploration)
+        return exploration
+
+    async def _retarget(
+        self,
+        db_session: AsyncSession,
+        exploration: Exploration,
+        turn: tuple[float, float],
+        location_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Stage a new leg from where the explorer stands to a known clearable point (caller commits)."""
+        if location_id == exploration.target_location_id:
+            raise ValidationException("The explorer is already heading there")
         vault_id = exploration.vault_id
         # Fog first: an undiscovered point must not reveal whether it could be cleared.
         if not await crud_world_location.is_location_unlocked(db_session, vault_id, location_id):
@@ -574,7 +606,6 @@ class ExplorationService:
             Dweller,
             identifier=exploration.dweller_id,
         )
-        turn = self._position(exploration)
         target = (location.coord_x, location.coord_y)
         duration = math.ceil(exploration.elapsed_time_seconds() / 3600) + dispatch_travel_hours(math.dist(turn, target))
         if duration > 24:
@@ -587,20 +618,40 @@ class ExplorationService:
         exploration.heading_degrees = world_terrain.heading_to(turn, target)
         self._append_trail(exploration, turn[0], turn[1], now)
         exploration.trail[-1]["redirect"] = True
-        team = Team(vault_id=vault_id, exploration_id=exploration.id)
-        db_session.add(team)
+        # A run redirected before keeps its one-member team.
+        team = None if exploration.team_id is not None else Team(vault_id=vault_id, exploration_id=exploration.id)
+        if team is not None:
+            db_session.add(team)
         try:
             await db_session.flush()
         except IntegrityError:
             # The partial unique index catches a race the pre-check above cannot see.
             await db_session.rollback()
             raise ValidationException("A party is already on its way to this location") from None
-        db_session.add(TeamMember(team_id=team.id, dweller_id=dweller.id, slot_number=1, status="assigned"))
-        exploration.team_id = team.id
-        db_session.add(exploration)
-        await db_session.commit()
-        await db_session.refresh(exploration)
-        return exploration
+        if team is not None:
+            db_session.add(TeamMember(team_id=team.id, dweller_id=dweller.id, slot_number=1, status="assigned"))
+            exploration.team_id = team.id
+
+    async def _steer(
+        self,
+        db_session: AsyncSession,
+        exploration: Exploration,
+        turn: tuple[float, float],
+        heading_degrees: float | None,
+        now: datetime,
+    ) -> None:
+        """Stage a roam's turn onto a new heading from where the dweller stands; the deadline stays (caller commits)."""
+        if exploration.is_dispatch_run():
+            raise ValidationException("An explorer bound for a location can only be sent to another location")
+        if heading_degrees is None or not 0 <= heading_degrees < 360:
+            raise ValidationException(detail="heading_degrees must be in [0, 360)")
+        snapshot = await self._load_snapshot(db_session, exploration)
+        # The terrain march accumulates float error: a clear unit can measure 0.999999999999999.
+        if self._clear_distance(snapshot, turn, heading_degrees, 1.0) < 1.0 - 1e-6:
+            raise ValidationException("That way is blocked")
+        exploration.heading_degrees = heading_degrees
+        self._append_trail(exploration, turn[0], turn[1], now)
+        exploration.trail[-1]["redirect"] = True
 
     async def _require_clearable(
         self, db_session: AsyncSession, vault_id: UUID, location_id: UUID, state: VaultLocationState, group: dict
@@ -1079,6 +1130,11 @@ class ExplorationService:
         if paused > timedelta(0):
             if exploration.is_active():
                 exploration.start_time += paused
+                # A turned run measures movement from its latest turn, which the shift above does not move:
+                # restart the leg where the dweller stands, so time inside the site never counts as walking.
+                if exploration.is_redirected() and exploration.pos_x is not None and exploration.pos_y is not None:
+                    self._append_trail(exploration, exploration.pos_x, exploration.pos_y, now)
+                    exploration.trail[-1]["redirect"] = True
             elif exploration.is_returning():
                 exploration.start_time += paused
                 if exploration.return_started_at is not None:

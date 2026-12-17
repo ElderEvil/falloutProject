@@ -1852,11 +1852,11 @@ export interface paths {
         put?: never;
         /**
          * Redirect Dweller
-         * @description Turn a roaming explorer toward a known clearable map point; the run becomes a dispatch from there.
+         * @description Steer a solo explorer under way toward a known clearable map point, or a roamer onto a new heading.
          *
          *     Raises:
          *         ResourceNotFoundException: If the exploration or the location is unknown to this vault.
-         *         ValidationException: If the run is not a roam under way or the point cannot be cleared now.
+         *         ValidationException: If the run cannot be steered, or the point cannot be cleared now.
          */
         post: operations["redirect_dweller_api_v1_explorations__exploration_id__redirect_post"];
         delete?: never;
@@ -9667,14 +9667,13 @@ export interface components {
         };
         /**
          * ExplorationRedirectRequest
-         * @description Turn a roaming explorer toward a known clearable map point (issue 1840).
+         * @description Steer a solo explorer: toward a known clearable map point (issue 1840), or a roamer onto a heading.
          */
         ExplorationRedirectRequest: {
-            /**
-             * Location Id
-             * Format: uuid
-             */
-            location_id: string;
+            /** Location Id */
+            location_id?: string | null;
+            /** Heading Degrees */
+            heading_degrees?: number | null;
         };
         /**
          * ExplorationSendRequest

@@ -51,6 +51,7 @@ import type {
   VaultMarkerRead,
 } from '../models/map'
 import { buildExplorerTracks } from '../utils/explorerTracks'
+import { bearingDegrees, formatHeading } from '../utils/bearing'
 import { sortDepartureCandidates } from '../utils/departureOrder'
 import { isReadyToClear, lootDestinations } from '../utils/visibility'
 
@@ -517,22 +518,27 @@ async function handleDispatch(payload: {
   }
 }
 
-// Free-roam explorers still heading out can be turned toward a clearable point (issue 1840).
+// Solo explorers still heading out can be sent to a clearable point (issue 1840), as often as the player likes.
 const roamers = computed(() =>
   explorationStore.explorations
     .filter(
       (exploration) =>
         exploration.vault_id === vaultId.value &&
         exploration.status === 'active' &&
-        !exploration.target_location_id &&
         !exploration.paused_at &&
         exploration.pos_x != null &&
-        !explorationStore.explorationPartyMap[exploration.id]?.length
+        (explorationStore.explorationPartyMap[exploration.id]?.length ?? 0) <= 1
     )
     .map((exploration) => ({
       explorationId: exploration.id,
       name: dwellerNames.value.get(exploration.dweller_id) ?? 'Explorer',
+      targetLocationId: exploration.target_location_id ?? null,
     }))
+)
+
+// Everyone who could head for the selected point, minus whoever already is.
+const redirectCandidates = computed(() =>
+  roamers.value.filter((roamer) => roamer.targetLocationId !== (selectedLocation.value?.id ?? null))
 )
 
 async function handleRedirect(explorationId: string) {
@@ -540,10 +546,68 @@ async function handleRedirect(explorationId: string) {
   if (!location || !vaultId.value || isDispatching.value) return
   isDispatching.value = true
   try {
-    await explorationStore.redirectExploration(explorationId, location.id)
+    await explorationStore.redirectExploration(explorationId, { location_id: location.id })
     showModal.value = false
+    steeringId.value = null
     await mapStore.refreshMap(vaultId.value)
     toast.success(`Explorer turned toward ${location.name}`)
+  } catch (err) {
+    notifyErrorOnce(err, getErrorMessage(err))
+  } finally {
+    isDispatching.value = false
+  }
+}
+
+// ── Steering: tap open ground to turn a roaming explorer onto a new heading ──
+// Holds the run, not a track snapshot: the live track gives the current position. Steering ends when
+// the explorer stops qualifying, which includes switching vault (roamers are the current vault's).
+const steeringId = ref<string | null>(null)
+const steeringTrack = computed(
+  () =>
+    explorerTracks.value.find(
+      (track) =>
+        track.explorationId === steeringId.value &&
+        !track.targetLocationId &&
+        roamers.value.some((roamer) => roamer.explorationId === track.explorationId)
+    ) ?? null
+)
+const steerable = computed(() => {
+  const track = selectedExplorer.value
+  return Boolean(
+    track &&
+    !track.targetLocationId &&
+    roamers.value.some((roamer) => roamer.explorationId === track.explorationId)
+  )
+})
+
+function startSteering() {
+  steeringId.value = selectedExplorer.value?.explorationId ?? null
+  closeExplorerPopover()
+}
+
+function onSteerKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') steeringId.value = null
+}
+watch(steeringTrack, (track) => {
+  if (!track) steeringId.value = null
+  if (track) window.addEventListener('keydown', onSteerKeydown)
+  else window.removeEventListener('keydown', onSteerKeydown)
+})
+onUnmounted(() => window.removeEventListener('keydown', onSteerKeydown))
+
+async function onMapPoint(point: { coord_x: number; coord_y: number }) {
+  const track = steeringTrack.value
+  if (!track?.lastKnown || !vaultId.value || isDispatching.value) return
+  const heading = bearingDegrees(
+    { x: track.lastKnown.coord_x, y: track.lastKnown.coord_y },
+    { x: point.coord_x, y: point.coord_y }
+  )
+  isDispatching.value = true
+  try {
+    await explorationStore.redirectExploration(track.explorationId, { heading_degrees: heading })
+    steeringId.value = null
+    await mapStore.refreshMap(vaultId.value)
+    toast.success(`${track.dwellerName || 'Explorer'} turned ${formatHeading(heading)}`)
   } catch (err) {
     notifyErrorOnce(err, getErrorMessage(err))
   } finally {
@@ -817,6 +881,18 @@ const hasNoData = computed(
 
           <!-- Destination filters stay with the places index. -->
           <div v-else class="map-stage">
+            <div
+              v-if="steeringTrack"
+              role="status"
+              class="mb-2 flex items-center gap-2 rounded border border-theme-primary/40 bg-surface-raised px-3 py-2 text-sm text-theme-primary"
+            >
+              <Icon icon="mdi:compass-outline" class="size-4 shrink-0" :ariaHidden="true" />
+              <span class="flex-1">
+                Tap open ground to turn {{ steeringTrack.dwellerName || 'the explorer' }} that way,
+                or a known site to send them there.
+              </span>
+              <Button variant="ghost" size="xs" @click="steeringId = null">Cancel</Button>
+            </div>
             <WorldMap
               :locations="mapStore.locations"
               :vault-markers="mapStore.vaultMarkers"
@@ -840,6 +916,7 @@ const hasNoData = computed(
               @dweller-click="onDwellerClick"
               @party-click="openExploration"
               @clear-filters="clearMapFilters"
+              @map-point="onMapPoint"
             >
               <template #filters>
                 <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -949,8 +1026,10 @@ const hasNoData = computed(
             :track="selectedExplorer"
             :x="explorerPos.x"
             :y="explorerPos.y"
+            :steerable="steerable"
             @close="closeExplorerPopover"
             @view-details="openExplorerDetails"
+            @steer="startSteering"
           />
 
           <!-- Detail modal: also hosts the team dispatch menu for clearable points -->
@@ -964,7 +1043,7 @@ const hasNoData = computed(
             :max-stimpaks="vaultMedicalSupplies.stimpaks"
             :max-radaways="vaultMedicalSupplies.radaways"
             :supplies-loading="isPreparingDispatch"
-            :roamers="roamers"
+            :roamers="redirectCandidates"
             @dispatch="handleDispatch"
             @redirect="handleRedirect"
           />

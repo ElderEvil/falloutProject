@@ -61,6 +61,18 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
   roads are decoration: restyle them as background texture and stop calling them a network.
 - **Deferred:** roads as faster-but-more-exposed vs slower wilderness. Do not add the
   exposure/risk system yet.
+- **Decided 2026-12-17 (maintainer):** routes may use only *found* roads. A road counts as
+  found once any part of it lies in the vault's explored area; the route may then follow the
+  whole road, and walking it reveals the rest. A planned route is drawn only through explored
+  tiles. Redirects are unlimited.
+- **Plan:** (0) measure on the real world how often a road route beats the straight line
+  after whole-hour rounding, and pick the road factor from that (0.7x is likely too weak);
+  (1) a backend route finder over the stored road graph plus short land-checked off-road
+  links, with terrain cost off-road; (2) dispatch and redirect legs walk the route polyline
+  (nullable per-leg route column; empty keeps today's straight line) and take their one ETA
+  from it; (3) roamers join and follow found roads that run near their heading. The backend
+  needs the explored area for "found": move the fog derivation in `fog.ts` to the backend and
+  serve it, rather than keeping two copies.
 - **Dependency:** road semantics **gate the ETA freeze**. Changing road cost retunes every
   ETA, so decide DD3 before treating any ETA as stable.
 
@@ -147,8 +159,9 @@ consumer re-derives it.
 | Selection / hit-testing | No-op. A hidden place must never become the selection. |
 | Route origin | Origin must be a visible tile. A hidden vault cannot set the origin in player mode. |
 | Route destination | Must be a discovered marker **and** a visible tile. |
-| Pathfinding | Search **explored + traversable** cells only. A known destination must not yield a route through unknown cells. If none exists: "No known route". |
-| ETA | Derived from the same constrained path. No full-world cost. No number when the route is not known. |
+| Pathfinding | Search **explored + traversable** cells, plus the full length of any *found* road (one with at least one explored cell; see DD3). No other unknown cell. If none exists: "No known route". |
+| ETA | Derived from the same constrained path, found roads included. No full-world cost. No number when the route is not known. |
+| Route drawing | Draw the planned route only through explored tiles, even where it follows a found road beyond them. |
 | Detail panel | Discovered markers only. |
 | Index / lists | Discovered markers only. |
 | Keyboard / touch / focus | Focus lands only on visible entries. A known-location list is the non-mouse access path. |

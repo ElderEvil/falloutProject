@@ -71,7 +71,10 @@ const ButtonStub = {
 }
 
 const IconStub = { name: 'Icon', props: ['icon'], template: '<span class="icon-stub" />' }
-const AtlasTerrainStub = { name: 'AtlasTerrain', template: '<g class="atlas-terrain-stub" />' }
+const AtlasTerrainStub = {
+  name: 'AtlasTerrain',
+  template: '<g class="atlas-terrain-stub atlas-terrain" />',
+}
 const FogLayerStub = {
   name: 'FogLayer',
   props: ['explored'],
@@ -1589,6 +1592,20 @@ describe('WorldMap', () => {
 
       expect(wrapper.emitted('vault-info')).toEqual([['v-mine']])
       expect(wrapper.emitted('marker-click')).toBeUndefined()
+    })
+
+    it('emits map-point in map units for open ground, never for a marker', async () => {
+      const wrapper = mountMap({ playerVaults: [ownedVault()], fogDisabled: true })
+      const svg = wrapper.find('svg.world-map-svg').element as SVGSVGElement
+      // A 2x screen scale offset by (10, 20): screen (50, 80) is map (20, 30).
+      const ctm = { a: 2, b: 0, c: 0, d: 2, e: 10, f: 20 }
+      Object.assign(svg, { getScreenCTM: () => ctm })
+
+      await markerNamed(wrapper, 'Vault 121')!.trigger('click')
+      expect(wrapper.emitted('map-point')).toBeUndefined()
+
+      await wrapper.find('.atlas-terrain').trigger('click', { clientX: 50, clientY: 80 })
+      expect(wrapper.emitted('map-point')).toEqual([[{ coord_x: 20, coord_y: 30 }]])
     })
   })
 

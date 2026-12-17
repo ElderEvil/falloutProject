@@ -11,8 +11,15 @@ export type OverflowActionResponse = components['schemas']['OverflowActionRespon
 
 export type ExplorationPartyMember = components['schemas']['ExplorationPartyMemberRead']
 
+type ExplorationRedirectRequest = components['schemas']['ExplorationRedirectRequest']
+
 /** Exactly one of a known clearable point or a compass heading (0 = N, 90 = E). */
-export type RedirectTarget = { location_id: string } | { heading_degrees: number }
+export type RedirectTarget =
+  | { location_id: NonNullable<ExplorationRedirectRequest['location_id']>; heading_degrees?: never }
+  | {
+      heading_degrees: NonNullable<ExplorationRedirectRequest['heading_degrees']>
+      location_id?: never
+    }
 
 export const explorationApi = {
   /**

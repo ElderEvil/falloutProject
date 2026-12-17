@@ -560,10 +560,13 @@ describe('MapView', () => {
       lastKnown: { coord_x: 50, coord_y: 50 },
     }
 
+    // Registry 31.25 renders at map 50, where the clicked track sits.
+    const roaming = () => exploration({ pos_x: 31.25, pos_y: 31.25 })
+
     it('turns a roaming explorer toward the tapped ground', async () => {
       seed([mockLocation])
       const explorationStore = useExplorationStore()
-      explorationStore.explorations = [exploration({ pos_x: 31, pos_y: 31 })]
+      explorationStore.explorations = [roaming()]
       const redirect = vi
         .spyOn(explorationStore, 'redirectExploration')
         .mockResolvedValue(exploration())
@@ -579,12 +582,40 @@ describe('MapView', () => {
       await flushPromises()
       const steer = wrapper.findAll('button').find((button) => button.text() === 'Steer')
       await steer!.trigger('click')
-      expect(wrapper.text()).toContain('Tap open ground to turn Ada that way')
+      expect(wrapper.text()).toContain('Tap open ground to turn')
 
-      map(wrapper).vm.$emit('map-point', { coord_x: 60, coord_y: 50 })
+      // The explorer moved on since Steer was pressed: aim from where it is now.
+      explorationStore.explorations = [exploration({ pos_x: 31.25, pos_y: 37.5 })]
       await flushPromises()
-      expect(redirect).toHaveBeenCalledWith('expl-1', { heading_degrees: 90 })
+      map(wrapper).vm.$emit('map-point', { coord_x: 50, coord_y: 40 })
+      await flushPromises()
+      expect(redirect).toHaveBeenCalledWith('expl-1', { heading_degrees: 0 })
       expect(wrapper.text()).not.toContain('Tap open ground')
+    })
+
+    it('drops steering when the player switches vault', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [roaming()]
+      const redirect = vi.spyOn(explorationStore, 'redirectExploration')
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('dweller-click', { track, x: 10, y: 10 })
+      await flushPromises()
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Steer')!
+        .trigger('click')
+      mockRoute.params = { id: 'vault-2' }
+      try {
+        await flushPromises()
+        map(wrapper).vm.$emit('map-point', { coord_x: 60, coord_y: 50 })
+        await flushPromises()
+        expect(redirect).not.toHaveBeenCalled()
+        expect(wrapper.text()).not.toContain('Tap open ground')
+      } finally {
+        mockRoute.params = { id: 'vault-1' }
+      }
     })
 
     it('offers no steering for an explorer bound for a site', async () => {

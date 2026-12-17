@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, update
+from sqlalchemy import event, func, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -1320,3 +1320,68 @@ async def test_redirect_refuses_parties_mixed_requests_and_headings_for_a_bound_
     run = await exploration_service.redirect(async_session, roam_id, location_id=location_id)
     with pytest.raises(ValidationException, match="another location"):
         await exploration_service.redirect(async_session, run.id, heading_degrees=90.0)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_steered_roam_does_not_walk_while_inside_a_site(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    roam = await exploration_service.advance(async_session, roam.id)
+    snapshot = await exploration_service._load_snapshot(async_session, roam)
+    speed = exploration_service._speed()
+    heading = next(
+        float(h)
+        for h in range(0, 360, 15)
+        if exploration_service._clear_distance(snapshot, (roam.pos_x, roam.pos_y), h, speed) >= speed
+    )
+    run = await exploration_service.redirect(async_session, roam.id, heading_degrees=heading)
+    entered = datetime.fromisoformat(run.trail[-1]["t"]).replace(tzinfo=UTC) + timedelta(minutes=10)
+
+    await exploration_service.pause_for_encounter(async_session, run, now=entered)
+    await _commit(async_session, run)
+    at_entry = (run.pos_x, run.pos_y)
+    left = entered + timedelta(hours=2)
+    exploration_service.resume_from_encounter(run, now=left)
+    await _commit(async_session, run)
+    run = await exploration_service.advance(async_session, run.id, now=left + timedelta(minutes=30))
+
+    # Thirty minutes of walking after the site, not two and a half hours.
+    assert math.dist(at_entry, (run.pos_x, run.pos_y)) == pytest.approx(speed / 2, abs=1e-3)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_redirect_that_fails_late_leaves_the_roam_untouched(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    roam_id, location_id, vault_id = roam.id, location.id, vault.id
+    trail_before = list(roam.trail)
+    connection = (await async_session.connection()).sync_connection
+
+    def fail_roster_insert(_conn, _cursor, statement, _params, _context, _executemany):
+        if statement.startswith("INSERT INTO team_member"):
+            raise RuntimeError("roster insert failed")
+
+    # The team row and the run's new leg flush first; the roster write fails after them.
+    event.listen(connection, "before_cursor_execute", fail_roster_insert)
+    try:
+        with pytest.raises(RuntimeError, match="roster insert failed"):
+            await exploration_service.redirect(async_session, roam_id, location_id=location_id)
+    finally:
+        event.remove(connection, "before_cursor_execute", fail_roster_insert)
+    await async_session.rollback()
+
+    roam = await exploration_crud.get(async_session, roam_id)
+    await async_session.refresh(roam)
+    assert roam.target_location_id is None
+    assert roam.team_id is None
+    assert roam.encounter_snapshot is None
+    assert not roam.is_redirected()
+    assert len(roam.trail) == len(trail_before)
+    teams = (
+        await async_session.execute(select(func.count()).select_from(Team).where(Team.vault_id == vault_id))
+    ).scalar_one()
+    assert teams == 0

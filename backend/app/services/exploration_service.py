@@ -646,7 +646,8 @@ class ExplorationService:
         if heading_degrees is None or not 0 <= heading_degrees < 360:
             raise ValidationException(detail="heading_degrees must be in [0, 360)")
         snapshot = await self._load_snapshot(db_session, exploration)
-        if self._clear_distance(snapshot, turn, heading_degrees, 1.0) < 1.0:
+        # The terrain march accumulates float error: a clear unit can measure 0.999999999999999.
+        if self._clear_distance(snapshot, turn, heading_degrees, 1.0) < 1.0 - 1e-6:
             raise ValidationException("That way is blocked")
         exploration.heading_degrees = heading_degrees
         self._append_trail(exploration, turn[0], turn[1], now)
@@ -1129,6 +1130,11 @@ class ExplorationService:
         if paused > timedelta(0):
             if exploration.is_active():
                 exploration.start_time += paused
+                # A turned run measures movement from its latest turn, which the shift above does not move:
+                # restart the leg where the dweller stands, so time inside the site never counts as walking.
+                if exploration.is_redirected() and exploration.pos_x is not None and exploration.pos_y is not None:
+                    self._append_trail(exploration, exploration.pos_x, exploration.pos_y, now)
+                    exploration.trail[-1]["redirect"] = True
             elif exploration.is_returning():
                 exploration.start_time += paused
                 if exploration.return_started_at is not None:

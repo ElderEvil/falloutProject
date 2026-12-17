@@ -169,51 +169,6 @@ function onDwellerClick(payload: { track: ExplorerTrack; x: number; y: number })
   showModal.value = false
 }
 
-// ── Steering: tap open ground to turn a roaming explorer onto a new heading ──
-const steeringTrack = ref<ExplorerTrack | null>(null)
-const steerable = computed(() => {
-  const track = selectedExplorer.value
-  return Boolean(
-    track &&
-    !track.targetLocationId &&
-    roamers.value.some((roamer) => roamer.explorationId === track.explorationId)
-  )
-})
-
-function startSteering() {
-  steeringTrack.value = selectedExplorer.value
-  closeExplorerPopover()
-}
-
-function onSteerKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') steeringTrack.value = null
-}
-watch(steeringTrack, (track) => {
-  if (track) window.addEventListener('keydown', onSteerKeydown)
-  else window.removeEventListener('keydown', onSteerKeydown)
-})
-onUnmounted(() => window.removeEventListener('keydown', onSteerKeydown))
-
-async function onMapPoint(point: { coord_x: number; coord_y: number }) {
-  const track = steeringTrack.value
-  if (!track?.lastKnown || !vaultId.value || isDispatching.value) return
-  const heading = bearingDegrees(
-    { x: track.lastKnown.coord_x, y: track.lastKnown.coord_y },
-    { x: point.coord_x, y: point.coord_y }
-  )
-  isDispatching.value = true
-  try {
-    await explorationStore.redirectExploration(track.explorationId, { heading_degrees: heading })
-    steeringTrack.value = null
-    await mapStore.refreshMap(vaultId.value)
-    toast.success(`${track.dwellerName || 'Explorer'} turned ${formatHeading(heading)}`)
-  } catch (err) {
-    notifyErrorOnce(err, getErrorMessage(err))
-  } finally {
-    isDispatching.value = false
-  }
-}
-
 function openExplorerDetails() {
   const track = selectedExplorer.value
   if (!track?.dwellerId) return
@@ -593,9 +548,66 @@ async function handleRedirect(explorationId: string) {
   try {
     await explorationStore.redirectExploration(explorationId, { location_id: location.id })
     showModal.value = false
-    steeringTrack.value = null
+    steeringId.value = null
     await mapStore.refreshMap(vaultId.value)
     toast.success(`Explorer turned toward ${location.name}`)
+  } catch (err) {
+    notifyErrorOnce(err, getErrorMessage(err))
+  } finally {
+    isDispatching.value = false
+  }
+}
+
+// ── Steering: tap open ground to turn a roaming explorer onto a new heading ──
+// Holds the run, not a track snapshot: the live track gives the current position. Steering ends when
+// the explorer stops qualifying, which includes switching vault (roamers are the current vault's).
+const steeringId = ref<string | null>(null)
+const steeringTrack = computed(
+  () =>
+    explorerTracks.value.find(
+      (track) =>
+        track.explorationId === steeringId.value &&
+        !track.targetLocationId &&
+        roamers.value.some((roamer) => roamer.explorationId === track.explorationId)
+    ) ?? null
+)
+const steerable = computed(() => {
+  const track = selectedExplorer.value
+  return Boolean(
+    track &&
+    !track.targetLocationId &&
+    roamers.value.some((roamer) => roamer.explorationId === track.explorationId)
+  )
+})
+
+function startSteering() {
+  steeringId.value = selectedExplorer.value?.explorationId ?? null
+  closeExplorerPopover()
+}
+
+function onSteerKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') steeringId.value = null
+}
+watch(steeringTrack, (track) => {
+  if (!track) steeringId.value = null
+  if (track) window.addEventListener('keydown', onSteerKeydown)
+  else window.removeEventListener('keydown', onSteerKeydown)
+})
+onUnmounted(() => window.removeEventListener('keydown', onSteerKeydown))
+
+async function onMapPoint(point: { coord_x: number; coord_y: number }) {
+  const track = steeringTrack.value
+  if (!track?.lastKnown || !vaultId.value || isDispatching.value) return
+  const heading = bearingDegrees(
+    { x: track.lastKnown.coord_x, y: track.lastKnown.coord_y },
+    { x: point.coord_x, y: point.coord_y }
+  )
+  isDispatching.value = true
+  try {
+    await explorationStore.redirectExploration(track.explorationId, { heading_degrees: heading })
+    steeringId.value = null
+    await mapStore.refreshMap(vaultId.value)
+    toast.success(`${track.dwellerName || 'Explorer'} turned ${formatHeading(heading)}`)
   } catch (err) {
     notifyErrorOnce(err, getErrorMessage(err))
   } finally {
@@ -879,7 +891,7 @@ const hasNoData = computed(
                 Tap open ground to turn {{ steeringTrack.dwellerName || 'the explorer' }} that way,
                 or a known site to send them there.
               </span>
-              <Button variant="ghost" size="xs" @click="steeringTrack = null">Cancel</Button>
+              <Button variant="ghost" size="xs" @click="steeringId = null">Cancel</Button>
             </div>
             <WorldMap
               :locations="mapStore.locations"

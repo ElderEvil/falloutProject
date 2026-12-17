@@ -3,6 +3,7 @@ import { computed, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useIntervalFn, usePreferredReducedMotion } from '@vueuse/core'
 import { Button } from '@/core/components/ui/button'
 import { Slider } from '@/core/components/ui/slider'
+import { ToggleGroup, ToggleGroupItem } from '@/core/components/ui/toggle-group'
 import { useDevQuery } from '@/core/views/dev/useDevQuery'
 import { referenceFrame } from './portraitRig'
 import { crew, duration, frames, render, type Expression, type Motion } from './dwellerRig'
@@ -13,13 +14,11 @@ function option<T extends string>(title: string, labels: Record<T, string>, init
   return {
     title,
     selected,
-    choices: keys.map((key) => ({
-      label: labels[key],
-      active: () => selected.value === key,
-      choose: () => {
-        selected.value = key
-      },
-    })),
+    choices: keys.map((key) => ({ key, label: labels[key] })),
+    // A single ToggleGroup emits an empty value when its pressed item is clicked again.
+    pick: (key: unknown) => {
+      if (keys.includes(key as T)) selected.value = key as T
+    },
   }
 }
 
@@ -194,17 +193,20 @@ watchEffect(() => {
         "
       >
         <legend class="mb-2 text-xs tracking-widest uppercase">{{ group.title }}</legend>
-        <div class="flex flex-wrap gap-2">
-          <Button
-            v-for="choice in group.choices"
-            :key="choice.label"
-            :variant="choice.active() ? 'default' : 'outline'"
-            :aria-pressed="choice.active()"
-            size="sm"
-            @click="choice.choose"
-            >{{ choice.label }}</Button
-          >
-        </div>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          :spacing="8"
+          class="flex-wrap"
+          :aria-label="group.title"
+          :model-value="group.selected.value"
+          @update:model-value="group.pick"
+        >
+          <ToggleGroupItem v-for="choice in group.choices" :key="choice.key" :value="choice.key">{{
+            choice.label
+          }}</ToggleGroupItem>
+        </ToggleGroup>
       </fieldset>
       <Button
         v-if="art.selected.value === 'original' && motion.selected.value === 'walk'"
@@ -225,17 +227,19 @@ watchEffect(() => {
       </p>
       <fieldset>
         <legend class="mb-2 text-xs tracking-widest uppercase">Playback speed</legend>
-        <div class="flex gap-2">
-          <Button
-            v-for="rate in [0.25, 0.5, 1]"
-            :key="rate"
-            :variant="speed === rate ? 'default' : 'outline'"
-            :aria-pressed="speed === rate"
-            size="sm"
-            @click="speed = rate"
-            >{{ rate }}×</Button
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          :spacing="8"
+          aria-label="Playback speed"
+          :model-value="String(speed)"
+          @update:model-value="(rate) => rate && (speed = Number(rate))"
+        >
+          <ToggleGroupItem v-for="rate in [0.25, 0.5, 1]" :key="rate" :value="String(rate)"
+            >{{ rate }}×</ToggleGroupItem
           >
-        </div>
+        </ToggleGroup>
       </fieldset>
     </div>
   </section>

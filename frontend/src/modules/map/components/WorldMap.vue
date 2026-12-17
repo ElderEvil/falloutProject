@@ -98,6 +98,8 @@ const emit = defineEmits<{
   (e: 'dweller-click', payload: { track: ExplorerTrack; x: number; y: number }): void
   /** Active filters left no non-home places: the overlay asks to reset them. */
   (e: 'clear-filters'): void
+  /** Open ground clicked (not a marker): the point in map (wire) units. */
+  (e: 'map-point', point: { coord_x: number; coord_y: number }): void
 }>()
 
 // ── Marker visibility filter ─────────────────────────────────────
@@ -637,6 +639,20 @@ function handleTouchMove(event: TouchEvent) {
 function handleTouchEnd(event: TouchEvent) {
   onTouchEnd(event)
 }
+
+// Terrain and fog are the only ground layers that take clicks; markers handle their own.
+function onGroundClick(event: MouseEvent) {
+  const ground = (event.target as Element | null)?.closest('.atlas-terrain, .atlas-fog')
+  if (hasDragMoved.value || !ground) return
+  const ctm = svgRef.value?.getScreenCTM()
+  if (!ctm) return
+  // Invert the affine screen matrix by hand: x = a*u + c*v + e, y = b*u + d*v + f.
+  const { a, b, c, d, e, f } = ctm
+  const det = a * d - b * c
+  const x = event.clientX - e
+  const y = event.clientY - f
+  emit('map-point', { coord_x: (d * x - c * y) / det, coord_y: (a * y - b * x) / det })
+}
 </script>
 
 <template>
@@ -693,6 +709,7 @@ function handleTouchEnd(event: TouchEvent) {
         preserveAspectRatio="xMidYMid slice"
         focusable="false"
         @mousedown="handleMouseDown"
+        @click="onGroundClick"
       >
         <!-- Shared backend cartography beneath fog and private discovery trails. -->
         <AtlasTerrain />

@@ -176,6 +176,8 @@ describe('MapView', () => {
               'vault-info',
               'player-vault-info',
               'clear-filters',
+              'dweller-click',
+              'map-point',
             ],
           },
           MarkerDetailModal: {
@@ -541,6 +543,65 @@ describe('MapView', () => {
       modal.vm.$emit('update:open', false)
       await flushPromises()
       expect(modal.props('open')).toBe(false)
+    })
+  })
+
+  describe('steering an explorer from the map', () => {
+    const track = {
+      explorationId: 'expl-1',
+      dwellerId: 'dweller-1',
+      dwellerName: 'Ada',
+      partyNames: [],
+      status: 'active' as const,
+      health: 100,
+      radiation: 0,
+      maxHealth: 100,
+      targetLocationId: null,
+      lastKnown: { coord_x: 50, coord_y: 50 },
+    }
+
+    it('turns a roaming explorer toward the tapped ground', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [exploration({ pos_x: 31, pos_y: 31 })]
+      const redirect = vi
+        .spyOn(explorationStore, 'redirectExploration')
+        .mockResolvedValue(exploration())
+      vi.spyOn(mapStore, 'refreshMap').mockResolvedValue(undefined)
+      const wrapper = await mountReady()
+
+      // Ground taps do nothing until the player asks to steer.
+      map(wrapper).vm.$emit('map-point', { coord_x: 60, coord_y: 50 })
+      await flushPromises()
+      expect(redirect).not.toHaveBeenCalled()
+
+      map(wrapper).vm.$emit('dweller-click', { track, x: 10, y: 10 })
+      await flushPromises()
+      const steer = wrapper.findAll('button').find((button) => button.text() === 'Steer')
+      await steer!.trigger('click')
+      expect(wrapper.text()).toContain('Tap open ground to turn Ada that way')
+
+      map(wrapper).vm.$emit('map-point', { coord_x: 60, coord_y: 50 })
+      await flushPromises()
+      expect(redirect).toHaveBeenCalledWith('expl-1', { heading_degrees: 90 })
+      expect(wrapper.text()).not.toContain('Tap open ground')
+    })
+
+    it('offers no steering for an explorer bound for a site', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [
+        exploration({ pos_x: 31, pos_y: 31, target_location_id: 'loc-1' }),
+      ]
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('dweller-click', {
+        track: { ...track, targetLocationId: 'loc-1' },
+        x: 10,
+        y: 10,
+      })
+      await flushPromises()
+      expect(wrapper.findAll('button').some((button) => button.text() === 'Steer')).toBe(false)
     })
   })
 

@@ -13,6 +13,7 @@ import {
   type ExplorationPartyMember,
   type ExplorationReadShort,
   type ExplorationSendRequest,
+  type RedirectTarget,
 } from '../api/exploration'
 import type { ExplorationEventType } from '@/modules/exploration/models/exploration'
 import type { components } from '@/core/types/api.generated'
@@ -466,12 +467,12 @@ export const useExplorationStore = defineStore('exploration', () => {
   }
   async function redirectExploration(
     explorationId: string,
-    locationId: string
+    target: RedirectTarget
   ): Promise<Exploration> {
     try {
       const exploration = (await explorationApi.redirect(
         explorationId,
-        locationId
+        target
       )) as unknown as Exploration
       upsertExploration(exploration)
       return exploration

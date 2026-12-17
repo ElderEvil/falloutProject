@@ -492,4 +492,4 @@ async def test_redirect_refuses_a_run_that_is_not_a_roam_under_way(
         f"/explorations/{run.id}/redirect", json={"location_id": str(uuid4())}, headers=superuser_token_headers
     )
     assert response.status_code == 400
-    assert "roaming" in response.json()["detail"]
+    assert "under way" in response.json()["detail"]

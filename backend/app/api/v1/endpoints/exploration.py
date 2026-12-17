@@ -217,14 +217,16 @@ async def redirect_dweller(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> Exploration:
-    """Turn a roaming explorer toward a known clearable map point; the run becomes a dispatch from there.
+    """Steer a solo explorer under way toward a known clearable map point, or a roamer onto a new heading.
 
     Raises:
         ResourceNotFoundException: If the exploration or the location is unknown to this vault.
-        ValidationException: If the run is not a roam under way or the point cannot be cleared now.
+        ValidationException: If the run cannot be steered, or the point cannot be cleared now.
     """
     await verify_exploration_access(exploration_id, user, db_session)
-    return await exploration_service.redirect(db_session, exploration_id, request.location_id)
+    return await exploration_service.redirect(
+        db_session, exploration_id, location_id=request.location_id, heading_degrees=request.heading_degrees
+    )
 
 
 @router.post("/{exploration_id}/complete", response_model=ExplorationCompleteResponse)

@@ -61,6 +61,18 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
   roads are decoration: restyle them as background texture and stop calling them a network.
 - **Deferred:** roads as faster-but-more-exposed vs slower wilderness. Do not add the
   exposure/risk system yet.
+- **Decided 2026-12-17 (maintainer):** routes may use only *found* roads. A road counts as
+  found once any part of it lies in the vault's explored area; the route may then follow the
+  whole road, and walking it reveals the rest. A planned route is drawn only through explored
+  tiles. Redirects are unlimited.
+- **Plan:** (0) measure on the real world how often a road route beats the straight line
+  after whole-hour rounding, and pick the road factor from that (0.7x is likely too weak);
+  (1) a backend route finder over the stored road graph plus short land-checked off-road
+  links, with terrain cost off-road; (2) dispatch and redirect legs walk the route polyline
+  (nullable per-leg route column; empty keeps today's straight line) and take their one ETA
+  from it; (3) roamers join and follow found roads that run near their heading. The backend
+  needs the explored area for "found": move the fog derivation in `fog.ts` to the backend and
+  serve it, rather than keeping two copies.
 - **Dependency:** road semantics **gate the ETA freeze**. Changing road cost retunes every
   ETA, so decide DD3 before treating any ETA as stable.
 

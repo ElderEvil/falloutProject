@@ -1,6 +1,6 @@
 import math
 import random
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -1158,7 +1158,7 @@ async def test_redirect_turns_a_roam_into_a_dispatch_that_arrives_and_walks_stra
     location, state = await _settled(async_session, vault, dweller)
     roam = await _roaming(async_session, vault, dweller, location)
 
-    run = await exploration_service.redirect(async_session, roam.id, location.id)
+    run = await exploration_service.redirect(async_session, roam.id, location_id=location.id)
 
     origin = (run.origin_x, run.origin_y)
     turn = (run.pos_x, run.pos_y)
@@ -1204,17 +1204,17 @@ async def test_redirect_refuses_runs_and_targets_a_dispatch_could_not_take(
     unknown_id, other_id, vault_id = unknown.id, other.id, vault.id
 
     with pytest.raises(ValidationException, match="not known"):
-        await exploration_service.redirect(async_session, roam_id, unknown_id)
+        await exploration_service.redirect(async_session, roam_id, location_id=unknown_id)
     await async_session.rollback()
 
     await exploration_service.dispatch(async_session, vault_id, [other_id], location_id)
     with pytest.raises(ValidationException, match="already on its way"):
-        await exploration_service.redirect(async_session, roam_id, location_id)
+        await exploration_service.redirect(async_session, roam_id, location_id=location_id)
     await async_session.rollback()
     # A race past the pre-check hits the partial index; the redirect leaves no team and no turn behind.
     monkeypatch.setattr(exploration_crud, "has_active_dispatch_to", AsyncMock(return_value=False))
     with pytest.raises(ValidationException, match="already on its way"):
-        await exploration_service.redirect(async_session, roam_id, location_id)
+        await exploration_service.redirect(async_session, roam_id, location_id=location_id)
     monkeypatch.undo()
 
     roam = await exploration_crud.get(async_session, roam_id)
@@ -1231,5 +1231,92 @@ async def test_redirect_refuses_runs_and_targets_a_dispatch_could_not_take(
     roam.return_started_at = utcnow()
     roam.return_completes_at = utcnow() + timedelta(hours=1)
     await _commit(async_session, roam)
-    with pytest.raises(ValidationException, match="roaming"):
-        await exploration_service.redirect(async_session, roam_id, location_id)
+    with pytest.raises(ValidationException, match="under way"):
+        await exploration_service.redirect(async_session, roam_id, location_id=location_id)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_redirect_retargets_a_redirected_run_and_frees_the_first_site(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, dweller_data: dict
+) -> None:
+    first, _ = await _settled(async_session, vault, dweller)
+    second, second_state = await _register_place(async_session, vault, dweller, "Super Duper Mart")
+    await _link_visited(async_session, dweller, second_state)
+    roam = await _roaming(async_session, vault, dweller, first)
+    first_id, second_id, vault_id = first.id, second.id, vault.id
+
+    dweller_id = dweller.id
+    run = await exploration_service.redirect(async_session, roam.id, location_id=first_id)
+    run_id, team_id = run.id, run.team_id
+    with pytest.raises(ValidationException, match="already heading there"):
+        await exploration_service.redirect(async_session, run_id, location_id=first_id)
+    await async_session.rollback()
+    run = await exploration_service.redirect(async_session, run_id, location_id=second_id)
+
+    assert run.target_location_id == second_id
+    assert run.team_id == team_id
+    members = await crud.team_crud.get_exploration_team_members(async_session, run.id)
+    assert [member.dweller_id for member in members] == [dweller_id]
+    assert sum(1 for step in run.trail if step.get("redirect")) == 2
+    # The first site is free again: another dweller can be dispatched there.
+    other = await _make_dweller(async_session, vault, dweller_data, **STRONG_STATS)
+    rival = await exploration_service.dispatch(async_session, vault_id, [other.id], first_id)
+    assert rival.target_location_id == first_id
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_redirect_steers_a_roam_onto_a_new_heading_on_the_same_deadline(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    old_heading, duration = roam.heading_degrees, roam.duration
+    roam = await exploration_service.advance(async_session, roam.id)
+    turn = (roam.pos_x, roam.pos_y)
+    snapshot = await exploration_service._load_snapshot(async_session, roam)
+    speed = exploration_service._speed()
+    heading = next(
+        float(h)
+        for h in range(0, 360, 15)
+        if abs((h - old_heading + 180) % 360 - 180) >= 45
+        and exploration_service._clear_distance(snapshot, turn, h, speed) >= speed
+    )
+
+    run = await exploration_service.redirect(async_session, roam.id, heading_degrees=heading)
+
+    assert run.heading_degrees == heading
+    assert run.duration == duration
+    assert run.target_location_id is None
+    assert run.team_id is None
+    assert run.trail[-1]["redirect"] is True
+    turned_at = datetime.fromisoformat(run.trail[-1]["t"]).replace(tzinfo=UTC)
+    run = await exploration_service.advance(async_session, run.id, now=turned_at + timedelta(minutes=30))
+    radians = math.radians(heading)
+    expected = (turn[0] + math.sin(radians) * speed / 2, turn[1] - math.cos(radians) * speed / 2)
+    assert (run.pos_x, run.pos_y) == pytest.approx(expected, abs=1e-3)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_redirect_refuses_parties_mixed_requests_and_headings_for_a_bound_run(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, dweller_data: dict
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    roam = await _roaming(async_session, vault, dweller, location)
+    roam_id, location_id, vault_id = roam.id, location.id, vault.id
+
+    first = await _make_dweller(async_session, vault, dweller_data, **STRONG_STATS)
+    second = await _make_dweller(async_session, vault, dweller_data, **STRONG_STATS)
+    other, other_state = await _register_place(async_session, vault, first, "Super Duper Mart")
+    await _link_visited(async_session, first, other_state)
+    party = await exploration_service.dispatch(async_session, vault_id, [first.id, second.id], other.id)
+    with pytest.raises(ValidationException, match="party cannot be redirected"):
+        await exploration_service.redirect(async_session, party.id, location_id=location_id)
+    await async_session.rollback()
+
+    with pytest.raises(ValidationException, match="either a location or a heading"):
+        await exploration_service.redirect(async_session, roam_id)
+    with pytest.raises(ValidationException, match="either a location or a heading"):
+        await exploration_service.redirect(async_session, roam_id, location_id=location_id, heading_degrees=90.0)
+    run = await exploration_service.redirect(async_session, roam_id, location_id=location_id)
+    with pytest.raises(ValidationException, match="another location"):
+        await exploration_service.redirect(async_session, run.id, heading_degrees=90.0)

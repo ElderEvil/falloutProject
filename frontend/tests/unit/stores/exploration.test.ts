@@ -332,8 +332,8 @@ describe('Exploration Store', () => {
     it('replaces the roam with the dispatch the server returns', async () => {
       seedActive()
       api.redirect.mockResolvedValueOnce(run({ target_location_id: 'loc-1' }))
-      await store.redirectExploration('exploration-1', 'loc-1')
-      expect(api.redirect).toHaveBeenCalledWith('exploration-1', 'loc-1')
+      await store.redirectExploration('exploration-1', { location_id: 'loc-1' })
+      expect(api.redirect).toHaveBeenCalledWith('exploration-1', { location_id: 'loc-1' })
       expect(store.explorations).toHaveLength(1)
       expect(store.explorations[0].target_location_id).toBe('loc-1')
     })

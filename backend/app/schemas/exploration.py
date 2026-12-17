@@ -190,9 +190,10 @@ class ExplorationSendRequest(SQLModel):
 
 
 class ExplorationRedirectRequest(SQLModel):
-    """Turn a roaming explorer toward a known clearable map point (issue 1840)."""
+    """Steer a solo explorer: toward a known clearable map point (issue 1840), or a roamer onto a heading."""
 
-    location_id: UUID
+    location_id: UUID | None = None
+    heading_degrees: float | None = None
 
 
 class ExpeditionDispatchRequest(SQLModel):

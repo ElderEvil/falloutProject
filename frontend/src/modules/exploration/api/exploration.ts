@@ -11,6 +11,9 @@ export type OverflowActionResponse = components['schemas']['OverflowActionRespon
 
 export type ExplorationPartyMember = components['schemas']['ExplorationPartyMemberRead']
 
+/** Exactly one of a known clearable point or a compass heading (0 = N, 90 = E). */
+export type RedirectTarget = { location_id: string } | { heading_degrees: number }
+
 export const explorationApi = {
   /**
    * Dispatch a party to clear a map point (issue 772, phase 3).
@@ -39,11 +42,9 @@ export const explorationApi = {
     )
   },
 
-  /** Turn a roaming explorer toward a known clearable map point (issue 1840); the run becomes a dispatch. */
-  async redirect(explorationId: string, locationId: string): Promise<ExplorationRead> {
-    return apiPost<ExplorationRead>(`/api/v1/explorations/${explorationId}/redirect`, {
-      location_id: locationId,
-    })
+  /** Steer a solo explorer toward a known clearable map point (issue 1840), or a roamer onto a heading. */
+  async redirect(explorationId: string, target: RedirectTarget): Promise<ExplorationRead> {
+    return apiPost<ExplorationRead>(`/api/v1/explorations/${explorationId}/redirect`, target)
   },
 
   /** Ask the server for an auto departure heading; null when the vault has no map placement. */

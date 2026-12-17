@@ -155,6 +155,19 @@ describe('DwellerDetailPane overseer seat', () => {
     expect(wrapper.find('.overseer-recall').exists()).toBe(true)
   })
 
+  it('offers no Recall when the residents elected the holder', async () => {
+    getBoard.mockResolvedValue({
+      capacity: 2,
+      overseer: { dweller_id: dweller.id, name: 'Nora Vance', authority: 2 },
+      cases: [],
+      election: { held_at: null, next_election_at: null, voters: 0, tally: [] },
+    })
+    const wrapper = mountPane()
+    await flushPromises()
+
+    expect(wrapper.find('.overseer-recall').exists()).toBe(false)
+  })
+
   it('reveals the seat after retrying a failed board read', async () => {
     getBoard.mockRejectedValueOnce(new Error('board unavailable'))
     getBoard.mockResolvedValueOnce({

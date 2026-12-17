@@ -6346,6 +6346,40 @@ export interface components {
             rooms: components["schemas"]["ArenaRoomState"][];
         };
         /**
+         * AssemblySessionRead
+         * @description Vault 66's last assembly session; null times mean no session yet.
+         */
+        AssemblySessionRead: {
+            /** Held At */
+            held_at?: string | null;
+            /** Next Session At */
+            next_session_at?: string | null;
+            /**
+             * Voters
+             * @default 0
+             */
+            voters: number;
+            /** Ruling */
+            ruling?: string | null;
+            /** Case */
+            case?: string | null;
+            /**
+             * Separate
+             * @default 0
+             */
+            separate: number;
+            /**
+             * Reconcile
+             * @default 0
+             */
+            reconcile: number;
+            /**
+             * Unaffordable
+             * @default false
+             */
+            unaffordable: boolean;
+        };
+        /**
          * AssignToRoomAction
          * @description Suggestion to assign dweller to a specific room.
          */
@@ -8953,6 +8987,13 @@ export interface components {
              */
             unlocked_places?: components["schemas"]["UnlockedPlace"][];
         };
+        /** ElectionTallyRead */
+        ElectionTallyRead: {
+            /** Name */
+            name: string;
+            /** Votes */
+            votes: number;
+        };
         /**
          * EligibleDwellerRead
          * @description Eligible dweller for a quest.
@@ -10885,7 +10926,7 @@ export interface components {
          * @description Types of notifications
          * @enum {string}
          */
-        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "petition_opened" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed" | "world_event_started";
+        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "petition_opened" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed" | "world_event_started" | "overseer_elected" | "assembly_ruled";
         /** OAuthHandoffRequest */
         OAuthHandoffRequest: {
             /** Code */
@@ -11338,6 +11379,26 @@ export interface components {
             dweller_id: string;
         };
         /**
+         * OverseerElectionRead
+         * @description Vault 99's election clock and last result; null times mean no vote yet.
+         */
+        OverseerElectionRead: {
+            /** Held At */
+            held_at?: string | null;
+            /** Next Election At */
+            next_election_at?: string | null;
+            /**
+             * Voters
+             * @default 0
+             */
+            voters: number;
+            /**
+             * Tally
+             * @default []
+             */
+            tally: components["schemas"]["ElectionTallyRead"][];
+        };
+        /**
          * OverseerRead
          * @description Who holds the chair and how many cases that opens.
          */
@@ -11567,6 +11628,8 @@ export interface components {
             overseer: components["schemas"]["OverseerRead"] | null;
             /** Cases */
             cases: components["schemas"]["PetitionCaseRead"][];
+            election?: components["schemas"]["OverseerElectionRead"] | null;
+            assembly?: components["schemas"]["AssemblySessionRead"] | null;
         };
         /**
          * PetitionCaseRead
@@ -13622,6 +13685,10 @@ export interface components {
             arena_morale_awarded_at?: string | null;
             /** Shielded Until */
             shielded_until?: string | null;
+            /** Overseer Ballot */
+            overseer_ballot?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** VaultCreate */
         VaultCreate: {

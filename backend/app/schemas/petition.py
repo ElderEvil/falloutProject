@@ -8,7 +8,7 @@ from sqlmodel.main import SQLModelConfig
 from app.core.enums import RelationshipTypeEnum
 from app.options.petitions import PetitionOptionKey
 from app.options.tensions import TensionTierKey
-from app.schemas.overseer import OverseerRead
+from app.schemas.overseer import AssemblySessionRead, OverseerElectionRead, OverseerRead
 
 
 class PetitionOptionRead(SQLModel):
@@ -41,6 +41,8 @@ class PetitionBoardRead(SQLModel):
     souring_decays_affinity: bool
     overseer: OverseerRead | None
     cases: list[PetitionCaseRead]
+    election: OverseerElectionRead | None = None  # Vault 99 only
+    assembly: AssemblySessionRead | None = None  # Vault 66 only
 
 
 class PetitionRuleRequest(SQLModel):

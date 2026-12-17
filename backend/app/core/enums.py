@@ -559,6 +559,8 @@ class NotificationType(StrEnum):
     LOCATION_READY = "location_ready"
     WORLD_EVENT_COMPLETED = "world_event_completed"
     WORLD_EVENT_STARTED = "world_event_started"
+    OVERSEER_ELECTED = "overseer_elected"
+    ASSEMBLY_RULED = "assembly_ruled"
 
 
 class NotificationPriority(StrEnum):

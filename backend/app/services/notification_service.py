@@ -15,6 +15,7 @@ from app.crud.notification import notification as notification_crud
 from app.crud.room import room as room_crud
 from app.crud.user_profile import profile_crud
 from app.models.notification import Notification, NotificationCreate
+from app.models.vault import Vault
 from app.utils.serialize import serialize_utc_datetime
 
 logger = logging.getLogger(__name__)
@@ -694,6 +695,24 @@ class NotificationService:
             message=f"{event_title} begins. {boon}",
             meta_data={"event_id": str(event_id), "vault_id": str(vault_id)},
             commit=commit,
+        )
+
+    @staticmethod
+    async def notify_vote(
+        db: AsyncSession, vault: Vault, kind: NotificationType, *, from_dweller_id: UUID | None, message: str
+    ):
+        """Announce a Vault 99 election or a Vault 66 assembly ruling; staged inside the vote's transaction."""
+        return await NotificationService.create_and_send(
+            db,
+            user_id=vault.user_id,
+            vault_id=vault.id,
+            notification_type=kind,
+            priority=NotificationPriority.NORMAL,
+            title="Election results" if kind == NotificationType.OVERSEER_ELECTED else "Assembly ruling",
+            message=message,
+            from_dweller_id=from_dweller_id,
+            meta_data={"vault_id": str(vault.id)},
+            commit=False,
         )
 
     @staticmethod

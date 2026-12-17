@@ -9,7 +9,7 @@
     />
     <span class="overseer-label text-xs tracking-[0.12em] text-theme-primary/80">{{ label }}</span>
     <Button
-      v-if="board.overseer"
+      v-if="board.overseer && !lines"
       variant="outline"
       size="sm"
       class="overseer-recall ml-auto"
@@ -19,6 +19,12 @@
     >
       Recall
     </Button>
+    <template v-if="lines">
+      <p class="election-clock w-full text-xs text-theme-primary/70">{{ lines.clock }}</p>
+      <p v-if="lines.record" class="election-tally w-full text-xs text-theme-primary/60">
+        {{ lines.record }}
+      </p>
+    </template>
   </section>
 </template>
 
@@ -26,10 +32,13 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
-import { oversightLabel, type PetitionBoard } from '../../models/petition'
+import { useNow } from '@/core/composables/useNow'
+import { governanceLines, oversightLabel, type PetitionBoard } from '../../models/petition'
 
 const props = defineProps<{ board: PetitionBoard; recalling?: boolean }>()
 const emit = defineEmits<{ (e: 'recall'): void }>()
 
 const label = computed(() => oversightLabel(props.board))
+const now = useNow(30_000)
+const lines = computed(() => governanceLines(props.board, now.value))
 </script>

@@ -3,6 +3,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { nextTick, ref, type Ref } from 'vue'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import type { DwellerTickSnapshot } from '@/modules/dwellers/models/dweller'
 import { useToast } from '@/core/composables/useToast'
 import axios from '@/core/plugins/axios'
@@ -373,7 +374,7 @@ describe('Vault Store', () => {
     })
 
     it('does not adopt a stale response for a superseded vault', async () => {
-      const loadA = deferred<unknown>()
+      const loadA = deferred()
       http.get.mockReturnValueOnce(loadA.promise as never)
       const loadingA = store.ensureVaultLoaded('vault-1')
       http.get.mockResolvedValueOnce({ data: vault({ id: 'vault-2' }) })
@@ -420,7 +421,7 @@ describe('Vault Store', () => {
     })
 
     it('shares an in-flight header load rather than requesting the same vault twice', async () => {
-      const load = deferred<unknown>()
+      const load = deferred()
       http.get.mockReturnValueOnce(load.promise as never)
       const headerLoad = store.ensureVaultLoaded('vault-1')
       const routeLoad = store.revalidateVault('vault-1')
@@ -433,7 +434,7 @@ describe('Vault Store', () => {
     it('does not toast when a superseded vault load fails, but still rejects', async () => {
       const { toasts } = useToast()
       toasts.value = []
-      const oldLoad = deferred<unknown>()
+      const oldLoad = deferred()
       http.get.mockReturnValueOnce(oldLoad.promise as never)
       const pending = store.ensureVaultLoaded('vault-1')
       http.get.mockResolvedValueOnce({ data: vault({ id: 'vault-2' }) })
@@ -460,7 +461,7 @@ describe('Vault Store', () => {
       store.loadedVaults = { 'vault-1': mockVault }
 
       await store.ensureVaultLoaded('vault-1')
-      const refresh = deferred<unknown>()
+      const refresh = deferred()
       http.get.mockReturnValueOnce(refresh.promise as never)
       const pending = store.refreshVault('vault-1')
       store.loadedVaults['vault-2'] = vault({ id: 'vault-2' })
@@ -474,8 +475,8 @@ describe('Vault Store', () => {
     })
 
     it('does not let a read issued before a mutation overwrite the newer caps', async () => {
-      const staleRead = deferred<unknown>()
-      const freshRead = deferred<unknown>()
+      const staleRead = deferred()
+      const freshRead = deferred()
       http.get
         .mockReturnValueOnce(staleRead.promise as never)
         .mockReturnValueOnce(freshRead.promise as never)
@@ -529,8 +530,8 @@ describe('Vault Store', () => {
         const vaultB = vault({ id: 'vault-2', power: 70 })
         store.loadedVaults = { 'vault-1': mockVault, 'vault-2': vaultB }
         store.setActiveVault('vault-1')
-        const applied = deferred<unknown>()
-        const stale = deferred<unknown>()
+        const applied = deferred()
+        const stale = deferred()
         http.get
           .mockReturnValueOnce(applied.promise as never)
           .mockReturnValueOnce(stale.promise as never)
@@ -577,6 +578,17 @@ describe('Vault Store', () => {
       await nextTick()
       expect(store.loadedVaults['vault-1']).toMatchObject({ power: 60, food: 75, water: 86 })
       expect(store.resourceRates['vault-1']).toEqual({ power: 10, food: -5, water: 5 })
+    })
+
+    it('refreshes the petition board on a vote tick only', async () => {
+      const refresh = vi.spyOn(usePetitionBoardStore(), 'refreshIfCurrent')
+      startTicks()
+      emitTick(tickFrame({ crafting: { completed: 0 } }))
+      await nextTick()
+      expect(refresh).not.toHaveBeenCalled()
+      emitTick(tickFrame({ election: true }))
+      await nextTick()
+      expect(refresh).toHaveBeenCalledWith('vault-1')
     })
 
     it('ignores a flat tick payload without the results envelope', async () => {

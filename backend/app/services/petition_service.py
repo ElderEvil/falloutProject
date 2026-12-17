@@ -36,7 +36,7 @@ from app.options.petitions import (
 from app.options.tensions import TENSION_TIERS, TensionTierKey, tier_for
 from app.schemas.dweller import DwellerUpdate
 from app.services.game_tick.tick_results import NeglectStats
-from app.services.overseer_service import authority, case_capacity, get_overseer
+from app.services.overseer_service import seat
 from app.services.relationship_service import relationship_service
 from app.services.training_service import training_service
 from app.services.vault_service import vault_service
@@ -195,8 +195,7 @@ class PetitionService:
         locked = await vault_crud.get_for_update(db_session, vault.id)
         if locked is None:
             raise ResourceNotFoundException(Vault, vault.id)
-        overseer = await get_overseer(db_session, locked)
-        capacity = case_capacity(0 if overseer is None else authority(overseer))
+        _overseer, capacity = await seat(db_session, locked)
         # Pairs are re-read under the lock (a ruling may have moved affinity); the tick's roster is reused.
         board = (await PetitionService._ranked_cases(db_session, vault.id, dwellers=dwellers))[:capacity]
 
@@ -223,7 +222,9 @@ class PetitionService:
         return NeglectStats(ignored=len(board), soured=soured, cleared=cleared)
 
     @staticmethod
-    async def rule(db_session: AsyncSession, vault_id: UUID, relationship_id: UUID, option_key: str) -> PetitionRuling:
+    async def rule(
+        db_session: AsyncSession, vault_id: UUID, relationship_id: UUID, option_key: str, *, commit: bool = True
+    ) -> PetitionRuling:
         """Apply one option to an open case; a pair outside the board is refused with a conflict."""
         option = OPTIONS_BY_KEY.get(option_key)
         if option is None:
@@ -236,8 +237,7 @@ class PetitionService:
         vault = await vault_crud.get_for_update(db_session, vault_id)
         if vault is None:
             raise ResourceNotFoundException(Vault, vault_id)
-        overseer = await get_overseer(db_session, vault)
-        capacity = case_capacity(0 if overseer is None else authority(overseer))
+        _overseer, capacity = await seat(db_session, vault)
 
         pair = await relationship_crud.get(db_session, relationship_id)
         if pair is None:
@@ -278,7 +278,7 @@ class PetitionService:
         pair.last_ruled_at = utcnow()
         pair.last_ruling = option.key
         db_session.add(pair)
-        await db_session.commit()
+        await (db_session.commit() if commit else db_session.flush())
 
         logger.info("Petition ruled %s for relationship %s in vault %s", option.key, pair.id, vault_id)
         return PetitionRuling(

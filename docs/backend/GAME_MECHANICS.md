@@ -1169,3 +1169,25 @@ charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_c
 `grant_item`, and records the sale in `sold`; the whole purchase is one transaction. The grant is
 deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
 once the purchase commits.
+
+## Self-governed vaults (Vaults 66 and 99)
+
+Two opt-in scenarios take the Overseer's seat from the player (#1928): `appoint` and `recall` refuse with a 400
+and the board always opens `CASE_CAPACITY_WITH_OVERSEER` cases. `election_service.hold_due_vote` runs in the
+tick's `election` phase at most every `ELECTION_TERM_HOURS` once the Office stands. It locks the vault row and
+re-checks that the vote is due, so a retried tick never votes twice. Pausing shifts the clock forward on resume.
+The last vote is stored on `vault.overseer_ballot` and served on the petition board.
+
+**Electorate:** living adults at home. Dwellers exploring, questing, raiding or with an off-vault Combat Zone
+party neither vote nor stand; an in-vault arena fighter does.
+
+**Vault 99 — Elected Overseer.** Each voter backs the other adult with the highest
+`charisma × ELECTION_CHARISMA_WEIGHT + affinity (+ ELECTION_INCUMBENT_BONUS for the incumbent)`. The most votes win;
+ties go to the incumbent, then the higher charisma, then the lower id. A lone adult wins unopposed; with nobody
+home, a living incumbent keeps the chair. Each result sends `OVERSEER_ELECTED` from the winner.
+
+**Vault 66 — Governed Collectively.** No Overseer. While a petition is open, the assembly votes on the worst case:
+a voter whose affinity with both parties sums above zero votes to reconcile, anyone else to separate (the parties
+themselves always separate). Reconcile needs a majority and `RECONCILE_CAPS`; otherwise the pair is separated.
+The ruling goes through `petition_service.rule(commit=False)`, so ruling, caps, session and the `ASSEMBLY_RULED`
+notification commit together. The player still rules the second case.

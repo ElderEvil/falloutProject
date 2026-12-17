@@ -24,6 +24,7 @@ from app.models.game_state import GameState
 from app.models.relationship import Relationship
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_effect_for_name
+from app.services import election_service
 from app.services.combat.arena_service import arena_service
 from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, seeking_tick, storage_tick
 from app.services.game_tick.guard import recover_session
@@ -274,6 +275,15 @@ class GameLoopService:
             # reports it; commit so the best-effort sampler below cannot undo that.
             await db_session.commit()
 
+        # Vaults 99 and 66; commits on its own under the vault row lock, so a retried tick never re-votes.
+        try:
+            with tick_phase("election"):
+                results["updates"]["election"] = await election_service.hold_due_vote(db_session, vault_id)
+        except SQLAlchemyError:
+            await recover_session(db_session)
+            self.logger.exception("Vault vote failed for vault %s", vault_id)
+            game_state = await self._get_or_create_game_state(db_session, vault_id)
+
         # Best-effort sampling: a vitals failure must never abort the tick or reach its SSE payload.
         try:
             with tick_phase("vitals"):
@@ -414,6 +424,8 @@ class GameLoopService:
                     if resumed_at > spread_since:
                         incident.last_spread_time += resumed_at - spread_since
                 db_session.add(incident)
+            # The election term is game time too: a paused ballot must not come due on resume.
+            await election_service.shift_election_clock(db_session, vault_id, paused_for)
         game_state = await game_state_crud.resume(db_session, vault_id)
         self.logger.info(f"Vault {vault_id} resumed")
         return game_state

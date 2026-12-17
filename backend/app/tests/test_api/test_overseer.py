@@ -96,3 +96,24 @@ async def test_recall_clears_the_seat(async_client, owner, vault, async_session)
     await async_session.refresh(vault)
     assert vault.overseer_id is None
     assert (await async_client.delete(f"/overseer/vault/{vault.id}")).status_code == 204
+
+
+async def test_vault_99_refuses_the_player_and_shows_the_election(async_client, owner, vault, async_session) -> None:
+    dweller = await _dweller(async_session, vault, "Ada")
+    vault.scenario_key = "vault_99_elected_overseer"
+    async_session.add(vault)
+    await async_session.commit()
+    try:
+        appointed = await async_client.post(f"/overseer/vault/{vault.id}", json={"dweller_id": str(dweller.id)})
+        recalled = await async_client.delete(f"/overseer/vault/{vault.id}")
+        board = (await async_client.get(f"/petition/vault/{vault.id}")).json()
+    finally:
+        vault.scenario_key = None
+        async_session.add(vault)
+        await async_session.commit()
+
+    assert appointed.status_code == 400
+    assert "elect" in appointed.json()["detail"]
+    assert recalled.status_code == 400
+    # No Office yet, so no ballot has run and no clock is set.
+    assert board["election"] == {"held_at": None, "next_election_at": None, "voters": 0, "tally": []}

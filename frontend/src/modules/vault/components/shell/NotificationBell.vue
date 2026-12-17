@@ -238,6 +238,19 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
       run: () => handleNotificationClick(newNotif),
     })
   }
+  // Vaults 99 and 66 vote on the server tick; the tick stream refreshes the board.
+  if (
+    notificationData.notification_type === 'overseer_elected' ||
+    notificationData.notification_type === 'assembly_ruled'
+  ) {
+    toast.info(notificationData.message, 10_000, {
+      label:
+        notificationData.notification_type === 'assembly_ruled'
+          ? 'See the petitioner'
+          : 'Meet the Overseer',
+      run: () => handleNotificationClick(newNotif),
+    })
+  }
   // A cleared point's loot haul is asynchronous; announce it (progression red line).
   if (notificationData.notification_type === 'location_cleared') {
     const locationName = notificationData.meta_data?.location_name

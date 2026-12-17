@@ -98,6 +98,8 @@ async def test_board_is_vacant_without_a_case(async_client, owner, vault) -> Non
         "souring_decays_affinity": True,
         "overseer": None,
         "cases": [],
+        "election": None,
+        "assembly": None,
     }
 
 

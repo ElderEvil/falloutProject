@@ -158,6 +158,8 @@ class TickUpdates(TypedDict, total=False):
     breeding: BreedingStats
     events: EventsStats
     radio: RadioStats
+    #: Whether Vault 99 or 66 held a vote this tick.
+    election: bool
 
 
 class VaultTickResult(TypedDict, total=False):

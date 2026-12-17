@@ -975,3 +975,20 @@ describe('NotificationBell popup accessibility', () => {
     expect(useNotificationInboxStore().recentNotifications).toEqual([])
   })
 })
+
+describe('NotificationBell election result', () => {
+  it('toasts an election result', async () => {
+    const message = 'Nora is elected Overseer with 4 of 7 votes.'
+
+    await deliver(
+      notification({
+        notification_type: 'overseer_elected',
+        vault_id: 'vault-a',
+        title: 'Election results',
+        message,
+      })
+    )
+
+    expect(toastsWith(message)).toHaveLength(1)
+  })
+})

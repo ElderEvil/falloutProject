@@ -1,5 +1,6 @@
 """Vaults 99 and 66: the deterministic votes, the tick step that holds them, and the seat they lock."""
 
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID
@@ -26,7 +27,7 @@ from app.services.election_service import assembly_tally, tally
 from app.services.game_loop_service import game_loop_service
 from app.services.notification_service import NotificationService
 from app.services.overseer_service import appoint, recall, seat
-from app.services.petition_service import PetitionCase
+from app.services.petition_service import PetitionCase, petition_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.rooms import create_overseers_office
 from app.tests.factory.users import create_fake_user
@@ -77,6 +78,28 @@ async def _dweller(session: AsyncSession, vault: Vault, name: str, charisma: int
 async def _results(session: AsyncSession, vault: Vault, kind=NotificationType.OVERSEER_ELECTED) -> list[Notification]:
     query = select(Notification).where(Notification.vault_id == vault.id, Notification.notification_type == kind)
     return list((await session.execute(query)).scalars().all())
+
+
+@asynccontextmanager
+async def _bell_down(session: AsyncSession, monkeypatch: pytest.MonkeyPatch):
+    """Fail the real notification INSERT, after the vote's other writes; yields (deliveries, statements)."""
+    delivered: list[dict] = []
+    statements: list[str] = []
+    monkeypatch.setattr(
+        NotificationService, "_deliver", staticmethod(lambda _user, payload: _append(delivered, payload))
+    )
+    connection = (await session.connection()).sync_connection
+
+    def fail_notification_insert(_conn, _cursor, statement, *_args):
+        statements.append(statement.lstrip().lower())
+        if statements[-1].startswith("insert into notification"):
+            raise RuntimeError("bell down")
+
+    event.listen(connection, "before_cursor_execute", fail_notification_insert)
+    try:
+        yield delivered, statements
+    finally:
+        event.remove(connection, "before_cursor_execute", fail_notification_insert)
 
 
 # --- Vault 99: the ballot -----------------------------------------------------------------
@@ -182,23 +205,10 @@ async def test_a_late_write_failure_rolls_back_the_seat_the_ballot_and_the_annou
     vault_id = vault.id
     await _dweller(async_session, vault, "Ada", 6)
     await _dweller(async_session, vault, "Bea", 4)
-    delivered: list[dict] = []
-    monkeypatch.setattr(
-        NotificationService, "_deliver", staticmethod(lambda _user, payload: _append(delivered, payload))
-    )
-    # Fail the real notification INSERT, after the seat and ballot are staged.
-    connection = (await async_session.connection()).sync_connection
 
-    def fail_notification_insert(_conn, _cursor, statement, *_args):
-        if statement.lstrip().lower().startswith("insert into notification"):
-            raise RuntimeError("bell down")
-
-    event.listen(connection, "before_cursor_execute", fail_notification_insert)
-    try:
+    async with _bell_down(async_session, monkeypatch) as (delivered, _statements):
         with pytest.raises(RuntimeError):
             await election_service.hold_due_vote(async_session, vault_id)
-    finally:
-        event.remove(connection, "before_cursor_execute", fail_notification_insert)
     await async_session.rollback()
 
     await async_session.refresh(vault)  # the rollback expired it, id included
@@ -323,14 +333,36 @@ async def test_a_failed_announcement_rolls_back_the_assembly_ruling(
     vault, pair = await _assembly(async_session, friends=3)
     vault_id = vault.id
 
-    async def fail(*_args, **_kwargs):
-        raise RuntimeError("bell down")
-
-    monkeypatch.setattr(NotificationService, "notify_vote", fail)
-    with pytest.raises(RuntimeError):
-        await election_service.hold_due_vote(async_session, vault_id)
+    async with _bell_down(async_session, monkeypatch) as (delivered, statements):
+        with pytest.raises(RuntimeError):
+            await election_service.hold_due_vote(async_session, vault_id)
+    assert any(statement.startswith("update relationship") for statement in statements)  # the ruling ran
     await async_session.rollback()
 
     await async_session.refresh(vault)
     await async_session.refresh(pair)
     assert (vault.bottle_caps, vault.overseer_ballot, pair.last_ruling) == (1_000, None, None)
+    assert await _results(async_session, vault, NotificationType.ASSEMBLY_RULED) == []
+    assert delivered == []
+
+
+async def test_the_assembly_skips_a_case_whose_party_died_mid_session(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault, pair = await _assembly(async_session, friends=3)
+    read_cases = petition_service.get_open_cases
+
+    async def read_then_die(session, vault_id, **kwargs):
+        cases = await read_cases(session, vault_id, **kwargs)
+        requester = await crud.dweller.get(session, cases[0].requester_id)
+        requester.is_dead = True  # a death commits between reading the case and loading voters
+        session.add(requester)
+        await session.flush()
+        return cases
+
+    monkeypatch.setattr(petition_service, "get_open_cases", read_then_die)
+
+    assert await election_service.hold_due_vote(async_session, vault.id) is False
+    await async_session.refresh(pair)
+    assert pair.last_ruling is None
+    assert await _results(async_session, vault, NotificationType.ASSEMBLY_RULED) == []

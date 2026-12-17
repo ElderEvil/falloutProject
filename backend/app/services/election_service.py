@@ -124,11 +124,11 @@ async def hold_due_vote(db_session: AsyncSession, vault_id: UUID) -> bool:
     government = vault_scenario_service.government(vault)
     if government is None or not _due(vault):
         return False
-    rooms = await room_crud.get_names_by_vault(db_session, vault_id)
-    if not any(normalize_room_type(name) == OVERSEERS_OFFICE_ROOM_TYPE for name in rooms):
-        return False
     locked = await vault_crud.get_for_update(db_session, vault_id)
-    held = locked is not None and _due(locked)
+    # The Office is checked under the lock, so a demolition that commits first stops the vote.
+    rooms = await room_crud.get_names_by_vault(db_session, vault_id)
+    office = any(normalize_room_type(name) == OVERSEERS_OFFICE_ROOM_TYPE for name in rooms)
+    held = locked is not None and office and _due(locked)
     if held:
         held = await (_elect_transaction if government == "elected" else _assembly_transaction)(db_session, locked)
     if held:
@@ -197,6 +197,8 @@ async def _assembly_transaction(db_session: AsyncSession, vault: Vault) -> bool:
     unaffordable = reconcile > separate and vault.bottle_caps < RECONCILE_CAPS
     ruling: PetitionOptionKey = "reconcile" if reconcile > separate and not unaffordable else "separate"
     names = {dweller.id: dweller.display_name for dweller in living}
+    if case.requester_id not in names or case.subject_id not in names:
+        return False  # a party died after the case was read; the next tick derives a fresh board
     parties = f"{names[case.requester_id]} and {names[case.subject_id]}"
     await petition_service.rule(db_session, vault.id, case.relationship_id, ruling, commit=False)
     vault.overseer_ballot = {

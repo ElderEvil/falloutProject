@@ -31,7 +31,6 @@ import { Button } from '@/core/components/ui/button'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
 import type { InboxNotification } from '@/modules/vault/services/notificationService'
 import { useStorageStore } from '@/modules/storage/stores/storage'
-import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import { isDesktop } from '@/core/utils/desktop'
 import { initializeNativeNotifications, notifyNative } from '@/core/utils/nativeNotifications'
 
@@ -239,13 +238,11 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
       run: () => handleNotificationClick(newNotif),
     })
   }
-  // Vaults 99 and 66 vote on the server tick: toast the result and refresh the board in view.
+  // Vaults 99 and 66 vote on the server tick; the tick stream refreshes the board.
   if (
     notificationData.notification_type === 'overseer_elected' ||
     notificationData.notification_type === 'assembly_ruled'
   ) {
-    if (notificationData.vault_id)
-      usePetitionBoardStore().refreshIfCurrent(notificationData.vault_id)
     toast.info(notificationData.message, 10_000, {
       label:
         notificationData.notification_type === 'assembly_ruled'

@@ -5,7 +5,6 @@ import { setActivePinia, createPinia } from 'pinia'
 import NotificationBell from '@/modules/vault/components/shell/NotificationBell.vue'
 import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 import { useAuthStore } from '@/modules/auth/stores/auth'
-import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
 import { useVaultBoyFeedback } from '@/core/composables/useVaultBoyFeedback'
 import { useVaultStore } from '@/modules/vault/stores/vault'
@@ -977,11 +976,8 @@ describe('NotificationBell popup accessibility', () => {
   })
 })
 
-
-describe('NotificationBell election refresh', () => {
-  it('refreshes the petition board for the vault in view when an election result arrives', async () => {
-    const boardStore = usePetitionBoardStore()
-    const refresh = vi.spyOn(boardStore, 'refreshIfCurrent')
+describe('NotificationBell election result', () => {
+  it('toasts an election result', async () => {
     const message = 'Nora is elected Overseer with 4 of 7 votes.'
 
     await deliver(
@@ -993,7 +989,6 @@ describe('NotificationBell election refresh', () => {
       })
     )
 
-    expect(refresh).toHaveBeenCalledWith('vault-a')
     expect(toastsWith(message)).toHaveLength(1)
   })
 })

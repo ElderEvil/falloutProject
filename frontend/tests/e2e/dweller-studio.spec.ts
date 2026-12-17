@@ -1,0 +1,218 @@
+import { readFileSync } from 'node:fs'
+import { expect, test, type Page } from '@playwright/test'
+
+/** The frame scrubber is the shared Slider (a thumb, not an input): step to a frame by keyboard. */
+async function scrub(page: Page, frame: string | number) {
+  const thumb = page.getByRole('slider', { name: 'Frame' })
+  await thumb.focus()
+  await thumb.press('Home')
+  for (let step = 0; step < Number(frame); step++) await thumb.press('ArrowRight')
+  await expect(thumb).toHaveAttribute('aria-valuenow', String(frame))
+}
+
+test('compares existing and generated poses without a session or automatic motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?art=original')
+  const studio = page.getByRole('region', { name: 'Dweller studio' })
+  const button = (name: string) => studio.getByRole('button', { name, exact: true })
+  const pixels = () =>
+    studio.locator('canvas').evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL())
+  await expect(button('Play')).toBeEnabled()
+  await expect(button('Smile')).toBeDisabled()
+  await expect(button('Existing')).toHaveAttribute('aria-pressed', 'true')
+  const initial = await pixels()
+  await button('Next frame').click()
+  expect(await pixels()).not.toBe(initial)
+  await button('Previous frame').click()
+  expect(await pixels()).toBe(initial)
+  await button('Next frame').click()
+  await button('Compare source portrait').click()
+  expect(await pixels()).not.toBe(initial)
+  await button('Show animated pose').click()
+  expect(await pixels()).toBe(initial)
+  await button('Existing heads').click()
+  await expect(button('Mechanic')).toBeEnabled()
+  const mixed = await pixels()
+  expect(mixed).not.toBe(initial)
+  await button('Generated').click()
+  await expect(button('Talking')).toBeEnabled()
+  expect(await pixels()).not.toBe(mixed)
+  await button('Talking').click()
+  await expect(page).toHaveURL(/expression=talk/)
+  await button('Close-up').click()
+  await expect(page).toHaveURL(/camera=face/)
+  await page.reload()
+  await expect(button('Talking')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button('Close-up')).toHaveAttribute('aria-pressed', 'true')
+  await button('Play').click()
+  await expect(studio.getByRole('slider')).not.toHaveAttribute('aria-valuenow', '5')
+})
+
+test('matches each source portrait at mid-step, including the lifted rear boot', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?art=original')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  const sources = ['butch', 'amata'].map(
+    (name) =>
+      'data:image/png;base64,' +
+      readFileSync(`src/modules/dwellers/dev/assets/${name}.png`, 'base64')
+  )
+  const matches = await page
+    .locator('canvas[aria-label="Male and female dwellers"]')
+    .evaluate(async (stage, portraits) => {
+      return Promise.all(
+        ['Butch', 'Amata'].map(async (sex, index) => {
+          const portrait = new Image()
+          portrait.src = portraits[index]!
+          await portrait.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = 300
+          canvas.height = 600
+          const ctx = canvas.getContext('2d')!
+          ctx.drawImage(portrait, 0, 0, 300, 600)
+          const reference = ctx.getImageData(0, 0, 300, 600).data
+          ctx.clearRect(0, 0, 300, 600)
+          ctx.drawImage(stage as HTMLCanvasElement, index * 450, 0, 450, 900, 0, 0, 300, 600)
+          const actual = ctx.getImageData(0, 0, 300, 600).data
+          function overlap(left: number, top: number, right: number, bottom: number) {
+            let intersection = 0
+            let union = 0
+            for (let y = top; y < bottom; y++) {
+              for (let x = left; x < right; x++) {
+                const alpha = (y * 300 + x) * 4 + 3
+                const a = reference[alpha]! > 127
+                const b = actual[alpha]! > 127
+                if (a && b) intersection++
+                if (a || b) union++
+              }
+            }
+            return intersection / union
+          }
+          return {
+            sex,
+            body: overlap(0, 0, 300, 600),
+            rear: overlap(0, 460, 140, 590),
+            front: overlap(145, 490, 300, 590),
+          }
+        })
+      )
+    }, sources)
+  for (const match of matches) {
+    expect(match.body, JSON.stringify(matches)).toBeGreaterThan(0.96)
+    expect(match.rear).toBeGreaterThan(0.9)
+    expect(match.front).toBeGreaterThan(0.9)
+  }
+})
+
+test('the trousers hide the far hand on the opposite stride', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?art=original')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  await scrub(page, '21')
+  const colors = await page
+    .locator('canvas[aria-label="Male and female dwellers"]')
+    .evaluate((stage) => {
+      const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+      // Sample the visible thigh just beyond the near fingertips on each body.
+      return [
+        [186, 390],
+        [494, 384],
+      ].map(([x, y]) => Array.from(ctx.getImageData(x! * 1.5, y! * 1.5, 1, 1).data))
+    })
+  for (const color of colors) {
+    expect(color[3]).toBe(255)
+    expect(color[2]).toBeGreaterThan(color[0]!)
+  }
+})
+
+test('the raised thigh keeps a smooth contour through the passing pose', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?art=original')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  await scrub(page, '26')
+  const inset = await page
+    .locator('canvas[aria-label="Male and female dwellers"]')
+    .evaluate((stage) => {
+      const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+      const edge = (y: number) =>
+        ctx.getImageData(0, y, 450, 1).data.findIndex((v, i) => i % 4 === 3 && v > 127) >> 2
+      // At the back of the bent knee, limit the notch to half the thigh radius.
+      return edge(592) - edge(555)
+    })
+  expect(inset).toBeLessThan(26)
+})
+
+test('the exposed waist has no sleeve remnant and the leading boot has a sole', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?art=original')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  const alpha = (left: number, top: number) =>
+    page
+      .locator('canvas[aria-label="Male and female dwellers"]')
+      .evaluate(
+        (stage, [x, y]) =>
+          (stage as HTMLCanvasElement).getContext('2d')!.getImageData(x!, y!, 1, 1).data[3],
+        [left, top]
+      )
+  expect.soft(await alpha(285, 874)).toBeGreaterThan(127)
+  await scrub(page, '21')
+  expect(await alpha(619, 435)).toBeLessThan(128)
+})
+
+test('far hands reach forward and the exposed hip meets the jacket', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?art=original')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  const canvas = page.locator('canvas[aria-label="Male and female dwellers"]')
+  await scrub(page, '1')
+  const reach = await canvas.evaluate((stage) => {
+    const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+    return [0, 450].map((left) => {
+      const pixels = ctx.getImageData(left, 450, 450, 180).data
+      let right = 0
+      for (let i = 3; i < pixels.length; i += 4)
+        if (pixels[i]! > 127) right = Math.max(right, Math.floor(i / 4) % 450)
+      return right
+    })
+  })
+  expect.soft(reach[0]).toBeGreaterThan(433)
+  expect.soft(reach[1]).toBeGreaterThan(412)
+  await scrub(page, '21')
+  const seam = await canvas.evaluate((stage) => {
+    const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+    return Array.from(ctx.getImageData(309, 490, 1, 20).data).filter((_, i) => i % 4 === 3)
+  })
+  expect(Math.min(...seam)).toBeGreaterThan(127)
+})
+
+test('both heads shift with the upper body during the walk', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?art=original')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  async function headCenters(frame: string) {
+    await scrub(page, frame)
+    return page.locator('canvas[aria-label="Male and female dwellers"]').evaluate((stage) => {
+      const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+      return [0, 450].map((left) => {
+        const pixels = ctx.getImageData(left, 0, 450, 255).data
+        let sum = 0,
+          count = 0
+        for (let i = 3; i < pixels.length; i += 4)
+          if (pixels[i]! > 127) {
+            sum += Math.floor(i / 4) % 450
+            count++
+          }
+        return sum / count
+      })
+    })
+  }
+  const forward = await headCenters('13')
+  const back = await headCenters('29')
+  forward.forEach((x, i) => expect(x - back[i]!).toBeGreaterThan(10))
+})

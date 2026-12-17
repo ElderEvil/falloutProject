@@ -49,6 +49,7 @@ it('lists every preview once, grouped, and says the backend is down', async () =
   expect(cards.map((a) => a.find('h3').text())).toEqual([
     'UI catalog',
     'Animation gallery',
+    'Dweller studio',
     'Living vault',
     'Asset gallery',
     'Wasteland scenes',

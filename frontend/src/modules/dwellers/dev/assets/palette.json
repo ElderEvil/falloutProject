@@ -1,0 +1,34 @@
+{
+  "ink": "#201510",
+  "seam": "#181410",
+  "skin": {
+    "male": "#cc905e",
+    "female": "#d79865",
+    "mixedSlim": "#dfd084",
+    "mixedBroad": "#c7ad70"
+  },
+  "lips": {
+    "berry": "#791737",
+    "rose": "#ad3152",
+    "line": "#451424",
+    "cavity": "#391520",
+    "teeth": "#fff8eb"
+  },
+  "mouth": { "smile": "#fffaed", "open": "#482328" },
+  "jumpsuit": {
+    "blue": "#3066ac",
+    "trim": "#ffda50",
+    "mechanicSlim": "#3d5959",
+    "mechanicBroad": "#395555",
+    "mechanicTrim": "#ef742a"
+  },
+  "portrait": {
+    "suit": "#3b6b7b",
+    "trouserOutline": "#0e0d0c",
+    "sole": "#171515",
+    "sleeveOutline": "#101315",
+    "sleeve": "#315968",
+    "wrist": "#c6b46c",
+    "hip": "#242326"
+  }
+}

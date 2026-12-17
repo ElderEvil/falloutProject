@@ -38,3 +38,51 @@ with the more articulated raider proportions. Keep the same simple facial featur
 both. Let the collar meet the head, soften the shoulders and give the hands a relaxed
 curve. Preserve the jacket seams, belt and pockets. Compare both at room size before
 choosing the balance for the rig.
+
+## Paired mechanic study
+
+![Two mechanics walking](crew.gif)
+
+Run `pnpm exec vp dev` from `frontend/` and open [Dweller studio](http://localhost:5173/dev/dweller-studio).
+The development route replaces the standalone crew page. It loads the [studio assets](../../../frontend/src/modules/dwellers/dev/assets/) without a backend or login.
+
+- [Existing](http://localhost:5173/dev/dweller-studio?art=original) clips heads, torsos, arms and boots from the in-game Butch and Amata portraits. The rig draws the trousers. The source files stay unchanged.
+- [Existing heads](http://localhost:5173/dev/dweller-studio?art=mixed) uses the same heads on the new bodies. Both uniforms work here.
+- [Generated](http://localhost:5173/dev/dweller-studio?camera=face&expression=talk) enables the expression controls. The original portraits have fixed expressions.
+
+With Existing and Walk selected, use **Compare source portrait** to pause on frame 6 and switch between the original image and its animated pose. The cut paths in [portraitRig.ts](../../../frontend/src/modules/dwellers/dev/portraitRig.ts) are fitted to this pair. The head, neck and torso stay together. A round hip joint sits behind the moving thighs, and the front and rear boots use separate cuts. Check the neck, shoulders and boots when adapting other silhouettes. The URL preserves the art, camera, outfit, expression and motion.
+
+The preview shares one 32-frame clock across both rigs. Drag to pause and scrub.
+Reduced motion starts paused. The GIF samples every other pose.
+
+The [male](male-mechanic.png) and [female](female-mechanic.png) portraits are transparent
+300 × 600 renders on the 150 × 300 logical grid. Both part sheets were generated using
+the fitted mechanic study as reference. Each contains a head, torso, arm, thigh, shin
+and boot. The preview clips the jacket at the belt and draws the trousers from waist to ankle
+with curves that share a tangent at the knee. The thigh and shin sprites remain unused.
+The arm swings as one piece and far limbs reuse shaded copies.
+
+The studio browser test compares the existing-art silhouette at frame 6 to each source
+portrait scaled from 150 × 300 to 300 × 600. It measures intersection over union of pixels with alpha above
+127 for the whole body and separately around the lifted and supporting boots.
+Other frames check the reach and occlusion of the far hand, knee shape, waist seam,
+boot sole and upper-body tilt. Both shoulder layers rotate around the belt so the
+feet keep their contact points.
+
+### Reusing the rig
+
+The default blue jumpsuit uses a color filter on the fabric and matching colors on
+the procedural trousers. The female blue suit has a curved canvas torso and belt.
+Select Mechanic to see the original teal and orange.
+Both palettes use the same source sheets.
+
+Each head supplies eye and mouth positions in sheet pixels, a skin color and an
+optional fuller lip treatment. The shared face layer paints brows, eyelids and
+mouth shapes in the head's local coordinates. Talking cycles the mouth opening
+without audio synchronization. Idle adds a blink and breathing motion. For future
+heads, leave the expression features on a separate layer to avoid painting over
+baked-in details, especially on patterned skin or faces with facial hair.
+
+Walk (960 ms), idle (2880 ms) and run (640 ms) drive the same joints. The run
+shortens ground contact and adds a flight phase. A new motion can reuse the pose
+renderer by changing the timing, hip motion, arm swing and ankle targets.

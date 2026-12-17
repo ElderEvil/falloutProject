@@ -34,6 +34,14 @@ const DEV_PAGES: DevPage[] = [
     component: () => import('@/core/views/AnimationGalleryView.vue'),
   },
   {
+    path: 'dweller-studio',
+    name: 'dweller-studio',
+    title: 'Dweller studio',
+    description: 'Compare outfits, facial expressions and movement on two shared rigs.',
+    group: 'Art and motion',
+    component: () => import('@/modules/dwellers/dev/DwellerStudio.vue'),
+  },
+  {
     path: 'living-vault',
     name: 'living-vault-lab',
     title: 'Living vault',

@@ -1,4 +1,5 @@
 import { leanTorso, referenceFrame, renderPortrait } from './portraitRig'
+import { solveArm, type Point, type Pose } from './rigActions'
 import originalMale from './assets/butch.png'
 import originalFemale from './assets/amata.png'
 import male from './assets/male-mechanic.webp'
@@ -6,7 +7,6 @@ import female from './assets/female-mechanic.webp'
 // Paint colors are art data, not UI theme, so they live beside the sheets they match.
 import palette from './assets/palette.json'
 
-type Point = [number, number]
 type Part = 'head' | 'arm' | 'jacket' | 'boot'
 type Rig = Record<Part, [number, number, number, number]> & {
   sheet: string
@@ -174,7 +174,8 @@ export function render(
   phase: number,
   motion: Motion,
   mood: Expression,
-  blue: boolean
+  blue: boolean,
+  pose?: Pose
 ) {
   const { center, floor, spread } = model
   const slim = model === crew[1]
@@ -185,9 +186,16 @@ export function render(
 
   const idle = motion === 'idle'
   const run = motion === 'run'
-  const hip = model.hip + (idle ? 1.4 * sin(angle) : (run ? 5 : 3) * cos(angle * 2 - 0.8))
+  const gait = pose?.carry ?? (idle ? 0 : 1)
+  const bob = (1 - gait) * 1.4 * sin(angle) + gait * (run ? 5 : 3) * cos(angle * 2 - 0.8)
+  const hip = model.hip + bob + (pose ? pose.drop + pose.pivot * 5 : 0)
   const stride = slim ? 29 : 32
   ctx.save()
+  if (pose) {
+    ctx.translate(75, floor)
+    ctx.scale(0.76 * pose.facing, 0.76)
+    ctx.translate(-center, -floor)
+  }
   if (run) ctx.translate(slim ? -2 : 3, 0)
 
   function part(name: Part, x: number, y: number, width: number, height: number) {
@@ -210,7 +218,70 @@ export function render(
     }
   }
 
+  function workingArm(side: number, work: Pose) {
+    const near = side === 1
+    const active = near === (work.hand === 'near')
+    const width = slim ? 16 : 22
+    const x = -side * (slim ? 19 : 25) * (1 - work.pivot * 0.23)
+    const y = -65
+    // Move the shoulder with the jacket, keeping the interaction target in stage space.
+    const origin: Point = [
+      center + x * cos(work.tilt) - y * sin(work.tilt),
+      hip + x * sin(work.tilt) + y * cos(work.tilt),
+    ]
+    const lift = active ? work.lift : 0
+    const reach = active ? work.reach : 0
+    const restX = origin[0] + 9 + lift * 30 + (active ? 0 : side * 23 * cos(angle) * gait)
+    const restY = origin[1] + (slim ? 78 : 87) - lift * 35
+    const { elbow, wrist } = solveArm(
+      origin,
+      [restX + (center + work.grip[0] - restX) * reach, restY + (work.grip[1] - restY) * reach],
+      slim ? 40 : 45
+    )
+    ctx.save()
+    ctx.lineJoin = ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(...origin)
+    ctx.lineTo(...elbow)
+    ctx.lineTo(...wrist)
+    const suit = palette.jumpsuit
+    function line(color: string, size: number) {
+      ctx.strokeStyle = color
+      ctx.lineWidth = size
+      ctx.stroke()
+    }
+    line(palette.seam, width + 4)
+    line(blue ? suit.blue : slim ? suit.mechanicSlim : suit.mechanicBroad, width)
+    line(blue ? suit.trim : suit.mechanicTrim, 2.5)
+    ctx.translate(...wrist)
+    function fill(path: string, color: string) {
+      const shape = new Path2D(path)
+      ctx.fillStyle = color
+      ctx.fill(shape)
+      ctx.strokeStyle = palette.ink
+      ctx.lineWidth = 2
+      ctx.stroke(shape)
+    }
+    if (active && work.prop === 'case') {
+      fill('M-10 14V0H10V14H6V4H-6V14Z', palette.steel)
+      fill('M-23 12H23V38H-23Z', suit.mechanicBroad)
+      fill('M-23 12H23V21H-23Z', palette.steel)
+      fill('M-5 18H5V25H-5Z', suit.trim)
+    } else if (active && work.prop === 'ratchet') {
+      ctx.save()
+      ctx.rotate(work.swing)
+      fill('M-12 -4H24A9 9 0 1 1 24 4H-12Z', palette.steel)
+      fill('M28 0L30 -4H34L36 0L34 4H30Z', palette.seam)
+      ctx.restore()
+    }
+    ctx.scale(slim ? 0.8 : 1, slim ? 0.8 : 1)
+    fill('M-10 -4Q-9 -11 0 -9Q10 -10 10 -3V5Q9 11 0 10Q-10 10 -10 4Z', palette.glove)
+    fill('M-9 0Q-8 -9 0 -8L5 -6Q8 -1 1 -1L-3 2', palette.glove)
+    ctx.restore()
+  }
+
   function arm(side: number) {
+    if (pose) return workingArm(side, pose)
     const width = slim ? 21 : 33
     ctx.save()
     ctx.translate(center - side * (slim ? 21 : 27), hip - 65)
@@ -225,14 +296,11 @@ export function render(
   function leg(side: number) {
     const p = (phase + (side === 1 ? 0 : 0.5)) % 1
     const stance = run ? 0.38 : 0.54
-    const swing = idle ? 0 : Math.max(0, (p - stance) / (1 - stance))
-    const lift = sin(PI * swing)
+    const swing = Math.max(0, (p - stance) / (1 - stance))
+    const lift = gait * sin(PI * swing)
     // The support foot moves at constant speed relative to the torso.
-    const dx = idle
-      ? -side * 0.25
-      : swing
-        ? -cos(PI * swing) - 0.27 * sin(2 * PI * swing)
-        : 1 - (2 * p) / stance
+    const step = swing ? -cos(PI * swing) - 0.27 * sin(2 * PI * swing) : 1 - (2 * p) / stance
+    const dx = step * gait - side * 0.25 * (1 - gait)
     const x = center - side * spread
     const reach = run ? -2 : slim ? 15 : side === 1 ? 0 : 11
     const footX =
@@ -332,13 +400,19 @@ export function render(
 
   ctx.filter = 'brightness(78%)'
   ctx.save()
-  leanTorso(ctx, center, hip, angle, motion)
+  if (!pose) leanTorso(ctx, center, hip, angle, motion)
   arm(-1)
   ctx.restore()
   leg(-1)
   ctx.filter = 'none'
   leg(1)
-  leanTorso(ctx, center, hip, angle, motion)
+  ctx.save()
+  if (pose) {
+    ctx.translate(center, hip)
+    ctx.rotate(pose.tilt)
+    ctx.scale(1 - pose.pivot * 0.23, 1)
+    ctx.translate(-center, -hip)
+  } else leanTorso(ctx, center, hip, angle, motion)
   // Keep the utility pouch and buckle, trimming away the baked-in seat below them.
   ctx.save()
   ctx.translate(center, hip)
@@ -400,7 +474,7 @@ export function render(
     part('jacket', slim ? -31 : -38, -89, slim ? 64 : 76, 107)
   }
   ctx.restore()
-  arm(1)
+  if (!pose) arm(1)
   ctx.save()
   ctx.translate(center, hip - 91)
   // A neck shared by both head types overlaps the collar and stays below the jaw.
@@ -413,7 +487,8 @@ export function render(
   ctx.fill(bridge)
   ctx.stroke(bridge)
   ctx.translate(0, 1)
-  ctx.rotate(idle ? 0.035 * sin(angle) : 0.018 * sin(2 * angle))
+  if (pose) ctx.scale(pose.headScale, 1)
+  ctx.rotate(pose ? pose.look : idle ? 0.035 * sin(angle) : 0.018 * sin(2 * angle))
   if (art !== 'generated') {
     ctx.scale(slim ? 0.46 : 0.49, slim ? 0.46 : 0.49)
     ctx.translate(slim ? -151 : -147, slim ? -187 : -185)
@@ -434,5 +509,7 @@ export function render(
     face(ctx, model, phase, mood, motion)
   }
   ctx.restore()
+  ctx.restore()
+  if (pose) arm(1)
   ctx.restore()
 }

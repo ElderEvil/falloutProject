@@ -216,3 +216,50 @@ test('both heads shift with the upper body during the walk', async ({ page }) =>
   const back = await headCenters('29')
   forward.forEach((x, i) => expect(x - back[i]!).toBeGreaterThan(10))
 })
+
+test('scrubs work actions on both rigs with planted boots and mirrored targets', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?action=sequence')
+  const studio = page.getByRole('region', { name: 'Dweller studio' })
+  const button = (name: string) => studio.getByRole('button', { name, exact: true })
+  await expect(button('Play')).toBeEnabled()
+  const figures = () =>
+    studio.locator('canvas').evaluate((stage) => {
+      const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+      return [0, 450].map((x) => {
+        const pixels = ctx.getImageData(x, 0, 450, 900).data
+        // Ignore antialiasing inside the silhouette. Track the soles in the bottom strip.
+        const boots = { left: 450, right: 0, floor: 0 }
+        let left = 450,
+          right = 0
+        for (let i = 3; i < pixels.length; i += 4) {
+          if (pixels[i]! < 128) continue
+          const col = Math.floor(i / 4) % 450
+          left = Math.min(left, col)
+          right = Math.max(right, col)
+          const row = Math.floor(i / (450 * 4))
+          if (row >= 846) {
+            boots.left = Math.min(boots.left, col)
+            boots.right = Math.max(boots.right, col)
+            boots.floor = row
+          }
+        }
+        return { boots, left, right }
+      })
+    })
+  await scrub(page, 0)
+  const rest = await figures()
+  await scrub(page, 16)
+  const working = await figures()
+  await button('Left').click()
+  await expect(button('Left')).toHaveAttribute('aria-pressed', 'true')
+  const mirrored = await figures()
+  for (const [i, figure] of working.entries()) {
+    expect(figure.boots.floor).toBeGreaterThan(846)
+    expect(figure.boots).toEqual(rest[i]!.boots)
+    expect(figure.right).toBeGreaterThan(rest[i]!.right + 50)
+    expect(Math.abs(figure.right + mirrored[i]!.left - 449)).toBeLessThan(3)
+  }
+})

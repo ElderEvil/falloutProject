@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.132.1 (2026-12-17)
+
+### Bug Fixes
+
+* **locks:** lock the vault before the dweller in Combat Zone send ([#1934](https://github.com/ElderEvil/falloutProject/issues/1934)) f4d5010, closes #1932
+
 ## 3.132.0 (2026-12-17)
 
 ### Features

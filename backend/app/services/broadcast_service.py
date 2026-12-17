@@ -26,6 +26,7 @@ from app.services.elevenlabs_service import get_elevenlabs_tts_service
 from app.services.openrouter_tts_service import get_openrouter_tts_service
 from app.services.room_assignment_policy import vault_placement_guard
 from app.services.storage import get_storage_client
+from app.services.world_event_service import world_event_service
 from app.utils.broadcast_script import build_daily_script
 from app.utils.exceptions import (
     BroadcastRateLimitException,
@@ -42,6 +43,7 @@ logger = logging.getLogger(__name__)
 _NON_HEADLINE_NOTIFICATIONS = (
     NotificationType.COMBAT_STARTED,
     NotificationType.TRAINING_COMPLETE,
+    NotificationType.WORLD_EVENT_STARTED,
 )
 
 # Rate limit: max regenerations per vault per UTC day
@@ -308,6 +310,7 @@ async def _prepare(
         rad_sick=rad_sick,
         vault_number=data.get("number"),
         variant_seed=variant_seed,
+        world_week=await world_event_service.active_week(db),
     )
 
     audio_key, audio_url = await _render_audio(script, today)

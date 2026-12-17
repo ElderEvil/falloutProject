@@ -10,7 +10,7 @@ const WEEK_ICONS: Record<string, string> = {
   MERCHANT_WEEK: 'mdi:cart-outline',
 }
 
-export const weekIcon = (kind?: string | null) => WEEK_ICONS[kind ?? ''] ?? 'mdi:radio-tower'
+export const weekIcon = (kind?: string | null) => WEEK_ICONS[kind ?? ''] ?? 'mdi:earth'
 
 export interface BountyTier {
   at: number

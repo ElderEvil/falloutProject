@@ -40,9 +40,10 @@ from app.services.exploration.event_generator import event_generator
 from app.services.exploration.event_service import event_service
 from app.services.exploration.locking import lock_exploration_with_vault_claim
 from app.services.exploration.loot_calculator import loot_calculator
+from app.services.map import discovery
 from app.services.user_service import user_service
 from app.services.world_snapshot_service import world_snapshot_service
-from app.utils import world_terrain
+from app.utils import road_routes, world_terrain
 from app.utils.collectibles import collectible_for_location, salvage_ready
 from app.utils.combat import total_combat_power
 from app.utils.dweller_availability import DwellerAction, availability_error
@@ -440,8 +441,6 @@ class ExplorationService:
         origin = await self._vault_origin(db_session, vault_id)
         if origin is None:
             raise ValidationException("Vault has no map placement; cannot dispatch")
-        distance = math.dist(origin, (location.coord_x, location.coord_y))
-        duration = dispatch_travel_hours(distance)
         tier = self._clear_tier(state)
         difficulty: int | None = None
         if purpose == ExplorationPurpose.CLEAR and group is not None and group.get("clearable"):
@@ -456,6 +455,10 @@ class ExplorationService:
         # Snapshot generation commits on row creation; resolve it before staging the storage deduction so supplies,
         # team, and exploration persist in the single departure commit (staging first could strand it).
         snapshot = await world_snapshot_service.get_or_generate(db_session)
+        route, distance = await self._plan_leg(
+            db_session, vault_id, snapshot, origin, (location.coord_x, location.coord_y)
+        )
+        duration = dispatch_travel_hours(distance)
         # One lock order, vault then storage. Settling a return claims the vault and only later takes the
         # storage row while moving loot, so a departure that locked storage first could wait on that return
         # in the opposite order and be aborted by Postgres as a deadlock.
@@ -506,6 +509,7 @@ class ExplorationService:
             snapshot.generator_version,
             exploration.start_time,
         )
+        exploration.route = route
         db_session.add(exploration)
         try:
             await db_session.flush()
@@ -607,7 +611,9 @@ class ExplorationService:
             identifier=exploration.dweller_id,
         )
         target = (location.coord_x, location.coord_y)
-        duration = math.ceil(exploration.elapsed_time_seconds() / 3600) + dispatch_travel_hours(math.dist(turn, target))
+        snapshot = await world_snapshot_service.get_or_generate(db_session)
+        route, distance = await self._plan_leg(db_session, vault_id, snapshot, turn, target)
+        duration = math.ceil(exploration.elapsed_time_seconds() / 3600) + dispatch_travel_hours(distance)
         if duration > 24:
             raise ValidationException(f"{location.name} is too far to reach on this trip")
         exploration.target_location_id = location_id
@@ -616,6 +622,7 @@ class ExplorationService:
         exploration.encounter_snapshot = self._encounter_snapshot([dweller], group, tier, difficulty)
         exploration.duration = duration
         exploration.heading_degrees = world_terrain.heading_to(turn, target)
+        exploration.route = route
         self._append_trail(exploration, turn[0], turn[1], now)
         exploration.trail[-1]["redirect"] = True
         # A run redirected before keeps its one-member team.
@@ -652,6 +659,17 @@ class ExplorationService:
         exploration.heading_degrees = heading_degrees
         self._append_trail(exploration, turn[0], turn[1], now)
         exploration.trail[-1]["redirect"] = True
+
+    async def _plan_leg(
+        self, db_session: AsyncSession, vault_id: UUID, snapshot, start: tuple[float, float], goal: tuple[float, float]
+    ) -> tuple[list[list[float]] | None, float]:
+        """A leg's path over the vault's found roads and its walking-equivalent distance; None walks straight."""
+        explored, tiles = await discovery.vault_explored(db_session, vault_id)
+        planned = road_routes.plan(snapshot, snapshot.roads, explored, tiles, start, goal)
+        if planned is None or len(planned[0]) == 2:
+            return None, math.dist(start, goal)
+        path, distance = planned
+        return road_routes.timed(path, game_config.exploration.dispatch.travel_hours_per_unit), distance
 
     async def _require_clearable(
         self, db_session: AsyncSession, vault_id: UUID, location_id: UUID, state: VaultLocationState, group: dict
@@ -915,9 +933,11 @@ class ExplorationService:
     def _forward_position(self, exploration: Exploration, now: datetime) -> tuple[float, float]:
         """Analytic position along the heading at time *now* (registry space), from the current leg's start."""
         origin, started = self._leg_start(exploration) or (self._origin(exploration), exploration.start_time)
+        t_hours = (now - started).total_seconds() / 3600
+        if exploration.route:
+            return road_routes.position(exploration.route, t_hours)
         heading = math.radians(self._heading(exploration))
         dx, dy = math.sin(heading), -math.cos(heading)
-        t_hours = (now - started).total_seconds() / 3600
         return (origin[0] + dx * self._speed() * t_hours, origin[1] + dy * self._speed() * t_hours)
 
     @staticmethod
@@ -929,10 +949,8 @@ class ExplorationService:
     def _begin_spatial_return(exploration: Exploration, return_started_at: datetime) -> None:
         """Start the physical return leg: retrace the traveled path at the same speed."""
         exploration.aim_home()
-        traveled = math.dist(ExplorationService._origin(exploration), ExplorationService._position(exploration))
-        return_hours = traveled * game_config.exploration.dispatch.travel_hours_per_unit
         exploration.return_started_at = return_started_at
-        exploration.return_completes_at = return_started_at + timedelta(hours=return_hours)
+        exploration.return_completes_at = return_started_at + timedelta(hours=exploration.return_hours())
         exploration.status = ExplorationStatus.RETURNING
 
     async def _advance_forward_to(
@@ -992,6 +1010,9 @@ class ExplorationService:
             return
         target = (location.coord_x, location.coord_y)
         pos = self._position(exploration)
+        if exploration.route:
+            self._advance_route(exploration, now, position_as_of)
+            return
         if math.dist(pos, target) <= world_terrain.ARRIVAL_RADIUS and self._path_clear(snapshot, pos, target):
             self._append_trail(exploration, pos[0], pos[1], now)
             return
@@ -1011,8 +1032,24 @@ class ExplorationService:
         exploration.pos_x, exploration.pos_y = new_x, new_y
         self._append_trail(exploration, new_x, new_y, now)
 
+    def _advance_route(self, exploration: Exploration, now: datetime, position_as_of: datetime) -> None:
+        """Walk a routed leg: the planned path is land-checked, so it never blocks. Corners join the trail."""
+        route = exploration.route or []
+        _, started = self._leg_start(exploration) or (self._origin(exploration), exploration.start_time)
+        before = (position_as_of - started).total_seconds() / 3600
+        after = (now - started).total_seconds() / 3600
+        for x, y, hours in route:
+            if before < hours < after:
+                self._append_trail(exploration, x, y, started + timedelta(hours=hours))
+        exploration.pos_x, exploration.pos_y = road_routes.position(route, after)
+        self._append_trail(exploration, exploration.pos_x, exploration.pos_y, now)
+
     def _advance_return(self, exploration: Exploration, now: datetime) -> None:
         """Move the dweller back along the traveled path at the same speed."""
+        if exploration.route:
+            elapsed = (now - self._return_started_at(exploration)).total_seconds() / 3600
+            exploration.pos_x, exploration.pos_y = road_routes.position(exploration.route, elapsed)
+            return
         origin = self._origin(exploration)
         heading = math.radians(self._heading(exploration))
         dx, dy = math.sin(heading), -math.cos(heading)
@@ -1133,7 +1170,12 @@ class ExplorationService:
                 # A turned run measures movement from its latest turn, which the shift above does not move:
                 # restart the leg where the dweller stands, so time inside the site never counts as walking.
                 if exploration.is_redirected() and exploration.pos_x is not None and exploration.pos_y is not None:
-                    self._append_trail(exploration, exploration.pos_x, exploration.pos_y, now)
+                    here = (exploration.pos_x, exploration.pos_y)
+                    if exploration.route:
+                        exploration.route = road_routes.rest(
+                            exploration.route, road_routes.hours_at(exploration.route, here)
+                        )
+                    self._append_trail(exploration, here[0], here[1], now)
                     exploration.trail[-1]["redirect"] = True
             elif exploration.is_returning():
                 exploration.start_time += paused

@@ -12,7 +12,7 @@ from sqlmodel import Field, SQLModel
 
 from app.core.enums import ExpeditionRunStatus, ExplorationPurpose, ExplorationStatus
 from app.models.base import BaseUUIDModel, TimeStampMixin
-from app.utils import exploration_carry, world_terrain
+from app.utils import exploration_carry, road_routes, world_terrain
 from app.utils.serialize import serialize_naive_utc_datetime
 from app.utils.time import utcnow
 from app.utils.types import UTCDateTime
@@ -52,6 +52,9 @@ class ExplorationBase(SQLModel):
     pos_x: float | None = Field(default=None, description="Authoritative position, registry x")
     pos_y: float | None = Field(default=None, description="Authoritative position, registry y")
     trail: list[dict] = Field(default_factory=list, sa_column=sa.Column(JSONB))
+    # The current leg's planned path over found roads, [[x, y, hours from the leg's start], ...] in registry
+    # space (app.utils.road_routes). NULL walks the straight heading, as every run did before routing.
+    route: list[list[float]] | None = Field(default=None, sa_column=sa.Column(JSONB, nullable=True))
     position_as_of: datetime | None = Field(
         sa_type=UTCDateTime, default=None, description="Last processed movement timestamp"
     )
@@ -221,16 +224,23 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
         return any(step.get("redirect") for step in self.trail)
 
     def aim_home(self) -> None:
-        """Point a redirected run straight at its origin: the return leg retraces along the heading."""
+        """Turn the run for home: a redirected run walks straight back, a routed one retraces its route."""
         origin_x, origin_y, pos_x, pos_y = self.origin_x, self.origin_y, self.pos_x, self.pos_y
-        if (
-            self.is_redirected()
-            and origin_x is not None
-            and origin_y is not None
-            and pos_x is not None
-            and pos_y is not None
-        ):
+        if origin_x is None or origin_y is None or pos_x is None or pos_y is None:
+            return
+        if self.is_redirected():
             self.heading_degrees = world_terrain.heading_to((origin_x, origin_y), (pos_x, pos_y))
+            self.route = None
+        elif self.route:
+            self.route = road_routes.back(self.route, road_routes.hours_at(self.route, (pos_x, pos_y)))
+
+    def return_hours(self) -> float:
+        """How long the walk home takes from where the run stands (call after aim_home)."""
+        from app.core.game_config import game_config
+
+        if self.route:
+            return self.route[-1][2]
+        return self._spatial_traveled() * game_config.exploration.dispatch.travel_hours_per_unit
 
     def start_return(self, *, recalled: bool = False) -> None:
         """Begin the trip home, lasting half the time spent exploring."""
@@ -241,11 +251,7 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
             self.aim_home()
             # Spatial runs retrace the traveled path at the same speed: the return leg lasts as long as the outbound
             # phase, not the old half rule.
-            from app.core.game_config import game_config
-
-            self.return_completes_at = now + timedelta(
-                hours=self._spatial_traveled() * game_config.exploration.dispatch.travel_hours_per_unit
-            )
+            self.return_completes_at = now + timedelta(hours=self.return_hours())
         else:
             self.return_completes_at = now + timedelta(seconds=int(exploring_seconds * RETURN_LEG_FRACTION))
         self.recalled_early = recalled
@@ -272,11 +278,13 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
             return self.total_distance
         origin = (self.origin_x, self.origin_y)
         points = [(float(step["x"]), float(step["y"])) for step in self.trail if "x" in step and "y" in step]
-        if self.is_redirected():
-            # A redirected run doglegs out and walks straight home: measure the path, not the reach.
+        redirected = self.is_redirected()
+        if redirected or self.route:
+            # A redirected run doglegs out and walks straight home; a routed one bends along roads and retraces
+            # them home: measure the path, not the reach.
             walked = sum(itertools.starmap(math.dist, itertools.pairwise([origin, *points])))
             if self.return_started_at is not None and points:
-                walked += math.dist(points[-1], origin)
+                walked += math.dist(points[-1], origin) if redirected else walked
             return max(self.total_distance, round(walked))
         farthest = max(
             (

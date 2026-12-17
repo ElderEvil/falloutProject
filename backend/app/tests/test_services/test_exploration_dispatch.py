@@ -32,11 +32,13 @@ from app.services.game_tick.dwellers_tick import process_explorations
 from app.services.map import bio_registration, reads
 from app.services.notification_service import NotificationService
 from app.services.world_snapshot_service import world_snapshot_service
+from app.utils import road_routes
 from app.utils.encounter import profile_for
 from app.utils.exceptions import ResourceNotFoundException, ValidationException
 from app.utils.place_groups import get_place_group, location_xp_for
 from app.utils.place_loot import loot_table
-from app.utils.time import utcnow
+from app.utils.road_routes import ROAD_TIME
+from app.utils.time import as_utc, utcnow
 
 SPECIAL = ("strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck")
 STRONG_STATS = {**dict.fromkeys(SPECIAL, 10), "level": 30, "health": 100, "max_health": 100, "radiation": 0}
@@ -226,6 +228,50 @@ async def test_dispatch_creates_targeted_run_with_anchor_snapshot(
     await async_session.refresh(state)
     assert state.cleared_at is not None
     assert exploration.location_xp == get_place_group(location.group_key)["xp_reward"]
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_dispatch_follows_a_found_road_there_and_back(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    origin = await exploration_service._vault_origin(async_session, vault.id)
+    assert origin is not None
+    target = (location.coord_x, location.coord_y)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    # One highway from the vault's door to the place's: both ends sit in explored ground, so it is found.
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [{"id": "door-to-door", "kind": "highway", "points": [list(origin), list(target)]}],
+    }
+    await _commit(async_session, snapshot)
+
+    run = await exploration_service.dispatch(async_session, vault.id, [dweller.id], location.id)
+
+    road_hours = math.dist(origin, target) * ROAD_TIME * game_config.exploration.dispatch.travel_hours_per_unit
+    midpoint = ((origin[0] + target[0]) / 2, (origin[1] + target[1]) / 2)
+    assert run.route is not None
+    assert run.route[-1] == pytest.approx([*target, road_hours])
+    assert run.duration == dispatch_travel_hours(math.dist(origin, target) * ROAD_TIME)
+    # Depart a road's length ago, so the walk there ends now and the walk home starts on the real clock.
+    shift = timedelta(hours=road_hours)
+    run.start_time -= shift
+    run.position_as_of -= shift
+    run.trail[0]["t"] = run.start_time.isoformat()
+    await _commit(async_session, run)
+    halfway = await exploration_service.advance(async_session, run.id, now=run.start_time + shift / 2)
+    assert (halfway.pos_x, halfway.pos_y) == pytest.approx(midpoint)
+    run = await exploration_service.advance(async_session, run.id)
+    assert await exploration_service.has_arrived(async_session, run)
+
+    await resolve_dispatch_arrival(async_session, run.id, arrived=True)
+    await async_session.refresh(run)
+    assert run.is_returning()
+    assert run.route[-1] == pytest.approx([*origin, road_hours])
+    assert (run.return_completes_at - run.return_started_at).total_seconds() == pytest.approx(road_hours * 3600)
+    run = await exploration_service.advance(async_session, run.id, now=run.return_started_at + shift / 2)
+    assert (run.pos_x, run.pos_y) == pytest.approx(midpoint)
+    assert run.journey_distance() == round(2 * math.dist(origin, target))
 
 
 async def test_dispatch_rejects_ineligible_target(async_session: AsyncSession, vault: Vault, dweller: Dweller) -> None:
@@ -1192,6 +1238,38 @@ async def test_redirect_turns_a_roam_into_a_dispatch_that_arrives_and_walks_stra
 
 
 @pytest.mark.usefixtures("default_world_snapshot")
+async def test_a_redirect_takes_a_found_road_and_keeps_its_place_on_it_across_a_site_pause(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    location, _ = await _settled(async_session, vault, dweller)
+    origin = await exploration_service._vault_origin(async_session, vault.id)
+    assert origin is not None
+    target = (location.coord_x, location.coord_y)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [{"id": "door-to-door", "kind": "highway", "points": [list(origin), list(target)]}],
+    }
+    await _commit(async_session, snapshot)
+    roam = await _roaming(async_session, vault, dweller, location)
+
+    run = await exploration_service.redirect(async_session, roam.id, location_id=location.id)
+
+    turn = (run.trail[-1]["x"], run.trail[-1]["y"])
+    assert run.route is not None
+    assert [point[:2] for point in run.route] == [pytest.approx(list(turn)), list(origin), list(target), list(target)]
+    planned = list(run.route)
+    turned_at = as_utc(datetime.fromisoformat(run.trail[-1]["t"]))
+    # Into a site and out again an hour later: the walk picks up where it stopped, on the same road.
+    entered = turned_at + timedelta(hours=0.6)
+    await exploration_service.pause_for_encounter(async_session, run, now=entered)
+    exploration_service.resume_from_encounter(run, now=entered + timedelta(hours=1))
+    await _commit(async_session, run)
+    run = await exploration_service.advance(async_session, run.id, now=entered + timedelta(hours=1.1))
+    assert (run.pos_x, run.pos_y) == pytest.approx(road_routes.position(planned, 0.7))
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
 async def test_redirect_refuses_runs_and_targets_a_dispatch_could_not_take(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, dweller_data: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1289,7 +1367,7 @@ async def test_redirect_steers_a_roam_onto_a_new_heading_on_the_same_deadline(
     assert run.target_location_id is None
     assert run.team_id is None
     assert run.trail[-1]["redirect"] is True
-    turned_at = datetime.fromisoformat(run.trail[-1]["t"]).replace(tzinfo=UTC)
+    turned_at = as_utc(datetime.fromisoformat(run.trail[-1]["t"])).replace(tzinfo=UTC)
     run = await exploration_service.advance(async_session, run.id, now=turned_at + timedelta(minutes=30))
     radians = math.radians(heading)
     expected = (turn[0] + math.sin(radians) * speed / 2, turn[1] - math.cos(radians) * speed / 2)

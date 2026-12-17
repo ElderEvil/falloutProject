@@ -304,7 +304,10 @@ function randomMoves(count: number) {
           >Collect loot</Button
         >
       </fieldset>
-      <div class="overflow-auto rounded-md border border-theme-glow bg-surface-sunken p-2">
+      <div
+        class="relative isolate overflow-auto rounded-md border border-theme-glow bg-surface-sunken p-2"
+        v-bind="{ 'data-vault-scene': '' }"
+      >
         <div v-for="(floor, index) in floors" :key="index" class="floor grid min-w-[800px]">
           <section
             v-for="cell in floor"

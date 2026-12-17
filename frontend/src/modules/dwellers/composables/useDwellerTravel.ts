@@ -129,6 +129,17 @@ export function useDwellerTravel(
     leaving: boolean,
     sourceRoom?: DOMRect
   ) {
+    // The walk lives in the grid's stacking context, so modals and the control bar paint over it.
+    const scene = (to ?? door)?.closest<HTMLElement>('[data-vault-scene]')
+    if (!scene) return
+    const sceneOrigin = () => {
+      const box = scene.getBoundingClientRect()
+      return {
+        x: box.left + scene.clientLeft - scene.scrollLeft,
+        y: box.top + scene.clientTop - scene.scrollTop,
+      }
+    }
+    const o = sceneOrigin()
     const shaft = document.querySelector('[data-shaft]')?.getBoundingClientRect()
     const route = travelRoute(
       start,
@@ -154,9 +165,9 @@ export function useDwellerTravel(
     ghost.classList.remove('invisible')
     ghost.classList.add('dweller-avatar')
     Object.assign(ghost.style, {
-      position: 'fixed',
-      left: `${start.left}px`,
-      top: `${start.top}px`,
+      position: 'absolute',
+      left: `${start.left - o.x}px`,
+      top: `${start.top - o.y}px`,
       width: `${start.width}px`,
       height: `${start.height}px`,
       margin: '0',
@@ -167,29 +178,31 @@ export function useDwellerTravel(
       translate: 'none',
     })
     const corridor = document.createElement('div')
-    corridor.className = 'pointer-events-none fixed inset-0 z-[60]'
+    corridor.className = 'pointer-events-none absolute top-0 left-0 z-[15]'
+    corridor.style.width = `${scene.scrollWidth}px`
+    corridor.style.height = `${scene.scrollHeight}px`
     // A static mask leaves a narrow jamb at each crossed wall. Only the portrait moves.
     const walls = [sourceRoom, roomBox(to)].flatMap((box, i) => {
       if (!box) return []
       const next = i ? points.at(-2)! : points[1]
       const x = next.x < box.left ? box.left : box.right
-      return [cutout(x - 1, box.top, x + 1, box.bottom)]
+      return [cutout(x - 1 - o.x, box.top - o.y, x + 1 - o.x, box.bottom - o.y)]
     })
     if (door) {
       const edge = door.getBoundingClientRect()
       walls.push(
         cutout(
-          edge.left - 24,
-          edge.bottom - start.height - 6,
-          edge.right + Math.max(0, (start.width - edge.width) / 2),
-          edge.bottom + 6
+          edge.left - 24 - o.x,
+          edge.bottom - start.height - 6 - o.y,
+          edge.right + Math.max(0, (start.width - edge.width) / 2) - o.x,
+          edge.bottom + 6 - o.y
         )
       )
     }
     if (walls.length)
       corridor.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${walls.join(',')})`
     corridor.append(ghost)
-    document.body.append(corridor)
+    scene.append(corridor)
     const path = import.meta.env.DEV && controls.debug?.value ? drawRoute(points) : null
     const active: Animation[] = []
     function play(node: Element, frames: Keyframe[], ms = duration) {
@@ -267,8 +280,8 @@ export function useDwellerTravel(
         const lamp = document.createElement('span')
         lamp.className =
           'absolute size-2 -translate-x-1/2 rounded-full bg-warning opacity-0 shadow-[0_0_6px_var(--color-warning)]'
-        lamp.style.left = `${cell.left + cell.width / 2}px`
-        lamp.style.top = `${cell.top + 4}px`
+        lamp.style.left = `${cell.left + cell.width / 2 - o.x}px`
+        lamp.style.top = `${cell.top + 4 - o.y}px`
         corridor.append(lamp)
         const on = lift.lamps[i]
         const next = lift.lamps[i + 1]
@@ -284,15 +297,16 @@ export function useDwellerTravel(
         )
       })
     }
-    // The overlay is fixed to the viewport. Follow the anchor so a banner that collapses
-    // or a scroll during the walk moves the whole route with the grid.
+    // The overlay scrolls with the scene. Follow the anchor so rooms that shift inside the
+    // scene (a banner collapsing above the grid) move the whole route with them.
     const anchorEl = to ?? door
     const planned = anchorEl?.getBoundingClientRect()
     let follow = 0
     const track = () => {
       const now = anchorEl?.getBoundingClientRect()
+      const moved = sceneOrigin()
       if (now && planned)
-        corridor.style.translate = `${now.left - planned.left}px ${now.top - planned.top}px`
+        corridor.style.translate = `${now.left - planned.left - moved.x + o.x}px ${now.top - planned.top - moved.y + o.y}px`
       follow = requestAnimationFrame(track)
     }
     track()

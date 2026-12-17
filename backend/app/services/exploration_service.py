@@ -565,8 +565,13 @@ class ExplorationService:
             raise ValidationException("The explorer has already arrived")
         turn = self._position(exploration)
         if location_id is None:
-            return await self._steer(db_session, exploration, turn, heading_degrees, now)
-        return await self._retarget(db_session, exploration, turn, location_id, now)
+            await self._steer(db_session, exploration, turn, heading_degrees, now)
+        else:
+            await self._retarget(db_session, exploration, turn, location_id, now)
+        db_session.add(exploration)
+        await db_session.commit()
+        await db_session.refresh(exploration)
+        return exploration
 
     async def _retarget(
         self,
@@ -575,8 +580,8 @@ class ExplorationService:
         turn: tuple[float, float],
         location_id: UUID,
         now: datetime,
-    ) -> Exploration:
-        """Send a solo explorer from where it stands to a known clearable point; a new leg every time."""
+    ) -> None:
+        """Stage a new leg from where the explorer stands to a known clearable point (caller commits)."""
         if location_id == exploration.target_location_id:
             raise ValidationException("The explorer is already heading there")
         vault_id = exploration.vault_id
@@ -626,10 +631,6 @@ class ExplorationService:
         if team is not None:
             db_session.add(TeamMember(team_id=team.id, dweller_id=dweller.id, slot_number=1, status="assigned"))
             exploration.team_id = team.id
-        db_session.add(exploration)
-        await db_session.commit()
-        await db_session.refresh(exploration)
-        return exploration
 
     async def _steer(
         self,
@@ -638,8 +639,8 @@ class ExplorationService:
         turn: tuple[float, float],
         heading_degrees: float | None,
         now: datetime,
-    ) -> Exploration:
-        """Turn a roam onto a new heading from where the dweller stands; the deadline stays."""
+    ) -> None:
+        """Stage a roam's turn onto a new heading from where the dweller stands; the deadline stays (caller commits)."""
         if exploration.is_dispatch_run():
             raise ValidationException("An explorer bound for a location can only be sent to another location")
         if heading_degrees is None or not 0 <= heading_degrees < 360:
@@ -650,10 +651,6 @@ class ExplorationService:
         exploration.heading_degrees = heading_degrees
         self._append_trail(exploration, turn[0], turn[1], now)
         exploration.trail[-1]["redirect"] = True
-        db_session.add(exploration)
-        await db_session.commit()
-        await db_session.refresh(exploration)
-        return exploration
 
     async def _require_clearable(
         self, db_session: AsyncSession, vault_id: UUID, location_id: UUID, state: VaultLocationState, group: dict

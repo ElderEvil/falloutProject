@@ -263,6 +263,12 @@ Steer a solo explorer under way (issue 1840). Body: exactly one of `{"location_i
   vault.
 - For a location, the deadline becomes the whole hours already spent plus `dispatch_travel_hours` for the new
   leg. A point that would push the run past 24 hours is refused.
+- **Roads:** a leg to a location (dispatch or redirect) follows found roads when that is quicker
+  (`app/utils/road_routes.py`). A road is found once any of its points lies in the vault's explored area;
+  road time is `ROAD_TIME` (0.5x) and the walk to join or leave it (at most `LINK` units, on land) is at
+  today's pace. The planned path is stored on `exploration.route` as `[[x, y, hours], ...]`, its cost drives
+  `dispatch_travel_hours`, and corners the dweller passes join the trail. A leg that keeps the straight line
+  leaves `route` NULL. A routed run goes home back along its route; a site pause re-times what is left of it.
 - **Return rule:** the dweller walks straight home from wherever the run turns back, instead of retracing the
   doglegs. `journey_distance()` measures the walked path for redirected runs.
 

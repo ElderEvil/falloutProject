@@ -42,7 +42,7 @@ import AtlasTerrain from './AtlasTerrain.vue'
 import AtlasRoads from './AtlasRoads.vue'
 import FogLayer from './FogLayer.vue'
 import { registryToTile, ATLAS_TILES } from '../utils/atlasProjection'
-import { computeExploredMask, isExploredTile } from '../utils/fog'
+import { isExploredTile } from '../utils/fog'
 import { useMarkerSelection } from '../composables/useMarkerSelection'
 import { smoothPath } from '../utils/tracePath'
 import { useMapZoomPan, MAX_ZOOM } from '../composables/useMapZoomPan'
@@ -132,24 +132,12 @@ const filtersHideOtherPlaces = computed(() => {
 const gridTiles = computed(() => mapStore.worldSnapshot?.width ?? ATLAS_TILES)
 const homeVault = computed(() => props.locations.find((loc) => loc.type === 'home_vault'))
 
-const exploredMask = computed(() =>
-  computeExploredMask(
-    {
-      home: homeVault.value ?? null,
-      discovered: props.locations.filter(isKnownLocation),
-      trailPoints: props.discoveryRoutes.flatMap((route) => route.points),
-      // Movement trails (every point location-free) interpolate their
-      // segments; legacy discovery hops keep circle-only reveals.
-      travelRoutes: props.discoveryRoutes
-        .filter(
-          (route) =>
-            route.points.length > 0 && route.points.every((point) => point.location_id == null)
-        )
-        .map((route) => route.points),
-    },
-    gridTiles.value
-  )
-)
+// The backend serves the fog with the map; until it arrives, the whole grid stays fogged.
+const exploredMask = computed(() => {
+  const tiles = gridTiles.value
+  const mask = mapStore.explored
+  return mask.length === tiles * tiles ? mask : new Uint8Array(tiles * tiles)
+})
 
 function isExploredCoord(coord: { coord_x: number; coord_y: number }): boolean {
   return isExploredTile(

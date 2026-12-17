@@ -16,6 +16,7 @@ import type {
 } from '../models/map'
 import * as mapService from '../services/mapService'
 import { isKnownLocation } from '../utils/visibility'
+import { decodeExploredMask } from '../utils/fog'
 import { serverIconName } from '@/core/icons/server-icons'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
@@ -30,6 +31,8 @@ export const useMapStore = defineStore('map', () => {
   const vaultMarkers = ref<VaultMarkerRead[]>([])
   const playerVaults = ref<PlayerVaultMarkerRead[]>([])
   const discoveryRoutes = ref<DiscoveryRouteRead[]>([])
+  /** Fog of war, row-major tiles (1 = explored), as the backend serves it with the map. */
+  const explored = ref<Uint8Array>(new Uint8Array(0))
   const expeditionSites = ref<ExpeditionSiteMarkerRead[]>([])
   const combatZone = ref<CombatZoneMarkerRead | null>(null)
   const placeGroups = ref<PlaceGroup[]>([])
@@ -133,6 +136,7 @@ export const useMapStore = defineStore('map', () => {
     vaultMarkers.value = data.vault_markers
     playerVaults.value = data.player_vaults ?? []
     discoveryRoutes.value = data.discovery_routes ?? []
+    explored.value = decodeExploredMask(data.explored ?? '')
     expeditionSites.value = data.expedition_sites ?? []
     combatZone.value = data.combat_zone ?? null
     // Server glyphs are normalised once, here: an unbundled name renders as nothing, and every
@@ -152,6 +156,7 @@ export const useMapStore = defineStore('map', () => {
       vaultMarkers.value = []
       playerVaults.value = []
       discoveryRoutes.value = []
+      explored.value = new Uint8Array(0)
       expeditionSites.value = []
       placeGroups.value = []
       collectibleSets.value = []
@@ -260,6 +265,7 @@ export const useMapStore = defineStore('map', () => {
 
   return {
     locations,
+    explored,
     vaultMarkers,
     playerVaults,
     discoveryRoutes,

@@ -146,13 +146,19 @@ describe('Map Store', () => {
     })
 
     it('clears the previous vault map data when a switch fails part-way', async () => {
-      mapApi.getVaultMap.mockResolvedValueOnce({ ...mockMapResponse, collectible_sets: sets })
+      mapApi.getVaultMap.mockResolvedValueOnce({
+        ...mockMapResponse,
+        collectible_sets: sets,
+        explored: '0110',
+      })
       await store.fetchMap('vault-1')
+      expect(Array.from(store.explored)).toEqual([0, 1, 1, 0])
       mapApi.getVaultMap.mockRejectedValueOnce(new Error('offline'))
       await store.fetchMap('vault-2')
       expect(store.error).toBe('Failed to load map')
       expect(store.locations).toEqual([])
       expect(store.collectibleSets).toEqual([])
+      expect(store.explored).toHaveLength(0)
     })
 
     it('stores the place-group catalog and indexes it by key', async () => {

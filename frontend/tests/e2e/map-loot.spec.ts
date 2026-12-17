@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mockApi, json, staticFile } from './support/api'
-import { standardApi, VAULT } from './support/data'
+import { standardApi, EXPLORED_ALL, VAULT } from './support/data'
 import { seedSessionBeforeLoad } from './support/session'
 
 for (const width of [390, 1440]) {
@@ -94,6 +94,7 @@ for (const width of [390, 1440]) {
             path: '/api/v1/map/vault/vault-1',
             reply: json({
               locations: [home, museum, mill],
+              explored: EXPLORED_ALL,
               vault_markers: [],
               collectible_sets: [cabinet],
             }),

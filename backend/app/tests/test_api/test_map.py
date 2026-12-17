@@ -16,6 +16,7 @@ from app.services.collectible_service import collectible_service
 from app.services.dweller_service import dweller_service
 from app.services.map import bio_registration
 from app.services.world_snapshot_service import world_snapshot_service
+from app.utils.world_terrain import wire_to_tile
 
 
 async def test_get_vault_map_includes_bio_places(
@@ -37,6 +38,16 @@ async def test_get_vault_map_includes_bio_places(
     response = await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)
     assert response.status_code == 200
     data = response.json()
+    # The fog mask ships with the map: explored around the home vault, fogged around unknown places.
+    explored = data["explored"]
+    assert len(explored) == 80 * 80
+
+    def at(loc: dict) -> str:
+        return explored[wire_to_tile(loc["coord_y"], 80) * 80 + wire_to_tile(loc["coord_x"], 80)]
+
+    home = next(loc for loc in data["locations"] if loc["type"] == LocationTypeEnum.HOME_VAULT)
+    assert at(home) == "1"
+    assert set(explored) == {"0", "1"}
     locations_with_dwellers = [loc for loc in data["locations"] if loc["dwellers"]]
     assert len(locations_with_dwellers) >= 1
     first_dwellers = locations_with_dwellers[0]["dwellers"]

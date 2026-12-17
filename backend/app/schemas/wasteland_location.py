@@ -219,6 +219,8 @@ class VaultMapResponse(SQLModel):
     vault_markers: list[VaultMarkerRead]
     player_vaults: list[PlayerVaultMarkerRead] = []
     discovery_routes: list[DiscoveryRouteRead] = []
+    #: Fog of war: row-major tiles of the world grid, "1" explored, "0" not (issue: one mask for map and routing).
+    explored: str = ""
     place_groups: list[PlaceGroupRead] = []
     expedition_sites: list[ExpeditionSiteMarkerRead] = []
     collectible_sets: list[CollectibleSetProgressRead] = []

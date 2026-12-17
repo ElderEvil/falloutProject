@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mockApi, json } from './support/api'
-import { standardApi, VAULT } from './support/data'
+import { standardApi, EXPLORED_ALL, VAULT } from './support/data'
 import { seedSessionBeforeLoad } from './support/session'
 
 test('steer a roaming explorer by tapping open ground', async ({ page }) => {
@@ -46,7 +46,7 @@ test('steer a roaming explorer by tapping open ground', async ({ page }) => {
         },
         {
           path: '/api/v1/map/vault/vault-1',
-          reply: json({ locations: [home], vault_markers: [] }),
+          reply: json({ locations: [home], vault_markers: [], explored: EXPLORED_ALL }),
         },
         { path: '/api/v1/explorations/vault/vault-1', reply: json([roam]) },
         {

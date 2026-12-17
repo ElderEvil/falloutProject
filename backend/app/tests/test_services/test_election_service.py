@@ -5,19 +5,23 @@ from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from app import crud
 from app.core.enums import (
     AgeGroupEnum,
+    CombatZonePartyStatus,
     DwellerStatusEnum,
     GenderEnum,
     NotificationType,
     RarityEnum,
     RoomTypeEnum,
 )
+from app.crud.game_state import game_state_crud
 from app.crud.relationship import relationship_crud
+from app.models.combat_zone import CombatZoneParty
 from app.models.notification import Notification
 from app.models.vault import Vault
 from app.options.petitions import CASE_CAPACITY_WITH_OVERSEER, OVERSEER_AUTHORITY_THRESHOLD
@@ -27,6 +31,7 @@ from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
 from app.services import election_service
 from app.services.election_service import tally
+from app.services.game_loop_service import game_loop_service
 from app.services.notification_service import NotificationService
 from app.services.overseer_service import appoint, recall, seat
 from app.tests.factory.users import create_fake_user
@@ -249,20 +254,34 @@ async def test_a_retried_tick_does_not_vote_twice_until_the_term_ends(async_sess
     assert any("re-elected" in row.message for row in results)
 
 
-async def test_a_failed_announcement_rolls_back_the_seat_and_the_ballot(
+async def test_a_late_write_failure_rolls_back_the_seat_the_ballot_and_the_announcement(
     async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     vault = await _vault(async_session)
     vault_id = vault.id
     await _dweller(async_session, vault, "Ada", charisma=6)
     await _dweller(async_session, vault, "Bea", charisma=4)
+    delivered: list[dict] = []
 
-    async def fail(*_args, **_kwargs):
-        raise RuntimeError("bell down")
+    async def capture(_user_id, payload):
+        delivered.append(payload)
 
-    monkeypatch.setattr(NotificationService, "notify_overseer_elected", fail)
-    with pytest.raises(RuntimeError):
-        await election_service.hold_due_election(async_session, vault_id)
+    monkeypatch.setattr(NotificationService, "_deliver", staticmethod(capture))
+
+    # The real notification service runs its INSERT after the seat and ballot are staged; failing
+    # at the database write is the boundary this test needs, not a stubbed-out announcement.
+    connection = (await async_session.connection()).sync_connection
+
+    def fail_notification_insert(_conn, _cursor, statement, _parameters, _context, _many):
+        if statement.lstrip().lower().startswith("insert into notification"):
+            raise RuntimeError("bell down")
+
+    event.listen(connection, "before_cursor_execute", fail_notification_insert)
+    try:
+        with pytest.raises(RuntimeError):
+            await election_service.hold_due_election(async_session, vault_id)
+    finally:
+        event.remove(connection, "before_cursor_execute", fail_notification_insert)
     await async_session.rollback()
 
     # The rollback expired the instance: refresh it before reading even its id.
@@ -270,6 +289,87 @@ async def test_a_failed_announcement_rolls_back_the_seat_and_the_ballot(
     assert vault.overseer_id is None
     assert vault.overseer_ballot is None
     assert await _results(async_session, vault) == []
+    assert delivered == []
+
+
+async def test_the_election_toast_is_delivered_after_the_commit(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault = await _vault(async_session)
+    await _dweller(async_session, vault, "Ada", charisma=6)
+    await _dweller(async_session, vault, "Bea", charisma=4)
+    delivered: list[dict] = []
+
+    async def capture(_user_id, payload):
+        delivered.append(payload)
+
+    monkeypatch.setattr(NotificationService, "_deliver", staticmethod(capture))
+
+    assert await election_service.hold_due_election(async_session, vault.id) is True
+
+    assert [payload["notification"]["notification_type"] for payload in delivered] == [
+        NotificationType.OVERSEER_ELECTED
+    ]
+    assert "deferred_notification_deliveries" not in async_session.info
+    await async_session.refresh(vault)
+    assert len(await _results(async_session, vault)) == 1
+
+
+async def test_a_deployed_combat_zone_party_is_not_in_the_electorate(async_session: AsyncSession) -> None:
+    vault = await _vault(async_session)
+    ada = await _dweller(async_session, vault, "Ada", charisma=4)
+    await _dweller(async_session, vault, "Bea", charisma=3)
+    champion = await _dweller(async_session, vault, "Champion", charisma=10, status=DwellerStatusEnum.FIGHTING)
+    async_session.add(
+        CombatZoneParty(vault_id=vault.id, dweller_id=champion.id, status=CombatZonePartyStatus.TRAVELING)
+    )
+    await async_session.commit()
+
+    assert await election_service.hold_due_election(async_session, vault.id) is True
+    await async_session.refresh(vault)
+    assert vault.overseer_id == ada.id
+    assert vault.overseer_ballot is not None
+    assert vault.overseer_ballot["voters"] == 2
+
+
+async def test_an_in_vault_fighting_dweller_still_votes(async_session: AsyncSession) -> None:
+    vault = await _vault(async_session)
+    await _dweller(async_session, vault, "Ada", charisma=4)
+    champion = await _dweller(async_session, vault, "Champion", charisma=10, status=DwellerStatusEnum.FIGHTING)
+
+    assert await election_service.hold_due_election(async_session, vault.id) is True
+    await async_session.refresh(vault)
+    assert vault.overseer_id == champion.id
+    assert vault.overseer_ballot is not None
+    assert vault.overseer_ballot["voters"] == 2
+
+
+async def test_resume_moves_the_election_clock_past_the_pause(async_session: AsyncSession) -> None:
+    vault = await _vault(async_session)
+    await _dweller(async_session, vault, "Ada", charisma=6)
+    await _dweller(async_session, vault, "Bea", charisma=4)
+    assert await election_service.hold_due_election(async_session, vault.id) is True
+
+    await async_session.refresh(vault)
+    assert vault.overseer_ballot is not None
+    paused_at = utcnow() - timedelta(hours=4)
+    vault.overseer_ballot = {**vault.overseer_ballot, "held_at": paused_at.isoformat()}
+    state = await game_state_crud.get_or_create(async_session, vault.id)
+    state.is_paused = True
+    state.paused_at = paused_at
+    state.last_tick_time = paused_at
+    async_session.add(vault)
+    async_session.add(state)
+    await async_session.commit()
+
+    await game_loop_service.resume_vault(async_session, vault.id)
+
+    await async_session.refresh(vault)
+    election = election_service.election_state(vault)
+    assert election is not None
+    assert election.next_election_at is not None
+    assert timedelta(hours=23, minutes=59) < election.next_election_at - utcnow() <= timedelta(hours=24)
+    assert await election_service.hold_due_election(async_session, vault.id) is False
 
 
 # --- the seat -----------------------------------------------------------------------------

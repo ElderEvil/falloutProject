@@ -17,10 +17,11 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import AWAY_STATUSES
+from app.core.enums import AWAY_STATUSES, CombatZonePartyStatus
 from app.crud import dweller as dweller_crud
 from app.crud import room as room_crud
 from app.crud import vault as vault_crud
+from app.crud.combat_zone import combat_zone_crud
 from app.crud.relationship import relationship_crud
 from app.models.dweller import Dweller
 from app.models.vault import Vault
@@ -99,14 +100,40 @@ def _due(vault: Vault, now: datetime) -> bool:
     return following is None or now >= following
 
 
+async def shift_election_clock(db_session: AsyncSession, vault_id: UUID, paused_for: timedelta) -> None:
+    """Move a held ballot forward by the paused span, as the other timed subsystems do on resume."""
+    vault = await vault_crud.get(db_session, vault_id)
+    if vault is None or not vault.overseer_ballot:
+        return
+    held_at = datetime.fromisoformat(vault.overseer_ballot["held_at"]) + paused_for
+    vault.overseer_ballot = {**vault.overseer_ballot, "held_at": held_at.isoformat()}
+    db_session.add(vault)
+
+
 async def _has_office(db_session: AsyncSession, vault_id: UUID) -> bool:
     names = await room_crud.get_names_by_vault(db_session, vault_id)
     return any(normalize_room_type(name) == OVERSEERS_OFFICE_ROOM_TYPE for name in names)
 
 
-def _electorate(dwellers: Iterable[Dweller]) -> list[Dweller]:
-    """Living adults inside the vault; dwellers out exploring, questing or raiding cannot vote."""
-    return [dweller for dweller in dwellers if dweller.is_mature and dweller.status not in AWAY_STATUSES]
+def _electorate(dwellers: Iterable[Dweller], deployed: frozenset[UUID] = frozenset()) -> list[Dweller]:
+    """Living adults inside the vault; away dwellers and a deployed Combat Zone party cannot vote.
+
+    Combat Zone reuses ``FIGHTING`` for a dweller that is off-vault, so that dweller is excluded by
+    its party row rather than its status; an in-vault ``FIGHTING`` dweller (an arena fighter) still votes.
+    """
+    return [
+        dweller
+        for dweller in dwellers
+        if dweller.is_mature and dweller.status not in AWAY_STATUSES and dweller.id not in deployed
+    ]
+
+
+async def _deployed_dweller(db_session: AsyncSession, vault_id: UUID) -> frozenset[UUID]:
+    """The dweller a Combat Zone party currently has off-vault, if any (HOME is not deployed)."""
+    party = await combat_zone_crud.get_party_by_vault(db_session, vault_id)
+    if party is None or party.status == CombatZonePartyStatus.HOME:
+        return frozenset()
+    return frozenset({party.dweller_id})
 
 
 async def hold_due_election(db_session: AsyncSession, vault_id: UUID) -> bool:
@@ -131,7 +158,10 @@ async def _hold_election_transaction(db_session: AsyncSession, vault_id: UUID) -
         return False
 
     incumbent = await get_overseer(db_session, vault)
-    electorate = _electorate(await dweller_crud.get_living_with_equipment(db_session, vault_id))
+    electorate = _electorate(
+        await dweller_crud.get_living_with_equipment(db_session, vault_id),
+        await _deployed_dweller(db_session, vault_id),
+    )
     pairs = await relationship_crud.get_by_vault(db_session, vault_id)
     affinity = {frozenset((pair.dweller_1_id, pair.dweller_2_id)): pair.affinity for pair in pairs}
     ballot = tally(electorate, affinity, None if incumbent is None else incumbent.id)
@@ -160,7 +190,7 @@ async def _hold_election_transaction(db_session: AsyncSession, vault_id: UUID) -
         winner_id=None if winner is None else winner.id,
         message=_announcement(winner, incumbent, ballot),
     )
-    await db_session.commit()
+    await NotificationService.commit_and_deliver_transaction(db_session)
     logger.info("Vault %s elected %s with %s voters", vault_id, None if winner is None else winner.id, ballot.voters)
     return True
 

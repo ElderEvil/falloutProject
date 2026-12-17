@@ -74,6 +74,16 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
     return targetVaultId === vaultId && session === authStore.sessionGeneration
   }
 
+  /**
+   * Refresh a loaded board only while its vault is the one the store is currently on.
+   * An event for a cached other vault must not bump the load version and discard the
+   * in-flight read for the vault the pane is actually showing.
+   */
+  function refreshIfCurrent(vaultId: string): void {
+    if (!vaultId || !stillCurrent(vaultId, authStore.sessionGeneration)) return
+    if (boardFor(vaultId)) void fetchBoard(vaultId)
+  }
+
   /** Offer the chair to a dweller dropped into the Office; it is never seated without a yes. */
   function offerSeat(vaultId: string, dwellerId: string, name: string): void {
     if (!vaultId) return
@@ -130,6 +140,7 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
     boardFor,
     boardFailedFor,
     fetchBoard,
+    refreshIfCurrent,
     offerSeat,
     dismissSeatOffer,
     appoint,

@@ -424,6 +424,8 @@ class GameLoopService:
                     if resumed_at > spread_since:
                         incident.last_spread_time += resumed_at - spread_since
                 db_session.add(incident)
+            # The election term is game time too: a paused ballot must not come due on resume.
+            await election_service.shift_election_clock(db_session, vault_id, paused_for)
         game_state = await game_state_crud.resume(db_session, vault_id)
         self.logger.info(f"Vault {vault_id} resumed")
         return game_state

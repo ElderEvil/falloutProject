@@ -1179,7 +1179,8 @@ Overseer's Office exists, then every `ELECTION_TERM_HOURS` (24). The vault tick'
 so a retried or concurrent tick never votes twice.
 
 - **Electorate:** living adults inside the vault. Dwellers who are exploring, questing or raiding neither vote nor
-  stand.
+  stand, and neither does a dweller whose Combat Zone party is off-vault. That exclusion reads the party row, not
+  the reused `FIGHTING` status, so an in-vault arena fighter still votes.
 - **Vote:** each voter backs the other adult with the highest score:
   `effective charisma × ELECTION_CHARISMA_WEIGHT + pair affinity + ELECTION_INCUMBENT_BONUS (incumbent only)`.
   A tied score goes to the higher charisma, then the lower dweller id.
@@ -1187,6 +1188,8 @@ so a retried or concurrent tick never votes twice.
   id. A lone adult wins unopposed. With nobody home, a living incumbent keeps the chair; otherwise it stays
   empty.
 - **Seat:** an elected holder always opens `CASE_CAPACITY_WITH_OVERSEER` cases, skipping the charisma gate.
+- **Time:** the term is game time. Resuming a paused vault shifts the held ballot forward by the paused span,
+  as the other timed subsystems do, so a paused term does not come due early on resume.
 - **Surfacing:** `vault.overseer_ballot` (JSON) keeps the last held time, voter count and the top five
   standings, and the petition board serves them as `election`. Each result sends an `OVERSEER_ELECTED`
-  notification from the winner, which the bell toasts.
+  notification from the winner, delivered after the election commits, which the bell toasts.

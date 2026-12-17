@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.136.0 (2026-12-17)
+
+### Features
+
+* **map:** roaming explorers follow found roads farther on the same deadline ([#1942](https://github.com/ElderEvil/falloutProject/issues/1942)) d7520eb
+
 ## 3.135.0 (2026-12-17)
 
 ### Features

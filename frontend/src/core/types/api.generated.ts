@@ -1700,6 +1700,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorations/route-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Route
+         * @description The way a dispatch (or, with exploration_id, a redirect) to a known place would go, and its hours.
+         */
+        get: operations["preview_route_api_v1_explorations_route_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explorations/vault/{vault_id}": {
         parameters: {
             query?: never;
@@ -9593,6 +9613,8 @@ export interface components {
             trail?: {
                 [key: string]: unknown;
             }[];
+            /** Route */
+            route?: number[][] | null;
             /** Position As Of */
             position_as_of?: string | null;
             /** Paused At */
@@ -9664,6 +9686,8 @@ export interface components {
             pos_x?: number | null;
             /** Pos Y */
             pos_y?: number | null;
+            /** Route */
+            route?: number[][] | null;
         };
         /**
          * ExplorationRedirectRequest
@@ -13001,6 +13025,18 @@ export interface components {
          * @enum {string}
          */
         RoomTypeEnum: "capacity" | "crafting" | "misc." | "production" | "quests" | "theme" | "training" | "arena" | "response";
+        /**
+         * RoutePreview
+         * @description The way a leg to a known place would go: registry [x, y] waypoints and its travel hours.
+         */
+        RoutePreview: {
+            /** Points */
+            points: number[][];
+            /** Hours */
+            hours: number;
+            /** On Road */
+            on_road: boolean;
+        };
         /**
          * SPECIALEnum
          * @enum {string}
@@ -17156,6 +17192,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeadingSuggestion"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_route_api_v1_explorations_route_preview_get: {
+        parameters: {
+            query: {
+                vault_id: string;
+                location_id: string;
+                exploration_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePreview"];
                 };
             };
             /** @description Validation Error */

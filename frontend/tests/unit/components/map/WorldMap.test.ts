@@ -1636,6 +1636,31 @@ describe('WorldMap', () => {
   })
 
   describe('Atlas layer order', () => {
+    it('draws planned and previewed routes under the fog, so unexplored stretches stay hidden', () => {
+      const wrapper = mountMap({
+        explorerTracks: [
+          makeExplorerTrack({
+            plannedRoute: [
+              [10, 10],
+              [40, 10],
+            ],
+          }),
+        ],
+        previewRoute: [
+          [20, 20],
+          [60, 20],
+        ],
+      })
+
+      const lines = wrapper.findAll('.planned-route')
+      expect(lines).toHaveLength(2)
+      expect(lines[1]!.classes()).toContain('preview-route')
+      const order = wrapper
+        .findAll('.planned-routes, .fog-layer-stub')
+        .map((el) => (el.classes().includes('planned-routes') ? 'routes' : 'fog'))
+      expect(order).toEqual(['routes', 'fog'])
+    })
+
     it('draws roads above terrain and below fog and markers', async () => {
       useMapStore().worldSnapshot = {
         world_id: 'atlas',

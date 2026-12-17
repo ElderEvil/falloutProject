@@ -133,6 +133,11 @@ export const standardApi = (options: StandardApiOptions = {}): ApiStub[] => {
       suffix: '/envoy/defence',
       reply: json({ room_name: null, guards: [], total_power: 0 }),
     },
+    // A place's dispatch preview: walk straight, nothing drawn.
+    {
+      path: '/api/v1/explorations/route-preview',
+      reply: json({ points: [], hours: 1, on_road: false }),
+    },
     { path: '/api/v1/notifications/unread-count', reply: json({ count: 0 }) },
     { path: '/api/v1/notifications/', reply: json([]) },
     { prefix: '/api/v1/stream/', reply: sse() },

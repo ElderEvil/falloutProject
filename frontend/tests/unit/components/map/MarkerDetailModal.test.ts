@@ -484,6 +484,16 @@ describe('MarkerDetailModal', () => {
       expect(findButton(team, 'Send Lucy MacLean here')).toBeUndefined()
     })
 
+    it('says how long the dispatch takes and whether it goes by road', async () => {
+      const wrapper = mountActionable({ travel: { hours: 3, on_road: true } })
+      expect(wrapper.text()).toContain('3 h to get there, by road')
+      await wrapper.setProps({ travel: { hours: 5, on_road: false } })
+      expect(wrapper.text()).toContain('5 h to get there')
+      expect(wrapper.text()).not.toContain('by road')
+      await wrapper.setProps({ travel: null })
+      expect(wrapper.text()).not.toContain('to get there')
+    })
+
     it('renders the party slots, dweller list and supply sliders when actionable', () => {
       const wrapper = mountActionable()
       expect(wrapper.text()).toContain('SEND TEAM')

@@ -14,6 +14,7 @@ from uuid import UUID
 from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, NotificationPriority, NotificationType
 from app.crud.exploration import exploration as exploration_crud
 from app.crud.vault import vault as vault_crud
+from app.crud.vault_slot import vault_slot as vault_slot_crud
 from app.crud.world_location import world_location as wl_crud
 from app.schemas.wasteland_location import DiscoveryRoutePoint, DiscoveryRouteRead
 from app.services.map.world_generation import GENERATOR_VERSION, WorldConfig
@@ -22,6 +23,7 @@ from app.services.world_snapshot_service import world_snapshot_service
 from app.utils import world_terrain
 from app.utils.places import WORLD_SCALE
 from app.utils.time import utcnow
+from app.utils.vault_slots import slot_coords
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -296,6 +298,11 @@ async def vault_explored(db_session: AsyncSession, vault_id: UUID) -> tuple[byte
             home = wire
         if is_home or any(ref.get("is_unlocked") for ref in refs.get(state.location_id, [])):
             known.append(wire)
+    if home is None and (slot := await vault_slot_crud.get_by_vault(db_session, vault_id)) is not None:
+        # Before the map first creates the home marker, the vault's own placement is still home ground.
+        slot_x, slot_y = slot_coords(slot.slot_index)
+        home = (round(slot_x * WORLD_SCALE, 1), round(slot_y * WORLD_SCALE, 1))
+        known.append(home)
     tiles = await grid_tiles(db_session)
     routes = await get_discovery_routes(db_session, vault_id)
     return explored_from(tiles, home=home, known=known, routes=routes), tiles

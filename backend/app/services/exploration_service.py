@@ -33,7 +33,7 @@ from app.models.team import Team, TeamMember
 from app.models.world_location import VaultLocationState, WorldLocation
 from app.options.races import can_use_radaway
 from app.schemas.dweller import DwellerUpdate
-from app.schemas.exploration import ExplorationPartyMemberRead, ExplorationProgress
+from app.schemas.exploration import ExplorationPartyMemberRead, ExplorationProgress, RoutePreview
 from app.schemas.exploration_event import ExplorationEvent, RewardsSchema
 from app.services.exploration.coordinator import ERROR_NOT_ACTIVE, exploration_coordinator
 from app.services.exploration.event_generator import event_generator
@@ -671,6 +671,33 @@ class ExplorationService:
         )
         self._append_trail(exploration, turn[0], turn[1], now)
         exploration.trail[-1]["redirect"] = True
+
+    async def preview_route(
+        self, db_session: AsyncSession, vault_id: UUID, location_id: UUID, exploration_id: UUID | None = None
+    ) -> RoutePreview:
+        """How a dispatch from the vault, or a redirect of a run under way, would reach a known place."""
+        if not await crud_world_location.is_location_unlocked(db_session, vault_id, location_id):
+            raise ValidationException("This location is not known to the vault")
+        location = ensure_found(
+            await crud_world_location.get_registry(db_session, location_id), WorldLocation, identifier=location_id
+        )
+        if exploration_id is None:
+            start = await self._vault_origin(db_session, vault_id)
+            if start is None:
+                raise ValidationException("Vault has no map placement; cannot dispatch")
+            snapshot = await world_snapshot_service.get_or_generate(db_session)
+        else:
+            exploration = await crud_exploration.get(db_session, exploration_id)
+            if exploration.vault_id != vault_id:
+                raise ResourceNotFoundException(Exploration, identifier=exploration_id)
+            if not exploration.is_active() or exploration.pos_x is None or exploration.pos_y is None:
+                raise ValidationException("Only an explorer under way can be redirected")
+            start = (exploration.pos_x, exploration.pos_y)
+            snapshot = await self._routing_snapshot(db_session, exploration)
+        goal = (location.coord_x, location.coord_y)
+        route, distance = await self._plan_leg(db_session, vault_id, snapshot, start, goal)
+        points = [[x, y] for x, y, _ in route] if route else [list(start), list(goal)]
+        return RoutePreview(points=points, hours=dispatch_travel_hours(distance), on_road=route is not None)
 
     @staticmethod
     async def _routing_snapshot(db_session: AsyncSession, exploration: Exploration):

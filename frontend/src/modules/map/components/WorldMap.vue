@@ -64,6 +64,8 @@ interface Props {
   expeditionSites?: ExpeditionSiteMarkerRead[]
   combatZone?: CombatZoneMarkerRead | null
   explorerTracks?: ExplorerTrack[]
+  /** A dispatch's planned way to the selected place, in wire units; drawn under the fog. */
+  previewRoute?: [number, number][] | null
   groupColors?: boolean
   fogDisabled?: boolean
   siteTypeFilter?: string | null
@@ -79,6 +81,7 @@ const props = withDefaults(defineProps<Props>(), {
   expeditionSites: () => [],
   combatZone: null,
   explorerTracks: () => [],
+  previewRoute: null,
   groupColors: true,
   fogDisabled: false,
   siteTypeFilter: null,
@@ -229,6 +232,18 @@ const discoveryRouteLines = computed(() =>
         ...route.points.map((point): [number, number] => [point.coord_x, point.coord_y]),
       ])
     )
+)
+
+// Planned road routes of runs under way, plus a dispatch preview. They sit under the fog, so a route
+// only shows where the vault has explored, even when it follows a found road into the unknown.
+const plannedRouteLines = computed(() =>
+  props.explorerTracks
+    .map((track) => track.plannedRoute ?? [])
+    .filter((points) => points.length >= 2)
+    .map((points) => smoothPath(points))
+)
+const previewRouteLine = computed(() =>
+  props.previewRoute && props.previewRoute.length >= 2 ? smoothPath(props.previewRoute) : null
 )
 
 // ── Explorer tracking ────────────────────────────────────────────────────
@@ -708,6 +723,16 @@ function onGroundClick(event: MouseEvent) {
           :zoom="zoom"
         />
 
+        <g class="planned-routes pointer-events-none" fill="none" aria-hidden="true">
+          <path
+            v-for="(line, i) in plannedRouteLines"
+            :key="`planned-${i}`"
+            :d="line"
+            class="planned-route"
+          />
+          <path v-if="previewRouteLine" :d="previewRouteLine" class="planned-route preview-route" />
+        </g>
+
         <!-- Fog of war: derived explored mask over the terrain -->
         <FogLayer v-if="!fogDisabled" :explored="exploredMask" :tiles="gridTiles" />
 
@@ -1148,6 +1173,19 @@ function onGroundClick(event: MouseEvent) {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 2 1.4;
+}
+
+.planned-route {
+  stroke: var(--color-theme-primary);
+  stroke-width: 0.6;
+  opacity: 0.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.preview-route {
+  opacity: 0.9;
+  stroke-dasharray: 1.2 0.8;
 }
 
 .discovery-route-line {

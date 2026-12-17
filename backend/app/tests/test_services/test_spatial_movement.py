@@ -43,7 +43,11 @@ async def _depart(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, *, heading: float | None = 0, slot_index=None
 ):
     idx = await _claim_slot(async_session, vault, slot_index)
-    await world_snapshot_service.get_or_generate(async_session)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    # These tests pin straight-heading movement; a roam that finds a road follows it instead (covered with the
+    # road routes in test_exploration_dispatch.py), so this world has none.
+    snapshot.roads = None
+    await _save(async_session, snapshot)
     exploration = await exploration_service.send_dweller(
         async_session, vault.id, dweller.id, duration=4, heading_degrees=heading
     )

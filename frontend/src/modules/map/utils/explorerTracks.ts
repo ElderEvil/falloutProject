@@ -58,6 +58,10 @@ export function buildExplorerTracks(
         targetLocationId: exploration.target_location_id ?? null,
         lastKnown: position,
         dwellerThumbnailUrl: dwellerThumbnails.get(exploration.dweller_id) ?? null,
+        plannedRoute: (exploration.route ?? []).map(([x = 0, y = 0]): [number, number] => [
+          registryToWire(x),
+          registryToWire(y),
+        ]),
       }
     })
 }

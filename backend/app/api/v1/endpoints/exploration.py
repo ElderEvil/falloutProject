@@ -31,6 +31,7 @@ from app.schemas.exploration import (
     ExplorationSendRequest,
     HeadingSuggestion,
     PendingOverflowRead,
+    RoutePreview,
 )
 from app.schemas.overflow import OverflowActionRequest, OverflowActionResponse
 from app.services.exploration.expedition import expedition_service
@@ -110,6 +111,19 @@ async def suggest_heading(
     await get_user_vault_or_403(vault_id, user, db_session)
     heading = await exploration_service.suggest_heading(db_session, vault_id, duration=duration, seed=seed)
     return HeadingSuggestion(heading_degrees=heading)
+
+
+@router.get("/route-preview", response_model=RoutePreview)
+async def preview_route(
+    vault_id: Annotated[UUID, Query()],
+    location_id: Annotated[UUID, Query()],
+    user: CurrentActiveUser,
+    db_session: DBSession,
+    exploration_id: Annotated[UUID | None, Query()] = None,
+) -> RoutePreview:
+    """The way a dispatch (or, with exploration_id, a redirect) to a known place would go, and its hours."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await exploration_service.preview_route(db_session, vault_id, location_id, exploration_id)
 
 
 @router.get("/vault/{vault_id}", response_model=list[ExplorationReadShort])

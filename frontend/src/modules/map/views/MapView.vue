@@ -7,6 +7,7 @@ import type { AcceptableValue } from 'reka-ui'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useMapStore } from '../stores/map'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
+import type { RoutePreview } from '@/modules/exploration/api/exploration'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '@/modules/vault/stores/vault'
@@ -51,6 +52,7 @@ import type {
   VaultMarkerRead,
 } from '../models/map'
 import { buildExplorerTracks } from '../utils/explorerTracks'
+import { registryToWire } from '../utils/atlasProjection'
 import { bearingDegrees, formatHeading } from '../utils/bearing'
 import { sortDepartureCandidates } from '../utils/departureOrder'
 import { isReadyToClear, lootDestinations } from '../utils/visibility'
@@ -518,6 +520,29 @@ async function handleDispatch(payload: {
   }
 }
 
+// The way a dispatch to the open place would go: drawn on the map (under the fog) and timed in the modal.
+// A place with no dispatch (unknown, or no vault placement) simply has no preview.
+const routePreview = ref<RoutePreview | null>(null)
+watch(
+  () => (showModal.value ? selectedLocation.value?.id : undefined),
+  async (locationId) => {
+    routePreview.value = null
+    const requestedVaultId = vaultId.value
+    if (!locationId || !requestedVaultId) return
+    const preview = await explorationStore
+      .previewRoute(requestedVaultId, locationId)
+      .catch(() => null)
+    if (vaultId.value === requestedVaultId && selectedLocation.value?.id === locationId)
+      routePreview.value = preview
+  }
+)
+const previewRoutePoints = computed(() =>
+  routePreview.value?.points.map(([x = 0, y = 0]): [number, number] => [
+    registryToWire(x),
+    registryToWire(y),
+  ])
+)
+
 // Solo explorers still heading out can be sent to a clearable point (issue 1840), as often as the player likes.
 const roamers = computed(() =>
   explorationStore.explorations
@@ -903,6 +928,7 @@ const hasNoData = computed(
               :expedition-sites="mapStore.expeditionSites"
               :combat-zone="mapStore.combatZone"
               :explorer-tracks="explorerTracks"
+              :preview-route="previewRoutePoints ?? null"
               :group-colors="groupColors"
               :fog-disabled="fogDisabled"
               :site-type-filter="activeSiteType"
@@ -1044,6 +1070,7 @@ const hasNoData = computed(
             :max-radaways="vaultMedicalSupplies.radaways"
             :supplies-loading="isPreparingDispatch"
             :roamers="redirectCandidates"
+            :travel="routePreview"
             @dispatch="handleDispatch"
             @redirect="handleRedirect"
           />

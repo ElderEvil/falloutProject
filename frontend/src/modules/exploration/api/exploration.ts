@@ -10,6 +10,7 @@ export type PendingOverflowRead = components['schemas']['PendingOverflowRead']
 export type OverflowActionResponse = components['schemas']['OverflowActionResponse']
 
 export type ExplorationPartyMember = components['schemas']['ExplorationPartyMemberRead']
+export type RoutePreview = components['schemas']['RoutePreview']
 
 type ExplorationRedirectRequest = components['schemas']['ExplorationRedirectRequest']
 
@@ -52,6 +53,21 @@ export const explorationApi = {
   /** Steer a solo explorer toward a known clearable map point (issue 1840), or a roamer onto a heading. */
   async redirect(explorationId: string, target: RedirectTarget): Promise<ExplorationRead> {
     return apiPost<ExplorationRead>(`/api/v1/explorations/${explorationId}/redirect`, target)
+  },
+
+  /** How a dispatch (or, with explorationId, a redirect) to a known place would go: registry waypoints and hours. */
+  async previewRoute(
+    vaultId: string,
+    locationId: string,
+    explorationId?: string
+  ): Promise<RoutePreview> {
+    return apiGet<RoutePreview>('/api/v1/explorations/route-preview', {
+      params: {
+        vault_id: vaultId,
+        location_id: locationId,
+        ...(explorationId ? { exploration_id: explorationId } : {}),
+      },
+    })
   },
 
   /** Ask the server for an auto departure heading; null when the vault has no map placement. */

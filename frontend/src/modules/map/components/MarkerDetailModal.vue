@@ -39,6 +39,8 @@ interface Props {
   suppliesLoading?: boolean
   /** Explorers out on a free roam, who can be turned toward this point (issue 1840). */
   roamers?: { explorationId: string; name: string }[]
+  /** How long a dispatch from the vault takes, and whether it follows a road; null while unknown. */
+  travel?: { hours: number; on_road: boolean } | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -49,6 +51,7 @@ const props = withDefaults(defineProps<Props>(), {
   maxRadaways: 0,
   suppliesLoading: false,
   roamers: () => [],
+  travel: null,
 })
 
 const emit = defineEmits<{
@@ -680,6 +683,10 @@ function dwellerDisplayName(first: string, last: string | null) {
               {{ minParty }} required
             </span>
           </div>
+          <p v-if="travel" class="flex items-center gap-1.5 text-xs text-theme-primary/65">
+            <Icon :icon="travel.on_road ? 'mdi:road-variant' : 'mdi:walk'" class="h-3.5 w-3.5" />
+            {{ travel.hours }} h to get there{{ travel.on_road ? ', by road' : '' }}
+          </p>
           <PartySlots
             :selected-dwellers="selectedDwellers"
             :selected-count="selectedDwellerIds.length"

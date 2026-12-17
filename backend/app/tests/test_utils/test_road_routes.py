@@ -78,3 +78,29 @@ def test_a_leg_splits_into_what_is_ahead_and_the_way_back() -> None:
     assert home[-1] == pytest.approx([0, 0, 0.45])
     assert [p[:2] for p in home] == [pytest.approx([5, 2]), [0, 2], [0, 0]]
     assert math.isclose(road_routes.position(home, 0.25)[0], 0)
+
+
+def _dense_road(checksum: str, start: tuple[float, float], end: tuple[float, float], step: float = 5) -> dict:
+    count = round(math.dist(start, end) / step)
+    points = [
+        (start[0] + (end[0] - start[0]) * i / count, start[1] + (end[1] - start[1]) * i / count)
+        for i in range(count + 1)
+    ]
+    return _roads(checksum, *points)
+
+
+def test_a_roam_takes_the_farthest_aim_a_found_road_reaches_in_its_walking_time() -> None:
+    roads = _dense_road("east", (10, 52), (90, 52))
+
+    path = road_routes.roam(_world(), roads, ALL_FOUND, TILES, (10, 50), 90, reach=20)
+
+    # Twice the reach costs 2 + 20 + 2 and 1.75x costs 21.5; 1.5x (30 units) fits in 2 + 15 + 2.
+    assert path[0] == (10, 50)
+    assert path[-1] == pytest.approx((40, 50))
+
+
+def test_a_roam_walks_straight_without_a_found_road_along_its_heading() -> None:
+    roads = _dense_road("east", (10, 52), (90, 52))
+
+    assert road_routes.roam(_world(), roads, NONE_FOUND, TILES, (10, 50), 90, reach=20) is None
+    assert road_routes.roam(_world(), roads, ALL_FOUND, TILES, (10, 50), 0, reach=20) is None

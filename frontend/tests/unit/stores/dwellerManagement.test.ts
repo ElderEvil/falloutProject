@@ -451,37 +451,13 @@ describe('overseer seat offer on assignment', () => {
     expect(offer).toEqual({ vaultId: 'vault-1', dwellerId: 'd1', name: 'Nora Vance' })
   })
 
-  it('never offers the chair in Vault 66, which has none', async () => {
+  it.each([
+    ['elects', { election: { voters: 0 } }],
+    ['is governed by an assembly', { assembly: { voters: 0 } }],
+  ])('never offers the chair in a vault that %s', async (_, government) => {
     useRoomStore().rooms = [officeRoom] as never
     vi.mocked(axios.get).mockResolvedValue({
-      data: {
-        capacity: 2,
-        overseer: null,
-        cases: [],
-        assembly: { held_at: null, next_session_at: null, voters: 0, ruling: null, case: null },
-      },
-    })
-
-    const offer = await assignInto(officeRoom, {
-      id: 'd1',
-      first_name: 'Nora',
-      last_name: 'Vance',
-      age_group: 'adult',
-      room_id: 'office-1',
-    })
-
-    expect(offer).toBeNull()
-  })
-
-  it('never offers the chair in a vault whose residents elect the Overseer', async () => {
-    useRoomStore().rooms = [officeRoom] as never
-    vi.mocked(axios.get).mockResolvedValue({
-      data: {
-        capacity: 1,
-        overseer: null,
-        cases: [],
-        election: { held_at: null, next_election_at: null, voters: 0, tally: [] },
-      },
+      data: { capacity: 2, overseer: null, cases: [], ...government },
     })
 
     const offer = await assignInto(officeRoom, {

@@ -22,15 +22,12 @@ class OverseerAppointRequest(SQLModel):
 
 
 class ElectionTallyRead(SQLModel):
-    """One candidate's count in the last election."""
-
-    dweller_id: UUID
     name: str
     votes: int
 
 
 class OverseerElectionRead(SQLModel):
-    """Vault 99's election clock and last result; both times are null until the Office stands."""
+    """Vault 99's election clock and last result; null times mean no vote yet."""
 
     held_at: OptionalUTCDateTimeJSON = None
     next_election_at: OptionalUTCDateTimeJSON = None
@@ -39,15 +36,13 @@ class OverseerElectionRead(SQLModel):
 
 
 class AssemblySessionRead(SQLModel):
-    """Vault 66's last assembly session; times stay null until the first petition is ruled."""
+    """Vault 66's last assembly session; null times mean no session yet."""
 
     held_at: OptionalUTCDateTimeJSON = None
     next_session_at: OptionalUTCDateTimeJSON = None
     voters: int = 0
     ruling: str | None = None
-    #: The two parties, e.g. "Ada Vance and Bea Cole".
-    case: str | None = None
+    case: str | None = None  # "Ada Vance and Bea Cole"
     separate: int = 0
     reconcile: int = 0
-    #: The vote was to reconcile, but the vault could not pay, so the pair was separated.
-    unaffordable: bool = False
+    unaffordable: bool = False  # voted to reconcile, but the vault could not pay

@@ -41,10 +41,8 @@ class PetitionBoardRead(SQLModel):
     souring_decays_affinity: bool
     overseer: OverseerRead | None
     cases: list[PetitionCaseRead]
-    #: Set only in Vault 99, where the residents elect the Overseer and the player cannot seat one.
-    election: OverseerElectionRead | None = None
-    #: Set only in Vault 66: no Overseer, and the residents' assembly rules the worst case each day.
-    assembly: AssemblySessionRead | None = None
+    election: OverseerElectionRead | None = None  # Vault 99 only
+    assembly: AssemblySessionRead | None = None  # Vault 66 only
 
 
 class PetitionRuleRequest(SQLModel):

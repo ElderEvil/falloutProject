@@ -1,6 +1,7 @@
 """Catalog of opt-in scenario starts for newly created vaults."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -37,10 +38,8 @@ class VaultScenario:
     ration_divisor: int = 1
     food_water_multiplier: float = 1.0
     variety: bool = False
-    #: Vault 99: dwellers elect the Overseer; the player cannot appoint or recall.
-    elected_overseer: bool = False
-    #: Vault 66: no Overseer; a residents' assembly votes on the worst petition each day.
-    assembly: bool = False
+    #: Who holds the Overseer's seat instead of the player: an election (99) or an assembly (66).
+    government: Literal["elected", "assembly"] | None = None
 
 
 SHORT_RATIONS_SCENARIO = "vault_67_short_rations"
@@ -71,7 +70,7 @@ VAULT_SCENARIOS = (
             "residents' assembly meets at most once a day and votes to separate or reconcile the "
             "worst petition on the board. You still rule the others. Friendships decide the vote."
         ),
-        assembly=True,
+        government="assembly",
     ),
     VaultScenario(
         number=67,
@@ -115,7 +114,7 @@ VAULT_SCENARIOS = (
             "Overseer's Office stands, and you cannot appoint or recall them. Charisma and "
             "friendships decide the vote. The elected Overseer always opens a second petition case."
         ),
-        elected_overseer=True,
+        government="elected",
     ),
 )
 
@@ -127,15 +126,10 @@ class VaultScenarioService:
     def get(self, key: str | None) -> VaultScenario | None:
         return next((scenario for scenario in VAULT_SCENARIOS if scenario.key == key), None) if key else None
 
-    def elects_overseer(self, vault: Vault) -> bool:
-        """Whether this vault's residents, not the player, choose the Overseer."""
+    def government(self, vault: Vault) -> str | None:
+        """``elected`` (Vault 99) or ``assembly`` (Vault 66) when the residents, not the player, govern."""
         scenario = self.get(vault.scenario_key)
-        return scenario is not None and scenario.elected_overseer
-
-    def assembly_governs(self, vault: Vault) -> bool:
-        """Whether this vault has no Overseer and its residents' assembly rules petitions."""
-        scenario = self.get(vault.scenario_key)
-        return scenario is not None and scenario.assembly
+        return None if scenario is None else scenario.government
 
     def resolve(self, key: str | None, number: int) -> VaultScenario | None:
         if key is None:

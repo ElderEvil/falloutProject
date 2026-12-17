@@ -46,7 +46,6 @@ const board = computed(() => boardStore.boardFor(ctx.vaultId.value))
 // A failed read leaves no board, so the seat stays hidden until the read is retried.
 const boardFailed = computed(() => boardStore.boardFailedFor(ctx.vaultId.value))
 const isOverseer = computed(() => board.value?.overseer?.dweller_id === dweller.value.id)
-// Vault 99's residents elect the holder, so the player has no recall to offer.
 const canRecall = computed(() => isOverseer.value && !selfGoverned(board.value))
 
 watch(

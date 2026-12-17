@@ -4,11 +4,8 @@ Revision ID: f6a7b8c9d0e4
 Revises: e5f6a7b8c9d3
 Create Date: 2026-12-17 18:00:00.000000
 
-Vault 99 elects its Overseer every 24 hours and Vault 66's assembly votes on a petition at most
-once a day. ``vault.overseer_ballot`` keeps the last vote of either kind (when it was held and the
-tally). It is NULL for every existing vault, which is correct: none of them runs these scenarios,
-so there is nothing to backfill. Results send OVERSEER_ELECTED and ASSEMBLY_RULED notifications;
-autogenerate does not see enum values, so the labels are added by hand.
+Vaults 99 and 66 keep their last vote in ``vault.overseer_ballot``. NULL is correct for every existing vault
+(none runs these scenarios), so there is no backfill. Enum labels are added by hand.
 """
 
 from collections.abc import Sequence

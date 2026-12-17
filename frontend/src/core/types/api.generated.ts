@@ -6347,7 +6347,7 @@ export interface components {
         };
         /**
          * AssemblySessionRead
-         * @description Vault 66's last assembly session; times stay null until the first petition is ruled.
+         * @description Vault 66's last assembly session; null times mean no session yet.
          */
         AssemblySessionRead: {
             /** Held At */
@@ -8987,16 +8987,8 @@ export interface components {
              */
             unlocked_places?: components["schemas"]["UnlockedPlace"][];
         };
-        /**
-         * ElectionTallyRead
-         * @description One candidate's count in the last election.
-         */
+        /** ElectionTallyRead */
         ElectionTallyRead: {
-            /**
-             * Dweller Id
-             * Format: uuid
-             */
-            dweller_id: string;
             /** Name */
             name: string;
             /** Votes */
@@ -11388,7 +11380,7 @@ export interface components {
         };
         /**
          * OverseerElectionRead
-         * @description Vault 99's election clock and last result; both times are null until the Office stands.
+         * @description Vault 99's election clock and last result; null times mean no vote yet.
          */
         OverseerElectionRead: {
             /** Held At */

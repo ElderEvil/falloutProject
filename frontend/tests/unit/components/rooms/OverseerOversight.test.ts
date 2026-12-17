@@ -111,8 +111,8 @@ describe('OverseerOversight', () => {
           next_election_at: '2026-12-18T06:00:00Z',
           voters: 7,
           tally: [
-            { dweller_id: 'holder', name: 'Nora', votes: 4 },
-            { dweller_id: 'd1', name: 'Alice', votes: 3 },
+            { name: 'Nora', votes: 4 },
+            { name: 'Alice', votes: 3 },
           ],
         },
       })

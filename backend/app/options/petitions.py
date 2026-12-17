@@ -16,11 +16,9 @@ CASE_CAPACITY_BASE = 1
 CASE_CAPACITY_WITH_OVERSEER = 2
 OVERSEER_AUTHORITY_THRESHOLD = 8
 
-#: Vault 99 holds an election this often once the Office stands.
+#: Vaults 99 and 66 vote at most this often; a voter scores a candidate as charisma * weight + affinity (+ bonus).
 ELECTION_TERM_HOURS = 24
-#: A voter's score for a candidate: charisma times this, plus their affinity (-100..100).
 ELECTION_CHARISMA_WEIGHT = 10
-#: Added to the incumbent's score with every voter.
 ELECTION_INCUMBENT_BONUS = 10
 
 PetitionOptionKey = Literal["separate", "reconcile"]

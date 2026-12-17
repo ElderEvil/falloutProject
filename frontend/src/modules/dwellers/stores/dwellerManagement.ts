@@ -167,7 +167,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     // An unread board cannot tell the holder from a newcomer, so ask before offering.
     if (!boardStore.boardFor(vaultId) && !(await boardStore.fetchBoard(vaultId))) return
     const seatedBoard = boardStore.boardFor(vaultId)
-    // Vault 99 elects the holder, and the holder already sits there: either way there is no offer.
+    // No offer in a self-governed vault, nor to the holder already sitting there.
     if (selfGoverned(seatedBoard) || seatedBoard?.overseer?.dweller_id === assigned.id) return
     const name = `${assigned.first_name} ${assigned.last_name ?? ''}`.trim()
     boardStore.offerSeat(vaultId, assigned.id, name)

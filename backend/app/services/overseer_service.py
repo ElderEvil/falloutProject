@@ -1,8 +1,7 @@
 """The Overseer: one seat per vault, a capacity buff to the petition loop.
 
 The chair can stay empty — petitions still run at base capacity. A dead holder is vacancy on
-read, so there is no sweep to run. In Vault 99 the residents elect the holder
-(``election_service``): the player cannot appoint or recall, and the seat skips the charisma gate.
+read, so there is no sweep to run. Vaults 99 and 66 govern themselves (``election_service``).
 """
 
 from uuid import UUID
@@ -34,25 +33,25 @@ def case_capacity(charisma: int) -> int:
 
 
 async def seat(db_session: AsyncSession, vault: Vault) -> tuple[Dweller | None, int]:
-    """The seated Overseer and the cases the board opens; an elected holder skips the charisma gate."""
-    if vault_scenario_service.assembly_governs(vault):
-        # Vault 66 has no chair; the assembly's shared authority opens the second case.
-        return None, CASE_CAPACITY_WITH_OVERSEER
+    """The seated Overseer and the cases the board opens; self-governed vaults skip the charisma gate."""
+    government = vault_scenario_service.government(vault)
+    if government == "assembly":
+        return None, CASE_CAPACITY_WITH_OVERSEER  # Vault 66 has no chair; the assembly's authority opens it
     overseer = await get_overseer(db_session, vault)
     if overseer is None:
         return None, CASE_CAPACITY_BASE
-    if vault_scenario_service.elects_overseer(vault):
-        return overseer, CASE_CAPACITY_WITH_OVERSEER
-    return overseer, case_capacity(authority(overseer))
+    return overseer, CASE_CAPACITY_WITH_OVERSEER if government else case_capacity(authority(overseer))
+
+
+_REFUSALS = {
+    "elected": "The residents elect this vault's Overseer. Wait for the next election.",
+    "assembly": "This vault is governed collectively. It has no Overseer to appoint.",
+}
 
 
 def _refuse_when_elected(vault: Vault) -> None:
-    if vault_scenario_service.elects_overseer(vault):
-        msg = "The residents elect this vault's Overseer. Wait for the next election."
-        raise ValidationException(detail=msg)
-    if vault_scenario_service.assembly_governs(vault):
-        msg = "This vault is governed collectively. It has no Overseer to appoint."
-        raise ValidationException(detail=msg)
+    if government := vault_scenario_service.government(vault):
+        raise ValidationException(detail=_REFUSALS[government])
 
 
 async def get_overseer(db_session: AsyncSession, vault: Vault) -> Dweller | None:

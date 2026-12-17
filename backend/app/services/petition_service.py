@@ -225,10 +225,7 @@ class PetitionService:
     async def rule(
         db_session: AsyncSession, vault_id: UUID, relationship_id: UUID, option_key: str, *, commit: bool = True
     ) -> PetitionRuling:
-        """Apply one option to an open case; a pair outside the board is refused with a conflict.
-
-        ``commit=False`` stages the ruling for a caller that owns the transaction (Vault 66's assembly).
-        """
+        """Apply one option to an open case; a pair outside the board is refused with a conflict."""
         option = OPTIONS_BY_KEY.get(option_key)
         if option is None:
             msg = f"Unknown petition option: {option_key}"
@@ -281,10 +278,7 @@ class PetitionService:
         pair.last_ruled_at = utcnow()
         pair.last_ruling = option.key
         db_session.add(pair)
-        if commit:
-            await db_session.commit()
-        else:
-            await db_session.flush()
+        await (db_session.commit() if commit else db_session.flush())
 
         logger.info("Petition ruled %s for relationship %s in vault %s", option.key, pair.id, vault_id)
         return PetitionRuling(

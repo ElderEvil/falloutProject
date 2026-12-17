@@ -275,13 +275,13 @@ class GameLoopService:
             # reports it; commit so the best-effort sampler below cannot undo that.
             await db_session.commit()
 
-        # Vault 99 only; commits on its own under the vault row lock, so a retried tick never re-votes.
+        # Vaults 99 and 66; commits on its own under the vault row lock, so a retried tick never re-votes.
         try:
             with tick_phase("election"):
                 results["updates"]["election"] = await election_service.hold_due_vote(db_session, vault_id)
         except SQLAlchemyError:
             await recover_session(db_session)
-            self.logger.exception("Overseer election failed for vault %s", vault_id)
+            self.logger.exception("Vault vote failed for vault %s", vault_id)
             game_state = await self._get_or_create_game_state(db_session, vault_id)
 
         # Best-effort sampling: a vitals failure must never abort the tick or reach its SSE payload.

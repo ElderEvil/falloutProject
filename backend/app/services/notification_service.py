@@ -15,6 +15,7 @@ from app.crud.notification import notification as notification_crud
 from app.crud.room import room as room_crud
 from app.crud.user_profile import profile_crud
 from app.models.notification import Notification, NotificationCreate
+from app.models.vault import Vault
 from app.utils.serialize import serialize_utc_datetime
 
 logger = logging.getLogger(__name__)
@@ -697,51 +698,21 @@ class NotificationService:
         )
 
     @staticmethod
-    async def notify_assembly_ruled(
-        db: AsyncSession,
-        user_id: UUID,
-        vault_id: UUID,
-        *,
-        requester_id: UUID,
-        message: str,
-        commit: bool = False,
+    async def notify_vote(
+        db: AsyncSession, vault: Vault, kind: NotificationType, *, from_dweller_id: UUID | None, message: str
     ):
-        """Announce Vault 66's ruling from the petitioner; staged inside the assembly's transaction."""
+        """Announce a Vault 99 election or a Vault 66 assembly ruling; staged inside the vote's transaction."""
         return await NotificationService.create_and_send(
             db,
-            user_id=user_id,
-            vault_id=vault_id,
-            notification_type=NotificationType.ASSEMBLY_RULED,
+            user_id=vault.user_id,
+            vault_id=vault.id,
+            notification_type=kind,
             priority=NotificationPriority.NORMAL,
-            title="Assembly ruling",
+            title="Election results" if kind == NotificationType.OVERSEER_ELECTED else "Assembly ruling",
             message=message,
-            from_dweller_id=requester_id,
-            meta_data={"vault_id": str(vault_id)},
-            commit=commit,
-        )
-
-    @staticmethod
-    async def notify_overseer_elected(
-        db: AsyncSession,
-        user_id: UUID,
-        vault_id: UUID,
-        *,
-        winner_id: UUID | None,
-        message: str,
-        commit: bool = False,
-    ):
-        """Announce Vault 99's result from the winner; staged inside the election's transaction."""
-        return await NotificationService.create_and_send(
-            db,
-            user_id=user_id,
-            vault_id=vault_id,
-            notification_type=NotificationType.OVERSEER_ELECTED,
-            priority=NotificationPriority.NORMAL,
-            title="Election results",
-            message=message,
-            from_dweller_id=winner_id,
-            meta_data={"vault_id": str(vault_id)},
-            commit=commit,
+            from_dweller_id=from_dweller_id,
+            meta_data={"vault_id": str(vault.id)},
+            commit=False,
         )
 
     @staticmethod

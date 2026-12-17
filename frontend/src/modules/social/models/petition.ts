@@ -1,4 +1,5 @@
 import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
+import type { components } from '@/core/types/api.generated'
 import type { RelationshipType, TensionTier } from './relationship'
 
 /** The two rulings the backend catalog offers. */
@@ -30,34 +31,9 @@ export interface Overseer {
   authority: number
 }
 
-/** One candidate's count in Vault 99's last election. */
-export interface ElectionTally {
-  dweller_id: string
-  name: string
-  votes: number
-}
-
-/** Vault 99's election clock and last result; both times stay null until the Office stands. */
-export interface OverseerElection {
-  held_at: string | null
-  next_election_at: string | null
-  voters: number
-  tally: ElectionTally[]
-}
-
-/** Vault 66's last assembly session; times stay null until the first petition is ruled. */
-export interface AssemblySession {
-  held_at: string | null
-  next_session_at: string | null
-  voters: number
-  ruling: PetitionOptionKey | null
-  /** The two parties, e.g. `Ada Vance and Bea Cole`. */
-  case: string | null
-  separate: number
-  reconcile: number
-  /** The vote was to reconcile, but the vault could not pay, so the pair was separated. */
-  unaffordable: boolean
-}
+/** Vault 99's election and Vault 66's assembly session, as the board serves them. */
+export type OverseerElection = components['schemas']['OverseerElectionRead']
+export type AssemblySession = components['schemas']['AssemblySessionRead']
 
 /** The board envelope: capacity, the seat, and the cases that fit on it. */
 export interface PetitionBoard {
@@ -68,13 +44,11 @@ export interface PetitionBoard {
   souring_decays_affinity: boolean
   overseer: Overseer | null
   cases: PetitionCase[]
-  /** Set only in Vault 99: the residents elect the Overseer, so the player cannot seat or recall. */
   election?: OverseerElection | null
-  /** Set only in Vault 66: no Overseer; the residents' assembly rules the worst case each day. */
   assembly?: AssemblySession | null
 }
 
-/** Vault 66 and Vault 99 choose their own government, so the player never seats or recalls anyone. */
+/** Vaults 66 and 99 govern themselves, so the player never seats or recalls anyone. */
 export function selfGoverned(board: PetitionBoard | null | undefined): boolean {
   return Boolean(board?.election || board?.assembly)
 }
@@ -126,43 +100,35 @@ export function oversightLabel(board: PetitionBoard): string {
   return `OVERSIGHT · ${board.overseer.name} · ${standing} · ${count}`
 }
 
-/** `Next election in 5h 12m`, or why there is no clock yet. */
-export function electionClockLabel(election: OverseerElection, nowMs: number): string {
-  if (!election.next_election_at) return 'First election once the Overseer’s Office stands'
-  const seconds = computeRemainingSeconds(election.next_election_at, nowMs)
-  return seconds > 0
-    ? `Next election in ${formatDuration(seconds, { omitZeroHours: true })}`
-    : 'Votes are being counted'
-}
-
-/** `Last vote: Ada 4 · Bea 2 · 7 voters`, or null before the first ballot. */
-export function electionTallyLabel(election: OverseerElection): string | null {
-  if (!election.held_at) return null
-  const standings = election.tally.map((row) => `${row.name} ${row.votes}`).join(' · ')
-  const voters = `${election.voters} ${election.voters === 1 ? 'voter' : 'voters'}`
-  return standings ? `Last vote: ${standings} · ${voters}` : `Last vote: ${voters}`
-}
-
-/** `Next assembly in 5h 12m`, or when it will meet. */
-export function assemblyClockLabel(assembly: AssemblySession, nowMs: number): string {
-  const seconds = assembly.next_session_at
-    ? computeRemainingSeconds(assembly.next_session_at, nowMs)
-    : 0
-  return seconds > 0
-    ? `Next assembly in ${formatDuration(seconds, { omitZeroHours: true })}`
-    : 'The assembly meets when a petition is open'
-}
-
-/** `Last session: separated Ada and Bea, 3–2 · 5 voters`, or null before the first ruling. */
-export function assemblyRecordLabel(assembly: AssemblySession): string | null {
-  if (!assembly.held_at || !assembly.case) return null
-  const voters = `${assembly.voters} ${assembly.voters === 1 ? 'voter' : 'voters'}`
-  if (assembly.unaffordable) {
-    return `Last session: voted ${assembly.reconcile}–${assembly.separate} to reconcile ${assembly.case}, but the vault could not pay, so they were separated · ${voters}`
+/** The self-governed header's clock and last-vote lines, or null for an appointed seat. */
+export function governanceLines(
+  board: PetitionBoard,
+  nowMs: number
+): { clock: string; record: string | null } | null {
+  const { election, assembly } = board
+  const vote = election ?? assembly
+  if (!vote) return null
+  const next = election ? election.next_election_at : assembly?.next_session_at
+  const seconds = next ? computeRemainingSeconds(next, nowMs) : 0
+  const wait = formatDuration(seconds, { omitZeroHours: true })
+  const voters = `${vote.voters} ${vote.voters === 1 ? 'voter' : 'voters'}`
+  if (election) {
+    const idle = next
+      ? 'Votes are being counted'
+      : 'First election once the Overseer’s Office stands'
+    const standings = (election.tally ?? []).map((row) => `${row.name} ${row.votes}`)
+    return {
+      clock: `Residents elect the Overseer · ${seconds > 0 ? `Next election in ${wait}` : idle}`,
+      record: election.held_at ? `Last vote: ${[...standings, voters].join(' · ')}` : null,
+    }
   }
-  const [verb, won, lost] =
-    assembly.ruling === 'reconcile'
-      ? ['reconciled', assembly.reconcile, assembly.separate]
-      : ['separated', assembly.separate, assembly.reconcile]
-  return `Last session: ${verb} ${assembly.case}, ${won}–${lost} · ${voters}`
+  const { case: parties, ruling, reconcile, separate, unaffordable } = assembly!
+  const [won, lost] = ruling === 'reconcile' ? [reconcile, separate] : [separate, reconcile]
+  const outcome = unaffordable
+    ? `separated ${parties}, the vault could not pay to reconcile, ${reconcile}–${separate}`
+    : `${ruling === 'reconcile' ? 'reconciled' : 'separated'} ${parties}, ${won}–${lost}`
+  return {
+    clock: `Residents rule by assembly · ${seconds > 0 ? `Next assembly in ${wait}` : 'The assembly meets when a petition is open'}`,
+    record: parties ? `Last session: ${outcome} · ${voters}` : null,
+  }
 }

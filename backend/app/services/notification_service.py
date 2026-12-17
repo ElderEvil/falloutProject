@@ -697,6 +697,30 @@ class NotificationService:
         )
 
     @staticmethod
+    async def notify_assembly_ruled(
+        db: AsyncSession,
+        user_id: UUID,
+        vault_id: UUID,
+        *,
+        requester_id: UUID,
+        message: str,
+        commit: bool = False,
+    ):
+        """Announce Vault 66's ruling from the petitioner; staged inside the assembly's transaction."""
+        return await NotificationService.create_and_send(
+            db,
+            user_id=user_id,
+            vault_id=vault_id,
+            notification_type=NotificationType.ASSEMBLY_RULED,
+            priority=NotificationPriority.NORMAL,
+            title="Assembly ruling",
+            message=message,
+            from_dweller_id=requester_id,
+            meta_data={"vault_id": str(vault_id)},
+            commit=commit,
+        )
+
+    @staticmethod
     async def notify_overseer_elected(
         db: AsyncSession,
         user_id: UUID,

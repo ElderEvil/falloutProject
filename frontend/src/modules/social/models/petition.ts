@@ -45,6 +45,20 @@ export interface OverseerElection {
   tally: ElectionTally[]
 }
 
+/** Vault 66's last assembly session; times stay null until the first petition is ruled. */
+export interface AssemblySession {
+  held_at: string | null
+  next_session_at: string | null
+  voters: number
+  ruling: PetitionOptionKey | null
+  /** The two parties, e.g. `Ada Vance and Bea Cole`. */
+  case: string | null
+  separate: number
+  reconcile: number
+  /** The vote was to reconcile, but the vault could not pay, so the pair was separated. */
+  unaffordable: boolean
+}
+
 /** The board envelope: capacity, the seat, and the cases that fit on it. */
 export interface PetitionBoard {
   capacity: number
@@ -56,6 +70,13 @@ export interface PetitionBoard {
   cases: PetitionCase[]
   /** Set only in Vault 99: the residents elect the Overseer, so the player cannot seat or recall. */
   election?: OverseerElection | null
+  /** Set only in Vault 66: no Overseer; the residents' assembly rules the worst case each day. */
+  assembly?: AssemblySession | null
+}
+
+/** Vault 66 and Vault 99 choose their own government, so the player never seats or recalls anyone. */
+export function selfGoverned(board: PetitionBoard | null | undefined): boolean {
+  return Boolean(board?.election || board?.assembly)
 }
 
 export interface PetitionRuling {
@@ -99,6 +120,7 @@ export function neglectLabel(
 /** The oversight line: `OVERSIGHT · vacant · 1 case` or `… · NAME · authority 9 · 2 cases`. */
 export function oversightLabel(board: PetitionBoard): string {
   const count = caseCountLabel(board.capacity)
+  if (board.assembly) return `OVERSIGHT · assembly · ${count}`
   if (!board.overseer) return `OVERSIGHT · vacant · ${count}`
   const standing = board.election ? 'elected' : `authority ${board.overseer.authority}`
   return `OVERSIGHT · ${board.overseer.name} · ${standing} · ${count}`
@@ -119,4 +141,28 @@ export function electionTallyLabel(election: OverseerElection): string | null {
   const standings = election.tally.map((row) => `${row.name} ${row.votes}`).join(' · ')
   const voters = `${election.voters} ${election.voters === 1 ? 'voter' : 'voters'}`
   return standings ? `Last vote: ${standings} · ${voters}` : `Last vote: ${voters}`
+}
+
+/** `Next assembly in 5h 12m`, or when it will meet. */
+export function assemblyClockLabel(assembly: AssemblySession, nowMs: number): string {
+  const seconds = assembly.next_session_at
+    ? computeRemainingSeconds(assembly.next_session_at, nowMs)
+    : 0
+  return seconds > 0
+    ? `Next assembly in ${formatDuration(seconds, { omitZeroHours: true })}`
+    : 'The assembly meets when a petition is open'
+}
+
+/** `Last session: separated Ada and Bea, 3–2 · 5 voters`, or null before the first ruling. */
+export function assemblyRecordLabel(assembly: AssemblySession): string | null {
+  if (!assembly.held_at || !assembly.case) return null
+  const voters = `${assembly.voters} ${assembly.voters === 1 ? 'voter' : 'voters'}`
+  if (assembly.unaffordable) {
+    return `Last session: voted ${assembly.reconcile}–${assembly.separate} to reconcile ${assembly.case}, but the vault could not pay, so they were separated · ${voters}`
+  }
+  const [verb, won, lost] =
+    assembly.ruling === 'reconcile'
+      ? ['reconciled', assembly.reconcile, assembly.separate]
+      : ['separated', assembly.separate, assembly.reconcile]
+  return `Last session: ${verb} ${assembly.case}, ${won}–${lost} · ${voters}`
 }

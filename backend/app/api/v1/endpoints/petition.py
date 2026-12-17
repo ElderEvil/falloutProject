@@ -60,6 +60,7 @@ async def get_petition_board(
         else OverseerRead(dweller_id=overseer.id, name=overseer.display_name, authority=authority(overseer)),
         cases=[_case_read(case) for case in cases],
         election=election_service.election_state(vault),
+        assembly=election_service.assembly_state(vault),
     )
 
 

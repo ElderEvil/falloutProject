@@ -30,16 +30,18 @@ from app.schemas.room import RoomCreate
 from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
 from app.services import election_service
-from app.services.election_service import tally
+from app.services.election_service import assembly_tally, tally
 from app.services.game_loop_service import game_loop_service
 from app.services.notification_service import NotificationService
 from app.services.overseer_service import appoint, recall, seat
+from app.services.petition_service import PetitionCase
 from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import create_fake_vault
 from app.utils.exceptions import ValidationException
 from app.utils.time import utcnow
 
 VAULT_99 = "vault_99_elected_overseer"
+VAULT_66 = "vault_66_assembly"
 
 
 def _voter(charisma: int, uid: int) -> SimpleNamespace:
@@ -51,31 +53,37 @@ def _pair(a: SimpleNamespace, b: SimpleNamespace) -> frozenset[UUID]:
     return frozenset((a.id, b.id))
 
 
-async def _vault(session: AsyncSession, *, elected: bool = True, office: bool = True) -> Vault:
+async def _room(session: AsyncSession, vault: Vault, name: str = "Overseer's Office"):
+    return await crud.room.create(
+        session,
+        RoomCreate(
+            name=name,
+            category=RoomTypeEnum.MISC,
+            ability=None,
+            base_cost=100,
+            incremental_cost=50,
+            t2_upgrade_cost=500,
+            t3_upgrade_cost=1500,
+            capacity=4,
+            output=1,
+            size_min=1,
+            size_max=3,
+            size=3,
+            vault_id=vault.id,
+        ),
+    )
+
+
+async def _vault(
+    session: AsyncSession, *, elected: bool = True, office: bool = True, scenario: str = VAULT_99
+) -> Vault:
     user = await crud.user.create(session, obj_in=UserCreate(**create_fake_user()))
     vault = await crud.vault.create(session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=user.id))
-    vault.scenario_key = VAULT_99 if elected else None
+    vault.scenario_key = scenario if elected else None
     session.add(vault)
     await session.commit()
     if office:
-        await crud.room.create(
-            session,
-            RoomCreate(
-                name="Overseer's Office",
-                category=RoomTypeEnum.MISC,
-                ability=None,
-                base_cost=100,
-                incremental_cost=50,
-                t2_upgrade_cost=500,
-                t3_upgrade_cost=1500,
-                capacity=4,
-                output=1,
-                size_min=1,
-                size_max=3,
-                size=3,
-                vault_id=vault.id,
-            ),
-        )
+        await _room(session, vault)
     return vault
 
 
@@ -107,12 +115,11 @@ async def _dweller(
     return dweller
 
 
-async def _results(session: AsyncSession, vault: Vault) -> list[Notification]:
+async def _results(
+    session: AsyncSession, vault: Vault, kind: NotificationType = NotificationType.OVERSEER_ELECTED
+) -> list[Notification]:
     rows = await session.execute(
-        select(Notification).where(
-            Notification.vault_id == vault.id,
-            Notification.notification_type == NotificationType.OVERSEER_ELECTED,
-        )
+        select(Notification).where(Notification.vault_id == vault.id, Notification.notification_type == kind)
     )
     return list(rows.scalars().all())
 
@@ -186,7 +193,7 @@ async def test_a_standard_vault_never_votes(async_session: AsyncSession) -> None
     vault = await _vault(async_session, elected=False)
     await _dweller(async_session, vault, "Ada")
 
-    assert await election_service.hold_due_election(async_session, vault.id) is False
+    assert await election_service.hold_due_vote(async_session, vault.id) is False
     await async_session.refresh(vault)
     assert vault.overseer_ballot is None
     assert election_service.election_state(vault) is None
@@ -196,7 +203,7 @@ async def test_the_first_vote_waits_for_the_office(async_session: AsyncSession) 
     vault = await _vault(async_session, office=False)
     await _dweller(async_session, vault, "Ada")
 
-    assert await election_service.hold_due_election(async_session, vault.id) is False
+    assert await election_service.hold_due_vote(async_session, vault.id) is False
     await async_session.refresh(vault)
     assert vault.overseer_ballot is None
     state = election_service.election_state(vault)
@@ -213,7 +220,7 @@ async def test_an_election_seats_the_winner_records_the_tally_and_announces_it(a
     await _dweller(async_session, vault, "Scout", charisma=10, status=DwellerStatusEnum.EXPLORING)
     await _dweller(async_session, vault, "Kid", charisma=10, age_group=AgeGroupEnum.CHILD)
 
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
 
     await async_session.refresh(vault)
     assert vault.overseer_id == star.id
@@ -236,9 +243,9 @@ async def test_a_retried_tick_does_not_vote_twice_until_the_term_ends(async_sess
     vault = await _vault(async_session)
     await _dweller(async_session, vault, "Ada", charisma=6)
     await _dweller(async_session, vault, "Bea", charisma=4)
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
 
-    assert await election_service.hold_due_election(async_session, vault.id) is False
+    assert await election_service.hold_due_vote(async_session, vault.id) is False
     assert len(await _results(async_session, vault)) == 1
 
     await async_session.refresh(vault)
@@ -248,7 +255,7 @@ async def test_a_retried_tick_does_not_vote_twice_until_the_term_ends(async_sess
     async_session.add(vault)
     await async_session.commit()
 
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
     results = await _results(async_session, vault)
     assert len(results) == 2
     assert any("re-elected" in row.message for row in results)
@@ -279,7 +286,7 @@ async def test_a_late_write_failure_rolls_back_the_seat_the_ballot_and_the_annou
     event.listen(connection, "before_cursor_execute", fail_notification_insert)
     try:
         with pytest.raises(RuntimeError):
-            await election_service.hold_due_election(async_session, vault_id)
+            await election_service.hold_due_vote(async_session, vault_id)
     finally:
         event.remove(connection, "before_cursor_execute", fail_notification_insert)
     await async_session.rollback()
@@ -305,7 +312,7 @@ async def test_the_election_toast_is_delivered_after_the_commit(
 
     monkeypatch.setattr(NotificationService, "_deliver", staticmethod(capture))
 
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
 
     assert [payload["notification"]["notification_type"] for payload in delivered] == [
         NotificationType.OVERSEER_ELECTED
@@ -325,7 +332,7 @@ async def test_a_deployed_combat_zone_party_is_not_in_the_electorate(async_sessi
     )
     await async_session.commit()
 
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
     await async_session.refresh(vault)
     assert vault.overseer_id == ada.id
     assert vault.overseer_ballot is not None
@@ -337,7 +344,7 @@ async def test_an_in_vault_fighting_dweller_still_votes(async_session: AsyncSess
     await _dweller(async_session, vault, "Ada", charisma=4)
     champion = await _dweller(async_session, vault, "Champion", charisma=10, status=DwellerStatusEnum.FIGHTING)
 
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
     await async_session.refresh(vault)
     assert vault.overseer_id == champion.id
     assert vault.overseer_ballot is not None
@@ -348,7 +355,7 @@ async def test_resume_moves_the_election_clock_past_the_pause(async_session: Asy
     vault = await _vault(async_session)
     await _dweller(async_session, vault, "Ada", charisma=6)
     await _dweller(async_session, vault, "Bea", charisma=4)
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
 
     await async_session.refresh(vault)
     assert vault.overseer_ballot is not None
@@ -369,7 +376,7 @@ async def test_resume_moves_the_election_clock_past_the_pause(async_session: Asy
     assert election is not None
     assert election.next_election_at is not None
     assert timedelta(hours=23, minutes=59) < election.next_election_at - utcnow() <= timedelta(hours=24)
-    assert await election_service.hold_due_election(async_session, vault.id) is False
+    assert await election_service.hold_due_vote(async_session, vault.id) is False
 
 
 # --- the seat -----------------------------------------------------------------------------
@@ -379,7 +386,7 @@ async def test_the_player_cannot_appoint_or_recall_an_elected_overseer(async_ses
     vault = await _vault(async_session)
     holder = await _dweller(async_session, vault, "Ada", charisma=2)
     other = await _dweller(async_session, vault, "Bea", charisma=1)
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
     await async_session.refresh(vault)
     assert vault.overseer_id == holder.id
 
@@ -407,8 +414,150 @@ async def test_a_friendship_wins_the_real_ballot(async_session: AsyncSession) ->
     await relationship_crud.create_with_defaults(async_session, a.id, friend.id, affinity=40)
     await relationship_crud.create_with_defaults(async_session, friend.id, b.id, affinity=40)
 
-    assert await election_service.hold_due_election(async_session, vault.id) is True
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
 
     await async_session.refresh(vault)
     assert vault.overseer_id == friend.id
     assert vault.overseer_id != charmer.id
+
+
+# --- Vault 66: the assembly -----------------------------------------------------------------
+
+
+def _case(requester: SimpleNamespace, subject: SimpleNamespace) -> PetitionCase:
+    return PetitionCase(
+        relationship_id=UUID(int=999),
+        requester_id=requester.id,
+        subject_id=subject.id,
+        tier="rivalry",
+        quote="",
+        options=(),
+        neglected_ticks=0,
+    )
+
+
+def test_goodwill_toward_both_parties_votes_to_reconcile() -> None:
+    req, sub, friend, stranger = _voter(5, 1), _voter(5, 2), _voter(5, 3), _voter(5, 4)
+    affinity = {_pair(req, sub): -40, _pair(friend, req): 30, _pair(friend, sub): 10}
+
+    # The parties count their own feud; the stranger has no goodwill; the friend does.
+    assert assembly_tally([req, sub, friend, stranger], affinity, _case(req, sub)) == (3, 1)
+
+
+def test_goodwill_must_cover_a_grudge_against_one_party() -> None:
+    req, sub, voter = _voter(5, 1), _voter(5, 2), _voter(5, 3)
+
+    assert assembly_tally([voter], {_pair(voter, req): 20, _pair(voter, sub): -20}, _case(req, sub)) == (1, 0)
+    assert assembly_tally([voter], {_pair(voter, req): 20, _pair(voter, sub): -5}, _case(req, sub)) == (0, 1)
+
+
+async def _assembly(session: AsyncSession, *, friends: int, caps: int = 1_000):
+    """Vault 66 with one rivalry in a shared room and ``friends`` residents who like both parties."""
+    vault = await _vault(session, scenario=VAULT_66)
+    vault.bottle_caps = caps
+    session.add(vault)
+    await session.commit()
+    room = await _room(session, vault, "Diner")
+    ada = await _dweller(session, vault, "Ada")
+    bea = await _dweller(session, vault, "Bea")
+    for dweller in (ada, bea):
+        dweller.room_id = room.id
+        session.add(dweller)
+    await session.commit()
+    pair = await relationship_crud.create_with_defaults(session, ada.id, bea.id, affinity=-40)
+    for index in range(friends):
+        friend = await _dweller(session, vault, f"Friend{index}")
+        await relationship_crud.create_with_defaults(session, friend.id, ada.id, affinity=30)
+        await relationship_crud.create_with_defaults(session, friend.id, bea.id, affinity=30)
+    return vault, pair
+
+
+async def test_the_assembly_reconciles_when_the_vault_likes_both_parties(async_session: AsyncSession) -> None:
+    vault, pair = await _assembly(async_session, friends=3)
+
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
+
+    await async_session.refresh(vault)
+    await async_session.refresh(pair)
+    assert pair.last_ruling == "reconcile"
+    assert vault.bottle_caps == 1_000 - 50
+    assert vault.overseer_id is None
+    state = election_service.assembly_state(vault)
+    assert state is not None
+    assert (state.ruling, state.separate, state.reconcile, state.voters) == ("reconcile", 2, 3, 5)
+    assert state.next_session_at is not None
+    [result] = await _results(async_session, vault, NotificationType.ASSEMBLY_RULED)
+    assert "voted 3-2 to reconcile" in result.message
+    # The session is spent: the next tick does not rule again.
+    assert await election_service.hold_due_vote(async_session, vault.id) is False
+
+
+async def test_the_assembly_separates_by_default(async_session: AsyncSession) -> None:
+    vault, pair = await _assembly(async_session, friends=1)
+
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
+
+    await async_session.refresh(pair)
+    await async_session.refresh(vault)
+    assert pair.last_ruling == "separate"
+    assert vault.bottle_caps == 1_000
+    [result] = await _results(async_session, vault, NotificationType.ASSEMBLY_RULED)
+    assert "voted 2-1 to separate" in result.message
+
+
+async def test_a_reconcile_vote_the_vault_cannot_pay_for_separates(async_session: AsyncSession) -> None:
+    vault, pair = await _assembly(async_session, friends=3, caps=10)
+
+    assert await election_service.hold_due_vote(async_session, vault.id) is True
+
+    await async_session.refresh(pair)
+    await async_session.refresh(vault)
+    assert pair.last_ruling == "separate"
+    assert vault.bottle_caps == 10
+    state = election_service.assembly_state(vault)
+    assert state is not None
+    assert state.unaffordable is True
+
+
+async def test_the_assembly_waits_for_a_petition(async_session: AsyncSession) -> None:
+    vault = await _vault(async_session, scenario=VAULT_66)
+    await _dweller(async_session, vault, "Ada")
+
+    assert await election_service.hold_due_vote(async_session, vault.id) is False
+
+    await async_session.refresh(vault)
+    assert vault.overseer_ballot is None
+    assert await _results(async_session, vault, NotificationType.ASSEMBLY_RULED) == []
+
+
+async def test_a_failed_announcement_rolls_back_the_assembly_ruling(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault, pair = await _assembly(async_session, friends=3)
+    vault_id = vault.id
+
+    async def fail(*_args, **_kwargs):
+        raise RuntimeError("bell down")
+
+    monkeypatch.setattr(NotificationService, "notify_assembly_ruled", fail)
+    with pytest.raises(RuntimeError):
+        await election_service.hold_due_vote(async_session, vault_id)
+    await async_session.rollback()
+
+    await async_session.refresh(vault)
+    await async_session.refresh(pair)
+    assert vault.bottle_caps == 1_000
+    assert vault.overseer_ballot is None
+    assert pair.last_ruling is None
+
+
+async def test_vault_66_has_no_seat_to_fill_but_opens_two_cases(async_session: AsyncSession) -> None:
+    vault = await _vault(async_session, scenario=VAULT_66)
+    ada = await _dweller(async_session, vault, "Ada", charisma=10)
+
+    with pytest.raises(ValidationException, match="collectively"):
+        await appoint(async_session, vault, ada.id)
+    with pytest.raises(ValidationException, match="collectively"):
+        await recall(async_session, vault)
+    assert await seat(async_session, vault) == (None, CASE_CAPACITY_WITH_OVERSEER)
+    assert election_service.election_state(vault) is None

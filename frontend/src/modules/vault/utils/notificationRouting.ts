@@ -52,6 +52,7 @@ const NOTIFICATION_SOUNDS = {
   world_event_completed: 'success',
   world_event_started: 'notification',
   overseer_elected: 'notification',
+  assembly_ruled: 'notification',
 } as const satisfies Record<components['schemas']['NotificationType'], SoundKey>
 
 /** Resolve a notification type to its bell cue, falling back to the generic alert. */
@@ -138,6 +139,7 @@ export function getNotificationRoute(notification: NotificationNavigationContext
     case 'radio_new_dweller':
     case 'map_registration_failed':
     case 'overseer_elected':
+    case 'assembly_ruled':
       return dwellerId ? `${vaultPath}/dwellers/${dwellerId}` : `${vaultPath}/dwellers`
     case 'rush_succeeded':
     case 'rush_failed': {

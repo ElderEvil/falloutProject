@@ -36,3 +36,18 @@ class OverseerElectionRead(SQLModel):
     next_election_at: OptionalUTCDateTimeJSON = None
     voters: int = 0
     tally: list[ElectionTallyRead] = []
+
+
+class AssemblySessionRead(SQLModel):
+    """Vault 66's last assembly session; times stay null until the first petition is ruled."""
+
+    held_at: OptionalUTCDateTimeJSON = None
+    next_session_at: OptionalUTCDateTimeJSON = None
+    voters: int = 0
+    ruling: str | None = None
+    #: The two parties, e.g. "Ada Vance and Bea Cole".
+    case: str | None = None
+    separate: int = 0
+    reconcile: int = 0
+    #: The vote was to reconcile, but the vault could not pay, so the pair was separated.
+    unaffordable: bool = False

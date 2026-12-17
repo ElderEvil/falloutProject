@@ -1,11 +1,21 @@
-"""Vault 99: the residents elect the Overseer every term, and the player cannot overrule them.
+"""Self-governed vaults: Vault 99 elects its Overseer, Vault 66's assembly rules a petition.
+
+Both vote at most once every ``ELECTION_TERM_HOURS`` once the Overseer's Office stands, from the
+same electorate, and keep the last vote on ``vault.overseer_ballot``.
+
+**Vault 99.** The residents elect the Overseer every term, and the player cannot overrule them.
 
 The vote is deterministic, so the same vault state always yields the same result. Every present
 adult votes for the other adult they score highest: charisma times ``ELECTION_CHARISMA_WEIGHT``,
 plus their affinity with that candidate, plus ``ELECTION_INCUMBENT_BONUS`` for the sitting
 Overseer. Ties fall to the higher charisma, then the lower id. The most votes take the seat. A tied
 count goes to the incumbent, then to the higher charisma, then to the lower id. A lone adult wins
-unopposed. The last ballot lives on ``vault.overseer_ballot`` so the board can show how it fell.
+unopposed.
+
+**Vault 66.** There is no Overseer. When a petition is open, the assembly votes on the worst one.
+Each voter weighs their affinity with both parties: goodwill above zero votes to reconcile, anything
+else to separate. A tie separates, and so does a reconcile vote the vault cannot pay for. The player
+still rules the other open case.
 """
 
 import logging
@@ -25,11 +35,18 @@ from app.crud.combat_zone import combat_zone_crud
 from app.crud.relationship import relationship_crud
 from app.models.dweller import Dweller
 from app.models.vault import Vault
-from app.options.petitions import ELECTION_CHARISMA_WEIGHT, ELECTION_INCUMBENT_BONUS, ELECTION_TERM_HOURS
-from app.schemas.overseer import ElectionTallyRead, OverseerElectionRead
+from app.options.petitions import (
+    ELECTION_CHARISMA_WEIGHT,
+    ELECTION_INCUMBENT_BONUS,
+    ELECTION_TERM_HOURS,
+    RECONCILE_CAPS,
+    PetitionOptionKey,
+)
+from app.schemas.overseer import AssemblySessionRead, ElectionTallyRead, OverseerElectionRead
 from app.services.dweller_assignment_service import OVERSEERS_OFFICE_ROOM_TYPE
 from app.services.notification_service import NotificationService
 from app.services.overseer_service import authority, get_overseer
+from app.services.petition_service import PetitionCase, petition_service
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.objective_constants import normalize_room_type
 from app.utils.time import utcnow
@@ -73,6 +90,28 @@ def tally(electorate: Sequence[Dweller], affinity: Mapping[frozenset[UUID], int]
     return Ballot(winner=winner, votes=votes, voters=len(electorate))
 
 
+def assembly_tally(
+    electorate: Sequence[Dweller], affinity: Mapping[frozenset[UUID], int], case: PetitionCase
+) -> tuple[int, int]:
+    """(separate, reconcile) votes on one case; pure, no I/O.
+
+    A voter's goodwill is their affinity with the requester plus their affinity with the subject; a
+    party to the case counts only the pair's own (negative) affinity, so both parties vote to separate.
+    """
+    separate = reconcile = 0
+    for voter in electorate:
+        goodwill = sum(
+            affinity.get(frozenset((voter.id, party)), 0)
+            for party in (case.requester_id, case.subject_id)
+            if party != voter.id
+        )
+        if goodwill > 0:
+            reconcile += 1
+        else:
+            separate += 1
+    return separate, reconcile
+
+
 def next_election_at(vault: Vault) -> datetime | None:
     """When the next ballot is due; None before the first one, which waits for the Office."""
     if not vault.overseer_ballot:
@@ -92,6 +131,25 @@ def election_state(vault: Vault) -> OverseerElectionRead | None:
         next_election_at=next_election_at(vault),
         voters=ballot["voters"],
         tally=[ElectionTallyRead.model_validate(row) for row in ballot["tally"]],
+    )
+
+
+def assembly_state(vault: Vault) -> AssemblySessionRead | None:
+    """The board's assembly block, or None outside Vault 66."""
+    if not vault_scenario_service.assembly_governs(vault):
+        return None
+    ballot = vault.overseer_ballot
+    if not ballot:
+        return AssemblySessionRead()
+    return AssemblySessionRead(
+        held_at=datetime.fromisoformat(ballot["held_at"]),
+        next_session_at=next_election_at(vault),
+        voters=ballot["voters"],
+        ruling=ballot["ruling"],
+        case=ballot["case"],
+        separate=ballot["separate"],
+        reconcile=ballot["reconcile"],
+        unaffordable=ballot["unaffordable"],
     )
 
 
@@ -136,18 +194,21 @@ async def _deployed_dweller(db_session: AsyncSession, vault_id: UUID) -> frozens
     return frozenset({party.dweller_id})
 
 
-async def hold_due_election(db_session: AsyncSession, vault_id: UUID) -> bool:
-    """Run the vault's election if one is due; commits on its own and returns whether it ran.
+async def hold_due_vote(db_session: AsyncSession, vault_id: UUID) -> bool:
+    """Run Vault 99's election or Vault 66's assembly if one is due; commits on its own.
 
-    The vault row lock makes this idempotent: a retried or concurrent tick that waited on the lock
-    re-reads the ballot and finds it no longer due.
+    Returns whether a vote ran. The vault row lock makes this idempotent: a retried or concurrent
+    tick that waited on the lock re-reads the ballot and finds it no longer due.
     """
     vault = await vault_crud.get(db_session, vault_id)
-    if not vault_scenario_service.elects_overseer(vault) or not _due(vault, utcnow()):
+    elects = vault_scenario_service.elects_overseer(vault)
+    if not (elects or vault_scenario_service.assembly_governs(vault)) or not _due(vault, utcnow()):
         return False
     if not await _has_office(db_session, vault.id):
         return False
-    return await _hold_election_transaction(db_session, vault.id)
+    if elects:
+        return await _hold_election_transaction(db_session, vault.id)
+    return await _hold_assembly_transaction(db_session, vault.id)
 
 
 async def _hold_election_transaction(db_session: AsyncSession, vault_id: UUID) -> bool:
@@ -207,3 +268,61 @@ def _announcement(winner: Dweller | None, incumbent: Dweller | None, ballot: Bal
     if incumbent is not None and incumbent.id == winner.id:
         return f"{winner.display_name} is re-elected Overseer with {record}."
     return f"{winner.display_name} is elected Overseer with {record}."
+
+
+async def _hold_assembly_transaction(db_session: AsyncSession, vault_id: UUID) -> bool:
+    vault = await vault_crud.get_for_update(db_session, vault_id)
+    now = utcnow()
+    cases = [] if vault is None else await petition_service.get_open_cases(db_session, vault_id, limit=1)
+    if vault is None or not _due(vault, now) or not cases:
+        # Nothing to rule: the clock waits for the next petition instead of spending a session.
+        await db_session.commit()
+        return False
+
+    case = cases[0]
+    living = await dweller_crud.get_living_with_equipment(db_session, vault_id)
+    electorate = _electorate(living, await _deployed_dweller(db_session, vault_id))
+    pairs = await relationship_crud.get_by_vault(db_session, vault_id)
+    affinity = {frozenset((pair.dweller_1_id, pair.dweller_2_id)): pair.affinity for pair in pairs}
+    separate, reconcile = assembly_tally(electorate, affinity, case)
+    wanted: PetitionOptionKey = "reconcile" if reconcile > separate else "separate"
+    unaffordable = wanted == "reconcile" and vault.bottle_caps < RECONCILE_CAPS
+    ruling: PetitionOptionKey = "separate" if unaffordable else wanted
+
+    names = {dweller.id: dweller.display_name for dweller in living}
+    parties = f"{names[case.requester_id]} and {names[case.subject_id]}"
+    await petition_service.rule(db_session, vault_id, case.relationship_id, ruling, commit=False)
+    vault.overseer_ballot = {
+        "kind": "assembly",
+        "held_at": now.isoformat(),
+        "voters": len(electorate),
+        "ruling": ruling,
+        "case": parties,
+        "separate": separate,
+        "reconcile": reconcile,
+        "unaffordable": unaffordable,
+    }
+    db_session.add(vault)
+    await NotificationService.notify_assembly_ruled(
+        db_session,
+        vault.user_id,
+        vault.id,
+        requester_id=case.requester_id,
+        message=_assembly_announcement(parties, ruling, separate, reconcile, unaffordable=unaffordable),
+    )
+    await NotificationService.commit_and_deliver_transaction(db_session)
+    logger.info("Vault %s assembly ruled %s on %s (%s-%s)", vault_id, ruling, case.relationship_id, separate, reconcile)
+    return True
+
+
+def _assembly_announcement(
+    parties: str, ruling: PetitionOptionKey, separate: int, reconcile: int, *, unaffordable: bool
+) -> str:
+    if unaffordable:
+        return (
+            f"The assembly voted {reconcile}-{separate} to reconcile {parties}, but the vault could not "
+            f"pay {RECONCILE_CAPS} caps, so they were separated."
+        )
+    if ruling == "reconcile":
+        return f"The assembly voted {reconcile}-{separate} to reconcile {parties} for {RECONCILE_CAPS} caps."
+    return f"The assembly voted {separate}-{reconcile} to separate {parties}."

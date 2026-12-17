@@ -240,13 +240,19 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
     })
   }
   // Vault 99's vote runs on the server tick; the new Overseer is announced, never bell-only.
-  if (notificationData.notification_type === 'overseer_elected') {
+  if (
+    notificationData.notification_type === 'overseer_elected' ||
+    notificationData.notification_type === 'assembly_ruled'
+  ) {
     // A loaded board would keep showing the old holder and clock until something else refetched it;
     // a cached board for another vault must not supersede the read of the vault in view.
     const boardStore = usePetitionBoardStore()
     if (notificationData.vault_id) boardStore.refreshIfCurrent(notificationData.vault_id)
     toast.info(notificationData.message, 10_000, {
-      label: 'Meet the Overseer',
+      label:
+        notificationData.notification_type === 'assembly_ruled'
+          ? 'See the petitioner'
+          : 'Meet the Overseer',
       run: () => handleNotificationClick(newNotif),
     })
   }

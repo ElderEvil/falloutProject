@@ -9,7 +9,7 @@
     />
     <span class="overseer-label text-xs tracking-[0.12em] text-theme-primary/80">{{ label }}</span>
     <Button
-      v-if="board.overseer && !board.election"
+      v-if="board.overseer && !governed"
       variant="outline"
       size="sm"
       class="overseer-recall ml-auto"
@@ -19,8 +19,8 @@
     >
       Recall
     </Button>
-    <p v-if="board.election" class="election-clock w-full text-xs text-theme-primary/70">
-      Residents elect the Overseer · {{ clock }}
+    <p v-if="clock" class="election-clock w-full text-xs text-theme-primary/70">
+      {{ clock }}
     </p>
     <p v-if="tally" class="election-tally w-full text-xs text-theme-primary/60">
       {{ tally }}
@@ -34,9 +34,12 @@ import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { useNow } from '@/core/composables/useNow'
 import {
+  assemblyClockLabel,
+  assemblyRecordLabel,
   electionClockLabel,
   electionTallyLabel,
   oversightLabel,
+  selfGoverned,
   type PetitionBoard,
 } from '../../models/petition'
 
@@ -45,10 +48,16 @@ const emit = defineEmits<{ (e: 'recall'): void }>()
 
 const label = computed(() => oversightLabel(props.board))
 const now = useNow(30_000)
-const clock = computed(() =>
-  props.board.election ? electionClockLabel(props.board.election, now.value) : null
-)
-const tally = computed(() =>
-  props.board.election ? electionTallyLabel(props.board.election) : null
-)
+const governed = computed(() => selfGoverned(props.board))
+const clock = computed(() => {
+  const { election, assembly } = props.board
+  if (election) return `Residents elect the Overseer · ${electionClockLabel(election, now.value)}`
+  if (assembly) return `Residents rule by assembly · ${assemblyClockLabel(assembly, now.value)}`
+  return null
+})
+const tally = computed(() => {
+  const { election, assembly } = props.board
+  if (election) return electionTallyLabel(election)
+  return assembly ? assemblyRecordLabel(assembly) : null
+})
 </script>

@@ -39,6 +39,8 @@ class VaultScenario:
     variety: bool = False
     #: Vault 99: dwellers elect the Overseer; the player cannot appoint or recall.
     elected_overseer: bool = False
+    #: Vault 66: no Overseer; a residents' assembly votes on the worst petition each day.
+    assembly: bool = False
 
 
 SHORT_RATIONS_SCENARIO = "vault_67_short_rations"
@@ -59,6 +61,17 @@ VAULT_SCENARIOS = (
         multi=True,
         dweller_level=5,
         variety=True,
+    ),
+    VaultScenario(
+        number=66,
+        key="vault_66_assembly",
+        title="Vault 66 — Governed Collectively",
+        description=(
+            "An original experiment. There is no Overseer: once the Overseer's Office stands, a "
+            "residents' assembly meets at most once a day and votes to separate or reconcile the "
+            "worst petition on the board. You still rule the others. Friendships decide the vote."
+        ),
+        assembly=True,
     ),
     VaultScenario(
         number=67,
@@ -118,6 +131,11 @@ class VaultScenarioService:
         """Whether this vault's residents, not the player, choose the Overseer."""
         scenario = self.get(vault.scenario_key)
         return scenario is not None and scenario.elected_overseer
+
+    def assembly_governs(self, vault: Vault) -> bool:
+        """Whether this vault has no Overseer and its residents' assembly rules petitions."""
+        scenario = self.get(vault.scenario_key)
+        return scenario is not None and scenario.assembly
 
     def resolve(self, key: str | None, number: int) -> VaultScenario | None:
         if key is None:

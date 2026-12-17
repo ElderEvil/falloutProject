@@ -7,6 +7,7 @@ import { useToast } from '@/core/composables/useToast'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
+import { selfGoverned } from '@/modules/social/models/petition'
 import DwellerCard from './cards/DwellerCard.vue'
 import DwellerPanel from './DwellerPanel.vue'
 import DwellerStatusBadge from './stats/DwellerStatusBadge.vue'
@@ -46,7 +47,7 @@ const board = computed(() => boardStore.boardFor(ctx.vaultId.value))
 const boardFailed = computed(() => boardStore.boardFailedFor(ctx.vaultId.value))
 const isOverseer = computed(() => board.value?.overseer?.dweller_id === dweller.value.id)
 // Vault 99's residents elect the holder, so the player has no recall to offer.
-const canRecall = computed(() => isOverseer.value && !board.value?.election)
+const canRecall = computed(() => isOverseer.value && !selfGoverned(board.value))
 
 watch(
   [() => ctx.vaultId.value, () => authStore.sessionGeneration],

@@ -35,6 +35,9 @@ def case_capacity(charisma: int) -> int:
 
 async def seat(db_session: AsyncSession, vault: Vault) -> tuple[Dweller | None, int]:
     """The seated Overseer and the cases the board opens; an elected holder skips the charisma gate."""
+    if vault_scenario_service.assembly_governs(vault):
+        # Vault 66 has no chair; the assembly's shared authority opens the second case.
+        return None, CASE_CAPACITY_WITH_OVERSEER
     overseer = await get_overseer(db_session, vault)
     if overseer is None:
         return None, CASE_CAPACITY_BASE
@@ -46,6 +49,9 @@ async def seat(db_session: AsyncSession, vault: Vault) -> tuple[Dweller | None, 
 def _refuse_when_elected(vault: Vault) -> None:
     if vault_scenario_service.elects_overseer(vault):
         msg = "The residents elect this vault's Overseer. Wait for the next election."
+        raise ValidationException(detail=msg)
+    if vault_scenario_service.assembly_governs(vault):
+        msg = "This vault is governed collectively. It has no Overseer to appoint."
         raise ValidationException(detail=msg)
 
 

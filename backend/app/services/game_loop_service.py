@@ -278,7 +278,7 @@ class GameLoopService:
         # Vault 99 only; commits on its own under the vault row lock, so a retried tick never re-votes.
         try:
             with tick_phase("election"):
-                results["updates"]["election"] = await election_service.hold_due_election(db_session, vault_id)
+                results["updates"]["election"] = await election_service.hold_due_vote(db_session, vault_id)
         except SQLAlchemyError:
             await recover_session(db_session)
             self.logger.exception("Overseer election failed for vault %s", vault_id)

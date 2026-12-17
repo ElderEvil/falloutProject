@@ -14,6 +14,7 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { getLineage, type LineageResponse } from '../services/lineageService'
 import { isOverseersOffice } from '@/modules/rooms/models/roomParts'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
+import { selfGoverned } from '@/modules/social/models/petition'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 type AutoAssignResponse = components['schemas']['AutoAssignResponse']
@@ -167,7 +168,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     if (!boardStore.boardFor(vaultId) && !(await boardStore.fetchBoard(vaultId))) return
     const seatedBoard = boardStore.boardFor(vaultId)
     // Vault 99 elects the holder, and the holder already sits there: either way there is no offer.
-    if (seatedBoard?.election || seatedBoard?.overseer?.dweller_id === assigned.id) return
+    if (selfGoverned(seatedBoard) || seatedBoard?.overseer?.dweller_id === assigned.id) return
     const name = `${assigned.first_name} ${assigned.last_name ?? ''}`.trim()
     boardStore.offerSeat(vaultId, assigned.id, name)
   }

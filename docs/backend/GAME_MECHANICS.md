@@ -1170,12 +1170,18 @@ charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_c
 deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
 once the purchase commits.
 
-## Elected Overseer (Vault 99)
+## Self-governed vaults (Vaults 66 and 99)
+
+Two opt-in scenarios take the Overseer's seat away from the player (#1928). Vault 99 elects an Overseer and
+Vault 66 has none at all; in both, `overseer_service.appoint` and `recall` refuse with a 400 and the board opens
+`CASE_CAPACITY_WITH_OVERSEER` cases.
+
+### Elected Overseer (Vault 99)
 
 Vault 99 is an opt-in scenario (`vault_99_elected_overseer`, #1928). Its residents elect the Overseer, and
 `overseer_service.appoint` and `recall` refuse with a 400. The first ballot runs on the first tick after the
 Overseer's Office exists, then every `ELECTION_TERM_HOURS` (24). The vault tick's `election` phase owns the vote:
-`election_service.hold_due_election` locks the vault row, re-checks that the ballot is due and commits on its own,
+`election_service.hold_due_vote` locks the vault row, re-checks that the ballot is due and commits on its own,
 so a retried or concurrent tick never votes twice.
 
 - **Electorate:** living adults inside the vault. Dwellers who are exploring, questing or raiding neither vote nor
@@ -1193,3 +1199,20 @@ so a retried or concurrent tick never votes twice.
 - **Surfacing:** `vault.overseer_ballot` (JSON) keeps the last held time, voter count and the top five
   standings, and the petition board serves them as `election`. Each result sends an `OVERSEER_ELECTED`
   notification from the winner, delivered after the election commits, which the bell toasts.
+
+### Governed collectively (Vault 66)
+
+Vault 66 (`vault_66_assembly`) has no Overseer. The same `election` tick phase and `hold_due_vote` entry hold a
+residents' assembly instead, at most once every `ELECTION_TERM_HOURS`, and only when a petition is open: with no
+case the clock waits instead of spending a session.
+
+- **Electorate:** the same as Vault 99's.
+- **Vote:** the assembly takes the worst case on the board. Each voter's goodwill is their affinity with the
+  requester plus their affinity with the subject; a party counts only the pair's own affinity, so both parties
+  vote to separate. Goodwill above zero votes to reconcile, anything else to separate.
+- **Ruling:** reconcile needs more votes than separate. A tie separates, and so does a reconcile vote the vault
+  cannot pay `RECONCILE_CAPS` for. The ruling goes through `petition_service.rule(commit=False)`, so the ruling,
+  its caps, the stored session and the notification commit together. The player still rules the second case.
+- **Surfacing:** the session is stored on `vault.overseer_ballot` with `kind: "assembly"` and served as the
+  board's `assembly`. Each ruling sends an `ASSEMBLY_RULED` notification from the petitioner, which the bell
+  toasts.

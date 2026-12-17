@@ -2,13 +2,17 @@
 
 Registry space is 0-100, x east / y south; the snapshot stores terrain row-major as
 terrain[y * width + x] in the same orientation (no flip). Frontend fog radii are counted
-in snapshot tiles — use reveal_radius_registry to translate.
+in snapshot tiles — use reveal_radius_registry to translate. The fog mask (explored_mask) is the
+one source for what a vault has explored: the map serves it and routing reads it.
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 from typing import TYPE_CHECKING
+
+from app.utils.places import WORLD_SCALE
 
 if TYPE_CHECKING:
     from typing import Protocol
@@ -20,8 +24,10 @@ if TYPE_CHECKING:
         terrain: list[str]
 
 
-#: Mirrors SITE_REVEAL in frontend/src/modules/map/utils/fog.ts.
+#: Fog reveal radii, in snapshot tiles: around the home vault, a known place, and a trail point.
+HOME_REVEAL_TILES = 8
 SITE_REVEAL_TILES = 7
+TRAIL_REVEAL_TILES = 4
 
 #: Registry-space distance within which a dispatch counts as arrived.
 ARRIVAL_RADIUS = 2.0
@@ -99,3 +105,54 @@ def nearest_land(snapshot: TerrainSnapshot, x: float, y: float) -> tuple[float, 
                 if 0 <= nx < width and 0 <= ny < height and snapshot.terrain[ny * width + nx] != "water":
                     return ((nx + 0.5) * 100 / width, (ny + 0.5) * 100 / height)
     return (x, y)
+
+
+def wire_to_tile(coord: float, tiles: int) -> int:
+    """Wire coordinate (0-160) to the atlas tile whose centre is nearest, clamped to the grid."""
+    return min(tiles - 1, max(0, math.floor(coord / WORLD_SCALE / 100 * tiles)))
+
+
+def explored_mask(
+    *,
+    tiles: int,
+    home: tuple[float, float] | None,
+    known: list[tuple[float, float]],
+    trail_points: list[tuple[float, float]],
+    travel_routes: list[list[tuple[float, float]]],
+) -> bytearray:
+    """Fog of war in wire coordinates, row-major, 1 = explored, derived from discovery state only.
+
+    A tile is explored within reveal range of the home vault, a known place, or a trail point. Movement
+    trails also reveal the segments between consecutive points, so a long catch-up advance cannot leave an
+    unexplored midpoint; legacy discovery hops only reveal their own circles.
+    """
+    mask = bytearray(tiles * tiles)
+
+    def reveal(cx: int, cy: int, radius: int) -> None:
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                x, y = cx + dx, cy + dy
+                if dx * dx + dy * dy <= radius * radius and 0 <= x < tiles and 0 <= y < tiles:
+                    mask[y * tiles + x] = 1
+
+    def reveal_at(point: tuple[float, float], radius: int) -> None:
+        reveal(wire_to_tile(point[0], tiles), wire_to_tile(point[1], tiles), radius)
+
+    if home is not None:
+        reveal_at(home, HOME_REVEAL_TILES)
+    for point in known:
+        reveal_at(point, SITE_REVEAL_TILES)
+    for point in trail_points:
+        reveal_at(point, TRAIL_REVEAL_TILES)
+    for route in travel_routes:
+        for start, end in itertools.pairwise(route):
+            ax, ay = wire_to_tile(start[0], tiles), wire_to_tile(start[1], tiles)
+            bx, by = wire_to_tile(end[0], tiles), wire_to_tile(end[1], tiles)
+            steps = max(1, math.ceil(math.hypot(bx - ax, by - ay)))
+            for i in range(steps + 1):
+                reveal(
+                    math.floor(ax + (bx - ax) * i / steps + 0.5),
+                    math.floor(ay + (by - ay) * i / steps + 0.5),
+                    TRAIL_REVEAL_TILES,
+                )
+    return mask

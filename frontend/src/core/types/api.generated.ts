@@ -13778,6 +13778,11 @@ export interface components {
              */
             discovery_routes: components["schemas"]["DiscoveryRouteRead"][];
             /**
+             * Explored
+             * @default
+             */
+            explored: string;
+            /**
              * Place Groups
              * @default []
              */

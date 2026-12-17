@@ -65,14 +65,16 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
   found once any part of it lies in the vault's explored area; the route may then follow the
   whole road, and walking it reveals the rest. A planned route is drawn only through explored
   tiles. Redirects are unlimited.
-- **Plan:** (0) measure on the real world how often a road route beats the straight line
-  after whole-hour rounding, and pick the road factor from that (0.7x is likely too weak);
-  (1) a backend route finder over the stored road graph plus short land-checked off-road
-  links, with terrain cost off-road; (2) dispatch and redirect legs walk the route polyline
-  (nullable per-leg route column; empty keeps today's straight line) and take their one ETA
-  from it; (3) roamers join and follow found roads that run near their heading. The backend
-  needs the explored area for "found": move the fog derivation in `fog.ts` to the backend and
-  serve it, rather than keeping two copies.
+- **Plan:** (0) *measured 2026-12-17* on the default world (8,900 slot-to-place trips, every
+  road counted as found): at 0.7x road time only 7.5% of trips arrive a whole hour sooner after
+  rounding; at **0.5x**, 41% do (60% take a road, 1.38 h saved on average). Roads therefore cost
+  0.5x. Off-road walking keeps today's speed: terrain multipliers would make 20-46% of trips
+  slower than now, so roads only ever help. (1) a backend route finder over the stored road
+  graph plus short land-checked off-road links; (2) dispatch and redirect legs walk the route
+  polyline (nullable per-leg route column; empty keeps today's straight line) and take their
+  one ETA from it; (3) roamers join and follow found roads that run near their heading. The
+  explored area that decides "found" is derived once, on the backend (`explored_mask` in
+  `app/utils/world_terrain.py`), and served with the vault map for the fog.
 - **Dependency:** road semantics **gate the ETA freeze**. Changing road cost retunes every
   ETA, so decide DD3 before treating any ETA as stable.
 

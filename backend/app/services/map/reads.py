@@ -22,6 +22,7 @@ from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.wasteland_location import (
     CaravanStockLineRead,
     CombatZoneMarkerRead,
+    DiscoveryRouteRead,
     DwellerRef,
     ExpeditionSiteMarkerRead,
     LocationClearStateRead,
@@ -44,6 +45,9 @@ from app.services.exploration.site_offers import (
     uses_single_scene,
 )
 from app.services.map import bio_registration, discovery
+from app.services.map.world_generation import GENERATOR_VERSION, WorldConfig
+from app.services.world_snapshot_service import world_snapshot_service
+from app.utils import world_terrain
 from app.utils.collectibles import collectible_for_location, salvage_ready
 from app.utils.encounter import profile_for
 from app.utils.place_groups import effective_place_group, load_place_groups, location_xp_for, trade_entry, trade_terms
@@ -388,6 +392,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
     ]
 
     discovery_routes = await discovery.get_discovery_routes(db_session, vault.id)
+    explored = await _explored(db_session, locations, discovery_routes)
 
     # --- real player vaults on the shared atlas (discoverable by all users) ---
     # The raid flag comes from the same predicate the launch path applies, so the atlas never
@@ -472,11 +477,40 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         vault_markers=vault_markers,
         player_vaults=player_vaults,
         discovery_routes=discovery_routes,
+        explored=explored,
         place_groups=[PlaceGroupRead(**group) for group in load_place_groups()],
         expedition_sites=expedition_sites,
         collectible_sets=collectible_sets,
         combat_zone=combat_zone,
     )
+
+
+async def _explored(
+    db_session: AsyncSession,
+    locations: list[WastelandLocationWithDwellers],
+    discovery_routes: list[DiscoveryRouteRead],
+) -> str:
+    """The vault's fog mask as one row-major string of 0/1 tiles, from the payload it ships with."""
+    snapshot = await world_snapshot_service.geography(db_session, GENERATOR_VERSION)
+    tiles = snapshot.config["width"] if snapshot is not None else WorldConfig().width
+    home = next((loc for loc in locations if loc.type == LocationTypeEnum.HOME_VAULT), None)
+    mask = world_terrain.explored_mask(
+        tiles=tiles,
+        home=(home.coord_x, home.coord_y) if home is not None else None,
+        known=[
+            (loc.coord_x, loc.coord_y)
+            for loc in locations
+            if loc.type == LocationTypeEnum.HOME_VAULT or loc.is_unlocked
+        ],
+        trail_points=[(p.coord_x, p.coord_y) for route in discovery_routes for p in route.points],
+        # Movement trails (every point location-free) reveal their segments; legacy hops do not.
+        travel_routes=[
+            [(p.coord_x, p.coord_y) for p in route.points]
+            for route in discovery_routes
+            if route.points and all(p.location_id is None for p in route.points)
+        ],
+    )
+    return "".join("1" if tile else "0" for tile in mask)
 
 
 def _site_marker(

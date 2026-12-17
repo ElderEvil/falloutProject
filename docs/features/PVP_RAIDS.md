@@ -112,6 +112,7 @@ changes, or when the player chooses **Check again**. It never changes a raid in 
 
 **Rules in `raid_service`**
 - mode pairing check at launch;
+- a vault owned by the same account is never a target: atlas, launch and recon share the refusal;
 - shield, attacker cooldown, power gap and new-vault checks at launch, inside the vault lock;
 - settlement sets `shielded_until` on the defender;
 - standard-mode settlement floors wounds at 25 % and never calls `death_service`;

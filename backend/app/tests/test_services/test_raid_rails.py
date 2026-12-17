@@ -301,6 +301,26 @@ async def test_failed_launch_leaves_no_war_raid_or_warning(
     publish.assert_not_awaited()
 
 
+async def test_a_same_owner_target_is_refused_by_atlas_launch_and_recon(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, user_with_vault: tuple
+) -> None:
+    _, defender = user_with_vault
+    defender.user_id = vault.user_id
+    async_session.add(defender)
+    await async_session.commit()
+    await _at_war(async_session, vault, defender)
+
+    atlas = await reads.get_vault_map(async_session, vault)
+    marker = next(m for m in atlas.player_vaults if m.vault_id == defender.id)
+    assert not marker.raidable
+    assert marker.raid_blocked_reason == "That vault belongs to your own account."
+
+    with pytest.raises(ResourceConflictException, match="belongs to your own account"):
+        await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
+    with pytest.raises(ResourceConflictException, match="belongs to your own account"):
+        await raid_service.scout_defence(async_session, vault, defender.id, superuser=False)
+
+
 async def test_the_atlas_marks_a_vault_whose_owner_is_gone_past_the_freeze(
     async_session: AsyncSession, vault: Vault, user_with_vault: tuple
 ) -> None:

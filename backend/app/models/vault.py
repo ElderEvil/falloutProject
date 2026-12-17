@@ -1,9 +1,9 @@
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import field_serializer
-from sqlalchemy import Column, String
+from sqlalchemy import JSON, Column, String
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.enums import VaultModeEnum
@@ -76,6 +76,9 @@ class Vault(BaseUUIDModel, VaultBase, TimeStampMixin, SoftDeleteMixin, table=Tru
     arena_morale_awarded_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
     #: A raided vault is immune to further raids until this deadline; the atlas draws the shield.
     shielded_until: datetime | None = Field(sa_type=UTCDateTime, default=None)
+    #: Vault 70's last election: when it was held and how the votes fell. NULL until the first
+    #: ballot, and always NULL outside the elected-Overseer scenario.
+    overseer_ballot: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
     @field_serializer(
         "created_at",

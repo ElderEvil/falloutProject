@@ -1,7 +1,8 @@
 """The Overseer: one seat per vault, a capacity buff to the petition loop.
 
-The chair can stay empty — petitions still run at base capacity. Nothing here stores a
-timestamp or an enum, and a dead holder is vacancy on read, so there is no sweep to run.
+The chair can stay empty — petitions still run at base capacity. A dead holder is vacancy on
+read, so there is no sweep to run. In Vault 70 the residents elect the holder
+(``election_service``): the player cannot appoint or recall, and the seat skips the charisma gate.
 """
 
 from uuid import UUID
@@ -18,6 +19,7 @@ from app.options.petitions import (
     OVERSEER_AUTHORITY_THRESHOLD,
 )
 from app.services.relationship_service import effective_charisma
+from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.exceptions import ResourceNotFoundException, ValidationException
 
 
@@ -29,6 +31,22 @@ def authority(dweller: Dweller) -> int:
 def case_capacity(charisma: int) -> int:
     """Cases a seated Overseer opens; 0 (vacancy) falls back to the base capacity."""
     return CASE_CAPACITY_WITH_OVERSEER if charisma > OVERSEER_AUTHORITY_THRESHOLD else CASE_CAPACITY_BASE
+
+
+async def seat(db_session: AsyncSession, vault: Vault) -> tuple[Dweller | None, int]:
+    """The seated Overseer and the cases the board opens; an elected holder skips the charisma gate."""
+    overseer = await get_overseer(db_session, vault)
+    if overseer is None:
+        return None, CASE_CAPACITY_BASE
+    if vault_scenario_service.elects_overseer(vault):
+        return overseer, CASE_CAPACITY_WITH_OVERSEER
+    return overseer, case_capacity(authority(overseer))
+
+
+def _refuse_when_elected(vault: Vault) -> None:
+    if vault_scenario_service.elects_overseer(vault):
+        msg = "The residents elect this vault's Overseer. Wait for the next election."
+        raise ValidationException(detail=msg)
 
 
 async def get_overseer(db_session: AsyncSession, vault: Vault) -> Dweller | None:
@@ -44,6 +62,7 @@ async def get_overseer(db_session: AsyncSession, vault: Vault) -> Dweller | None
 
 async def appoint(db_session: AsyncSession, vault: Vault, dweller_id: UUID, *, commit: bool = True) -> Dweller:
     """Seat a living, non-deleted adult from this vault; re-appointing the holder is a no-op."""
+    _refuse_when_elected(vault)
     # Include deleted rows so a deleted candidate is refused (400), not reported missing (404).
     dwellers = await dweller_crud.get_by_ids_in_vault(db_session, [dweller_id], vault.id, include_deleted=True)
     if not dwellers:
@@ -65,6 +84,7 @@ async def appoint(db_session: AsyncSession, vault: Vault, dweller_id: UUID, *, c
 
 async def recall(db_session: AsyncSession, vault: Vault, *, commit: bool = True) -> None:
     """Clear the seat; recalling an empty chair is a no-op."""
+    _refuse_when_elected(vault)
     if vault.overseer_id is None:
         return
     await vault_crud.update(db_session, vault.id, {"overseer_id": None}, commit=commit)

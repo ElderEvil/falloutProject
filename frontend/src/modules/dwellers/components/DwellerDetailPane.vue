@@ -45,6 +45,8 @@ const board = computed(() => boardStore.boardFor(ctx.vaultId.value))
 // A failed read leaves no board, so the seat stays hidden until the read is retried.
 const boardFailed = computed(() => boardStore.boardFailedFor(ctx.vaultId.value))
 const isOverseer = computed(() => board.value?.overseer?.dweller_id === dweller.value.id)
+// Vault 70's residents elect the holder, so the player has no recall to offer.
+const canRecall = computed(() => isOverseer.value && !board.value?.election)
 
 watch(
   [() => ctx.vaultId.value, () => authStore.sessionGeneration],
@@ -100,7 +102,7 @@ function retryBoard(): void {
             <DwellerResponseTeamStatus :dweller-id="dweller.id" :vault-id="ctx.vaultId.value" />
             <DwellerStatusBadge :status="dweller.status" :show-label="true" size="large" />
             <Button
-              v-if="isOverseer"
+              v-if="canRecall"
               variant="outline"
               size="sm"
               class="overseer-recall"

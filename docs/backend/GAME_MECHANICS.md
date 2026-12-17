@@ -1169,3 +1169,24 @@ charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_c
 `grant_item`, and records the sale in `sold`; the whole purchase is one transaction. The grant is
 deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
 once the purchase commits.
+
+## Elected Overseer (Vault 70)
+
+Vault 70 is an opt-in scenario (`vault_70_elected_overseer`, #1928). Its residents elect the Overseer, and
+`overseer_service.appoint` and `recall` refuse with a 400. The first ballot runs on the first tick after the
+Overseer's Office exists, then every `ELECTION_TERM_HOURS` (24). The vault tick's `election` phase owns the vote:
+`election_service.hold_due_election` locks the vault row, re-checks that the ballot is due and commits on its own,
+so a retried or concurrent tick never votes twice.
+
+- **Electorate:** living adults inside the vault. Dwellers who are exploring, questing or raiding neither vote nor
+  stand.
+- **Vote:** each voter backs the other adult with the highest score:
+  `effective charisma × ELECTION_CHARISMA_WEIGHT + pair affinity + ELECTION_INCUMBENT_BONUS (incumbent only)`.
+  A tied score goes to the higher charisma, then the lower dweller id.
+- **Result:** the most votes win. A tied count goes to the incumbent, then the higher charisma, then the lower
+  id. A lone adult wins unopposed. With nobody home, a living incumbent keeps the chair; otherwise it stays
+  empty.
+- **Seat:** an elected holder always opens `CASE_CAPACITY_WITH_OVERSEER` cases, skipping the charisma gate.
+- **Surfacing:** `vault.overseer_ballot` (JSON) keeps the last held time, voter count and the top five
+  standings, and the petition board serves them as `election`. Each result sends an `OVERSEER_ELECTED`
+  notification from the winner, which the bell toasts.

@@ -1,3 +1,4 @@
+import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import type { RelationshipType, TensionTier } from './relationship'
 
 /** The two rulings the backend catalog offers. */
@@ -29,6 +30,21 @@ export interface Overseer {
   authority: number
 }
 
+/** One candidate's count in Vault 70's last election. */
+export interface ElectionTally {
+  dweller_id: string
+  name: string
+  votes: number
+}
+
+/** Vault 70's election clock and last result; both times stay null until the Office stands. */
+export interface OverseerElection {
+  held_at: string | null
+  next_election_at: string | null
+  voters: number
+  tally: ElectionTally[]
+}
+
 /** The board envelope: capacity, the seat, and the cases that fit on it. */
 export interface PetitionBoard {
   capacity: number
@@ -38,6 +54,8 @@ export interface PetitionBoard {
   souring_decays_affinity: boolean
   overseer: Overseer | null
   cases: PetitionCase[]
+  /** Set only in Vault 70: the residents elect the Overseer, so the player cannot seat or recall. */
+  election?: OverseerElection | null
 }
 
 export interface PetitionRuling {
@@ -82,5 +100,23 @@ export function neglectLabel(
 export function oversightLabel(board: PetitionBoard): string {
   const count = caseCountLabel(board.capacity)
   if (!board.overseer) return `OVERSIGHT · vacant · ${count}`
-  return `OVERSIGHT · ${board.overseer.name} · authority ${board.overseer.authority} · ${count}`
+  const standing = board.election ? 'elected' : `authority ${board.overseer.authority}`
+  return `OVERSIGHT · ${board.overseer.name} · ${standing} · ${count}`
+}
+
+/** `Next election in 5h 12m`, or why there is no clock yet. */
+export function electionClockLabel(election: OverseerElection, nowMs: number): string {
+  if (!election.next_election_at) return 'First election once the Overseer’s Office stands'
+  const seconds = computeRemainingSeconds(election.next_election_at, nowMs)
+  return seconds > 0
+    ? `Next election in ${formatDuration(seconds, { omitZeroHours: true })}`
+    : 'Votes are being counted'
+}
+
+/** `Last vote: Ada 4 · Bea 2 · 7 voters`, or null before the first ballot. */
+export function electionTallyLabel(election: OverseerElection): string | null {
+  if (!election.held_at) return null
+  const standings = election.tally.map((row) => `${row.name} ${row.votes}`).join(' · ')
+  const voters = `${election.voters} ${election.voters === 1 ? 'voter' : 'voters'}`
+  return standings ? `Last vote: ${standings} · ${voters}` : `Last vote: ${voters}`
 }

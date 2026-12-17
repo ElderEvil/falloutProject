@@ -697,6 +697,30 @@ class NotificationService:
         )
 
     @staticmethod
+    async def notify_overseer_elected(
+        db: AsyncSession,
+        user_id: UUID,
+        vault_id: UUID,
+        *,
+        winner_id: UUID | None,
+        message: str,
+        commit: bool = False,
+    ):
+        """Announce Vault 70's result from the winner; staged inside the election's transaction."""
+        return await NotificationService.create_and_send(
+            db,
+            user_id=user_id,
+            vault_id=vault_id,
+            notification_type=NotificationType.OVERSEER_ELECTED,
+            priority=NotificationPriority.NORMAL,
+            title="Election results",
+            message=message,
+            from_dweller_id=winner_id,
+            meta_data={"vault_id": str(vault_id)},
+            commit=commit,
+        )
+
+    @staticmethod
     async def notify_recipe_unlocked(
         db: AsyncSession,
         user_id: UUID,

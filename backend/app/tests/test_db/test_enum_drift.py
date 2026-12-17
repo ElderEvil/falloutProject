@@ -91,6 +91,7 @@ PG_ENUM_LABELS_SNAPSHOT: dict[str, set[str]] = {
         "LOCATION_READY",
         "WORLD_EVENT_COMPLETED",
         "WORLD_EVENT_STARTED",
+        "OVERSEER_ELECTED",
     },
     "outfittypeenum": {"COMMON", "RARE", "LEGENDARY", "POWER_ARMOR", "TIERED"},
     "placekind": {"PLACE", "VAULT"},

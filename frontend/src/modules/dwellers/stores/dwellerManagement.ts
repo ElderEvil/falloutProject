@@ -73,7 +73,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
   // The server writes the room's ability straight into `apprentice_stat`, so the room's
   // own value is the truth until the roster is reloaded.
   function apprenticeStatForRoom(roomId: string | null): DwellerShort['apprentice_stat'] {
-    return (roomFor(roomId)?.ability ?? null) as DwellerShort['apprentice_stat']
+    return roomFor(roomId)?.ability ?? null
   }
 
   function roomFor(roomId: string | null) {
@@ -91,7 +91,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     return {
       roomId: dweller?.room_id ?? null,
       status: dweller?.status,
-      apprenticeStat: (dweller?.apprentice_stat ?? null) as DwellerShort['apprentice_stat'],
+      apprenticeStat: dweller?.apprentice_stat ?? null,
     }
   }
 
@@ -125,7 +125,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
         ...detailed,
         room: roomFor(roomId),
         ...(status ? { status } : {}),
-      } as typeof detailed
+      }
     }
   }
 
@@ -165,8 +165,9 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     const boardStore = usePetitionBoardStore()
     // An unread board cannot tell the holder from a newcomer, so ask before offering.
     if (!boardStore.boardFor(vaultId) && !(await boardStore.fetchBoard(vaultId))) return
-    // The holder already sits there; re-offering the chair would be noise.
-    if (boardStore.boardFor(vaultId)?.overseer?.dweller_id === assigned.id) return
+    const seatedBoard = boardStore.boardFor(vaultId)
+    // Vault 70 elects the holder, and the holder already sits there: either way there is no offer.
+    if (seatedBoard?.election || seatedBoard?.overseer?.dweller_id === assigned.id) return
     const name = `${assigned.first_name} ${assigned.last_name ?? ''}`.trim()
     boardStore.offerSeat(vaultId, assigned.id, name)
   }
@@ -388,7 +389,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       const dwellerIndex = filterStore.dwellers.findIndex((d) => d.id === dwellerId)
       if (dwellerIndex !== -1 && filterStore.dwellers[dwellerIndex]) {
         filterStore.dwellers[dwellerIndex] = {
-          ...filterStore.dwellers[dwellerIndex]!,
+          ...filterStore.dwellers[dwellerIndex],
           first_name: data.first_name,
           last_name: data.last_name ?? null,
         }
@@ -398,7 +399,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       const rosterIndex = filterStore.allDwellers.findIndex((d) => d.id === dwellerId)
       if (rosterIndex !== -1 && filterStore.allDwellers[rosterIndex]) {
         filterStore.allDwellers[rosterIndex] = {
-          ...filterStore.allDwellers[rosterIndex]!,
+          ...filterStore.allDwellers[rosterIndex],
           first_name: data.first_name,
           last_name: data.last_name ?? null,
         }

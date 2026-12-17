@@ -8,7 +8,7 @@ from sqlmodel.main import SQLModelConfig
 from app.core.enums import RelationshipTypeEnum
 from app.options.petitions import PetitionOptionKey
 from app.options.tensions import TensionTierKey
-from app.schemas.overseer import OverseerRead
+from app.schemas.overseer import OverseerElectionRead, OverseerRead
 
 
 class PetitionOptionRead(SQLModel):
@@ -41,6 +41,8 @@ class PetitionBoardRead(SQLModel):
     souring_decays_affinity: bool
     overseer: OverseerRead | None
     cases: list[PetitionCaseRead]
+    #: Set only in Vault 70, where the residents elect the Overseer and the player cannot seat one.
+    election: OverseerElectionRead | None = None
 
 
 class PetitionRuleRequest(SQLModel):

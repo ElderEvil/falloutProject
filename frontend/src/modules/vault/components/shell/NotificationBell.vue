@@ -31,6 +31,7 @@ import { Button } from '@/core/components/ui/button'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
 import type { InboxNotification } from '@/modules/vault/services/notificationService'
 import { useStorageStore } from '@/modules/storage/stores/storage'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import { isDesktop } from '@/core/utils/desktop'
 import { initializeNativeNotifications, notifyNative } from '@/core/utils/nativeNotifications'
 
@@ -235,6 +236,17 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
   if (notificationData.notification_type === 'world_event_started') {
     toast.info(notificationData.message, 10_000, {
       label: 'See the week',
+      run: () => handleNotificationClick(newNotif),
+    })
+  }
+  // Vault 70's vote runs on the server tick; the new Overseer is announced, never bell-only.
+  if (notificationData.notification_type === 'overseer_elected') {
+    // A loaded board would keep showing the old holder and clock until something else refetched it.
+    const boardStore = usePetitionBoardStore()
+    const electedVault = notificationData.vault_id
+    if (electedVault && boardStore.boardFor(electedVault)) void boardStore.fetchBoard(electedVault)
+    toast.info(notificationData.message, 10_000, {
+      label: 'Meet the Overseer',
       run: () => handleNotificationClick(newNotif),
     })
   }

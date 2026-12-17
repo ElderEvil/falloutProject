@@ -24,6 +24,7 @@ from app.models.game_state import GameState
 from app.models.relationship import Relationship
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_effect_for_name
+from app.services import election_service
 from app.services.combat.arena_service import arena_service
 from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, seeking_tick, storage_tick
 from app.services.game_tick.guard import recover_session
@@ -273,6 +274,15 @@ class GameLoopService:
             # The radio stages recruitment without committing and the payload already
             # reports it; commit so the best-effort sampler below cannot undo that.
             await db_session.commit()
+
+        # Vault 70 only; commits on its own under the vault row lock, so a retried tick never re-votes.
+        try:
+            with tick_phase("election"):
+                results["updates"]["election"] = await election_service.hold_due_election(db_session, vault_id)
+        except SQLAlchemyError:
+            await recover_session(db_session)
+            self.logger.exception("Overseer election failed for vault %s", vault_id)
+            game_state = await self._get_or_create_game_state(db_session, vault_id)
 
         # Best-effort sampling: a vitals failure must never abort the tick or reach its SSE payload.
         try:

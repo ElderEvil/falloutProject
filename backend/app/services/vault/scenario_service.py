@@ -37,6 +37,8 @@ class VaultScenario:
     ration_divisor: int = 1
     food_water_multiplier: float = 1.0
     variety: bool = False
+    #: Vault 70: dwellers elect the Overseer; the player cannot appoint or recall.
+    elected_overseer: bool = False
 
 
 SHORT_RATIONS_SCENARIO = "vault_67_short_rations"
@@ -91,6 +93,17 @@ VAULT_SCENARIOS = (
         ),
         majority_gender=GenderEnum.FEMALE,
     ),
+    VaultScenario(
+        number=70,
+        key="vault_70_elected_overseer",
+        title="Vault 70 — Elected Overseer",
+        description=(
+            "An original experiment. The residents elect their Overseer every 24 hours once the "
+            "Overseer's Office stands, and you cannot appoint or recall them. Charisma and "
+            "friendships decide the vote. The elected Overseer always opens a second petition case."
+        ),
+        elected_overseer=True,
+    ),
 )
 
 
@@ -100,6 +113,11 @@ class VaultScenarioService:
 
     def get(self, key: str | None) -> VaultScenario | None:
         return next((scenario for scenario in VAULT_SCENARIOS if scenario.key == key), None) if key else None
+
+    def elects_overseer(self, vault: Vault) -> bool:
+        """Whether this vault's residents, not the player, choose the Overseer."""
+        scenario = self.get(vault.scenario_key)
+        return scenario is not None and scenario.elected_overseer
 
     def resolve(self, key: str | None, number: int) -> VaultScenario | None:
         if key is None:

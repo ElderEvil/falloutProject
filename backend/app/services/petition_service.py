@@ -36,7 +36,7 @@ from app.options.petitions import (
 from app.options.tensions import TENSION_TIERS, TensionTierKey, tier_for
 from app.schemas.dweller import DwellerUpdate
 from app.services.game_tick.tick_results import NeglectStats
-from app.services.overseer_service import authority, case_capacity, get_overseer
+from app.services.overseer_service import seat
 from app.services.relationship_service import relationship_service
 from app.services.training_service import training_service
 from app.services.vault_service import vault_service
@@ -195,8 +195,7 @@ class PetitionService:
         locked = await vault_crud.get_for_update(db_session, vault.id)
         if locked is None:
             raise ResourceNotFoundException(Vault, vault.id)
-        overseer = await get_overseer(db_session, locked)
-        capacity = case_capacity(0 if overseer is None else authority(overseer))
+        _overseer, capacity = await seat(db_session, locked)
         # Pairs are re-read under the lock (a ruling may have moved affinity); the tick's roster is reused.
         board = (await PetitionService._ranked_cases(db_session, vault.id, dwellers=dwellers))[:capacity]
 
@@ -236,8 +235,7 @@ class PetitionService:
         vault = await vault_crud.get_for_update(db_session, vault_id)
         if vault is None:
             raise ResourceNotFoundException(Vault, vault_id)
-        overseer = await get_overseer(db_session, vault)
-        capacity = case_capacity(0 if overseer is None else authority(overseer))
+        _overseer, capacity = await seat(db_session, vault)
 
         pair = await relationship_crud.get(db_session, relationship_id)
         if pair is None:

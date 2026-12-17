@@ -14,7 +14,8 @@ from app.schemas.petition import (
     PetitionRuleRequest,
     PetitionRulingRead,
 )
-from app.services.overseer_service import authority, case_capacity, get_overseer
+from app.services import election_service
+from app.services.overseer_service import authority, seat
 from app.services.petition_service import PetitionCase, petition_service
 
 router = APIRouter(prefix="/petition", tags=["Petition"])
@@ -48,8 +49,7 @@ async def get_petition_board(
 ) -> PetitionBoardRead:
     """Return the board: capacity, the seated Overseer, and up to that many open cases."""
     vault = await get_user_vault_or_403(vault_id, user, db_session)
-    overseer = await get_overseer(db_session, vault)
-    capacity = case_capacity(0 if overseer is None else authority(overseer))
+    overseer, capacity = await seat(db_session, vault)
     cases = await petition_service.get_open_cases(db_session, vault_id, limit=capacity)
     return PetitionBoardRead(
         capacity=capacity,
@@ -59,6 +59,7 @@ async def get_petition_board(
         if overseer is None
         else OverseerRead(dweller_id=overseer.id, name=overseer.display_name, authority=authority(overseer)),
         cases=[_case_read(case) for case in cases],
+        election=election_service.election_state(vault),
     )
 
 

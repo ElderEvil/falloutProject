@@ -5,6 +5,7 @@ import { Button } from '@/core/components/ui/button'
 import { Slider } from '@/core/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/core/components/ui/toggle-group'
 import { useDevQuery } from '@/core/views/dev/useDevQuery'
+import { actions, presets, targets, sample, type Sequence } from './rigActions'
 import { referenceFrame } from './portraitRig'
 import { crew, duration, frames, render, type Expression, type Motion } from './dwellerRig'
 
@@ -35,7 +36,25 @@ const expression = option<Expression>(
 )
 const outfit = option('Outfit', { blue: 'Blue & yellow', teal: 'Mechanic' }, 'blue')
 const camera = option('Camera', { full: 'Full body', face: 'Close-up' }, 'full')
-const groups = [art, motion, expression, outfit, camera]
+const action = option('Action', { none: 'None', ...actions, sequence: 'Sequence' }, 'none')
+const side = option('Target', { right: 'Right', left: 'Left' }, 'right')
+const height = option('Height', { high: 'High', waist: 'Waist', low: 'Low' }, 'high')
+const sequence = computed<Sequence | undefined>(() => {
+  const name = action.selected.value
+  if (name === 'none' || art.selected.value === 'original') return undefined
+  const preset = presets[name]
+  const level = height.selected.value
+  const [x, y] = level === 'high' ? preset.target : (targets[name]?.[level] ?? preset.target)
+  return { ...preset, target: [side.selected.value === 'right' ? x : -x, y] }
+})
+const groups = computed(() => [
+  art,
+  ...(sequence.value ? [action, side] : [motion, action]),
+  ...(sequence.value && action.selected.value in targets ? [height] : []),
+  expression,
+  outfit,
+  camera,
+])
 const speed = ref(1)
 const frame = ref(referenceFrame)
 const source = ref(false)
@@ -43,7 +62,11 @@ const stage = ref<HTMLCanvasElement>()
 const images = shallowRef<{ image: HTMLImageElement; portrait: HTMLImageElement }[]>([])
 const failed = ref(false)
 const reduced = usePreferredReducedMotion()
-const interval = computed(() => duration[motion.selected.value] / frames / speed.value)
+const playback = computed(() => {
+  if (!sequence.value) return motion.selected.value
+  return action.selected.value === 'carry' ? 'walk' : 'idle'
+})
+const interval = computed(() => duration[playback.value] / frames / speed.value)
 const { isActive, pause, resume } = useIntervalFn(
   () => (frame.value = (frame.value + 1) % frames),
   interval,
@@ -97,6 +120,8 @@ onMounted(async () => {
 watchEffect(() => {
   const ctx = stage.value?.getContext('2d')
   if (!ctx || !images.value.length) return
+  const phase = frame.value / frames
+  const pose = sequence.value && sample(sequence.value, phase)
   const close = camera.selected.value === 'face'
   images.value.forEach((image, index) => {
     const rig = crew[index]!
@@ -109,7 +134,7 @@ watchEffect(() => {
     if (close) {
       ctx.translate(75, 0)
       ctx.scale(1.6, 1.6)
-      ctx.translate(-rig.center, 0)
+      ctx.translate(pose ? -75 : -rig.center, pose ? -60 : 0)
     }
     if (source.value) {
       ctx.clearRect(0, 0, 150, 300)
@@ -120,10 +145,11 @@ watchEffect(() => {
         rig,
         image,
         art.selected.value,
-        frame.value / frames,
-        motion.selected.value,
+        phase,
+        playback.value,
         expression.selected.value,
-        outfit.selected.value === 'blue'
+        outfit.selected.value,
+        pose
       )
     ctx.restore()
   })
@@ -189,7 +215,7 @@ watchEffect(() => {
         :key="group.title"
         :disabled="
           (group === expression && art.selected.value !== 'generated') ||
-          (group === outfit && art.selected.value === 'original')
+          ((group === action || group === outfit) && art.selected.value === 'original')
         "
       >
         <legend class="mb-2 text-xs tracking-widest uppercase">{{ group.title }}</legend>

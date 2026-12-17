@@ -54,6 +54,9 @@ Before changing an operation that writes several rows or spends resources for a 
 2. Validate affordability, capacity, eligibility and ownership before durable mutation; perform checks
    against current state under the required locks. Stage the charge, resulting rows, reassignments
    and derived counters together. Keep lock order and scope intact through the owning commit.
+   Row locks go **vault before dweller**; a Combat Zone path takes its party row first. A foreign-key
+   insert or update takes a share lock on the dweller it references, so that counts as a dweller lock
+   (#1932, `test_send_and_vault_99_election_do_not_deadlock`).
 3. Reuse transaction-friendly operations or add a scoped `commit=False` path through all callees.
    That path flushes without committing or rolling back the caller's transaction. Recoverable nested
    attempts use a savepoint owned by their caller. Preserve existing standalone defaults and callers;

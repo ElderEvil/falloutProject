@@ -72,7 +72,7 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
   slower than now, so roads only ever help. (1) a backend route finder over the stored road
   graph plus short land-checked off-road links; (2) dispatch and redirect legs walk the route
   polyline (nullable per-leg route column; empty keeps today's straight line) and take their
-  one ETA from it; *(1) and (2) shipped: `app/utils/road_routes.py`, `exploration.route`;* (3) roamers join and follow found roads that run near their heading. The
+  one ETA from it; *(1) and (2) shipped: `app/utils/road_routes.py`, `exploration.route`;* (3) *shipped:* roamers join and follow found roads that run near their heading. The
   explored area that decides "found" is derived once, on the backend (`explored_mask` in
   `app/utils/world_terrain.py`), and served with the vault map for the fog.
 - **Dependency:** road semantics **gate the ETA freeze**. Changing road cost retunes every

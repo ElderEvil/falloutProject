@@ -269,6 +269,10 @@ Steer a solo explorer under way (issue 1840). Body: exactly one of `{"location_i
   today's pace. The planned path is stored on `exploration.route` as `[[x, y, hours], ...]`, its cost drives
   `dispatch_travel_hours`, and corners the dweller passes join the trail. A leg that keeps the straight line
   leaves `route` NULL. A routed run goes home back along its route; a site pause re-times what is left of it.
+- **Roaming on roads:** a roam (at departure, and again on each steer) looks along its heading, out to twice the
+  distance its outbound half would walk, for the farthest point found roads reach in that same time
+  (`road_routes.roam`). It follows that route, waits there if it arrives early, and turns for home on the usual
+  deadline. Without such a road it walks straight as before.
 - **Return rule:** the dweller walks straight home from wherever the run turns back, instead of retracing the
   doglegs. `journey_distance()` measures the walked path for redirected runs.
 

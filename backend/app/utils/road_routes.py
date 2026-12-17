@@ -116,6 +116,28 @@ def plan(
     return [start, *reversed(path), goal], via[0]
 
 
+def roam(
+    snapshot: TerrainSnapshot,
+    roads: dict | None,
+    explored: bytes | bytearray,
+    tiles: int,
+    start: Point,
+    heading: float,
+    reach: float,
+) -> list[Point] | None:
+    """A roam's road path: the farthest aim along *heading*, out to twice *reach*, that found roads get to in
+    the time it takes to walk *reach*. None when no road does better than walking straight."""
+    radians = math.radians(heading)
+    for stretch in (2.0, 1.75, 1.5, 1.25, 1.0):
+        aim = (start[0] + math.sin(radians) * reach * stretch, start[1] - math.cos(radians) * reach * stretch)
+        if world_terrain.is_blocked(snapshot, *aim):
+            continue
+        planned = plan(snapshot, roads, explored, tiles, start, aim)
+        if planned is not None and len(planned[0]) > 2 and planned[1] <= reach:
+            return planned[0]
+    return None
+
+
 def timed(points: list[Point], hours_per_unit: float) -> list[list[float]]:
     """A planned path as stored on a leg: [[x, y, hours to reach it], ...].
 

@@ -22,16 +22,15 @@ vi.mock('@/modules/caravan/stores/caravan', async () => {
   return { useCaravanStore: () => reactive(caravan) }
 })
 
-// The panel reads the world-event flag for its "Relay" entry; keep it off here while
+// The panel reads the world-event flag for its World Event entry; keep it off here while
 // leaving the gated Envoy Terminal entry on, so the base navigation stays complete.
-vi.mock('@/core/stores/featureFlags', () => ({
-  useFeatureFlagsStore: () => ({
-    worldEvents: false,
-    vaultDiplomacy: true,
-    loaded: true,
-    fetchFlags: vi.fn(),
-  }),
+const flags = vi.hoisted(() => ({
+  worldEvents: false,
+  vaultDiplomacy: true,
+  loaded: true,
+  fetchFlags: () => undefined,
 }))
+vi.mock('@/core/stores/featureFlags', () => ({ useFeatureFlagsStore: () => flags }))
 
 // Keep the real module surface (`reactiveOmit` etc. are used by the shadcn
 // primitives SidePanel renders) and override only the persisted ref so each
@@ -144,6 +143,17 @@ describe('SidePanel', () => {
       expect(linkByLabel(links, 'Overview').attributes('href')).toBe('/vault/vault-1')
       expect(linkByLabel(links, 'Dwellers').attributes('href')).toBe('/vault/vault-1/dwellers')
       expect(linkByLabel(links, 'Radio Relay').attributes('href')).toBe('/vault/vault-1/envoy')
+    })
+
+    it('gives every entry its own icon, gated ones included', () => {
+      flags.worldEvents = true
+      const icons = mountPanel()
+        .findAll('a.nav-item .icon-mock')
+        .map((icon) => icon.attributes('data-icon'))
+      flags.worldEvents = false
+
+      expect(icons).toHaveLength(11)
+      expect(new Set(icons).size).toBe(icons.length)
     })
 
     it('grows a temporary Caravan entry only while a trader is parked', () => {

@@ -57,7 +57,7 @@ usePolling(() => store.load(vaultId.value, { silent: true }), {
       <PageContentRail class="flex flex-col gap-6">
         <PageHeader
           title="World week"
-          icon="mdi:radio-tower"
+          icon="mdi:earth"
           subtitle="Every vault on this server lives the same week"
         />
 
@@ -70,7 +70,7 @@ usePolling(() => store.load(vaultId.value, { silent: true }), {
           v-else-if="!store.hasEvent || !store.event"
           class="rounded border-2 border-terminal-green/40 bg-surface-raised p-8 text-center"
         >
-          <Icon icon="mdi:radio-tower" class="mx-auto mb-3 h-8 w-8 text-terminal-green/50" />
+          <Icon icon="mdi:earth" class="mx-auto mb-3 h-8 w-8 text-terminal-green/50" />
           <p class="text-terminal-green/80">No week is broadcasting right now.</p>
         </div>
 

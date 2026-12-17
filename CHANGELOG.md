@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.132.0 (2026-12-17)
+
+### Features
+
+* **overseer:** Vaults 66 and 99, governed collectively and by an elected Overseer ([#1929](https://github.com/ElderEvil/falloutProject/issues/1929)) 32c19fe, closes #1928
+
 ## 3.131.0 (2026-12-16)
 
 ### Features

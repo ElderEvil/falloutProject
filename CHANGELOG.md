@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.134.1 (2026-12-17)
+
+### Code Refactoring
+
+* **map:** derive the fog of war on the backend and serve it with the vault map ([#1940](https://github.com/ElderEvil/falloutProject/issues/1940)) 3e0184e
+
 ## 3.134.0 (2026-12-17)
 
 ### Features

@@ -276,6 +276,12 @@ Steer a solo explorer under way (issue 1840). Body: exactly one of `{"location_i
 - **Return rule:** the dweller walks straight home from wherever the run turns back, instead of retracing the
   doglegs. `journey_distance()` measures the walked path for redirected runs.
 
+### GET /api/v1/explorations/route-preview
+`?vault_id=…&location_id=…[&exploration_id=…]`: how a dispatch from the vault, or with `exploration_id` a
+redirect of that run from where it stands, would reach a known place. Returns `{points: [[x, y], ...], hours,
+on_road}` in registry space, from the same planner the departure uses. An unknown place answers 400. The map
+draws `points`, and each run's `route`, beneath the fog, and the dispatch dialog shows the hours.
+
 ### GET /api/v1/explorations/{id}/progress
 Get current exploration progress.
 

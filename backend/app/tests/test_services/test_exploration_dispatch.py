@@ -1349,8 +1349,7 @@ async def test_a_roam_follows_a_found_road_farther_on_the_same_deadline(
     from app.utils import world_terrain
 
     await _settled(async_session, vault, dweller)
-    await bio_registration.ensure_home_marker(async_session, vault)  # the map read does this in play
-    await async_session.commit()
+    # No home marker yet: the vault's own placement still counts as explored home ground.
     origin = await exploration_service._vault_origin(async_session, vault.id)
     assert origin is not None
     heading = world_terrain.heading_to(origin, (50, 50))
@@ -1395,8 +1394,6 @@ async def test_a_steer_onto_a_road_that_fails_late_leaves_the_roam_on_its_old_wa
     from app.utils import world_terrain
 
     await _settled(async_session, vault, dweller)
-    await bio_registration.ensure_home_marker(async_session, vault)
-    await async_session.commit()
     origin = await exploration_service._vault_origin(async_session, vault.id)
     assert origin is not None
     heading = world_terrain.heading_to(origin, (50, 50))

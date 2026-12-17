@@ -1,3 +1,4 @@
+import math
 from datetime import timedelta
 from uuid import uuid4
 
@@ -14,7 +15,7 @@ from app.models.exploration import Exploration
 from app.models.team import Team, TeamMember
 from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.vault import VaultCreateWithUserID
-from app.services.exploration_service import exploration_service
+from app.services.exploration_service import dispatch_travel_hours, exploration_service
 from app.services.map import bio_registration
 from app.tests.factory.dwellers import create_fake_dweller
 from app.utils.time import utcnow
@@ -493,3 +494,74 @@ async def test_redirect_refuses_a_run_that_is_not_a_roam_under_way(
     )
     assert response.status_code == 400
     assert "under way" in response.json()["detail"]
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_route_preview_takes_a_found_road_and_hides_unknown_places(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    from app.services.world_snapshot_service import world_snapshot_service
+    from app.utils.road_routes import ROAD_TIME
+    from app.utils.vault_slots import slot_coords
+
+    state = await _target_ready(async_session, vault, dweller)
+    location = await crud.world_location.get_registry(async_session, state.location_id)
+    slot = await vault_slot.get_by_vault(async_session, vault.id)
+    origin, target = slot_coords(slot.slot_index), (location.coord_x, location.coord_y)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [{"id": "door-to-door", "kind": "highway", "points": [list(origin), list(target)]}],
+    }
+    async_session.add(snapshot)
+    await async_session.commit()
+
+    url = f"/explorations/route-preview?vault_id={vault.id}&location_id={state.location_id}"
+    response = await async_client.get(url, headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["on_road"] is True
+    assert body["points"][0] == pytest.approx(list(origin))
+    assert body["points"][-1] == pytest.approx(list(target))
+    assert body["hours"] == dispatch_travel_hours(math.dist(origin, target) * ROAD_TIME)
+
+    # A place the vault has not found must not reveal a route, and a run can only be previewed by its own vault.
+    other = await crud.world_location.get_or_create_location(async_session, "Nowhere Diner", coords=(10.0, 10.0))
+    hidden = await async_client.get(
+        f"/explorations/route-preview?vault_id={vault.id}&location_id={other.id}", headers=superuser_token_headers
+    )
+    missing = await async_client.get(f"{url}&exploration_id={uuid4()}", headers=superuser_token_headers)
+    assert (hidden.status_code, missing.status_code) == (400, 404)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_route_preview_for_a_redirect_starts_where_the_explorer_stands(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    state = await _target_ready(async_session, vault, dweller)
+    location = await crud.world_location.get_registry(async_session, state.location_id)
+    run = await _send(async_session, vault, dweller, heading_degrees=90.0)
+    # Last settled six minutes ago at the door: the explorer has walked on since (one unit at speed 10).
+    run.start_time -= timedelta(minutes=6)
+    run.position_as_of = run.start_time
+    run.trail[0]["t"] = run.start_time.isoformat()
+    async_session.add(run)
+    await async_session.commit()
+    saved = (run.pos_x, run.pos_y, run.position_as_of, len(run.trail))
+    run_id, origin_x, origin_y = run.id, run.origin_x, run.origin_y
+
+    response = await async_client.get(
+        f"/explorations/route-preview?vault_id={vault.id}&location_id={state.location_id}&exploration_id={run_id}",
+        headers=superuser_token_headers,
+    )
+
+    assert response.status_code == 200
+    start = response.json()["points"][0]
+    assert start[0] == pytest.approx(origin_x + 1, abs=0.05)
+    assert start[1] == pytest.approx(origin_y)
+    assert response.json()["points"][-1] == pytest.approx([location.coord_x, location.coord_y])
+    # A preview is a read: the run itself has not moved.
+    async_session.expunge_all()
+    run = await crud.exploration.get(async_session, run_id)
+    assert (run.pos_x, run.pos_y, run.position_as_of, len(run.trail)) == saved

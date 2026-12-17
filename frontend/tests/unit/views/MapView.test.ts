@@ -169,6 +169,7 @@ describe('MapView', () => {
               'selectedMarkerId',
               'fogDisabled',
               'matchingLocationIds',
+              'previewRoute',
             ],
             emits: [
               'marker-click',
@@ -193,6 +194,7 @@ describe('MapView', () => {
               'maxStimpaks',
               'maxRadaways',
               'suppliesLoading',
+              'travel',
             ],
             emits: ['update:modelValue', 'dispatch'],
           },
@@ -305,6 +307,71 @@ describe('MapView', () => {
 
       expect(viewedSpy).toHaveBeenCalledTimes(1)
       expect(mockPush).toHaveBeenCalledTimes(1)
+    })
+
+    it('previews the dispatch route on the map and its hours in the modal while a place is open', async () => {
+      seed()
+      const explorationStore = useExplorationStore()
+      const preview = vi.spyOn(explorationStore, 'previewRoute').mockResolvedValue({
+        points: [
+          [10, 20],
+          [30, 20],
+        ],
+        hours: 3,
+        on_road: true,
+      })
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+
+      expect(preview).toHaveBeenCalledWith('vault-1', 'loc-1')
+      expect(detail(wrapper).props('travel')).toMatchObject({ hours: 3, on_road: true })
+      expect(map(wrapper).props('previewRoute')).toEqual([
+        [16, 32],
+        [48, 32],
+      ])
+
+      detail(wrapper).vm.$emit('update:modelValue', false)
+      await flushPromises()
+      expect(map(wrapper).props('previewRoute')).toBeNull()
+    })
+
+    it('drops a preview that answers after the dialog has closed', async () => {
+      seed()
+      let answer!: (preview: { points: number[][]; hours: number; on_road: boolean }) => void
+      vi.spyOn(useExplorationStore(), 'previewRoute').mockReturnValue(
+        new Promise((resolve) => (answer = resolve))
+      )
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+      detail(wrapper).vm.$emit('update:modelValue', false)
+      await flushPromises()
+      answer({
+        points: [
+          [10, 20],
+          [30, 20],
+        ],
+        hours: 3,
+        on_road: true,
+      })
+      await flushPromises()
+
+      expect(map(wrapper).props('previewRoute')).toBeNull()
+    })
+
+    it('shows no preview when the place cannot be dispatched to', async () => {
+      seed()
+      vi.spyOn(useExplorationStore(), 'previewRoute').mockRejectedValue(new Error('unknown place'))
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+
+      expect(detail(wrapper).props('travel')).toBeNull()
+      expect(map(wrapper).props('previewRoute')).toBeNull()
     })
 
     it('should not push a duplicate entry when ?place= already matches', async () => {

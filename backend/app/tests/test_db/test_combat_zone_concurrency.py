@@ -3,7 +3,7 @@
 import asyncio
 
 import pytest
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -18,14 +18,18 @@ from app.core.enums import (
 )
 from app.core.game_config import game_config
 from app.crud import dweller as dweller_crud
+from app.crud import vault as vault_crud
 from app.crud.combat_zone import combat_zone_crud
 from app.models.combat_zone import CombatZoneParty
 from app.models.dweller import Dweller
 from app.models.notification import Notification
+from app.models.room import Room
 from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
+from app.services import election_service
 from app.services.combat.combat_zone_service import combat_zone_service
 from app.services.notification_service import NotificationService
+from app.tests.factory.rooms import create_overseers_office
 from app.tests.test_db.test_collectible_award_concurrency import vault_with_dweller
 from app.utils.exceptions import DomainError
 
@@ -390,3 +394,62 @@ async def test_rollback_after_the_first_notification_is_staged(live_pg_engine: A
     assert queued_lengths[0] == 1
     assert await _snapshot(maker, ids) == before
     assert delivered == []
+
+
+async def test_send_and_vault_99_election_do_not_deadlock(live_pg_engine: AsyncEngine, monkeypatch) -> None:
+    """#1932: send the eventual winner while the election holds the vault row.
+
+    The send pauses just before it locks the vault; the election then locks the vault and
+    announces the winner, whose notification foreign key needs a share lock on that dweller.
+    Locking the dweller before the vault in the send closes a cycle PostgreSQL must abort.
+    """
+    maker = async_sessionmaker(live_pg_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        _, vault, winner = await vault_with_dweller(db, prefix="zone-vote")
+        voter = await _second_dweller(db, vault.id, "Voter")
+        winner.charisma, voter.charisma = 10, 1
+        vault.bottle_caps = 1_000
+        vault.scenario_key = "vault_99_elected_overseer"
+        db.add_all([winner, voter, vault, Room(**create_overseers_office(), vault_id=vault.id)])
+        await db.commit()
+        vault_id, winner_id = vault.id, winner.id
+
+    send_waiting, vault_locked = asyncio.Event(), asyncio.Event()
+    real_lock = vault_crud.get_for_update
+    send_sessions: set[int] = set()
+
+    async def lock_in_order(session, locked_vault_id, *args, **kwargs):
+        if id(session) in send_sessions:
+            send_waiting.set()
+            await vault_locked.wait()
+            return await real_lock(session, locked_vault_id, *args, **kwargs)
+        locked = await real_lock(session, locked_vault_id, *args, **kwargs)
+        vault_locked.set()
+        return locked
+
+    monkeypatch.setattr(vault_crud, "get_for_update", lock_in_order)
+
+    async def _send() -> object:
+        async with maker() as session:
+            send_sessions.add(id(session))
+            return await combat_zone_service.send_party(session, vault_id, winner_id)
+
+    async def _elect() -> object:
+        await send_waiting.wait()
+        async with maker() as session:
+            return await election_service.hold_due_vote(session, vault_id)
+
+    try:
+        results = await asyncio.wait_for(asyncio.gather(_send(), _elect(), return_exceptions=True), timeout=10)
+        async with maker() as db:
+            stored_vault = await db.get(Vault, vault_id)
+            party = await combat_zone_crud.get_party_by_vault(db, vault_id)
+    finally:
+        async with maker() as db:  # `room` does not cascade from `vault`, so teardown cannot drop it
+            await db.execute(delete(Room).where(Room.vault_id == vault_id))
+            await db.commit()
+    assert not [result for result in results if isinstance(result, BaseException)], results
+    assert stored_vault is not None
+    assert stored_vault.overseer_id == winner_id
+    assert party is not None
+    assert party.dweller_id == winner_id

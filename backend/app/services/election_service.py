@@ -168,7 +168,9 @@ async def _elect_transaction(db_session: AsyncSession, vault: Vault) -> bool:
     }
     db_session.add(vault)
     message = _announcement(winner, incumbent, votes, len(electorate))
-    winner_id = None if winner is None else winner.id
+    # No dweller link when nobody voted: a kept incumbent may be fighting in the Combat Zone, and the
+    # link's foreign-key check would wait on the row the engine locks before this vault (#1932).
+    winner_id = None if winner is None or not electorate else winner.id
     await NotificationService.notify_vote(
         db_session, vault, NotificationType.OVERSEER_ELECTED, from_dweller_id=winner_id, message=message
     )

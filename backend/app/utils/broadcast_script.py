@@ -14,10 +14,16 @@ from app.utils.time import utcnow
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from app.schemas.world_event import WorldWeek
+
 # Action alerts belong in the live bell, not a retrospective news broadcast. Training rounds are bookkeeping
 # noise: a busy vault finishes several per day and each one would read as "Luck +1 (5). Training continues.",
-# which says nothing a listener can act on.
-_NON_HEADLINE_TYPES = {NotificationType.COMBAT_STARTED.value, NotificationType.TRAINING_COMPLETE.value}
+# which says nothing a listener can act on. The running week opens every broadcast, so its start notice would repeat it.
+_NON_HEADLINE_TYPES = {
+    NotificationType.COMBAT_STARTED.value,
+    NotificationType.TRAINING_COMPLETE.value,
+    NotificationType.WORLD_EVENT_STARTED.value,
+}
 
 
 def _pick(options: tuple[str, ...], seed: str) -> str:
@@ -35,6 +41,14 @@ _GREETINGS = (
     "Attention, dwellers of {vault}: the daily broadcast for {day} is on the air.",
     "Good day, residents of {vault}. Settle in - your daily report for {day} begins now.",
     "You are listening to the {vault} daily broadcast for {day}. The news starts now.",
+)
+
+# The server-wide week frames the day's report. The catalog bane reads as a label ("None: a quiet week."), so
+# the in-world description carries it on air.
+_WEEK_LINES = (
+    "Across the wasteland, it is the {title}. {story} {boon}",
+    "Out on the airwaves, this is the {title}. {story} {boon}",
+    "A word from beyond the door: the {title} is upon us. {story} {boon}",
 )
 
 _CAPS_LINES = (
@@ -272,6 +286,7 @@ def build_daily_script(
     rad_sick: int = 0,
     vault_number: int | None = None,
     variant_seed: str | None = None,
+    world_week: WorldWeek | None = None,
     _now: datetime | None = None,
 ) -> tuple[str, str]:
     """Build a (title, script) daily broadcast from vault stats.
@@ -290,6 +305,12 @@ def build_daily_script(
     parts: list[str] = []
 
     parts.append(_pick(_GREETINGS, f"{seed_base}:greeting").format(vault=vault_label, day=day_str))
+    if world_week is not None:
+        parts.append(
+            _pick(_WEEK_LINES, f"{seed_base}:week").format(
+                title=world_week.title, story=world_week.description, boon=world_week.boon
+            )
+        )
 
     notable = _extract_notable(recent_notifications, seed=seed_base)
     reserved = len(notable.split()) + 3 if notable else 0

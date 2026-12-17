@@ -337,6 +337,31 @@ describe('MapView', () => {
       expect(map(wrapper).props('previewRoute')).toBeNull()
     })
 
+    it('drops a preview that answers after the dialog has closed', async () => {
+      seed()
+      let answer!: (preview: { points: number[][]; hours: number; on_road: boolean }) => void
+      vi.spyOn(useExplorationStore(), 'previewRoute').mockReturnValue(
+        new Promise((resolve) => (answer = resolve))
+      )
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+      detail(wrapper).vm.$emit('update:modelValue', false)
+      await flushPromises()
+      answer({
+        points: [
+          [10, 20],
+          [30, 20],
+        ],
+        hours: 3,
+        on_road: true,
+      })
+      await flushPromises()
+
+      expect(map(wrapper).props('previewRoute')).toBeNull()
+    })
+
     it('shows no preview when the place cannot be dispatched to', async () => {
       seed()
       vi.spyOn(useExplorationStore(), 'previewRoute').mockRejectedValue(new Error('unknown place'))

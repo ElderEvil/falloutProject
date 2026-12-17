@@ -692,7 +692,11 @@ class ExplorationService:
                 raise ResourceNotFoundException(Exploration, identifier=exploration_id)
             if not exploration.is_active() or exploration.pos_x is None or exploration.pos_y is None:
                 raise ValidationException("Only an explorer under way can be redirected")
-            start = (exploration.pos_x, exploration.pos_y)
+            # A redirect settles movement to now first; project the same way on a detached copy, so this read
+            # starts where the explorer stands without writing anything.
+            db_session.expunge(exploration)
+            await self._settle_movement(db_session, exploration, utcnow())
+            start = self._position(exploration)
             snapshot = await self._routing_snapshot(db_session, exploration)
         goal = (location.coord_x, location.coord_y)
         route, distance = await self._plan_leg(db_session, vault_id, snapshot, start, goal)

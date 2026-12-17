@@ -236,14 +236,17 @@ const discoveryRouteLines = computed(() =>
 
 // Planned road routes of runs under way, plus a dispatch preview. They sit under the fog, so a route
 // only shows where the vault has explored, even when it follows a found road into the unknown.
+// Straight segments, like the roads they follow: smoothing would bend them off the waypoints.
+const polyline = (points: [number, number][]) =>
+  points.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' ')
 const plannedRouteLines = computed(() =>
   props.explorerTracks
     .map((track) => track.plannedRoute ?? [])
     .filter((points) => points.length >= 2)
-    .map((points) => smoothPath(points))
+    .map(polyline)
 )
 const previewRouteLine = computed(() =>
-  props.previewRoute && props.previewRoute.length >= 2 ? smoothPath(props.previewRoute) : null
+  props.previewRoute && props.previewRoute.length >= 2 ? polyline(props.previewRoute) : null
 )
 
 // ── Explorer tracking ────────────────────────────────────────────────────

@@ -542,15 +542,26 @@ async def test_route_preview_for_a_redirect_starts_where_the_explorer_stands(
     state = await _target_ready(async_session, vault, dweller)
     location = await crud.world_location.get_registry(async_session, state.location_id)
     run = await _send(async_session, vault, dweller, heading_degrees=90.0)
-    run.pos_x, run.pos_y = run.origin_x + 3, run.origin_y
+    # Last settled six minutes ago at the door: the explorer has walked on since (one unit at speed 10).
+    run.start_time -= timedelta(minutes=6)
+    run.position_as_of = run.start_time
+    run.trail[0]["t"] = run.start_time.isoformat()
     async_session.add(run)
     await async_session.commit()
+    saved = (run.pos_x, run.pos_y, run.position_as_of, len(run.trail))
+    run_id, origin_x, origin_y = run.id, run.origin_x, run.origin_y
 
     response = await async_client.get(
-        f"/explorations/route-preview?vault_id={vault.id}&location_id={state.location_id}&exploration_id={run.id}",
+        f"/explorations/route-preview?vault_id={vault.id}&location_id={state.location_id}&exploration_id={run_id}",
         headers=superuser_token_headers,
     )
 
     assert response.status_code == 200
-    assert response.json()["points"][0] == pytest.approx([run.pos_x, run.pos_y])
+    start = response.json()["points"][0]
+    assert start[0] == pytest.approx(origin_x + 1, abs=0.05)
+    assert start[1] == pytest.approx(origin_y)
     assert response.json()["points"][-1] == pytest.approx([location.coord_x, location.coord_y])
+    # A preview is a read: the run itself has not moved.
+    async_session.expunge_all()
+    run = await crud.exploration.get(async_session, run_id)
+    assert (run.pos_x, run.pos_y, run.position_as_of, len(run.trail)) == saved

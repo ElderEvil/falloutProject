@@ -1654,6 +1654,8 @@ describe('WorldMap', () => {
 
       const lines = wrapper.findAll('.planned-route')
       expect(lines).toHaveLength(2)
+      // Straight segments through the waypoints, like the roads themselves.
+      expect(lines[0]!.attributes('d')).toBe('M 10 10 L 40 10')
       expect(lines[1]!.classes()).toContain('preview-route')
       const order = wrapper
         .findAll('.planned-routes, .fog-layer-stub')

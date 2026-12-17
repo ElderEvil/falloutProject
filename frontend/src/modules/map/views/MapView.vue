@@ -525,15 +525,17 @@ async function handleDispatch(payload: {
 const routePreview = ref<RoutePreview | null>(null)
 watch(
   () => (showModal.value ? selectedLocation.value?.id : undefined),
-  async (locationId) => {
+  async (locationId, _previous, onCleanup) => {
     routePreview.value = null
     const requestedVaultId = vaultId.value
     if (!locationId || !requestedVaultId) return
+    // Closing the dialog or picking another place retires this request; a late answer is dropped.
+    let current = true
+    onCleanup(() => (current = false))
     const preview = await explorationStore
       .previewRoute(requestedVaultId, locationId)
       .catch(() => null)
-    if (vaultId.value === requestedVaultId && selectedLocation.value?.id === locationId)
-      routePreview.value = preview
+    if (current && vaultId.value === requestedVaultId) routePreview.value = preview
   }
 )
 const previewRoutePoints = computed(() =>

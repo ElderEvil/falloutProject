@@ -11354,7 +11354,7 @@ export interface components {
         };
         /**
          * OverseerElectionRead
-         * @description Vault 70's election clock and last result; both times are null until the Office stands.
+         * @description Vault 99's election clock and last result; both times are null until the Office stands.
          */
         OverseerElectionRead: {
             /** Held At */

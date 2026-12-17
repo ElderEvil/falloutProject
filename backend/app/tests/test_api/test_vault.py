@@ -393,12 +393,12 @@ async def test_vault_scenarios_list_vault_1(async_client, superuser_token_header
         (67, "vault_67_short_rations"),
         (68, "vault_68_test"),
         (69, "vault_69_test"),
-        (70, "vault_70_elected_overseer"),
+        (99, "vault_99_elected_overseer"),
     ]
     test_start, *experiments = scenarios
     assert experiments[1]["title"] == "Vault 68 — Eight Men, One Woman"
     assert experiments[2]["title"] == "Vault 69 — Eight Women, One Man"
-    assert experiments[-1]["title"] == "Vault 70 — Elected Overseer"
+    assert experiments[-1]["title"] == "Vault 99 — Elected Overseer"
     assert test_start["default_boosted"]
     assert test_start["expedition"]
     assert all(not scenario["default_on"] for scenario in scenarios)

@@ -16,7 +16,7 @@ CASE_CAPACITY_BASE = 1
 CASE_CAPACITY_WITH_OVERSEER = 2
 OVERSEER_AUTHORITY_THRESHOLD = 8
 
-#: Vault 70 holds an election this often once the Office stands.
+#: Vault 99 holds an election this often once the Office stands.
 ELECTION_TERM_HOURS = 24
 #: A voter's score for a candidate: charisma times this, plus their affinity (-100..100).
 ELECTION_CHARISMA_WEIGHT = 10

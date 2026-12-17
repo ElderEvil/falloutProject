@@ -37,7 +37,7 @@ class VaultScenario:
     ration_divisor: int = 1
     food_water_multiplier: float = 1.0
     variety: bool = False
-    #: Vault 70: dwellers elect the Overseer; the player cannot appoint or recall.
+    #: Vault 99: dwellers elect the Overseer; the player cannot appoint or recall.
     elected_overseer: bool = False
 
 
@@ -94,9 +94,9 @@ VAULT_SCENARIOS = (
         majority_gender=GenderEnum.FEMALE,
     ),
     VaultScenario(
-        number=70,
-        key="vault_70_elected_overseer",
-        title="Vault 70 — Elected Overseer",
+        number=99,
+        key="vault_99_elected_overseer",
+        title="Vault 99 — Elected Overseer",
         description=(
             "An original experiment. The residents elect their Overseer every 24 hours once the "
             "Overseer's Office stands, and you cannot appoint or recall them. Charisma and "

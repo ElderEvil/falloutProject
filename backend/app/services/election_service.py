@@ -1,4 +1,4 @@
-"""Vault 70: the residents elect the Overseer every term, and the player cannot overrule them.
+"""Vault 99: the residents elect the Overseer every term, and the player cannot overrule them.
 
 The vote is deterministic, so the same vault state always yields the same result. Every present
 adult votes for the other adult they score highest: charisma times ``ELECTION_CHARISMA_WEIGHT``,
@@ -80,7 +80,7 @@ def next_election_at(vault: Vault) -> datetime | None:
 
 
 def election_state(vault: Vault) -> OverseerElectionRead | None:
-    """The board's election block, or None outside Vault 70."""
+    """The board's election block, or None outside Vault 99."""
     if not vault_scenario_service.elects_overseer(vault):
         return None
     ballot = vault.overseer_ballot

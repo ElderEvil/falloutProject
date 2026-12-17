@@ -239,7 +239,7 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
       run: () => handleNotificationClick(newNotif),
     })
   }
-  // Vault 70's vote runs on the server tick; the new Overseer is announced, never bell-only.
+  // Vault 99's vote runs on the server tick; the new Overseer is announced, never bell-only.
   if (notificationData.notification_type === 'overseer_elected') {
     // A loaded board would keep showing the old holder and clock until something else refetched it.
     const boardStore = usePetitionBoardStore()

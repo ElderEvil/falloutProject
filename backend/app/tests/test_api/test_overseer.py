@@ -98,9 +98,9 @@ async def test_recall_clears_the_seat(async_client, owner, vault, async_session)
     assert (await async_client.delete(f"/overseer/vault/{vault.id}")).status_code == 204
 
 
-async def test_vault_70_refuses_the_player_and_shows_the_election(async_client, owner, vault, async_session) -> None:
+async def test_vault_99_refuses_the_player_and_shows_the_election(async_client, owner, vault, async_session) -> None:
     dweller = await _dweller(async_session, vault, "Ada")
-    vault.scenario_key = "vault_70_elected_overseer"
+    vault.scenario_key = "vault_99_elected_overseer"
     async_session.add(vault)
     await async_session.commit()
     try:

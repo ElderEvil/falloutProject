@@ -76,7 +76,7 @@ class Vault(BaseUUIDModel, VaultBase, TimeStampMixin, SoftDeleteMixin, table=Tru
     arena_morale_awarded_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
     #: A raided vault is immune to further raids until this deadline; the atlas draws the shield.
     shielded_until: datetime | None = Field(sa_type=UTCDateTime, default=None)
-    #: Vault 70's last election: when it was held and how the votes fell. NULL until the first
+    #: Vault 99's last election: when it was held and how the votes fell. NULL until the first
     #: ballot, and always NULL outside the elected-Overseer scenario.
     overseer_ballot: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 

@@ -101,7 +101,7 @@ describe('OverseerOversight', () => {
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('chair is vacant'))
   })
 
-  it('shows Vault 70’s election instead of a recall', async () => {
+  it('shows Vault 99’s election instead of a recall', async () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-17T12:00:00Z') })
     try {
       getBoard.mockResolvedValue({
@@ -128,7 +128,7 @@ describe('OverseerOversight', () => {
     }
   })
 
-  it('waits for the Office before Vault 70’s first vote', async () => {
+  it('waits for the Office before Vault 99’s first vote', async () => {
     getBoard.mockResolvedValue({
       ...board(false, []),
       election: { held_at: null, next_election_at: null, voters: 0, tally: [] },

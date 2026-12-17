@@ -1170,9 +1170,9 @@ charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_c
 deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
 once the purchase commits.
 
-## Elected Overseer (Vault 70)
+## Elected Overseer (Vault 99)
 
-Vault 70 is an opt-in scenario (`vault_70_elected_overseer`, #1928). Its residents elect the Overseer, and
+Vault 99 is an opt-in scenario (`vault_99_elected_overseer`, #1928). Its residents elect the Overseer, and
 `overseer_service.appoint` and `recall` refuse with a 400. The first ballot runs on the first tick after the
 Overseer's Office exists, then every `ELECTION_TERM_HOURS` (24). The vault tick's `election` phase owns the vote:
 `election_service.hold_due_election` locks the vault row, re-checks that the ballot is due and commits on its own,

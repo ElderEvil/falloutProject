@@ -706,7 +706,7 @@ class NotificationService:
         message: str,
         commit: bool = False,
     ):
-        """Announce Vault 70's result from the winner; staged inside the election's transaction."""
+        """Announce Vault 99's result from the winner; staged inside the election's transaction."""
         return await NotificationService.create_and_send(
             db,
             user_id=user_id,

@@ -30,14 +30,14 @@ export interface Overseer {
   authority: number
 }
 
-/** One candidate's count in Vault 70's last election. */
+/** One candidate's count in Vault 99's last election. */
 export interface ElectionTally {
   dweller_id: string
   name: string
   votes: number
 }
 
-/** Vault 70's election clock and last result; both times stay null until the Office stands. */
+/** Vault 99's election clock and last result; both times stay null until the Office stands. */
 export interface OverseerElection {
   held_at: string | null
   next_election_at: string | null
@@ -54,7 +54,7 @@ export interface PetitionBoard {
   souring_decays_affinity: boolean
   overseer: Overseer | null
   cases: PetitionCase[]
-  /** Set only in Vault 70: the residents elect the Overseer, so the player cannot seat or recall. */
+  /** Set only in Vault 99: the residents elect the Overseer, so the player cannot seat or recall. */
   election?: OverseerElection | null
 }
 

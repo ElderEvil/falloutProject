@@ -30,7 +30,7 @@ class ElectionTallyRead(SQLModel):
 
 
 class OverseerElectionRead(SQLModel):
-    """Vault 70's election clock and last result; both times are null until the Office stands."""
+    """Vault 99's election clock and last result; both times are null until the Office stands."""
 
     held_at: OptionalUTCDateTimeJSON = None
     next_election_at: OptionalUTCDateTimeJSON = None

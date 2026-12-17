@@ -275,7 +275,7 @@ class GameLoopService:
             # reports it; commit so the best-effort sampler below cannot undo that.
             await db_session.commit()
 
-        # Vault 70 only; commits on its own under the vault row lock, so a retried tick never re-votes.
+        # Vault 99 only; commits on its own under the vault row lock, so a retried tick never re-votes.
         try:
             with tick_phase("election"):
                 results["updates"]["election"] = await election_service.hold_due_election(db_session, vault_id)

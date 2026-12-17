@@ -1,4 +1,4 @@
-"""Vault 70: the deterministic ballot, the tick step that holds it, and the seat it locks."""
+"""Vault 99: the deterministic ballot, the tick step that holds it, and the seat it locks."""
 
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -34,7 +34,7 @@ from app.tests.factory.vaults import create_fake_vault
 from app.utils.exceptions import ValidationException
 from app.utils.time import utcnow
 
-VAULT_70 = "vault_70_elected_overseer"
+VAULT_99 = "vault_99_elected_overseer"
 
 
 def _voter(charisma: int, uid: int) -> SimpleNamespace:
@@ -49,7 +49,7 @@ def _pair(a: SimpleNamespace, b: SimpleNamespace) -> frozenset[UUID]:
 async def _vault(session: AsyncSession, *, elected: bool = True, office: bool = True) -> Vault:
     user = await crud.user.create(session, obj_in=UserCreate(**create_fake_user()))
     vault = await crud.vault.create(session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=user.id))
-    vault.scenario_key = VAULT_70 if elected else None
+    vault.scenario_key = VAULT_99 if elected else None
     session.add(vault)
     await session.commit()
     if office:

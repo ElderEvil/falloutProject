@@ -1,7 +1,7 @@
 """The Overseer: one seat per vault, a capacity buff to the petition loop.
 
 The chair can stay empty — petitions still run at base capacity. A dead holder is vacancy on
-read, so there is no sweep to run. In Vault 70 the residents elect the holder
+read, so there is no sweep to run. In Vault 99 the residents elect the holder
 (``election_service``): the player cannot appoint or recall, and the seat skips the charisma gate.
 """
 

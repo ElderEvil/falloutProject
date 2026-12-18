@@ -72,7 +72,7 @@
   {
     "key": "military",
     "label": "Military Site",
-    "icon": "mdi:shield-sword",
+    "icon": "mdi:tank",
     "risk": "high",
     "description": "Armored remnants of the old world, still holding ordnance worth dying for.",
     "clearable": true,
@@ -84,7 +84,7 @@
   {
     "key": "brotherhood_outpost",
     "label": "Brotherhood Outpost",
-    "icon": "mdi:shield",
+    "icon": "mdi:chess-rook",
     "risk": "high",
     "description": "A steel-and-lasers chapter holding, jealous of its technology and its borders.",
     "clearable": true,
@@ -96,7 +96,7 @@
   {
     "key": "research",
     "label": "Research Facility",
-    "icon": "mdi:flask",
+    "icon": "mdi:atom",
     "risk": "high",
     "description": "Labs and think tanks where the pre-war world experimented on things it could not control.",
     "clearable": true,
@@ -108,7 +108,7 @@
   {
     "key": "power",
     "label": "Power Facility",
-    "icon": "mdi:lightning-bolt",
+    "icon": "mdi:transmission-tower",
     "risk": "medium",
     "description": "Reactors and substations humming with a current that never learned to stop.",
     "clearable": true,
@@ -132,7 +132,7 @@
   {
     "key": "landmark",
     "label": "Landmark",
-    "icon": "mdi:bank",
+    "icon": "mdi:pillar",
     "risk": "medium",
     "description": "A monument the wasteland still navigates by, for whatever it is worth now.",
     "clearable": false,
@@ -167,7 +167,7 @@
   {
     "key": "region",
     "label": "Wasteland Region",
-    "icon": "mdi:map",
+    "icon": "mdi:terrain",
     "risk": "high",
     "description": "A stretch of the wastes too large to cross in one trip and too hostile to forget.",
     "clearable": false,
@@ -178,7 +178,7 @@
   {
     "key": "exclusion_zone",
     "label": "Restricted Exclusion Site",
-    "icon": "mdi:fence",
+    "icon": "mdi:biohazard",
     "risk": "high",
     "description": "A chain of rusted fences around an abandoned industrial complex. Scavengers insist the air bends after radstorms and that shiny things appear where nobody left them. Engineers insist the scavengers drink too much.",
     "clearable": true,
@@ -190,7 +190,7 @@
   {
     "key": "wasteland_site",
     "label": "Wasteland Site",
-    "icon": "mdi:sign-direction",
+    "icon": "mdi:barrel",
     "risk": "low",
     "description": "An unmapped ruin of the old world. Nobody wrote down what it was, and nobody who went in came back with a straight answer.",
     "clearable": true,
@@ -202,7 +202,7 @@
   {
     "key": "observation_facility",
     "label": "Observation Facility",
-    "icon": "mdi:monitor-eye",
+    "icon": "mdi:radar",
     "risk": "medium",
     "description": "A sealed observation post whose exterior camera records disagree. The Department of Exterior Continuity calls every discrepancy scheduled maintenance.",
     "clearable": true,

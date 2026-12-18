@@ -21,11 +21,10 @@ import type {
 } from '../models/map'
 import { useMapStore } from '../stores/map'
 import { isHintLocation, isKnownLocation } from '../utils/visibility'
-import { markerTypeMeta } from '../models/markerTypeMeta'
+import { locationMarkerIcon, markerTypeMeta } from '../models/markerTypeMeta'
 import PartyOutlook from './PartyOutlook.vue'
 import { groupColor } from '../models/groupColors'
 import { useGroupColors } from '@/core/composables/useGroupColors'
-import { placeGlyphKey, placeGlyphSrc } from '../models/placeGlyphs'
 import { getRarityBorderClass, getRarityTextClass } from '@/core/models/items'
 
 interface Props {
@@ -208,17 +207,21 @@ const missingPiece = computed(() => {
 const lootPreview = computed(() => clearState.value?.loot_preview ?? [])
 const xpPerSurvivor = computed(() => clearState.value?.xp_per_survivor ?? 0)
 
-// The place's inked pictogram, the same one printed on the map (placeGlyphs.ts), tinted as the map tints it.
+// The icon the map prints for this place, tinted as the map tints it.
 const { groupColors } = useGroupColors()
-const pictogram = computed(() => {
+const placeIcon = computed(() => {
   const place = props.location
   if (!place || isHintLocation(place)) return null
-  return placeGlyphSrc(
-    placeGlyphKey(place.type, place.group_key, place.name),
-    (groupColors.value && groupColor(place.group_key ?? 'wasteland_site')) ||
-      'var(--color-terminal-green)'
-  )
+  return locationMarkerIcon(place.type, place.group_key, mapStore.groupIconByKey, place.name)
 })
+const placeIconColor = computed(
+  () => (groupColors.value && groupColor(props.location?.group_key)) || 'var(--color-theme-primary)'
+)
+const placeRisk = computed(() =>
+  !isLocked.value && placeGroup.value
+    ? riskLabel(placeGroup.value.risk, placeGroup.value.base_difficulty)
+    : null
+)
 
 // Shopping-trip offer (issue 1493): the visiting Canterbury merchant, what the cart hauls, a flat
 // fee, and the single reason it is refused.
@@ -556,62 +559,50 @@ function dwellerDisplayName(first: string, last: string | null) {
         </section>
       </div>
       <div v-else class="space-y-3">
-        <!-- Identity: the place's own pictogram, archetype, state, then what is known of it. -->
+        <!-- Identity: the place's map icon, what it is, its state, then what is known of it. -->
         <section class="rounded border border-theme-primary/20 bg-surface-sunken p-3">
           <div class="flex items-start gap-3">
-            <img
-              v-if="pictogram"
-              :src="pictogram"
-              alt=""
-              class="place-pictogram size-12 shrink-0"
+            <Icon
+              v-if="placeIcon"
+              :icon="placeIcon"
+              class="place-icon mt-0.5 size-9 shrink-0"
+              :style="{ color: placeIconColor }"
             />
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-x-4 gap-y-2 sm:justify-between">
-                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+              <div class="flex items-start justify-between gap-3">
+                <p class="min-w-0 text-sm">
                   <Badge v-if="!placeGroup" :variant="badgeVariant" :class="badgeClass">{{
                     placeTypeLabel
                   }}</Badge>
                   <span
-                    v-if="placeGroup"
-                    class="flex items-center gap-1.5 text-sm font-semibold text-theme-primary/85"
+                    v-else
+                    class="font-semibold text-theme-primary"
                     :title="placeGroup.description"
+                    >{{ placeGroup.label }}</span
                   >
-                    <Icon :icon="placeGroup.icon" class="size-4 shrink-0" />
-                    {{ placeGroup.label }}
-                  </span>
-                  <span
-                    v-if="
-                      !isLocked &&
-                      placeGroup &&
-                      riskLabel(placeGroup.risk, placeGroup.base_difficulty)
-                    "
-                    class="text-xs text-theme-primary/65"
+                  <span v-if="placeRisk" class="text-xs text-theme-primary/60">
+                    · {{ placeRisk }}</span
                   >
-                    · {{ riskLabel(placeGroup.risk, placeGroup.base_difficulty) }}
-                  </span>
-                </div>
-                <div class="flex items-center gap-3">
                   <span
                     v-if="isClearable && reinforcement > 0"
-                    class="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-theme-primary/85"
+                    class="text-xs text-theme-primary/60"
                     title="Each clear brings tougher defenders next time"
                   >
-                    <Icon icon="mdi:shield-alert" class="size-4" />
-                    Reinforced +{{ reinforcement }}
-                  </span>
-                  <Badge
-                    class="text-xs"
-                    :variant="identityStatusVariant"
-                    :class="identityStatusClass"
+                    · Reinforced +{{ reinforcement }}</span
                   >
-                    {{ identityStatus }}
-                  </Badge>
-                </div>
+                </p>
+                <Badge
+                  class="shrink-0 text-[10px]"
+                  :variant="identityStatusVariant"
+                  :class="identityStatusClass"
+                >
+                  {{ identityStatus }}
+                </Badge>
               </div>
-              <p class="mt-2 text-sm leading-6 text-theme-primary/85">{{ description }}</p>
+              <p class="mt-1.5 text-sm leading-6 text-theme-primary/75">{{ description }}</p>
               <p
                 v-if="firstFind"
-                class="mt-1.5 flex items-center gap-1.5 text-xs text-theme-primary/70"
+                class="mt-1 flex items-center gap-1.5 text-xs text-theme-primary/55"
               >
                 <Icon icon="mdi:flag-checkered" class="h-3.5 w-3.5" />
                 {{ firstFind }}
@@ -717,30 +708,28 @@ function dwellerDisplayName(first: string, last: string | null) {
           "
           class="space-y-2"
         >
-          <template v-if="lootPreview.length">
-            <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">POSSIBLE LOOT</p>
-            <ul class="flex flex-wrap gap-1.5">
-              <li
-                v-for="(entry, i) in lootPreview"
-                :key="i"
-                class="loot-entry rounded border px-2 py-0.5 text-xs"
-                :class="
-                  entry.rarity === 'common'
-                    ? 'border-theme-primary/30 text-theme-primary/85'
-                    : [getRarityBorderClass(entry.rarity), getRarityTextClass(entry.rarity)]
-                "
-              >
-                {{ lootEntryLabel(entry) }}
-              </li>
-            </ul>
-          </template>
-          <p
-            v-if="xpPerSurvivor > 0"
-            class="flex items-center gap-1.5 text-xs text-theme-primary/70"
-          >
-            <Icon icon="mdi:star-four-points" class="h-3.5 w-3.5 shrink-0" />
-            {{ xpPerSurvivor }} XP per survivor
-          </p>
+          <div class="flex items-baseline justify-between gap-3">
+            <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
+              {{ lootPreview.length ? 'POSSIBLE LOOT' : 'REWARD' }}
+            </p>
+            <span v-if="xpPerSurvivor > 0" class="text-xs text-theme-primary/60"
+              >{{ xpPerSurvivor }} XP per survivor</span
+            >
+          </div>
+          <ul v-if="lootPreview.length" class="flex flex-wrap gap-1.5">
+            <li
+              v-for="(entry, i) in lootPreview"
+              :key="i"
+              class="loot-entry rounded border px-1.5 py-0.5 text-[11px]"
+              :class="
+                entry.rarity === 'common'
+                  ? 'border-theme-primary/25 text-theme-primary/80'
+                  : [getRarityBorderClass(entry.rarity), getRarityTextClass(entry.rarity)]
+              "
+            >
+              {{ lootEntryLabel(entry) }}
+            </li>
+          </ul>
           <p
             v-if="isCleared && reclearCountdown"
             class="flex items-center gap-1.5 text-xs text-theme-primary/75"
@@ -764,17 +753,20 @@ function dwellerDisplayName(first: string, last: string | null) {
             <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
               {{ isSalvage ? 'SEND A SCAVENGER' : isTrade ? 'SEND A PARTY TO SHOP' : 'SEND TEAM' }}
             </p>
-            <span
-              v-if="clearanceAction && minParty !== null"
-              class="text-sm font-semibold text-theme-primary/65"
-            >
-              {{ minParty }} required
+            <span class="flex items-center gap-1.5 text-xs text-theme-primary/65">
+              <template v-if="travel">
+                <Icon
+                  :icon="travel.on_road ? 'mdi:road-variant' : 'mdi:walk'"
+                  class="h-3.5 w-3.5"
+                />
+                {{ travel.hours }} h{{ travel.on_road ? ' by road' : ' away' }}
+              </template>
+              <template v-if="clearanceAction && minParty !== null">
+                <span v-if="travel">·</span>
+                <span class="font-semibold">{{ minParty }} required</span>
+              </template>
             </span>
           </div>
-          <p v-if="travel" class="flex items-center gap-1.5 text-xs text-theme-primary/65">
-            <Icon :icon="travel.on_road ? 'mdi:road-variant' : 'mdi:walk'" class="h-3.5 w-3.5" />
-            {{ travel.hours }} h to get there{{ travel.on_road ? ', by road' : '' }}
-          </p>
           <p
             v-if="travel?.tollbooths?.length"
             class="flex items-center gap-1.5 text-xs text-warning"

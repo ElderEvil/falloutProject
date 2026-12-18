@@ -42,8 +42,8 @@ interface Props {
    * so a smaller marker reads tighter without becoming harder to click.
    */
   bodyScale?: number
-  /** Inked pictogram printed on the land (placeGlyphs.ts); the body then shows only on focus or selection. */
-  glyphSrc?: string | null
+  /** Print the icon straight onto the land, larger and ink-edged; the body then shows only on focus or selection. */
+  printed?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -98,7 +98,10 @@ const shouldPulse = computed(
 // Passed to Iconify with an explicit unit: a unitless nested-<svg> width is
 // rejected by Chromium (it then shrink-wraps each icon to its artwork) but
 // honoured by Firefox.
-const glyphSize = computed(() => MARKER_GLYPH_SIZE * props.iconScale * props.bodyScale)
+// A printed icon has no disc around it, so it draws larger to hold the same presence.
+const glyphSize = computed(
+  () => MARKER_GLYPH_SIZE * props.iconScale * props.bodyScale * (isPrinted.value ? 1.6 : 1)
+)
 const glyphSizeCss = computed(() => `${glyphSize.value}px`)
 
 // Every body dimension derives from one factor so disc, rings, badge, portrait
@@ -152,10 +155,8 @@ watch(portraitUrl, () => {
 const showPortrait = computed(
   () => Boolean(portraitUrl.value) && !isLocked.value && !portraitFailed.value
 )
-// An undisclosed hint keeps the question mark: name-derived art would leak the place.
-const printed = computed(() => Boolean(props.glyphSrc) && !isLocked.value && !showPortrait.value)
-// A pictogram carries its own edge, so it draws a little larger than an icon in a disc.
-const printSize = computed(() => glyphSize.value * 1.6)
+// An undisclosed hint keeps its disc and question mark.
+const isPrinted = computed(() => props.printed && !isLocked.value && !showPortrait.value)
 
 const glyphStyle = computed<CSSProperties>(() => ({
   color: !isLocked.value && props.color ? props.color : 'var(--color-theme-primary)',
@@ -193,7 +194,7 @@ const tooltipText = computed(() => {
       'marker-locked': isLocked,
       'marker-cleared': cleared,
       'marker-explorer': type === 'explorer',
-      'marker-printed': printed,
+      'marker-printed': isPrinted,
     }"
     :tabindex="interactive ? 0 : undefined"
     :role="interactive ? 'button' : undefined"
@@ -244,16 +245,6 @@ const tooltipText = computed(() => {
         @error="portraitFailed = true"
       />
     </template>
-    <image
-      v-else-if="printed"
-      class="marker-print"
-      :href="glyphSrc ?? undefined"
-      :x="-printSize / 2"
-      :y="-printSize / 2"
-      :width="printSize"
-      :height="printSize"
-      :class="{ 'marker-discovery': shouldPulse }"
-    />
     <g
       v-else
       class="marker-glyph"
@@ -346,9 +337,14 @@ const tooltipText = computed(() => {
   pointer-events: none;
 }
 
-.marker-glyph,
-.marker-print {
+.marker-glyph {
   pointer-events: none;
+}
+
+/* Ink edge: a printed icon has to read on any painted terrain without a disc behind it. */
+.marker-printed .marker-glyph {
+  filter: drop-shadow(0 0 0.25px var(--color-terrain-ink))
+    drop-shadow(0 0 0.25px var(--color-terrain-ink)) drop-shadow(0 0 0.4px var(--color-terrain-ink));
 }
 
 /* A printed place is ink on the land: its purpose body appears only when the

@@ -34,7 +34,8 @@ const MapMarkerStub = {
     is_unlocked: null,
     icon: null,
     artSrc: { default: null },
-    glyphSrc: { default: null },
+    printed: { type: Boolean, default: false },
+    color: { default: null },
     raidable: { default: false },
     label: null,
     cleared: null,
@@ -93,12 +94,6 @@ const defaultStubs = {
 }
 
 const TILES = ATLAS_TILES * ATLAS_TILES
-
-// Pictograms bake their accent into a data URL from resolved tokens (cached per token), so set them first.
-for (const family of ['civil', 'industry', 'threat', 'knowledge', 'spectacle']) {
-  document.documentElement.style.setProperty(`--color-family-${family}`, '#cc3311')
-}
-document.documentElement.style.setProperty('--color-terminal-green', '#00ff00')
 
 /** A served fog mask that explores a square of tiles around each wire point, fog elsewhere. */
 function exploredAround(...points: [number, number][]): string {
@@ -365,33 +360,30 @@ describe('WorldMap', () => {
       expect(marker.props('artSrc')).toBeNull()
     })
 
-    it('tints printed pictograms by family only while map colours are on', async () => {
+    it('prints places on the land, tinted by family only while map colours are on', async () => {
       const [location] = createLocations(1)
       const grouped = { ...location, type: 'visited' as const, group_key: 'gas_station' }
-      const accent = async (groupColors: boolean) => {
+      const marker = async (groupColors: boolean) => {
         const wrapper = mountMap({ locations: [grouped], groupColors })
         await zoomPastDeclutterThreshold(wrapper)
-        return decodeURIComponent(markerEls(wrapper)[0].props('glyphSrc') as string)
+        return markerEls(wrapper)[0]
       }
 
-      expect(await accent(true)).toContain('#cc3311')
-      const plain = await accent(false)
-      expect(plain).not.toContain('#cc3311')
-      expect(plain).toContain('#00ff00')
+      expect((await marker(true)).props('printed')).toBe(true)
+      expect((await marker(true)).props('color')).toBeTruthy()
+      expect((await marker(false)).props('color')).toBeNull()
     })
 
-    it('falls back to the neutral place glyph without an archetype', async () => {
+    it('gives a place without an archetype an icon from its name, not its discovery state', async () => {
       const store = useMapStore()
       store.placeGroups = []
       const [location] = createLocations(1)
-      const plain = { ...location, type: 'visited' as const, group_key: null }
+      const plain = { ...location, type: 'visited' as const, group_key: null, name: 'Raider Camp' }
 
       const wrapper = mountMap({ locations: [plain] })
       await zoomPastDeclutterThreshold(wrapper)
 
-      // Discovery state is not identity: an archetype-less place gets a pin,
-      // not the "eye" glyph that used to stand in for "visited".
-      expect(markerEls(wrapper)[0].props('icon')).toBe('mdi:map-marker-outline')
+      expect(markerEls(wrapper)[0].props('icon')).toBe('mdi:tent')
     })
 
     it('forwards the place-group risk and difficulty to its location marker', async () => {
@@ -812,8 +804,8 @@ describe('WorldMap', () => {
     await zoomPastDeclutterThreshold(wrapper)
 
     const vault = (name: string) => markerNamed(wrapper, name)
-    expect(vault('Vault 88').props('icon')).toBe('mdi:home-city')
-    expect(vault('Vault 89').props('icon')).toBe('mdi:home-city')
+    expect(vault('Vault 88').props('icon')).toBe('mdi:safe-square')
+    expect(vault('Vault 89').props('icon')).toBe('mdi:safe-square')
     expect(vault('Vault 88').props('raidable')).toBe(true)
     expect(vault('Vault 89').props('raidable')).toBe(false)
   })

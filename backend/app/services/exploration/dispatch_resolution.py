@@ -48,6 +48,8 @@ async def resolve_dispatch_arrival(db_session: AsyncSession, exploration_id: UUI
     exploration = await lock_exploration_with_vault_claim(db_session, exploration_id)
     if exploration is None or not exploration.is_dispatch_run() or not exploration.is_active():
         return
+    if exploration.pending_toll is not None:
+        return  # Stopped at a tollbooth: neither arrived nor out of time until the player answers.
     if exploration.time_remaining_seconds() > 0 and not arrived:
         return
 

@@ -1241,6 +1241,11 @@ class ExplorationConfig(BaseSettings):
     road_tolls: tuple[int, int, int] = Field(
         default=(5, 10, 20), description="Caps a road tollbooth asks, by tier (country road, highway, highway junction)"
     )
+    toll_answer_minutes: int = Field(
+        default=30,
+        description="Minutes a player has to answer a tollbooth stop before the run detours on its own",
+        ge=1,
+    )
 
     rest_health_min: int = Field(default=3, ge=0)
     rest_health_max: int = Field(default=8, ge=0)

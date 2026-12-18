@@ -457,6 +457,8 @@ class ExpeditionService:
             raise ResourceConflictException("This exploration already has an open expedition run")
         if _arrived_home(exploration):
             raise ValidationException("The dweller has arrived home; this journey's site offers have expired")
+        if exploration.pending_toll is not None:
+            raise ValidationException("Answer the tollbooth first")
         if (
             await crud.expedition_run.get_consumed_for_exploration_site(
                 db_session, exploration_id=exploration_id, site_id=site_id
@@ -516,7 +518,7 @@ class ExpeditionService:
         exploration = await _get_exploration(db_session, exploration_id)
         if not exploration.is_in_progress():
             raise ValidationException("Expedition sites need an active exploration")
-        if exploration.team_id is not None or _arrived_home(exploration):
+        if exploration.team_id is not None or exploration.pending_toll is not None or _arrived_home(exploration):
             return []
         dweller_obj = await dweller_crud.get(db_session, exploration.dweller_id)
         if dweller_obj.is_dead:

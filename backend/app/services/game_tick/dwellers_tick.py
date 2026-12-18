@@ -21,6 +21,7 @@ from app.crud.vault import vault as vault_crud
 from app.services.exploration.dispatch_resolution import resolve_dispatch_arrival
 from app.services.exploration.expedition import expedition_service
 from app.services.exploration.locking import lock_exploration_with_vault_claim
+from app.services.exploration.tollbooths import tollbooth_service
 from app.services.exploration_service import exploration_service
 from app.services.game_tick import progression_tick
 from app.services.game_tick.deprivation import DeprivationResult, apply_deprivation
@@ -144,6 +145,10 @@ async def _process_single_exploration(db_session: AsyncSession, stats: Explorati
                 logger.info(f"Finalized returning exploration {exploration.id} for dweller {exploration.dweller_id}")
             return
         if not exploration.is_in_progress():
+            return
+        # Stopped at a road tollbooth: report the stop once, or detour once the player let the deadline pass.
+        if exploration.pending_toll is not None:
+            await tollbooth_service.attend(db_session, exploration.id)
             return
         await expedition_service.discover_sites(db_session, exploration.id)
         if exploration.is_returning():

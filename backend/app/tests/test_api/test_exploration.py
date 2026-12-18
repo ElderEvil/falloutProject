@@ -627,3 +627,22 @@ async def test_route_preview_for_a_redirect_starts_where_the_explorer_stands(
     async_session.expunge_all()
     run = await crud.exploration.get(async_session, run_id)
     assert (run.pos_x, run.pos_y, run.position_as_of, len(run.trail)) == saved
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_answering_a_tollbooth_needs_a_stopped_explorer_and_a_known_choice(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    await _claim_slot(async_session, vault)
+    run = await _send(async_session, vault, dweller, heading_degrees=90.0)
+    url = f"/explorations/{run.id}/tollbooth?vault_id={vault.id}"
+
+    walking = await async_client.post(
+        url, json={"booth_id": "booth-1.00-1.00", "choice": "pay"}, headers=superuser_token_headers
+    )
+    unknown = await async_client.post(
+        url, json={"booth_id": "booth-1.00-1.00", "choice": "bribe"}, headers=superuser_token_headers
+    )
+
+    assert (walking.status_code, unknown.status_code) == (409, 422)
+    assert "not stopped at that tollbooth" in walking.json()["detail"]

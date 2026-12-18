@@ -32,10 +32,12 @@ from app.schemas.exploration import (
     HeadingSuggestion,
     PendingOverflowRead,
     RoutePreview,
+    TollboothAnswerRequest,
 )
 from app.schemas.overflow import OverflowActionRequest, OverflowActionResponse
 from app.services.exploration.expedition import expedition_service
 from app.services.exploration.rewards_service import rewards_service
+from app.services.exploration.tollbooths import tollbooth_service
 from app.services.exploration_service import exploration_service
 
 router = APIRouter(prefix="/explorations", tags=["Exploration"])
@@ -241,6 +243,26 @@ async def redirect_dweller(
     return await exploration_service.redirect(
         db_session, exploration_id, location_id=request.location_id, heading_degrees=request.heading_degrees
     )
+
+
+@router.post("/{exploration_id}/tollbooth", response_model=ExplorationRead)
+async def answer_tollbooth(
+    exploration_id: UUID,
+    request: TollboothAnswerRequest,
+    vault_id: Annotated[UUID, Query()],
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> Exploration:
+    """Answer a road tollbooth stop: pay the toll, fight the gang, or detour around it.
+
+    Raises:
+        ResourceNotFoundException: If the exploration is unknown to this vault.
+        ResourceConflictException: If the explorer is not stopped at a tollbooth.
+        ValidationException: If the vault cannot pay the toll.
+    """
+    await get_user_vault_or_403(vault_id, user, db_session)
+    await verify_exploration_access(exploration_id, user, db_session)
+    return await tollbooth_service.answer(db_session, vault_id, exploration_id, request.booth_id, request.choice)
 
 
 @router.post("/{exploration_id}/complete", response_model=ExplorationCompleteResponse)

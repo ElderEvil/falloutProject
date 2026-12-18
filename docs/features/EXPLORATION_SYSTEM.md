@@ -273,13 +273,18 @@ Steer a solo explorer under way (issue 1840). Body: exactly one of `{"location_i
   distance its outbound half would walk, for the farthest point found roads reach in that same time
   (`road_routes.roam`). It follows that route, waits there if it arrives early, and turns for home on the usual
   deadline. Without such a road it walks straight as before.
+- **Tollbooths** (`features.road_tollbooths`, dark): a routed outbound leg stops at the first raider booth on
+  its road and waits for the player (pay, fight or detour; detour on its own after 30 minutes). The rules are in
+  [EXPEDITION_MAP_CONTRACT.md](EXPEDITION_MAP_CONTRACT.md) DD3; the answer is
+  `POST /api/v1/explorations/{id}/tollbooth?vault_id=…` with `{"booth_id": …, "choice": "pay" | "fight" | "detour"}`, and a
+  stopped run reads `pending_toll`.
 - **Return rule:** the dweller walks straight home from wherever the run turns back, instead of retracing the
   doglegs. `journey_distance()` measures the walked path for redirected runs.
 
 ### GET /api/v1/explorations/route-preview
 `?vault_id=…&location_id=…[&exploration_id=…]`: how a dispatch from the vault, or with `exploration_id` a
 redirect of that run from where it stands, would reach a known place. Returns `{points: [[x, y], ...], hours,
-on_road}` in registry space, from the same planner the departure uses. An unknown place answers 400. The map
+on_road, tollbooths, toll}` in registry space (the found booths the route passes and their caps), from the same planner the departure uses. An unknown place answers 400. The map
 draws `points`, and each run's `route`, beneath the fog, and the dispatch dialog shows the hours.
 
 ### GET /api/v1/explorations/{id}/progress

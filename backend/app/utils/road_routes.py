@@ -129,12 +129,19 @@ def _clear(snapshot: TerrainSnapshot, a: Point, b: Point) -> bool:
 
 
 def plan(
-    snapshot: TerrainSnapshot, roads: dict | None, explored: bytes | bytearray, tiles: int, start: Point, goal: Point
+    snapshot: TerrainSnapshot,
+    roads: dict | None,
+    explored: bytes | bytearray,
+    tiles: int,
+    start: Point,
+    goal: Point,
+    avoid: frozenset[Point] = frozenset(),
 ) -> tuple[list[Point], float] | None:
     """The cheapest way from start to goal as (waypoints, walking-equivalent distance), or None.
 
     None means neither a land-clear straight walk nor a found-road route exists; callers keep the legacy
-    straight-line movement then. Distance counts road length at ROAD_TIME.
+    straight-line movement then. Distance counts road length at ROAD_TIME. Road vertices in *avoid* (a booth
+    being detoured around) are never walked through, joined or left from.
     """
     direct = math.dist(start, goal) if _clear(snapshot, start, goal) else math.inf
     best: tuple[list[Point], float] | None = ([start, goal], direct) if direct < math.inf else None
@@ -142,7 +149,7 @@ def plan(
         return best
     edges, segments = _graph(roads)
     found = _found(segments, explored, tiles)
-    usable = {v for v, links in edges.items() if any(index in found for _, _, index in links)}
+    usable = {v for v, links in edges.items() if v not in avoid and any(index in found for _, _, index in links)}
 
     def links(point: Point) -> dict[Point, float]:
         return {v: d for v in usable if (d := math.dist(point, v)) <= LINK and _clear(snapshot, point, v)}
@@ -159,7 +166,7 @@ def plan(
         if d > cost[v] or (best is not None and d >= best[1]):
             continue
         for w, length, index in edges[v]:
-            if index not in found:
+            if index not in found or w in avoid:
                 continue
             nd = d + length * ROAD_TIME
             if nd < cost.get(w, math.inf):

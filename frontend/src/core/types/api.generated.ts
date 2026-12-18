@@ -1885,6 +1885,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorations/{exploration_id}/tollbooth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Tollbooth
+         * @description Answer a road tollbooth stop: pay the toll, fight the gang, or detour around it.
+         *
+         *     Raises:
+         *         ResourceNotFoundException: If the exploration is unknown to this vault.
+         *         ResourceConflictException: If the explorer is not stopped at a tollbooth.
+         *         ValidationException: If the vault cannot pay the toll.
+         */
+        post: operations["answer_tollbooth_api_v1_explorations__exploration_id__tollbooth_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explorations/{exploration_id}/complete": {
         parameters: {
             query?: never;
@@ -9619,6 +9644,7 @@ export interface components {
             position_as_of?: string | null;
             /** Paused At */
             paused_at?: string | null;
+            pending_toll?: components["schemas"]["PendingTollRead"] | null;
         };
         /**
          * ExplorationReadShort
@@ -11493,6 +11519,24 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /**
+         * PendingTollRead
+         * @description The tollbooth a run is stopped at: where, the caps asked, and when it detours on its own.
+         */
+        PendingTollRead: {
+            /** Id */
+            id: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Tier */
+            tier: number;
+            /** Toll */
+            toll: number;
+            /** Deadline */
+            deadline: string;
+        };
         /** PetCarrierOpenRequest */
         PetCarrierOpenRequest: {
             /**
@@ -13355,6 +13399,19 @@ export interface components {
             refresh_token: string;
             /** Token Type */
             token_type: string;
+        };
+        /**
+         * TollboothAnswerRequest
+         * @description The player's answer to a tollbooth stop, naming the booth so a replayed answer cannot settle a later one.
+         */
+        TollboothAnswerRequest: {
+            /** Booth Id */
+            booth_id: string;
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "pay" | "fight" | "detour";
         };
         /**
          * TollboothRead
@@ -17470,6 +17527,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ExplorationRedirectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_tollbooth_api_v1_explorations__exploration_id__tollbooth_post: {
+        parameters: {
+            query: {
+                vault_id: string;
+            };
+            header?: never;
+            path: {
+                exploration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TollboothAnswerRequest"];
             };
         };
         responses: {

@@ -69,12 +69,18 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
   - *Visibility:* a booth shows on the atlas and in route previews only once its tile is explored,
     even when the found road it sits on runs on into fog. The preview lists the booths the route
     passes and their total toll.
-  - *The stop (next slice):* a routed outbound leg that reaches a booth pauses there and the player
-    is notified with an actionable toast: **pay** (caps, then on), **fight** (one auto-resolved fight;
-    a loss detours), or **detour** (replan from the booth with its vertex excluded; an unreachable
-    detour turns the run home). Unanswered by the deadline, the tick picks detour, so an absent
-    owner is never charged. A booth paid or beaten is remembered for that run only; return legs
-    and straight walks never stop.
+  - *The stop:* a leg notes the booths on its route when it is planned (`exploration.tolls`), and
+    movement halts on the first one it reaches, paused from the moment it arrived
+    (`app/services/exploration/tollbooths.py` owns the rest). The tick reports the stop once
+    (an `EXPLORATION_UPDATE` notification, `meta_data.event = "tollbooth"`); the player answers with
+    `POST /explorations/{id}/tollbooth`, naming the booth so a replayed answer cannot settle a later one: **pay** (caps, then on), **fight** (one auto-resolved fight
+    against a tier-scaled gang, wounds but never kills; a loss detours), or **detour** (a new leg from
+    the booth with its vertex excluded, the dispatch deadline stretched; with no way around, the run
+    turns home). Unanswered `exploration.toll_answer_minutes` (30) after the report, the tick picks
+    detour, so an absent owner is never charged; it always reports before it detours, and an answer that
+    beats the tick still counts. A stopped run neither arrives nor runs out of time. A booth dealt with is not asked again on that run; return legs and
+    straight walks never stop. While stopped, the run cannot be steered or enter a site; a recall
+    drops the stop. *Shipped dark; the atlas markers and the answer dialog are the next slice.*
 - **Decided 2026-12-17 (maintainer):** routes may use only *found* roads. A road counts as
   found once any part of it lies in the vault's explored area; the route may then follow the
   whole road, and walking it reveals the rest. A planned route is drawn only through explored

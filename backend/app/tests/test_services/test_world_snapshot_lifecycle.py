@@ -316,3 +316,27 @@ async def test_geography_is_read_once_per_process_without_roads(
     assert await svc.geography(async_session, 99) is None
     assert await svc.geography(async_session, 99) is None
     assert reads == [1, 99, 99]
+
+
+async def test_the_active_world_follows_config_and_a_v2_world_stores_its_elevation_and_rivers(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``ATLAS_WORLD_VERSION`` picks the world: v1 stays the default with neither field; v2 persists and serves both."""
+    from app.core.game_config import game_config
+    from app.services.map.heightmap import v2_anchors
+
+    v1 = await svc.read(async_session)
+    assert (v1.generator_version, v1.elevation, v1.rivers) == (1, None, None)
+
+    monkeypatch.setattr(game_config.atlas, "world_version", 2)
+    v2 = await svc.read(async_session)
+
+    assert v2.generator_version == 2
+    assert v2.elevation is not None
+    assert len(v2.elevation) == v2.width * v2.height
+    assert v2.rivers
+    assert "mountains" in v2.terrain
+    stored = await snapshot_crud.get_version(async_session, world_id="wasteland-atlas", generator_version=2)
+    assert stored is not None
+    assert len(stored.anchors) == len(v2_anchors())
+    assert (await _reload(async_session)).snapshot_checksum == v1.snapshot_checksum, "v1 is left as it was"

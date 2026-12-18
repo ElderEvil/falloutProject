@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import heapq
 import math
+from functools import cache
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -276,6 +277,7 @@ def validate_v2(recipe: WorldRecipe, terrain: list[TerrainType]) -> None:
             raise RuntimeError(f"{kind} covers {share:.1%} of the world, outside {lo:.0%}-{hi:.0%}")
 
 
+@cache
 def v2_anchors() -> tuple[PublicAnchor, ...]:
     """Every vault slot, taken or free, and every catalog place: public placement the terrain must keep clear.
 

@@ -15,13 +15,14 @@ from typing import TYPE_CHECKING, cast
 
 from sqlalchemy.exc import IntegrityError
 
+from app.core.game_config import game_config
 from app.crud.world_location import world_location as location_crud
 from app.crud.world_snapshot import world_snapshot as snapshot_crud
 from app.models.world_snapshot import WorldSnapshot
 from app.schemas.world_snapshot import WorldRoadConnectionsResult, WorldRoadsRead, WorldSlotRead, WorldSnapshotRead
+from app.services.map.heightmap import v2_anchors
 from app.services.map.road_generation import ROAD_VERSION, generate_roads, place_access_road, place_on_road
 from app.services.map.world_generation import (
-    GENERATOR_VERSION,
     WORLD_ID,
     GeneratedWorld,
     TerrainType,
@@ -37,6 +38,20 @@ if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
 
 logger = logging.getLogger(__name__)
+
+LIVE_SEED = "wasteland-atlas-v1"
+
+
+def active_version() -> int:
+    """The generator version the game reads (``ATLAS_WORLD_VERSION``)."""
+    return game_config.atlas.world_version
+
+
+def active_recipe() -> WorldRecipe:
+    """The live world's recipe. v2 anchors every vault slot and catalog place so terrain keeps them on open land."""
+    version = active_version()
+    anchors = v2_anchors() if version >= 2 else ()
+    return WorldRecipe(seed=LIVE_SEED, config=WorldConfig(), anchors=anchors, generator_version=version)
 
 
 class WorldSnapshotService:
@@ -62,7 +77,7 @@ class WorldSnapshotService:
     async def connect_places(self, db_session: AsyncSession, *, refresh: bool = False) -> WorldRoadConnectionsResult:
         """Add public-place access roads atomically; preserve the existing network."""
         snapshot = await snapshot_crud.get_version(
-            db_session, world_id=WORLD_ID, generator_version=GENERATOR_VERSION, for_update=True
+            db_session, world_id=WORLD_ID, generator_version=active_version(), for_update=True
         )
         if snapshot is None or snapshot.roads is None:
             raise ResourceConflictException("Generate the shared road network first")
@@ -132,6 +147,8 @@ class WorldSnapshotService:
             terrain=snapshot.terrain,
             slots=[WorldSlotRead(**slot) for slot in snapshot.slots],
             roads=roads,
+            elevation=snapshot.elevation,
+            rivers=snapshot.rivers,
         )
 
     async def backfill_roads(
@@ -139,11 +156,12 @@ class WorldSnapshotService:
         db_session: AsyncSession,
         *,
         world_id: str = WORLD_ID,
-        generator_version: int = GENERATOR_VERSION,
+        generator_version: int | None = None,
         expected_checksum: str | None = None,
         upgrade: bool = False,
     ) -> WorldSnapshot:
         """Own one locked, atomic road-payload write; existing geography is untouched."""
+        generator_version = generator_version or active_version()
         snapshot = await snapshot_crud.get_version(
             db_session, world_id=world_id, generator_version=generator_version, for_update=True
         )
@@ -179,7 +197,7 @@ class WorldSnapshotService:
         Idempotent on (world_id, generator_version): an existing row is returned
         unchanged, so terrain and slots never drift between reads.
         """
-        recipe = recipe or WorldRecipe(seed="wasteland-atlas-v1", config=WorldConfig())
+        recipe = recipe or active_recipe()
         existing = await snapshot_crud.get_version(
             db_session, world_id=recipe.world_id, generator_version=recipe.generator_version
         )
@@ -235,6 +253,8 @@ class WorldSnapshotService:
                 for slot in world.slots
             ],
             anchors=[{"id": a.id, "coord_x": a.coord_x, "coord_y": a.coord_y} for a in recipe.anchors],
+            elevation=world.elevation or None,
+            rivers=[[list(point) for point in line] for line in world.rivers] or None,
             roads=generate_roads(
                 terrain=list(world.terrain),
                 width=world.width,

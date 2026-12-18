@@ -24,6 +24,7 @@ import { isHintLocation, isKnownLocation } from '../utils/visibility'
 import { markerTypeMeta } from '../models/markerTypeMeta'
 import PartyOutlook from './PartyOutlook.vue'
 import { groupColor } from '../models/groupColors'
+import { useGroupColors } from '@/core/composables/useGroupColors'
 import { placeGlyphKey, placeGlyphSrc } from '../models/placeGlyphs'
 import { getRarityBorderClass, getRarityTextClass } from '@/core/models/items'
 
@@ -207,13 +208,15 @@ const missingPiece = computed(() => {
 const lootPreview = computed(() => clearState.value?.loot_preview ?? [])
 const xpPerSurvivor = computed(() => clearState.value?.xp_per_survivor ?? 0)
 
-// The place's inked pictogram, the same one printed on the map (placeGlyphs.ts).
+// The place's inked pictogram, the same one printed on the map (placeGlyphs.ts), tinted as the map tints it.
+const { groupColors } = useGroupColors()
 const pictogram = computed(() => {
   const place = props.location
   if (!place || isHintLocation(place)) return null
   return placeGlyphSrc(
     placeGlyphKey(place.type, place.group_key, place.name),
-    groupColor(place.group_key ?? 'wasteland_site') ?? 'var(--color-terminal-green)'
+    (groupColors.value && groupColor(place.group_key ?? 'wasteland_site')) ||
+      'var(--color-terminal-green)'
   )
 })
 

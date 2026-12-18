@@ -15,16 +15,31 @@ from app.services.map.world_generation import (
     snapshot_checksum,
 )
 from app.utils.place_seed import load_seed_entries
+from app.utils.places import collision_nudge, normalize_place_name, schematic_coords
 from app.utils.vault_slots import all_slot_coords
 
 LIVE_SEED = "wasteland-atlas-v1"
+
+
+def _catalog_places() -> list[tuple[str, float, float]]:
+    """The seed roster where a fresh registry seeds it: a realistic stand-in for live registry rows."""
+    places, occupied = [], set()
+    for entry in load_seed_entries():
+        name = normalize_place_name(entry["name"])
+        if entry["kind"] == "vault":
+            x, y = float(entry["coord_x"]), float(entry["coord_y"])
+        else:
+            x, y = collision_nudge(schematic_coords(name), occupied)
+        occupied.add((round(x, 1), round(y, 1)))
+        places.append((name, x, y))
+    return places
 
 
 def _v2(seed: str = LIVE_SEED, anchors: tuple[PublicAnchor, ...] | None = None) -> WorldRecipe:
     return WorldRecipe(
         seed=seed,
         config=WorldConfig(),
-        anchors=heightmap.v2_anchors() if anchors is None else anchors,
+        anchors=heightmap.v2_anchors(_catalog_places()) if anchors is None else anchors,
         generator_version=2,
     )
 
@@ -54,12 +69,11 @@ def test_v2_is_deterministic_and_carries_elevation_and_rivers(world):
     assert {"mountains", "hills", "water", "forest"} <= set(world.terrain)
 
 
-def test_anchors_are_every_slot_and_every_catalog_place():
-    anchors = heightmap.v2_anchors()
-    slots = [a for a in anchors if a.id.startswith("slot:")]
+def test_anchors_are_every_slot_then_every_given_place():
+    anchors = heightmap.v2_anchors([("hub:a", 10.0, 20.0)])
 
-    assert [(a.coord_x, a.coord_y) for a in slots] == list(all_slot_coords())
-    assert len(anchors) - len(slots) == len(load_seed_entries())
+    assert [(a.coord_x, a.coord_y) for a in anchors[:-1]] == list(all_slot_coords())
+    assert anchors[-1] == PublicAnchor("place:hub:a", 10.0, 20.0)
 
 
 def test_every_anchor_stands_on_reachable_open_land(world):

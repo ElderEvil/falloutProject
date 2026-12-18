@@ -70,6 +70,21 @@ def world_roads(
     typer.echo(f"World roads ready: {count} segments (terrain and placements preserved).")
 
 
+@app.command(name="build-world")
+def build_world(
+    version: Annotated[int, typer.Option(help="The world generator version to build")] = 2,
+) -> None:
+    """Build a later world version once, around every vault slot and place; switch to it with ATLAS_WORLD_VERSION."""
+
+    async def _run() -> str:
+        async with async_session_maker() as session:
+            snapshot = await world_snapshot_service.build(session, version)
+            return snapshot.snapshot_checksum
+
+    checksum = asyncio.run(_run())
+    typer.echo(f"World v{version} ready (checksum {checksum}); set ATLAS_WORLD_VERSION={version} to switch to it.")
+
+
 @app.command(name="backfill-state-objectives")
 def backfill_state_objectives() -> None:
     """Convert legacy timed state objectives to immediate claimable objectives."""

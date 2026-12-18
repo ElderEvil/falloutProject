@@ -18,10 +18,11 @@ from sqlalchemy.exc import IntegrityError
 from app.core.game_config import game_config
 from app.crud.world_location import world_location as location_crud
 from app.crud.world_snapshot import world_snapshot as snapshot_crud
+from app.models.world_location import WorldLocation
 from app.models.world_snapshot import WorldSnapshot
 from app.schemas.world_snapshot import WorldRoadConnectionsResult, WorldRoadsRead, WorldSlotRead, WorldSnapshotRead
 from app.services.map.heightmap import v2_anchors
-from app.services.map.road_generation import ROAD_VERSION, generate_roads, place_access_road, place_on_road
+from app.services.map.road_generation import ROAD_VERSION, RoadPlan, generate_roads, place_access_road, place_on_road
 from app.services.map.world_generation import (
     WORLD_ID,
     GeneratedWorld,
@@ -32,7 +33,7 @@ from app.services.map.world_generation import (
     generate_world,
     snapshot_checksum,
 )
-from app.utils.exceptions import ResourceConflictException, ensure_found
+from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -47,11 +48,26 @@ def active_version() -> int:
     return game_config.atlas.world_version
 
 
-def active_recipe() -> WorldRecipe:
-    """The live world's recipe. v2 anchors every vault slot and catalog place so terrain keeps them on open land."""
-    version = active_version()
-    anchors = v2_anchors() if version >= 2 else ()
-    return WorldRecipe(seed=LIVE_SEED, config=WorldConfig(), anchors=anchors, generator_version=version)
+# Place groups a v2 world's highways join; every other seed place gets a country road.
+MAJOR_GROUPS = frozenset({"city", "settlement", "vault_tec"})
+
+
+def _road_role(place: WorldLocation) -> str:
+    """How a v2 world's roads treat a registry place, recorded in its anchor id so roads rebuild from the row."""
+    if place.source != "seed":
+        return "place"
+    return "hub" if place.group_key in MAJOR_GROUPS else "stop"
+
+
+def road_plan(snapshot: WorldSnapshot) -> RoadPlan | None:
+    """A v2 world's road brief from its own stored anchors and elevation; None for a v1 world."""
+    if not snapshot.elevation:
+        return None
+
+    def points(role: str) -> list[tuple[float, float]]:
+        return [(a["coord_x"], a["coord_y"]) for a in snapshot.anchors if a["id"].startswith(f"place:{role}:")]
+
+    return RoadPlan(elevation=snapshot.elevation, hubs=points("hub"), stops=points("stop"))
 
 
 class WorldSnapshotService:
@@ -74,10 +90,31 @@ class WorldSnapshotService:
         self._geography[generator_version] = copy
         return copy
 
-    async def connect_places(self, db_session: AsyncSession, *, refresh: bool = False) -> WorldRoadConnectionsResult:
+    async def build(self, db_session: AsyncSession, generator_version: int) -> WorldSnapshot:
+        """Build a later world version once, ahead of switching ``ATLAS_WORLD_VERSION`` to it.
+
+        Its anchors are every vault slot and every registry place where it stands now, so the terrain keeps all of
+        them on open, reachable land and nobody moves. Idempotent: an existing version is returned unchanged.
+        Access spurs follow through ``connect_places``, which is idempotent too, so a failed run is simply rerun.
+        """
+        if generator_version < 2:
+            raise ValidationException("Only a v2 or later world is built explicitly; v1 generates on first read")
+        places = [
+            (f"{_road_role(p)}:{p.id}", p.coord_x, p.coord_y) for p in await location_crud.list_registry(db_session)
+        ]
+        recipe = WorldRecipe(
+            seed=LIVE_SEED, config=WorldConfig(), anchors=v2_anchors(places), generator_version=generator_version
+        )
+        snapshot = await self.get_or_generate(db_session, recipe)
+        await self.connect_places(db_session, generator_version=generator_version)
+        return snapshot
+
+    async def connect_places(
+        self, db_session: AsyncSession, *, refresh: bool = False, generator_version: int | None = None
+    ) -> WorldRoadConnectionsResult:
         """Add public-place access roads atomically; preserve the existing network."""
         snapshot = await snapshot_crud.get_version(
-            db_session, world_id=WORLD_ID, generator_version=active_version(), for_update=True
+            db_session, world_id=WORLD_ID, generator_version=generator_version or active_version(), for_update=True
         )
         if snapshot is None or snapshot.roads is None:
             raise ResourceConflictException("Generate the shared road network first")
@@ -180,13 +217,7 @@ class WorldSnapshotService:
                 return snapshot
             if not upgrade:
                 raise ResourceConflictException("An older road recipe exists; rerun with --upgrade")
-        snapshot.roads = generate_roads(
-            terrain=snapshot.terrain,
-            width=snapshot.config["width"],
-            height=snapshot.config["height"],
-            seed=snapshot.seed,
-            base_checksum=snapshot.snapshot_checksum,
-        ).model_dump(mode="json")
+        snapshot.roads = self._roads(snapshot)
         db_session.add(snapshot)
         await db_session.commit()
         return snapshot
@@ -197,7 +228,15 @@ class WorldSnapshotService:
         Idempotent on (world_id, generator_version): an existing row is returned
         unchanged, so terrain and slots never drift between reads.
         """
-        recipe = recipe or active_recipe()
+        if recipe is None:
+            if (version := active_version()) >= 2:
+                built = await snapshot_crud.get_version(db_session, world_id=WORLD_ID, generator_version=version)
+                if built is None:
+                    raise ResourceConflictException(
+                        f"World v{version} is not built; run `fo-cli backfill build-world` before switching to it"
+                    )
+                return built
+            recipe = WorldRecipe(seed=LIVE_SEED, config=WorldConfig())
         existing = await snapshot_crud.get_version(
             db_session, world_id=recipe.world_id, generator_version=recipe.generator_version
         )
@@ -230,9 +269,19 @@ class WorldSnapshotService:
         return snapshot
 
     @staticmethod
-    def _to_model(recipe: WorldRecipe, world: GeneratedWorld) -> WorldSnapshot:
-        checksum = snapshot_checksum(world)
-        return WorldSnapshot(
+    def _roads(snapshot: WorldSnapshot) -> dict:
+        return generate_roads(
+            terrain=snapshot.terrain,
+            width=snapshot.config["width"],
+            height=snapshot.config["height"],
+            seed=snapshot.seed,
+            base_checksum=snapshot.snapshot_checksum,
+            plan=road_plan(snapshot),
+        ).model_dump(mode="json")
+
+    @classmethod
+    def _to_model(cls, recipe: WorldRecipe, world: GeneratedWorld) -> WorldSnapshot:
+        snapshot = WorldSnapshot(
             world_id=recipe.world_id,
             generator_version=recipe.generator_version,
             seed=recipe.seed,
@@ -240,29 +289,15 @@ class WorldSnapshotService:
             # silently diverge from the fingerprint input.
             config=asdict(recipe.config),
             recipe_fingerprint=world.recipe_fingerprint,
-            snapshot_checksum=checksum,
+            snapshot_checksum=snapshot_checksum(world),
             terrain=list(world.terrain),
-            slots=[
-                {
-                    "slot_index": slot.slot_index,
-                    "tile_x": slot.tile_x,
-                    "tile_y": slot.tile_y,
-                    "coord_x": slot.coord_x,
-                    "coord_y": slot.coord_y,
-                }
-                for slot in world.slots
-            ],
+            slots=[asdict(slot) for slot in world.slots],
             anchors=[{"id": a.id, "coord_x": a.coord_x, "coord_y": a.coord_y} for a in recipe.anchors],
             elevation=world.elevation or None,
             rivers=[[list(point) for point in line] for line in world.rivers] or None,
-            roads=generate_roads(
-                terrain=list(world.terrain),
-                width=world.width,
-                height=world.height,
-                seed=recipe.seed,
-                base_checksum=checksum,
-            ).model_dump(mode="json"),
         )
+        snapshot.roads = cls._roads(snapshot)
+        return snapshot
 
 
 world_snapshot_service = WorldSnapshotService()

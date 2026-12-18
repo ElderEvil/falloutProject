@@ -13,6 +13,7 @@ import json
 import math
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import cache
 from itertools import pairwise, starmap
 from random import Random
@@ -20,6 +21,7 @@ from typing import Literal, cast
 
 from app.schemas.world_snapshot import WorldRoadRead, WorldRoadsRead
 from app.services.map.world_generation import TRAVEL_COST, TerrainType, _largest_traversable_component
+from app.utils.world_terrain import BLOCKED
 
 ROAD_VERSION = 4
 MAX_ACCESS_LENGTH = 2.0  # Registry units (1.6 cells on the default 80 x 80 world).
@@ -31,6 +33,18 @@ ROAD_RADIUS = 0.426
 Point = tuple[float, float]
 RoadKind = Literal["highway", "country", "railroad"]
 Clear = Callable[[Point, Point], bool]
+# v2 routing: each elevation byte climbed or descended between cells costs this much extra per step,
+# so highways follow valleys and passes instead of going straight over ridges.
+SLOPE_COST = 1 / 6
+
+
+@dataclass(frozen=True)
+class RoadPlan:
+    """A v2 world's road brief: its elevation, the major places highways join, and the places country roads reach."""
+
+    elevation: list[int]
+    hubs: list[Point]
+    stops: list[Point]
 
 
 def _distance(a: Point, b: Point) -> float:
@@ -67,15 +81,17 @@ def road_segment_clear(terrain: list[str], width: int, height: int, a: Point, b:
         for x in range(
             max(0, int((min(a[0], b[0]) - radius) / sx)), min(width, int((max(a[0], b[0]) + radius) / sx) + 1)
         ):
-            if terrain[y * width + x] == "water" and _intersects(
+            if terrain[y * width + x] in BLOCKED and _intersects(
                 a, b, x * sx - radius, y * sy - radius, (x + 1) * sx + radius, (y + 1) * sy + radius
             ):
                 return False
     return True
 
 
-def _route(start: int, goal: int, land: set[int], terrain: list[str], width: int) -> list[int]:
-    """Eight-neighbor A*, stable ties, no diagonal corner cutting."""
+def _route(
+    start: int, goal: int, land: set[int], terrain: list[str], width: int, elevation: list[int] | None = None
+) -> list[int]:
+    """Eight-neighbor A*, stable ties, no diagonal corner cutting; with elevation, climbing costs extra."""
 
     def distance(a: int, b: int) -> float:
         return math.hypot(a % width - b % width, a // width - b // width)
@@ -101,7 +117,10 @@ def _route(start: int, goal: int, land: set[int], terrain: list[str], width: int
                 continue
             if dx and dy and (y * width + nx not in land or ny * width + x not in land):
                 continue
-            next_cost = cost + math.hypot(dx, dy) * TRAVEL_COST[cast("TerrainType", terrain[neighbor])]
+            step = math.hypot(dx, dy) * TRAVEL_COST[cast("TerrainType", terrain[neighbor])]
+            if elevation is not None:
+                step += abs(elevation[neighbor] - elevation[cell]) * SLOPE_COST
+            next_cost = cost + step
             if next_cost < costs.get(neighbor, math.inf):
                 costs[neighbor] = next_cost
                 parents[neighbor] = cell
@@ -204,8 +223,21 @@ def _geometry(points: list[Point], locked: set[Point], clear: Clear, rng: Random
     return [(round(x, 4), round(y, 4)) for x, y in curved]
 
 
-def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, base_checksum: str) -> WorldRoadsRead:
-    """Generate a bounded network from stored terrain; never regenerate that terrain."""
+def generate_roads(
+    *,
+    terrain: list[str],
+    width: int,
+    height: int,
+    seed: str,
+    base_checksum: str,
+    plan: RoadPlan | None = None,
+) -> WorldRoadsRead:
+    """Generate a bounded network from stored terrain; never regenerate that terrain.
+
+    Without a plan (generator v1) hubs and branches are abstract, chosen from the terrain. A v2 world passes its
+    plan: highways join the major places over the elevation, a country road reaches every other place, and the
+    railroad runs between the two hubs farthest apart.
+    """
     if width < 1 or height < 1 or len(terrain) != width * height or any(t not in TRAVEL_COST for t in terrain):
         raise ValueError("Invalid road terrain grid")
 
@@ -219,16 +251,26 @@ def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, ba
     land = _largest_traversable_component(cast("list[TerrainType]", terrain), width, height)
     land = {cell for cell in land if clear(center(cell), center(cell))}
     rng = Random(hashlib.blake2b(f"roads:2:{seed}".encode(), digest_size=16).digest())
+    elevation = plan.elevation if plan is not None else None
+
+    def route(start: int, goal: int) -> list[int]:
+        return _route(start, goal, land, terrain, width, elevation)
+
+    def snap(point: Point) -> int:
+        """The land cell a place stands on, or the nearest one (ties by index) when its own cell is unbuildable."""
+        cell = min(height - 1, int(point[1] * height / 100)) * width + min(width - 1, int(point[0] * width / 100))
+        return cell if cell in land else min(land, key=lambda c: (_distance(center(c), point), c))
+
     candidates = sorted(land)
     rng.shuffle(candidates)
     branch_candidates = [cell for cell in candidates if all(3 <= v <= 97 for v in center(cell))]
     # Interior hubs avoid a perimeter ring. Prefer ruins, but keep the network regional.
     interior = [cell for cell in candidates if all(8 <= v <= 92 for v in center(cell))]
     candidates = interior or candidates
-    hubs: list[int] = []
-    if candidates:
+    hubs: list[int] = list(dict.fromkeys(snap(p) for p in plan.hubs)) if plan is not None else []
+    if candidates and plan is None:
         hubs.append(min(candidates, key=lambda c: _distance(center(c), (50, 50)) + (0 if terrain[c] == "ruins" else 8)))
-    while len(hubs) < 10:
+    while plan is None and len(hubs) < 10:
         remaining = [c for c in candidates if all(_distance(center(c), center(h)) >= 18 for h in hubs)]
         if not remaining:
             break
@@ -249,7 +291,7 @@ def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, ba
         start, goal = min(
             ((a, b) for a in pending for b in connected), key=lambda pair: _distance(center(pair[0]), center(pair[1]))
         )
-        path = _route(start, goal, land, terrain, width)
+        path = route(start, goal)
         if not path:
             raise ValueError("Required road hubs are disconnected")
         # Stop at the first existing road: no redundant parallel/overlapping tail.
@@ -265,7 +307,7 @@ def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, ba
     loops = 0
     pairs = [(a, b) for i, a in enumerate(hubs) for b in hubs[i + 1 :]]
     for start, goal in sorted(pairs, key=lambda pair: _distance(center(pair[0]), center(pair[1]))):
-        path = _route(start, goal, land, terrain, width)
+        path = route(start, goal)
         fresh = [i for i, cell in enumerate(path) if cell not in network]
         if len(fresh) < max(8, len(path) * 0.65):
             continue
@@ -275,7 +317,7 @@ def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, ba
         raw.append(("country", path))
         network.update(path)
         loops += 1
-        if loops == 4:
+        if loops == (8 if plan is not None else 4):
             break
 
     # Local branches attach to exact existing vertices. A few later branches can
@@ -306,7 +348,7 @@ def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, ba
     # that scan alone was 18M distance calls and ~6 s per layer.
     excluded: set[int] = set()
     branches: list[int] = []
-    for _ in range(70):
+    for _ in range(70 if plan is None else 0):
         options = [c for c in branch_candidates if c not in excluded]
         if not options or not network:
             break
@@ -321,7 +363,7 @@ def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, ba
                 excluded.add(candidate)
         if _distance(centres(start), centres(goal)) < 3:
             continue
-        path = _route(start, goal, land, terrain, width)
+        path = route(start, goal)
         if not path:
             continue
         join = next(i for i, cell in enumerate(path) if cell in network)
@@ -345,18 +387,45 @@ def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, ba
             distances[c] = best
         network.update(path)
 
+    # A planned world reaches each of its places instead: the nearest network vertex, farthest places first so
+    # later spurs can join earlier ones. A place within a driveway of the network is left to its access spur.
+    stops = [snap(p) for p in plan.stops] if plan is not None and network else []
+    # The meander must not bend a road away from the places it serves: their cells stay fixed vertices.
+    pinned: set[int] = set(hubs) if plan is not None else set()
+    for start in sorted(
+        dict.fromkeys(stops), key=lambda c: (-min(_distance(center(c), center(n)) for n in network), c)
+    ):
+        goal = min(sorted(network), key=lambda c: _distance(center(c), center(start)))
+        if _distance(center(start), center(goal)) <= MAX_ACCESS_LENGTH:
+            pinned.add(goal)
+            continue
+        path = route(start, goal)
+        if not path:
+            continue
+        join = next(i for i, cell in enumerate(path) if cell in network)
+        raw.append(("country", path[: join + 1]))
+        network.update(path[: join + 1])
+
     # A sparse rail trunk and feeder, independent of the road network. Crossings
     # are background cartography, not stations, overpasses, or new travel rules.
     rail_rng = Random(hashlib.blake2b(f"rails:2:{seed}".encode(), digest_size=16).digest())
-    if len(candidates) > 1:
+    if plan is not None and len(hubs) > 1:
+        start, end = max(
+            ((a, b) for i, a in enumerate(hubs) for b in hubs[i + 1 :]),
+            key=lambda pair: _distance(center(pair[0]), center(pair[1])),
+        )
+        trunk = route(start, end)
+        if len(trunk) > 1:
+            raw.append(("railroad", trunk))
+    elif len(candidates) > 1:
         start = min(candidates, key=lambda c: sum(center(c)))
         end = max(candidates, key=lambda c: sum(center(c)))
-        trunk = _route(start, end, land, terrain, width)
+        trunk = route(start, end)
         if len(trunk) > 1:
             raw.append(("railroad", trunk))
             start = max(candidates, key=lambda c: center(c)[0] - center(c)[1])
             goal = min(trunk, key=lambda c: _distance(center(c), center(start)))
-            feeder = _route(start, goal, land, terrain, width)
+            feeder = route(start, goal)
             if len(feeder) > 1:
                 rail_cells = set(trunk)
                 join = next(i for i, cell in enumerate(feeder) if cell in rail_cells)
@@ -370,6 +439,7 @@ def generate_roads(*, terrain: list[str], width: int, height: int, seed: str, ba
         rail: {center(cell) for (is_rail, cell), count in counts.items() if count > 1 and is_rail == rail}
         for rail in (False, True)
     }
+    locks[False] |= {center(cell) for cell in pinned}
     segments: list[WorldRoadRead] = []
     for i, (kind, path) in enumerate(raw):
         if len(path) < 2:

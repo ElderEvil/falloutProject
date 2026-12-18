@@ -1,6 +1,7 @@
 # World generator v2: a height map, and roads between the places that matter
 
-Status: **in progress, 2026-12-18.** Slice 1 (the pure generator, `services/map/heightmap.py`) has landed. Maintainer decisions:
+Status: **in progress, 2026-12-18.** Backend slices 1–3 have landed: the generator (`services/map/heightmap.py`),
+storage with an explicit build step, and the planned road network. Maintainer decisions:
 - v2 is a new generator, not a layer on v1.
 - Highways join the major place groups.
 
@@ -11,7 +12,8 @@ Extends [WORLD_GENERATION_CONTRACT.md](WORLD_GENERATION_CONTRACT.md) and
 
 Nothing a player owns is placed by terrain:
 - **Vaults** sit at `vault_slots.slot_coords(index)`, a fixed scattered grid.
-- **Seed places** sit at `schematic_coords(name)`.
+- **Seed places** sit at `schematic_coords(name)`, nudged off rows already in the registry when seeded. Only the
+  registry knows where each one ended up, so v2 reads places from it, not from the catalog.
 - **Fog** is rebuilt on every read from the home, the known places and the walked trails (`discovery.vault_explored`).
 
 So switching worlds changes what lies *between* those points. It doesn't change where anything is. v2 has only one hard
@@ -22,8 +24,8 @@ duty: every vault slot and every registry place must stand on passable ground.
 1. **Elevation.** A low-frequency continental fBm, plus ridged multifractal noise for two or three mountain ranges,
    domain-warped so the ranges bend. It's normalized to 0–1 and **persisted** as one byte per cell. Roads, the plate
    guide and relief shading all read it.
-2. **Keep-clear anchors.** These are all 100 slot coordinates and every catalog place coordinate, fingerprinted in the
-   recipe. v1 had anchors that never shaped terrain; in v2 they deliberately do. Within a small radius of each anchor,
+2. **Keep-clear anchors.** These are all 100 slot coordinates and every registry place where it stands at build time,
+   stored in the recipe (so the world stays reproducible from its own row). v1 had anchors that never shaped terrain; in v2 they deliberately do. Within a small radius of each anchor,
    elevation is eased into the buildable band, so the anchor is never water or mountains. Slots are public placement,
    taken or free, so occupancy still never enters the recipe.
 3. **Hydrology.** Depressions are filled, then flow is accumulated downhill (D8).
@@ -45,37 +47,42 @@ duty: every vault slot and every registry place must stand on passable ground.
    - Water and mountain shares stay within bounds.
    - The same recipe gives the same checksum.
 
-## Roads v5 on v2
+## Roads on v2 (`RoadPlan`)
 
-- **Highways** join the seed places of the `city`, `settlement` and `vault_tec` groups. The network is a minimum
-  spanning tree, plus two or three loop edges that most shorten detours. Paths are A* over
-  terrain cost × (1 + k·slope). Mountains are impassable. A river crossing pays a bridge cost and is drawn as a
-  bridge.
-- **Country roads** run from every other public seed place to the nearest network vertex, within a length cap.
-  Today's `connect_places` spurs become the fallback for whatever is still unlinked.
-- **One or two railroads** run between the farthest-apart cities.
-- The recipe reads public seed rows, which are fixed catalog data, never vaults or discoveries. Tollbooths re-derive
-  from the new roads; the feature is dark in production.
+The road recipe keeps `ROAD_VERSION = 4`: a v2 world is a new base, so it has only one road recipe. Without a plan,
+v1 roads are generated exactly as before.
+
+- **Highways** join the seed places of the `city`, `settlement` and `vault_tec` groups: nearest-first spanning
+  tree, plus up to eight loops on genuinely new corridors. Paths are A* over terrain cost plus a cost per elevation
+  step, so they take valleys and passes. Mountains and water are impassable; rivers are crossed freely (bridges
+  are a drawing concern for the frontend).
+- **Country roads** run from every other seed place (NPC vaults included) to the nearest network vertex, farthest
+  first. A place within a driveway (`MAX_ACCESS_LENGTH`) gets its `connect_places` spur instead.
+- The meander never bends a road away from the places it serves: hub cells and driveway joins are pinned vertices.
+- **One railroad** runs between the two hubs farthest apart.
+- Each place's road role is recorded in its anchor id (`place:hub:`, `place:stop:`, `place:`), so `backfill_roads`
+  rebuilds the same plan from the stored row. Tollbooths re-derive from the new roads; the feature is dark in
+  production.
 
 ## Rollout without a broken map
 
 1. **Generator v2 as pure functions, with tests.** v1 code and checksums stay untouched.
-2. **Snapshot storage and an activation step.**
-   - New snapshot columns hold `elevation` and `rivers`, with a migration.
-   - The game reads `world.generator_version` from config, and the default stays 1.
-   - A new command, `fo-cli world activate --version 2`, does the following in one transaction:
-     1. It generates the v2 snapshot and roads v5.
-     2. It moves any registry place that lands on blocked ground to the nearest passable cell, and reports each move.
-     3. It reconnects places.
-     4. It fails without writing if any check fails.
-3. **Roads v5** from place hubs, with slope costs.
+2. **Snapshot storage and a build step.**
+   - Nullable snapshot columns hold `elevation` and `rivers` (NULL is the true value for v1).
+   - The game reads `ATLAS_WORLD_VERSION` (default 1). Switched to a version that is not built, the map read fails
+     with a conflict instead of generating lazily.
+   - `fo-cli backfill build-world --version 2` builds the world once around the live registry, then adds access
+     spurs. Every place is an anchor, so no place lands blocked and none has to move. The world commits before its
+     spurs; both steps are idempotent, so a failure in between is finished by rerunning the command.
+   - Runtime treats `mountains` as blocked like water (`world_terrain.BLOCKED`).
+3. **Roads** from place hubs, with slope costs.
 4. **Frontend.**
    - Add the `mountains` colour and a river layer.
    - Shade relief from elevation for the procedural fallback.
    - Regenerate the types.
 5. **Plate v2.** The guide gains a hillshade and the rivers. Astra repaints the plate, and it is checked and shipped
    keyed by the v2 checksum before activation.
-6. **Production.** Deploy dark, run `activate`, then flip the config. Spatial runs in progress keep their planned routes
+6. **Production.** Deploy dark, run `build-world`, then flip the config. Spatial runs in progress keep their planned routes
    and finish on them. A straight leg that now meets water already falls back to `nearest_land`.
 
 ## Intake answers
@@ -88,5 +95,5 @@ duty: every vault slot and every registry place must stand on passable ground.
   - Routes bend around mountains and cross rivers at bridges.
   - No vault or place sits on water or mountains.
   - Travel times stay in today's range.
-- **Flag owner:** the maintainer decides when to activate v2 in production. The `world.generator_version` config is
-  removed once v1 is retired.
+- **Flag owner:** the maintainer decides when to switch production to v2. `ATLAS_WORLD_VERSION` is removed once v1
+  is retired.

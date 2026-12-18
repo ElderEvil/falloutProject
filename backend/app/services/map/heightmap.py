@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from functools import cache
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -277,26 +277,14 @@ def validate_v2(recipe: WorldRecipe, terrain: list[TerrainType]) -> None:
             raise RuntimeError(f"{kind} covers {share:.1%} of the world, outside {lo:.0%}-{hi:.0%}")
 
 
-@cache
-def v2_anchors() -> tuple[PublicAnchor, ...]:
-    """Every vault slot, taken or free, and every catalog place: public placement the terrain must keep clear.
+def v2_anchors(places: Iterable[tuple[str, float, float]]) -> tuple[PublicAnchor, ...]:
+    """Every vault slot, taken or free, then each registry place (id, x, y) where it stands.
 
-    Places use the seed's own placement (catalog coordinates for vaults, the name's schematic spot nudged off
-    collisions for places), so the anchor set is a pure function of config and catalog, never of occupancy.
+    Places come from the live registry, not the catalog: seeding nudges a place off rows already there, so only
+    the registry knows where each one is. The recipe stores these anchors, which keeps the world reproducible.
     """
     from app.services.map.world_generation import PublicAnchor
-    from app.utils.place_seed import load_seed_entries
-    from app.utils.places import collision_nudge, normalize_place_name, schematic_coords
     from app.utils.vault_slots import all_slot_coords
 
-    anchors = [PublicAnchor(f"slot:{i}", x, y) for i, (x, y) in enumerate(all_slot_coords())]
-    occupied: set[tuple[float, float]] = set()
-    for entry in load_seed_entries():
-        normalized = normalize_place_name(entry["name"])
-        if entry["kind"] == "vault":
-            x, y = float(entry["coord_x"]), float(entry["coord_y"])
-        else:
-            x, y = collision_nudge(schematic_coords(normalized), occupied)
-        occupied.add((round(x, 1), round(y, 1)))
-        anchors.append(PublicAnchor(f"place:{normalized}", x, y))
-    return tuple(anchors)
+    slots = [PublicAnchor(f"slot:{i}", x, y) for i, (x, y) in enumerate(all_slot_coords())]
+    return (*slots, *(PublicAnchor(f"place:{key}", x, y) for key, x, y in places))

@@ -17,7 +17,7 @@ from typing import Literal
 GENERATOR_VERSION = 1
 WORLD_ID = "wasteland-atlas"
 
-TerrainType = Literal["wasteland", "forest", "ruins", "hills", "water"]
+TerrainType = Literal["wasteland", "forest", "ruins", "hills", "mountains", "water"]
 
 # Traversability cost per terrain; water is impassable. Kept here so validation and reachability share one table with
 # the snapshot.
@@ -26,6 +26,8 @@ TRAVEL_COST: dict[TerrainType, float] = {
     "forest": 1.15,
     "ruins": 1.3,
     "hills": 1.5,
+    # v2 only: ranges are walked around, never over.
+    "mountains": math.inf,
     "water": math.inf,
 }
 
@@ -108,6 +110,9 @@ class GeneratedWorld:
     height: int
     terrain: list[TerrainType]
     slots: list[GeneratedSlot]
+    # v2 only (heightmap.py): one elevation byte per cell, and river polylines in registry coords.
+    elevation: list[int] = field(default_factory=list)
+    rivers: list[list[tuple[float, float]]] = field(default_factory=list)
 
 
 # ── Deterministic primitives ────────────────────────────────────────────
@@ -293,7 +298,15 @@ def generate_slots(recipe: WorldRecipe, terrain: list[TerrainType]) -> list[Gene
 
 def generate_world(recipe: WorldRecipe) -> GeneratedWorld:
     """Generate the full snapshot for a recipe (pure; no occupancy, no discoveries)."""
-    terrain = generate_terrain(recipe)
+    elevation: list[int] = []
+    rivers: list[list[tuple[float, float]]] = []
+    if recipe.generator_version >= 2:
+        from app.services.map.heightmap import generate_v2, validate_v2
+
+        terrain, elevation, rivers = generate_v2(recipe)
+        validate_v2(recipe, terrain)
+    else:
+        terrain = generate_terrain(recipe)
     slots = generate_slots(recipe, terrain)
     return GeneratedWorld(
         recipe_fingerprint=recipe.fingerprint(),
@@ -302,6 +315,8 @@ def generate_world(recipe: WorldRecipe) -> GeneratedWorld:
         height=recipe.config.height,
         terrain=terrain,
         slots=slots,
+        elevation=elevation,
+        rivers=rivers,
     )
 
 
@@ -311,14 +326,13 @@ def canonical_payload(world: GeneratedWorld) -> str:
     Stable snapshot checksums need canonical serialization and defined precision (coordinates rounded to 4 dp
     in generate_slots), not just a seeded PRNG.
     """
-    return json.dumps(
-        {
-            "terrain": list(world.terrain),
-            "slots": [asdict(slot) for slot in world.slots],
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    payload: dict = {"terrain": list(world.terrain), "slots": [asdict(slot) for slot in world.slots]}
+    # v1 worlds have neither, so their checksums never move.
+    if world.elevation:
+        payload["elevation"] = world.elevation
+    if world.rivers:
+        payload["rivers"] = [[list(point) for point in line] for line in world.rivers]
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
 
 def snapshot_checksum(world: GeneratedWorld) -> str:

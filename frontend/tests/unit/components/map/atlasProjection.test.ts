@@ -9,6 +9,7 @@ import {
   registryToTile,
   registryToWire,
   wireToTile,
+  shadeRelief,
 } from '@/modules/map/utils/atlasProjection'
 
 describe('atlasProjection', () => {
@@ -66,5 +67,21 @@ describe('atlasProjection', () => {
     )
     expect(before).toHaveLength(1)
     expect(withPlayer).toHaveLength(2)
+  })
+
+  it('shades relief from elevation: flat land keeps its colour, slopes facing the north-west light brighten', () => {
+    // 3x1 strip climbing eastwards: the middle cell faces east (away from the light), so it darkens.
+    const rising = new Uint8ClampedArray(3 * 4).fill(100)
+    shadeRelief(rising, [0, 50, 100], 3, 1)
+    expect(rising[4]).toBeLessThan(100)
+
+    const falling = new Uint8ClampedArray(3 * 4).fill(100)
+    shadeRelief(falling, [100, 50, 0], 3, 1)
+    expect(falling[4]).toBeGreaterThan(100)
+    expect(falling[7]).toBe(100)
+
+    const flat = new Uint8ClampedArray(3 * 4).fill(100)
+    shadeRelief(flat, [40, 40, 40], 3, 1)
+    expect([...flat]).toEqual(new Array(12).fill(100))
   })
 })

@@ -109,6 +109,9 @@
     --color-terrain-ruins: #4d4638;
     --color-terrain-hills: #3a2b18;
     --color-terrain-water: #253440;
+    /* World v2 only: impassable ranges, and the fordable rivers drawn over the land. */
+    --color-terrain-mountains: #6b6455;
+    --color-terrain-river: #3d6a80;
     /* Background cartography; both road sizes derive from this muted sand. */
     --color-terrain-road: #e6c886;
     --color-terrain-road-dim: color-mix(in srgb, var(--color-terrain-road) 62%, var(--color-terminal-background));

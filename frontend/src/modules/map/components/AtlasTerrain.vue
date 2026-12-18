@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useMapStore } from '../stores/map'
-import { ATLAS_TERRAIN_ORDER, ATLAS_TERRAIN_VAR, MAP_UNITS } from '../utils/atlasProjection'
+import {
+  ATLAS_TERRAIN_ORDER,
+  ATLAS_TERRAIN_VAR,
+  MAP_UNITS,
+  registryToWire,
+  shadeRelief,
+} from '../utils/atlasProjection'
 import type { TerrainType } from '../models/terrain'
 
 const store = useMapStore()
@@ -18,6 +24,7 @@ const imageUrl = ref('')
 // pure functions of the snapshot (no Math.random), so a given world renders
 // identically every time.
 const SUPERSAMPLE = 4
+
 const DITHER_RANGE = 3
 
 /** Deterministic per-pixel brightness offset in [-DITHER_RANGE, DITHER_RANGE]. */
@@ -57,6 +64,11 @@ function renderTerrain(): void {
     cellCtx.fillStyle = colors[snapshot.terrain[i] as TerrainType] ?? '#000000'
     cellCtx.fillRect(i % width, Math.floor(i / width), 1, 1)
   }
+  if (snapshot.elevation?.length === width * height) {
+    const cellImage = cellCtx.getImageData(0, 0, width, height)
+    shadeRelief(cellImage.data, snapshot.elevation, width, height)
+    cellCtx.putImageData(cellImage, 0, 0)
+  }
 
   const canvas = document.createElement('canvas')
   canvas.width = width * SUPERSAMPLE
@@ -86,6 +98,13 @@ function renderTerrain(): void {
 }
 
 watch(() => store.worldSnapshot, renderTerrain, { immediate: true })
+
+/** World v2's rivers: fordable, so drawn over the land rather than painted as water cells. */
+const rivers = computed(() =>
+  (store.worldSnapshot?.rivers ?? []).map((line) =>
+    line.map(([x, y]) => `${registryToWire(x)},${registryToWire(y)}`).join(' ')
+  )
+)
 onBeforeUnmount(() => {
   imageUrl.value = ''
 })
@@ -103,12 +122,25 @@ onBeforeUnmount(() => {
       preserveAspectRatio="none"
       class="atlas-image"
     />
+    <polyline
+      v-for="(points, i) in rivers"
+      :key="i"
+      :points="points"
+      class="atlas-river fill-none stroke-terrain-river"
+    />
   </g>
 </template>
 
 <style scoped>
 .atlas-terrain {
   opacity: 1;
+}
+
+.atlas-river {
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
 }
 
 .atlas-image {

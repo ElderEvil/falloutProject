@@ -17,6 +17,7 @@ export const ATLAS_TERRAIN_VAR: Record<TerrainType, string> = {
   forest: '--color-terrain-forest',
   ruins: '--color-terrain-ruins',
   hills: '--color-terrain-hills',
+  mountains: '--color-terrain-mountains',
   water: '--color-terrain-water',
 }
 
@@ -25,6 +26,7 @@ export const ATLAS_TERRAIN_ORDER: readonly TerrainType[] = [
   'forest',
   'ruins',
   'hills',
+  'mountains',
   'water',
 ]
 
@@ -77,7 +79,12 @@ export function anchorsFromVaultMarkers(
  * passable land. Global placements, so geography stays shared across vaults.
  */
 export function anchorsFromPlayerVaults(
-  vaults: ReadonlyArray<{ vault_id: string; number: number; coord_x: number; coord_y: number }>
+  vaults: ReadonlyArray<{
+    vault_id: string
+    number: number
+    coord_x: number
+    coord_y: number
+  }>
 ): TerrainAnchor[] {
   return vaults.map((vault) => ({
     id: `player-vault-${vault.vault_id}`,
@@ -95,4 +102,27 @@ export function mergeAnchors(...groups: TerrainAnchor[][]): TerrainAnchor[] {
     for (const anchor of group) byId.set(anchor.id, anchor)
   }
   return [...byId.values()]
+}
+
+const RELIEF_GAIN = 0.02
+const RELIEF_MIN = 0.6
+const RELIEF_MAX = 1.4
+
+/** Light from the north-west: slopes facing it brighten, the far sides darken (world v2's elevation bytes). */
+export function shadeRelief(
+  rgba: Uint8ClampedArray,
+  elevation: number[],
+  width: number,
+  height: number
+): void {
+  const at = (x: number, y: number) =>
+    elevation[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))]
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const facing = at(x - 1, y) - at(x + 1, y) + at(x, y - 1) - at(x, y + 1)
+      const shade = Math.min(RELIEF_MAX, Math.max(RELIEF_MIN, 1 + facing * RELIEF_GAIN))
+      const idx = (y * width + x) * 4
+      for (let c = 0; c < 3; c++) rgba[idx + c] = rgba[idx + c] * shade
+    }
+  }
 }

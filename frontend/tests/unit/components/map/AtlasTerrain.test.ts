@@ -101,7 +101,7 @@ describe('AtlasTerrain', () => {
 
       const images = wrapper.findAll('image')
       expect(images).toHaveLength(1)
-      expect(images[0]!.classes()).toContain('atlas-plate')
+      expect(wrapper.find('image.atlas-plate').exists()).toBe(true)
       expect(images[0]!.attributes('href')).toContain(`plate-${LIVE_WORLD}`)
       expect(rasterised).not.toHaveBeenCalled()
     })

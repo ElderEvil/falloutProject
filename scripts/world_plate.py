@@ -41,7 +41,8 @@ GUIDE_COLOURS = {
     "water": (90, 115, 130),
 }
 RIVER_COLOUR = (70, 110, 140)
-# Relief: light from the north-west, as the procedural map shades it.
+# Relief: light from the north-west, as the procedural map shades it. Ground rising east or south faces west or
+# north, towards the light, so the gradient reads east-minus-west, south-minus-north.
 RELIEF_GAIN = 0.02
 MIN_AGREEMENT = 0.85
 MIN_WATER_RECALL = 0.8
@@ -79,7 +80,7 @@ def _shaded(world) -> list[tuple[int, int, int]]:
         x, y = i % width, i // width
         shade = 1.0
         if elevation:
-            facing = at(x - 1, y) - at(x + 1, y) + at(x, y - 1) - at(x, y + 1)
+            facing = at(x + 1, y) - at(x - 1, y) + at(x, y + 1) - at(x, y - 1)
             shade = min(1.4, max(0.6, 1 + facing * RELIEF_GAIN))
         colours.append(
             tuple(min(255, round(c * shade)) for c in GUIDE_COLOURS[terrain])

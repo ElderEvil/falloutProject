@@ -40,6 +40,8 @@ interface Props {
    * so a smaller marker reads tighter without becoming harder to click.
    */
   bodyScale?: number
+  /** Inked pictogram printed on the land (placeGlyphs.ts); the body then shows only on focus or selection. */
+  glyphSrc?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -146,6 +148,10 @@ watch(portraitUrl, () => {
 const showPortrait = computed(
   () => Boolean(portraitUrl.value) && !isLocked.value && !portraitFailed.value
 )
+// An undisclosed hint keeps the question mark: name-derived art would leak the place.
+const printed = computed(() => Boolean(props.glyphSrc) && !isLocked.value && !showPortrait.value)
+// A pictogram carries its own edge, so it draws a little larger than an icon in a disc.
+const printSize = computed(() => glyphSize.value * 1.6)
 
 const glyphStyle = computed<CSSProperties>(() => ({
   color: !isLocked.value && props.color ? props.color : 'var(--color-theme-primary)',
@@ -182,6 +188,7 @@ const tooltipText = computed(() => {
       'marker-locked': isLocked,
       'marker-cleared': cleared,
       'marker-explorer': type === 'explorer',
+      'marker-printed': printed,
     }"
     :tabindex="interactive ? 0 : undefined"
     :role="interactive ? 'button' : undefined"
@@ -232,6 +239,16 @@ const tooltipText = computed(() => {
         @error="portraitFailed = true"
       />
     </template>
+    <image
+      v-else-if="printed"
+      class="marker-print"
+      :href="glyphSrc ?? undefined"
+      :x="-printSize / 2"
+      :y="-printSize / 2"
+      :width="printSize"
+      :height="printSize"
+      :class="{ 'marker-discovery': shouldPulse }"
+    />
     <g
       v-else
       class="marker-glyph"
@@ -319,8 +336,22 @@ const tooltipText = computed(() => {
   pointer-events: none;
 }
 
-.marker-glyph {
+.marker-glyph,
+.marker-print {
   pointer-events: none;
+}
+
+/* A printed place is ink on the land: its purpose body appears only when the
+   marker is pointed at, focused or selected. */
+.marker-printed .marker-backing {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.marker-printed:hover .marker-backing,
+.marker-printed:focus-visible .marker-backing,
+.marker-printed.marker-selected .marker-backing {
+  opacity: 1;
 }
 
 /* Look places (landmarks, regions) are open bodies: you read them, you do not raid them. */

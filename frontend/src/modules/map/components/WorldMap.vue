@@ -33,6 +33,7 @@ import {
   locationMarkerIcon,
 } from '../models/markerTypeMeta'
 import { groupColor } from '../models/groupColors'
+import { placeGlyphKey, placeGlyphSrc } from '../models/placeGlyphs'
 import { shapeFor } from '../models/markerShape'
 import MapClusterMarker from './MapClusterMarker.vue'
 import MapMarker from './MapMarker.vue'
@@ -794,6 +795,12 @@ function onGroundClick(event: MouseEvent) {
           :type="loc.type"
           :shape="shapeFor(loc)"
           :icon="locationMarkerIcon(loc.type, loc.group_key, groupIconByKey)"
+          :glyph-src="
+            placeGlyphSrc(
+              placeGlyphKey(loc.type, loc.group_key, loc.name),
+              groupColor(loc.group_key ?? 'wasteland_site') ?? 'currentColor'
+            )
+          "
           :archetype="locationGroup(loc)?.label"
           :is_unlocked="loc.is_unlocked"
           :unseen="mapStore.isUnseenDiscovery(loc)"
@@ -904,6 +911,7 @@ function onGroundClick(event: MouseEvent) {
           :name="`Tollbooth: ${booth.toll} caps`"
           type="tollbooth"
           icon="mdi:boom-gate"
+          :glyph-src="placeGlyphSrc('gate', 'var(--color-family-threat)')"
           label="Raider tollbooth"
           :status="`${booth.toll} caps to pass`"
           :selected="selectedMarkerId === booth.id"

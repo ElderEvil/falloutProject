@@ -6654,7 +6654,10 @@ export interface components {
         };
         /** Body_voice_chat_with_dweller_api_v1_chat__dweller_id__voice_post */
         Body_voice_chat_with_dweller_api_v1_chat__dweller_id__voice_post: {
-            /** Audio File */
+            /**
+             * Audio File
+             * Format: binary
+             */
             audio_file: string;
         };
         /**
@@ -14859,6 +14862,13 @@ export interface components {
             /** Slots */
             slots: components["schemas"]["WorldSlotRead"][];
             roads?: components["schemas"]["WorldRoadsRead"] | null;
+            /** Elevation */
+            elevation?: number[] | null;
+            /** Rivers */
+            rivers?: [
+                number,
+                number
+            ][][] | null;
         };
         /**
          * WorldWeekTeaser

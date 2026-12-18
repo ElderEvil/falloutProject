@@ -41,6 +41,13 @@ class CRUDWorldLocation:
         )
         return list(result.scalars().all())
 
+    async def list_registry(self, db_session: AsyncSession) -> list[WorldLocation]:
+        """Every registry place, in a stable order (a world's anchors are built from it)."""
+        result = await db_session.execute(
+            select(WorldLocation).order_by(WorldLocation.normalized_name, WorldLocation.id)
+        )
+        return list(result.scalars().all())
+
     async def get_registry(self, db_session: AsyncSession, location_id: UUID) -> WorldLocation | None:
         """Return a canonical registry row by id, or None."""
         result = await db_session.execute(select(WorldLocation).where(WorldLocation.id == location_id))

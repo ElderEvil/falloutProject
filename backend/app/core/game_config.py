@@ -1517,6 +1517,19 @@ class VaultSlotConfig(BaseSettings):
     columns: int = Field(default=10, description="Slot grid columns (rows are derived)", ge=1)
 
 
+class AtlasConfig(BaseSettings):
+    """Which generated world the game reads (docs/features/WORLD_GENERATION_V2.md)."""
+
+    model_config = SettingsConfigDict(env_prefix="ATLAS_")
+
+    world_version: int = Field(
+        default=1,
+        description="Active world generator version. Raise it only after `fo-cli backfill build-world --version N` built that world.",
+        ge=1,
+        le=2,
+    )
+
+
 class DiplomacyConfig(BaseSettings):
     """Envoy Terminal filings and treaties: every balance number is an env var.
 
@@ -1712,6 +1725,7 @@ class GameConfig(BaseSettings):
     exit_request: ExitConfig = Field(default_factory=ExitConfig)
     features: FeatureConfig = Field(default_factory=FeatureConfig)
     vault_slots: VaultSlotConfig = Field(default_factory=VaultSlotConfig)
+    atlas: AtlasConfig = Field(default_factory=AtlasConfig)
     diplomacy: DiplomacyConfig = Field(default_factory=DiplomacyConfig)
     combat_zone: CombatZoneConfig = Field(default_factory=CombatZoneConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)

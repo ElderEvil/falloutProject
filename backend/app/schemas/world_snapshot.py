@@ -60,3 +60,6 @@ class WorldSnapshotRead(SQLModel):
     terrain: list[str]
     slots: list[WorldSlotRead]
     roads: WorldRoadsRead | None = None
+    # Generator v2 only: one elevation byte (0-255) per terrain cell, and fordable rivers in registry coords.
+    elevation: list[int] | None = None
+    rivers: list[list[tuple[float, float]]] | None = None

@@ -645,11 +645,13 @@ def _memoise_deterministic_generation() -> Any:
             world_cache[key] = world_original(recipe)
         return copy.deepcopy(world_cache[key])
 
-    def roads_cached(*, terrain: list[str], width: int, height: int, seed: str, base_checksum: str) -> Any:
-        key = (tuple(terrain), width, height, seed, base_checksum)
+    def roads_cached(
+        *, terrain: list[str], width: int, height: int, seed: str, base_checksum: str, plan: Any = None
+    ) -> Any:
+        key = (tuple(terrain), width, height, seed, base_checksum, repr(plan))
         if key not in roads_cache:
             roads_cache[key] = roads_original(
-                terrain=terrain, width=width, height=height, seed=seed, base_checksum=base_checksum
+                terrain=terrain, width=width, height=height, seed=seed, base_checksum=base_checksum, plan=plan
             )
         return copy.deepcopy(roads_cache[key])
 

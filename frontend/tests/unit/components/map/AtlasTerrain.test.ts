@@ -58,6 +58,30 @@ describe('AtlasTerrain', () => {
     expect(wrapper.find('image').exists()).toBe(true)
   })
 
+  it("draws a v2 world's rivers over the land, and none for a v1 world", async () => {
+    const store = useMapStore()
+    store.worldSnapshot = snapshot(new Array(16).fill('wasteland'))
+    stubCanvas()
+    const wrapper = mount(AtlasTerrain)
+    await flushPromises()
+    expect(wrapper.findAll('polyline')).toHaveLength(0)
+
+    store.worldSnapshot = {
+      ...snapshot(['mountains', ...new Array(15).fill('wasteland')]),
+      generator_version: 2,
+      elevation: new Array(16).fill(128),
+      rivers: [
+        [
+          [10, 20],
+          [12.5, 25],
+        ],
+      ],
+    }
+    await flushPromises()
+
+    expect(wrapper.find('polyline').attributes('points')).toBe('16,32 20,40')
+  })
+
   it('renders no terrain without a snapshot', async () => {
     const store = useMapStore()
     store.worldSnapshot = null

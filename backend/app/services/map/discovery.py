@@ -18,9 +18,9 @@ from app.crud.vault import vault as vault_crud
 from app.crud.vault_slot import vault_slot as vault_slot_crud
 from app.crud.world_location import world_location as wl_crud
 from app.schemas.wasteland_location import DiscoveryRoutePoint, DiscoveryRouteRead
-from app.services.map.world_generation import GENERATOR_VERSION, WorldConfig
+from app.services.map.world_generation import WorldConfig
 from app.services.notification_service import notification_service
-from app.services.world_snapshot_service import world_snapshot_service
+from app.services.world_snapshot_service import active_version, world_snapshot_service
 from app.utils import road_routes, world_terrain
 from app.utils.places import WORLD_SCALE
 from app.utils.time import utcnow
@@ -269,7 +269,7 @@ async def visible_tollbooths(db_session: AsyncSession, explored: bytes | bytearr
 
 async def grid_tiles(db_session: AsyncSession) -> int:
     """Tiles per side of the current world grid (the fog mask's resolution)."""
-    snapshot = await world_snapshot_service.geography(db_session, GENERATOR_VERSION)
+    snapshot = await world_snapshot_service.geography(db_session, active_version())
     return snapshot.config["width"] if snapshot is not None else WorldConfig().width
 
 

@@ -9,6 +9,8 @@ import {
   registryToTile,
   registryToWire,
   wireToTile,
+  shadeRelief,
+  smoothLine,
 } from '@/modules/map/utils/atlasProjection'
 
 describe('atlasProjection', () => {
@@ -66,5 +68,39 @@ describe('atlasProjection', () => {
     )
     expect(before).toHaveLength(1)
     expect(withPlayer).toHaveLength(2)
+  })
+
+  it('shades relief from elevation: flat land keeps its colour, slopes facing the north-west light brighten', () => {
+    // 3x1 strip rising eastwards: the middle cell's slope faces west, towards the light, so it brightens.
+    const rising = new Uint8ClampedArray(3 * 4).fill(100)
+    shadeRelief(rising, [0, 50, 100], 3, 1)
+    expect(rising[4]).toBeGreaterThan(100)
+    expect(rising[7]).toBe(100)
+
+    // 1x3 strip rising southwards: its slope faces north, towards the light, so it brightens too.
+    const southward = new Uint8ClampedArray(3 * 4).fill(100)
+    shadeRelief(southward, [0, 50, 100], 1, 3)
+    expect(southward[4]).toBeGreaterThan(100)
+
+    const falling = new Uint8ClampedArray(3 * 4).fill(100)
+    shadeRelief(falling, [100, 50, 0], 3, 1)
+    expect(falling[4]).toBeLessThan(100)
+
+    const flat = new Uint8ClampedArray(3 * 4).fill(100)
+    shadeRelief(flat, [40, 40, 40], 3, 1)
+    expect([...flat]).toEqual(new Array(12).fill(100))
+  })
+
+  it('rounds a stepped line into a curve that keeps both ends', () => {
+    const smooth = smoothLine([
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ])
+
+    expect(smooth[0]).toEqual([0, 0])
+    expect(smooth.at(-1)).toEqual([10, 10])
+    expect(smooth).not.toContainEqual([10, 0])
+    expect(smoothLine([[1, 2]])).toEqual([[1, 2]])
   })
 })

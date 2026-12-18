@@ -82,17 +82,21 @@ def _tile_index(snapshot: TerrainSnapshot, x: float, y: float) -> tuple[int, int
     )
 
 
+# Impassable terrain: water in every world, and the mountain ranges of generator v2.
+BLOCKED = frozenset({"water", "mountains"})
+
+
 def is_blocked(snapshot: TerrainSnapshot, x: float, y: float) -> bool:
-    """True when a registry position is out of bounds or on water."""
+    """True when a registry position is out of bounds, on water or on a mountain."""
     if not (0 <= x <= 100 and 0 <= y <= 100):
         return True
     width = snapshot.config["width"]
     tx, ty = _tile_index(snapshot, x, y)
-    return snapshot.terrain[ty * width + tx] == "water"
+    return snapshot.terrain[ty * width + tx] in BLOCKED
 
 
 def nearest_land(snapshot: TerrainSnapshot, x: float, y: float) -> tuple[float, float]:
-    """Nearest non-water tile centre to a registry position (spiral search)."""
+    """Nearest passable tile centre to a registry position (spiral search)."""
     width = snapshot.config["width"]
     height = snapshot.config["height"]
     tx, ty = _tile_index(snapshot, x, y)
@@ -102,7 +106,7 @@ def nearest_land(snapshot: TerrainSnapshot, x: float, y: float) -> tuple[float, 
                 if max(abs(dx), abs(dy)) != radius:
                     continue
                 nx, ny = tx + dx, ty + dy
-                if 0 <= nx < width and 0 <= ny < height and snapshot.terrain[ny * width + nx] != "water":
+                if 0 <= nx < width and 0 <= ny < height and snapshot.terrain[ny * width + nx] not in BLOCKED:
                     return ((nx + 0.5) * 100 / width, (ny + 0.5) * 100 / height)
     return (x, y)
 

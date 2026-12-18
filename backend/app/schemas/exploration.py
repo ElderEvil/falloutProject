@@ -235,6 +235,9 @@ class RoutePreview(SQLModel):
     points: list[list[float]]
     hours: int
     on_road: bool
+    #: Ids of the found tollbooths the route passes, in walking order, and the caps they ask together.
+    tollbooths: list[str] = []
+    toll: int = 0
 
 
 class HeadingSuggestion(SQLModel):

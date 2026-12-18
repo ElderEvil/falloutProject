@@ -35,6 +35,12 @@ def slot_coords(slot_index: int) -> tuple[float, float]:
     return ((index % slots.columns + 0.5 + jx) * cell, (index // slots.columns + 0.5 + jy) * cell)
 
 
+@cache
+def all_slot_coords() -> tuple[tuple[float, float], ...]:
+    """Every slot's coordinates, taken or free: placement that must stay clear of all of them reads this."""
+    return tuple(slot_coords(index) for index in range(game_config.vault_slots.count))
+
+
 def discovered_slot(target: tuple[float, float], visits: list[tuple[float, float]]) -> bool:
     """Any of the overseer's vaults can discover a signal by visiting a nearby place."""
     return any(hypot(x - target[0], y - target[1]) <= game_config.diplomacy.discovery_radius for x, y in visits)

@@ -212,6 +212,16 @@ class CombatZoneMarkerRead(SQLModel):
     enabled: bool
 
 
+class TollboothRead(SQLModel):
+    """A raider tollbooth on a found road: where it stands and the caps its gang asks."""
+
+    id: str
+    coord_x: float
+    coord_y: float
+    tier: int
+    toll: int
+
+
 class VaultMapResponse(SQLModel):
     """Full world-map payload: persisted locations + computed vault markers."""
 
@@ -225,3 +235,4 @@ class VaultMapResponse(SQLModel):
     expedition_sites: list[ExpeditionSiteMarkerRead] = []
     collectible_sets: list[CollectibleSetProgressRead] = []
     combat_zone: CombatZoneMarkerRead | None = None
+    tollbooths: list[TollboothRead] = []

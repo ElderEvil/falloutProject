@@ -59,8 +59,22 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
 - **Acceptance:** the discount must change the *chosen destination or route* in a
   meaningful fraction of representative cases. If it only changes the number slightly,
   roads are decoration: restyle them as background texture and stop calling them a network.
-- **Deferred:** roads as faster-but-more-exposed vs slower wilderness. Do not add the
-  exposure/risk system yet.
+- **Exposure (decided 2026-12-18, maintainer): raider tollbooths.** Roads stay faster, but
+  gangs hold some of them. Behind `features.road_tollbooths` (dark until play-tested).
+  - *Placement:* derived from the roads payload alone (`road_routes.booths`): road vertices shared
+    by two or more roads, at least `BOOTH_GAP` (12) apart and `BOOTH_CLEARANCE` (5) from every vault
+    slot, taken or free. Tier 1 on country roads, 2 on a highway, 3 where highways meet; the toll is
+    `exploration.road_tolls` by tier (5 / 10 / 20 caps). The id is the vertex, so no list order or
+    occupancy can move a booth. The default world has 21.
+  - *Visibility:* a booth shows on the atlas and in route previews only once its tile is explored,
+    even when the found road it sits on runs on into fog. The preview lists the booths the route
+    passes and their total toll.
+  - *The stop (next slice):* a routed outbound leg that reaches a booth pauses there and the player
+    is notified with an actionable toast: **pay** (caps, then on), **fight** (one auto-resolved fight;
+    a loss detours), or **detour** (replan from the booth with its vertex excluded; an unreachable
+    detour turns the run home). Unanswered by the deadline, the tick picks detour, so an absent
+    owner is never charged. A booth paid or beaten is remembered for that run only; return legs
+    and straight walks never stop.
 - **Decided 2026-12-17 (maintainer):** routes may use only *found* roads. A road counts as
   found once any part of it lies in the vault's explored area; the route may then follow the
   whole road, and walking it reveals the rest. A planned route is drawn only through explored
@@ -225,7 +239,6 @@ layer of cartography.
 
 - **Single player surface:** anonymous hint pins (production) vs hidden-until-discovered
   (prototype)? Pick one before the surfaces merge.
-- **Road benefit shape:** speed only, or speed-plus-exposure later? v1 assumes speed only.
 - **Scout contract:** sector vs edge targeting; how approximate may the estimate be.
 - **Regional identity:** a few recognizable patterns (industrial corridor, lake basin,
   ruined-town cluster, isolated hills) — uniform opportunity, varied kind — before

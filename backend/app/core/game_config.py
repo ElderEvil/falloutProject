@@ -1238,6 +1238,9 @@ class ExplorationConfig(BaseSettings):
     caps_base_max: int = Field(default=30, ge=0)
     caps_perception_multiplier: int = Field(default=2, ge=0)
     caps_luck_multiplier: int = Field(default=3, ge=0)
+    road_tolls: tuple[int, int, int] = Field(
+        default=(5, 10, 20), description="Caps a road tollbooth asks, by tier (country road, highway, highway junction)"
+    )
 
     rest_health_min: int = Field(default=3, ge=0)
     rest_health_max: int = Field(default=8, ge=0)
@@ -1414,6 +1417,13 @@ class FeatureConfig(BaseSettings):
         description=(
             "Envoy Terminal: per-pair relations, hails and structured filings between vaults. Ships dark "
             "until the hail-only slice is play-tested; the diplomacy knobs stay live without it."
+        ),
+    )
+    road_tollbooths: bool = Field(
+        default=False,
+        description=(
+            "Raider tollbooths on roads: found booths show on the atlas and in route previews, and a routed "
+            "explorer stops at one for the player to pay, fight or detour. Ships dark until play-tested."
         ),
     )
     collectibles: bool = Field(

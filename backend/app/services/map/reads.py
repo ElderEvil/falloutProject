@@ -30,6 +30,7 @@ from app.schemas.wasteland_location import (
     LocationShoppingStateRead,
     PlaceGroupRead,
     PlayerVaultMarkerRead,
+    TollboothRead,
     VaultMapResponse,
     VaultMarkerRead,
     WastelandLocationWithDwellers,
@@ -389,7 +390,18 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
     ]
 
     discovery_routes = await discovery.get_discovery_routes(db_session, vault.id)
-    explored = await _explored(db_session, locations, discovery_routes)
+    explored, tiles = await _explored(db_session, locations, discovery_routes)
+    tolls = game_config.exploration.road_tolls
+    tollbooths = [
+        TollboothRead(
+            id=booth.id,
+            coord_x=round(booth.point[0] * WORLD_SCALE, 1),
+            coord_y=round(booth.point[1] * WORLD_SCALE, 1),
+            tier=booth.tier,
+            toll=tolls[booth.tier - 1],
+        )
+        for booth in await discovery.visible_tollbooths(db_session, explored, tiles)
+    ]
 
     # --- real player vaults on the shared atlas (discoverable by all users) ---
     # The raid flag comes from the same predicate the launch path applies, so the atlas never
@@ -474,11 +486,12 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         vault_markers=vault_markers,
         player_vaults=player_vaults,
         discovery_routes=discovery_routes,
-        explored=explored,
+        explored="".join("1" if tile else "0" for tile in explored),
         place_groups=[PlaceGroupRead(**group) for group in load_place_groups()],
         expedition_sites=expedition_sites,
         collectible_sets=collectible_sets,
         combat_zone=combat_zone,
+        tollbooths=tollbooths,
     )
 
 
@@ -486,11 +499,12 @@ async def _explored(
     db_session: AsyncSession,
     locations: list[WastelandLocationWithDwellers],
     discovery_routes: list[DiscoveryRouteRead],
-) -> str:
-    """The vault's fog mask as one row-major string of 0/1 tiles, from the payload it ships with."""
+) -> tuple[bytearray, int]:
+    """The vault's fog mask, row-major tiles, and the grid's tiles per side, from the payload it ships with."""
     home = next((loc for loc in locations if loc.type == LocationTypeEnum.HOME_VAULT), None)
+    tiles = await discovery.grid_tiles(db_session)
     mask = discovery.explored_from(
-        await discovery.grid_tiles(db_session),
+        tiles,
         home=(home.coord_x, home.coord_y) if home is not None else None,
         known=[
             (loc.coord_x, loc.coord_y)
@@ -499,7 +513,7 @@ async def _explored(
         ],
         routes=discovery_routes,
     )
-    return "".join("1" if tile else "0" for tile in mask)
+    return mask, tiles
 
 
 def _site_marker(

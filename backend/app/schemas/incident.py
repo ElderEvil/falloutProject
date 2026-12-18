@@ -1,5 +1,6 @@
 """Incident schemas for API responses."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -152,3 +153,11 @@ class IncidentResponderRead(TeamMemberRead):
     """An arriving helper and the posting restored after the incident."""
 
     origin_room_id: UUID | None = None
+
+
+class IncidentTriage(BaseModel):
+    """Advise the vault owner's response to a newly spawned incident."""
+
+    action: Literal["hold", "reinforce", "evacuate"] = Field(
+        description="Given this incident and the vault's state, should the owner hold position, reinforce the room, or evacuate?",
+    )

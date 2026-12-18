@@ -27,6 +27,24 @@ def is_configured() -> bool:
     return bool(settings.JEV_ENABLED and settings.TYPESAFE_API_KEY)
 
 
+def _coerce_probabilities(raw: Any) -> dict[str, dict[str, float]]:
+    """Keep only well-formed ``{field: {option: probability}}`` entries from provider details."""
+    if not isinstance(raw, dict):
+        return {}
+    coerced: dict[str, dict[str, float]] = {}
+    for field, options in raw.items():
+        if not isinstance(field, str) or not isinstance(options, dict):
+            continue
+        valid = {
+            option: float(probability)
+            for option, probability in options.items()
+            if isinstance(option, str) and isinstance(probability, (int, float)) and not isinstance(probability, bool)
+        }
+        if valid:
+            coerced[field] = valid
+    return coerced
+
+
 class JevService:
     """Run typed Jev decisions; disabled (not failing) without configuration."""
 
@@ -60,6 +78,7 @@ class JevService:
 
         provider_details = result.response.provider_details or {}
         confidence = dict(provider_details.get("confidence") or {})
+        probabilities = _coerce_probabilities(provider_details.get("probabilities"))
         usage = result.usage() if callable(result.usage) else result.usage
         logger.info(
             "Jev decision",
@@ -74,6 +93,7 @@ class JevService:
         return JevDecision[OutputT](
             output=result.output,
             confidence=confidence,
+            probabilities=probabilities,
             model_name=result.response.model_name or "",
             prompt_tokens=getattr(usage, "input_tokens", None),
             completion_tokens=getattr(usage, "output_tokens", None),

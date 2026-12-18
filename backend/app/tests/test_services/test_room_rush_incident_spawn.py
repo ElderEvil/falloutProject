@@ -1,18 +1,23 @@
 from datetime import datetime, timedelta
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
 
 from app import crud
-from app.core.enums import IncidentType
+from app.core.enums import IncidentType, NotificationType
+from app.models.notification import Notification
 from app.models.room import Room
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
+from app.services import incident_triage_service
 from app.services.combat import incident_publishing
 from app.services.combat.incident_service import incident_service
 from app.services.combat.incident_spawning import spawn_incident
+from app.services.incident_triage_service import IncidentTriageResult
 from app.tests.factory.dwellers import create_rush_dweller_payload
 from app.tests.factory.rooms import create_rush_room_payload
 from app.utils.exceptions import ValidationException
@@ -99,3 +104,74 @@ async def test_assign_responders_rejects_incident_before_its_start(
     )
     with pytest.raises(ValidationException):
         await incident_service.assign_responders(async_session, incident, [dweller.id])
+
+
+async def _spawn_notification(async_session: AsyncSession, rooms: dict[str, Any]) -> Notification:
+    await _spawn(async_session, rooms)
+    rows = await async_session.exec(
+        select(Notification).where(
+            Notification.user_id == rooms["vault"].user_id,
+            Notification.notification_type == NotificationType.COMBAT_STARTED,
+        )
+    )
+    return rows.one()
+
+
+@pytest.mark.parametrize(
+    ("advice", "expected_triage", "expected_hint"),
+    [
+        (
+            IncidentTriageResult(
+                status="confident", pick="reinforce", probability=0.91234, offered=(), model="jev-1.13.0"
+            ),
+            {
+                "status": "confident",
+                "recommended": "reinforce",
+                "offered": [],
+                "probability": 0.912,
+                "model": "jev-1.13.0",
+            },
+            " Suggested response: reinforce.",
+        ),
+        (
+            IncidentTriageResult(
+                status="unsure",
+                pick="hold",
+                probability=0.45,
+                offered=("hold", "reinforce"),
+                model="jev-1.13.0",
+            ),
+            {
+                "status": "unsure",
+                "recommended": None,
+                "offered": ["hold", "reinforce"],
+                "probability": 0.45,
+                "model": "jev-1.13.0",
+            },
+            " Likely responses: hold, reinforce.",
+        ),
+    ],
+    ids=["confident", "unsure"],
+)
+async def test_spawn_notification_carries_triage_advice(
+    async_session: AsyncSession,
+    rooms: dict[str, Any],
+    advice: IncidentTriageResult,
+    expected_triage: dict[str, Any],
+    expected_hint: str,
+) -> None:
+    with patch.object(incident_triage_service, "advise", new=AsyncMock(return_value=advice)):
+        notice = await _spawn_notification(async_session, rooms)
+    assert notice.meta_data is not None
+    assert notice.meta_data["triage"] == expected_triage
+    assert notice.message.endswith(expected_hint)
+
+
+async def test_spawn_notification_fails_open_when_triage_raises(
+    async_session: AsyncSession, rooms: dict[str, Any]
+) -> None:
+    with patch.object(incident_triage_service, "advise", new=AsyncMock(side_effect=RuntimeError("jev down"))):
+        notice = await _spawn_notification(async_session, rooms)
+    assert notice.meta_data is not None
+    assert "triage" not in notice.meta_data
+    assert notice.message.endswith("Send dwellers to defend.")

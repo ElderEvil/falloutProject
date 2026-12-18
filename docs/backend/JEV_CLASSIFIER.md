@@ -221,3 +221,22 @@ removed. Reasons, which apply to any future "classify text that already has a ty
 - **Jev is advisory, never authoritative.** It answers the question as written and is
   documented as movable by adversarial text; keep it beside deterministic checks, not in
   place of them.
+
+### v2 — probability routing (incident-spawn triage)
+
+- `JevDecision.probabilities: dict[field, dict[option, probability]]` is populated from
+  `provider_details['probabilities']` (pick-one Literal/Enum fields); malformed shapes coerce
+  to empty. `JevDecision.route(field, *, threshold, minimum) -> FieldRoute` is pure: pick is the
+  output value when reported and present in the distribution, else the argmax; `confident`
+  when the pick's probability is `>= threshold` and `offered` is then empty; otherwise
+  `offered` lists options `>= minimum`, most likely first. Missing/empty probabilities yield
+  pick `None`, probability `0.0`, confident `False`, offered `[]`.
+- `incident_triage_service.advise()` runs `IncidentTriage(action: Literal['hold','reinforce','evacuate'])`
+  on a deterministic facts-only state text (type, difficulty, room, status, objective, living
+  dwellers, active incident count). Thresholds: `JEV_TRIAGE_CONFIDENCE=0.8`,
+  `JEV_TRIAGE_OFFER_MIN_PROBABILITY=0.1`; usage is tagged `jev_incident_triage`. Fails open
+  (None) when unconfigured, on any Jev error, or when no probabilities come back.
+- `notify_spawn` adds `meta_data['triage'] = {status, recommended, offered, probability, model}`
+  and one message sentence (confident: `Suggested response: <action>.`; unsure:
+  `Likely responses: <a, b>.`) inside the owner sender, where the user id is known. Any triage
+  exception falls back to the plain notification. No new enum values or migrations.

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.138.1 (2026-12-18)
+
+### Bug Fixes
+
+* **exploration:** a site another journey finished stays quiet for the whole vault ([#1944](https://github.com/ElderEvil/falloutProject/issues/1944)) 4caac6f
+
 ## 3.138.0 (2026-12-18)
 
 ### Features

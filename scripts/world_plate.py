@@ -6,16 +6,22 @@ cell by nearest colour. A plate passes when most cells and nearly all water land
 
     uv run --project backend python scripts/world_plate.py guide out/guide.png
     uv run --project backend python scripts/world_plate.py check painted.png [--write frontend/src/assets/map/]
+
+Without `--world` both commands regenerate the v1 world. A v2 world is built around the live registry, so pass its
+stored snapshot instead: `--world world.json`, the saved `GET /api/v1/map/world` response. Its guide adds relief
+shading from the elevation and draws the rivers.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
@@ -31,29 +37,77 @@ GUIDE_COLOURS = {
     "forest": (75, 94, 48),
     "ruins": (104, 98, 80),
     "hills": (132, 120, 94),
+    "mountains": (200, 194, 182),
     "water": (90, 115, 130),
 }
+RIVER_COLOUR = (70, 110, 140)
+# Relief: light from the north-west, as the procedural map shades it.
+RELIEF_GAIN = 0.02
 MIN_AGREEMENT = 0.85
 MIN_WATER_RECALL = 0.8
 PLATE_SIZE = 2048
 
 
-def _world():
+def _world(snapshot: Path | None):
+    if snapshot is not None:
+        data = json.loads(snapshot.read_text())
+        world = SimpleNamespace(
+            width=data["width"],
+            height=data["height"],
+            terrain=data["terrain"],
+            elevation=data.get("elevation") or [],
+            rivers=data.get("rivers") or [],
+        )
+        return world, data["snapshot_checksum"]
     world = generate_world(WorldRecipe(seed="wasteland-atlas-v1", config=WorldConfig()))
     return world, snapshot_checksum(world)
 
 
-def guide(out: Path, size: int) -> None:
-    world, checksum = _world()
+def _shaded(world) -> list[tuple[int, int, int]]:
+    # A v1 world has no elevation (and older backends no such field): flat colours.
+    width, height, elevation = (
+        world.width,
+        world.height,
+        getattr(world, "elevation", None) or [],
+    )
+
+    def at(x: int, y: int) -> int:
+        return elevation[min(height - 1, max(0, y)) * width + min(width - 1, max(0, x))]
+
+    colours = []
+    for i, terrain in enumerate(world.terrain):
+        x, y = i % width, i // width
+        shade = 1.0
+        if elevation:
+            facing = at(x - 1, y) - at(x + 1, y) + at(x, y - 1) - at(x, y + 1)
+            shade = min(1.4, max(0.6, 1 + facing * RELIEF_GAIN))
+        colours.append(
+            tuple(min(255, round(c * shade)) for c in GUIDE_COLOURS[terrain])
+        )
+    return colours
+
+
+def guide(out: Path, size: int, snapshot: Path | None) -> None:
+    world, checksum = _world(snapshot)
     width, height = world.width, world.height
     grid = Image.new("RGB", (width, height))
-    grid.putdata([GUIDE_COLOURS[t] for t in world.terrain])
-    grid.resize((size, size), Image.Resampling.NEAREST).save(out)
-    print(f"guide for world {checksum}: {out} ({size}px, {width}x{height} cells)")
+    grid.putdata(_shaded(world))
+    image = grid.resize((size, size), Image.Resampling.NEAREST)
+    draw = ImageDraw.Draw(image)
+    for line in getattr(world, "rivers", None) or []:
+        draw.line(
+            [(x * size / 100, y * size / 100) for x, y in line],
+            fill=RIVER_COLOUR,
+            width=max(2, size // 200),
+        )
+    image.save(out)
+    print(
+        f"guide for world {checksum}: {out} ({size}px, {width}x{height} cells, {len(getattr(world, 'rivers', None) or [])} rivers)"
+    )
 
 
-def check(plate_path: Path, write: Path | None) -> int:
-    world, checksum = _world()
+def check(plate_path: Path, write: Path | None, snapshot: Path | None) -> int:
+    world, checksum = _world(snapshot)
     width, height = world.width, world.height
     cells = list(
         Image.open(plate_path)
@@ -61,8 +115,9 @@ def check(plate_path: Path, write: Path | None) -> int:
         .resize((width, height), Image.Resampling.BOX)
         .get_flattened_data()
     )
+    biomes = [b for b in GUIDE_COLOURS if b in world.terrain]
     means = {}
-    for biome in GUIDE_COLOURS:
+    for biome in biomes:
         own = [c for c, t in zip(cells, world.terrain, strict=True) if t == biome]
         means[biome] = tuple(
             sum(channel) / len(own) for channel in zip(*own, strict=True)
@@ -74,7 +129,7 @@ def check(plate_path: Path, write: Path | None) -> int:
         f"world {checksum}: {agreement:.1%} of cells agree (need {MIN_AGREEMENT:.0%})"
     )
     recall = {}
-    for biome in GUIDE_COLOURS:
+    for biome in biomes:
         own = [h for h, t in zip(hits, world.terrain, strict=True) if t == biome]
         recall[biome] = sum(own) / len(own)
         print(f"  {biome:10} {recall[biome]:.1%} of {len(own)} cells")
@@ -108,6 +163,11 @@ def main() -> int:
     g = sub.add_parser("guide", help="export the biome guide")
     g.add_argument("out", type=Path)
     g.add_argument("--size", type=int, default=1024)
+    g.add_argument(
+        "--world",
+        type=Path,
+        help="a stored snapshot (GET /api/v1/map/world) instead of world v1",
+    )
     c = sub.add_parser("check", help="check a painted plate against the world")
     c.add_argument("plate", type=Path)
     c.add_argument(
@@ -115,11 +175,16 @@ def main() -> int:
         type=Path,
         help="on success, write plate-<checksum>.webp into this folder",
     )
+    c.add_argument(
+        "--world",
+        type=Path,
+        help="a stored snapshot (GET /api/v1/map/world) instead of world v1",
+    )
     args = parser.parse_args()
     if args.command == "guide":
-        guide(args.out, args.size)
+        guide(args.out, args.size, args.world)
         return 0
-    return check(args.plate, args.write)
+    return check(args.plate, args.write, args.world)
 
 
 if __name__ == "__main__":

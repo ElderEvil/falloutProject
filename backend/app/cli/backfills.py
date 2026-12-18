@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
@@ -83,6 +84,21 @@ def build_world(
 
     checksum = asyncio.run(_run())
     typer.echo(f"World v{version} ready (checksum {checksum}); set ATLAS_WORLD_VERSION={version} to switch to it.")
+
+
+@app.command(name="export-world")
+def export_world(
+    out: Annotated[Path, typer.Option(help="Where to write the snapshot JSON")],
+    version: Annotated[int, typer.Option(help="The world generator version to export")] = 2,
+) -> None:
+    """Write a built world as the map API serves it, even before it is active (the plate is painted from it)."""
+
+    async def _run() -> str:
+        async with async_session_maker() as session:
+            return (await world_snapshot_service.read(session, version)).model_dump_json()
+
+    out.write_text(asyncio.run(_run()))
+    typer.echo(f"World v{version} written to {out}.")
 
 
 @app.command(name="backfill-state-objectives")

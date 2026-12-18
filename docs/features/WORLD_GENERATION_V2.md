@@ -82,7 +82,18 @@ v1 roads are generated exactly as before.
    - Regenerate the types.
 5. **Plate v2.** The guide gains a hillshade and the rivers. Astra repaints the plate, and it is checked and shipped
    keyed by the v2 checksum before activation.
-6. **Production.** Deploy dark, run `build-world`, then flip the config. Spatial runs in progress keep their planned routes
+6. **Production.** Deploy dark, build, export, paint, then flip the config. The plate must be painted from
+   production's own build: every registry place is an anchor and its elevation enters the checksum, so a world
+   built from another registry gets another checksum.
+
+   ```bash
+   kubectl -n fallout exec deployment/backend -- uv run fo-cli backfill build-world --version 2
+   kubectl -n fallout exec deployment/backend -- uv run fo-cli backfill export-world --version 2 --out /tmp/world-v2.json
+   kubectl -n fallout exec deployment/backend -- cat /tmp/world-v2.json > world-v2.json
+   uv run --project backend python scripts/world_plate.py guide guide.png --world world-v2.json
+   ```
+
+   Ship `plate-<checksum>.webp` (checked with `--world world-v2.json --write`), then set `ATLAS_WORLD_VERSION=2`. Spatial runs in progress keep their planned routes
    and finish on them. A straight leg that now meets water already falls back to `nearest_land`.
 
 ## Intake answers

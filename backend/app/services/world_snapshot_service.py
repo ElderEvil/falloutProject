@@ -168,9 +168,17 @@ class WorldSnapshotService:
             added=added, off_road=skipped, already_connected=len(connected), removed=removed
         )
 
-    async def read(self, db_session: AsyncSession) -> WorldSnapshotRead:
+    async def read(self, db_session: AsyncSession, generator_version: int | None = None) -> WorldSnapshotRead:
         """Read public cartography; never backfill an existing world during GET."""
-        snapshot = await self.get_or_generate(db_session)
+        if generator_version is None:
+            snapshot = await self.get_or_generate(db_session)
+        else:
+            snapshot = ensure_found(
+                await snapshot_crud.get_version(db_session, world_id=WORLD_ID, generator_version=generator_version),
+                WorldSnapshot,
+                f"{WORLD_ID}:{generator_version}",
+                identifier_type="world/version",
+            )
         roads = WorldRoadsRead.model_validate(snapshot.roads) if snapshot.roads is not None else None
         if roads is not None and roads.base_checksum != snapshot.snapshot_checksum:
             raise ResourceConflictException("Roads belong to a different terrain snapshot")

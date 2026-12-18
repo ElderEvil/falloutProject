@@ -389,3 +389,20 @@ async def test_a_build_that_fails_after_the_world_commits_completes_when_rerun(
     assert any(r.get("location_id") for r in again.roads["segments"]), "the rerun adds the access spurs"
     with pytest.raises(ValidationException):
         await svc.build(async_session, 1)
+
+
+async def test_a_built_world_reads_by_version_before_it_is_active(async_session: AsyncSession) -> None:
+    """The plate is painted from a built world while the game still serves v1."""
+    from app.services.place_seed_service import seed_places_from_json
+
+    await seed_places_from_json(async_session)
+    built = await svc.build(async_session, 2)
+
+    exported = await svc.read(async_session, 2)
+
+    assert (exported.generator_version, exported.snapshot_checksum) == (2, built.snapshot_checksum)
+    assert exported.elevation
+    assert exported.rivers
+    assert (await svc.read(async_session)).generator_version == 1, "the active world is still v1"
+    with pytest.raises(ResourceNotFoundException):
+        await svc.read(async_session, 3)

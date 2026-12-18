@@ -269,6 +269,18 @@ async def _resolve_node(
     return False
 
 
+async def _require_payable(db_session: AsyncSession, exploration: Exploration, site: SiteDefinition) -> None:
+    """Refuse a site payout (finale, cleared trivia, won combat) while another run keeps the site quiet.
+
+    Entry already applies the vault cooldown; this catches a run opened before it, or one that outlived a terminal
+    sibling, before it pays. The caller has not committed, so raising leaves nothing paid.
+    """
+    if not _is_all_sites_scenario(exploration) and await site_block_reason(
+        db_session, exploration.vault_id, site.id, include_open=False, other_than=_journey(exploration)
+    ):
+        raise ValidationException(f"{site.name} is quiet after a recent expedition")
+
+
 async def _pay_reward_vault(
     exploration: Exploration,
     site: SiteDefinition,
@@ -644,10 +656,7 @@ class ExpeditionService:
                 )
                 if consumed is not None:
                     raise ValidationException(f"{site.name} is already spent for this journey")
-            if not _is_all_sites_scenario(exploration) and await site_block_reason(
-                db_session, exploration.vault_id, run.site_id, include_open=False, other_than=_journey(exploration)
-            ):
-                raise ValidationException(f"{site.name} is quiet after a recent expedition")
+            await _require_payable(db_session, exploration, site)
 
         result = BranchResult()
         pending = run.flags.get("pending_fight")
@@ -762,6 +771,7 @@ class ExpeditionService:
                 else "Correct answer — the raider hands over the toll stash.",
             )
             if cleared:
+                await _require_payable(db_session, exploration, site)
                 await _pay_reward_vault(exploration, site, full=True, result=result)
                 run.status = ExpeditionRunStatus.CLEARED
                 run.finished_at = utcnow()
@@ -838,6 +848,7 @@ class ExpeditionService:
         state, won, lost, damage = resolve_turn(current, dweller, use_skill=request.use_skill)
         result = BranchResult(damage_taken=damage)
         if won:
+            await _require_payable(db_session, exploration, site)
             await _pay_reward_vault(exploration, site, full=True, result=result)
             result.texts.insert(0, "Encounter won.")
             exploration.enemies_encountered += len(state["opponents"])

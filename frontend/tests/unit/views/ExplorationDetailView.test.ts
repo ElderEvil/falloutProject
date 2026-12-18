@@ -218,6 +218,42 @@ describe('ExplorationDetailView', () => {
     await router.isReady()
   })
 
+  describe('Tollbooth', () => {
+    const pendingToll = {
+      id: 'booth-a',
+      x: 1,
+      y: 2,
+      tier: 2,
+      toll: 10,
+      deadline: '2099-01-01T00:00:00Z',
+    }
+
+    it('offers the answer while the explorer is stopped, and pays with the booth named', async () => {
+      exploration = { ...makeExploration(), pending_toll: pendingToll } as never
+      explorationStore.activeExplorations['expl-1'] = exploration as never
+      const answer = vi
+        .spyOn(explorationStore, 'answerTollbooth')
+        .mockResolvedValue({ ...exploration, pending_toll: null } as never)
+      await mountView()
+
+      const pay = wrapper.findAll('button').find((b) => b.text().includes('Pay 10 caps'))!
+      await pay.trigger('click')
+      await flushPromises()
+
+      expect(answer).toHaveBeenCalledWith('test-vault', 'expl-1', 'booth-a', 'pay')
+      // Paying spends caps: the vault's balance is re-read.
+      expect(vaultStore.refreshVault).toHaveBeenCalledWith('test-vault')
+      wrapper.unmount()
+    })
+
+    it('shows no tollbooth for an explorer on the move', async () => {
+      await mountView()
+
+      expect(wrapper.text()).not.toContain('Raider tollbooth')
+      wrapper.unmount()
+    })
+  })
+
   describe('Rendering', () => {
     it('reserves artwork for the encounter instead of repeating a journey scene', async () => {
       await mountView()

@@ -11,6 +11,8 @@ export type OverflowActionResponse = components['schemas']['OverflowActionRespon
 
 export type ExplorationPartyMember = components['schemas']['ExplorationPartyMemberRead']
 export type RoutePreview = components['schemas']['RoutePreview']
+export type PendingToll = components['schemas']['PendingTollRead']
+export type TollChoice = components['schemas']['TollboothAnswerRequest']['choice']
 
 type ExplorationRedirectRequest = components['schemas']['ExplorationRedirectRequest']
 
@@ -53,6 +55,20 @@ export const explorationApi = {
   /** Steer a solo explorer toward a known clearable map point (issue 1840), or a roamer onto a heading. */
   async redirect(explorationId: string, target: RedirectTarget): Promise<ExplorationRead> {
     return apiPost<ExplorationRead>(`/api/v1/explorations/${explorationId}/redirect`, target)
+  },
+
+  /** Answer a road tollbooth stop; the booth id keeps a replayed answer from settling a later stop. */
+  async answerTollbooth(
+    vaultId: string,
+    explorationId: string,
+    boothId: string,
+    choice: TollChoice
+  ): Promise<ExplorationRead> {
+    return apiPost<ExplorationRead>(
+      `/api/v1/explorations/${explorationId}/tollbooth`,
+      { booth_id: boothId, choice },
+      { params: { vault_id: vaultId } }
+    )
   },
 
   /** How a dispatch (or, with explorationId, a redirect) to a known place would go: registry waypoints and hours. */

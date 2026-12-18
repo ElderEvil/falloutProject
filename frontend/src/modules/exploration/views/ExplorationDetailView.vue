@@ -25,6 +25,9 @@ import ExplorationEventLog from '../components/ExplorationEventLog.vue'
 import ExplorationPackStrip from '../components/ExplorationPackStrip.vue'
 import ExplorerEquipmentSlots from '../components/ExplorerEquipmentSlots.vue'
 import ExplorerActions from '../components/ExplorerActions.vue'
+import TollboothPanel from '../components/TollboothPanel.vue'
+import { useVaultStore } from '@/modules/vault/stores/vault'
+import type { TollChoice } from '../api/exploration'
 
 const route = useRoute()
 const router = useRouter()
@@ -147,6 +150,23 @@ const handleCompleteExploration = () => {
     'Failed to complete exploration',
     { dwellerName: dwellerName.value }
   )
+}
+
+const vaultStore = useVaultStore()
+const vaultCaps = computed(() => vaultStore.loadedVaults[vaultId.value]?.bottle_caps ?? null)
+const answeringToll = ref(false)
+const handleTollAnswer = async (choice: TollChoice) => {
+  const toll = exploration.value?.pending_toll
+  if (!exploration.value || !toll || answeringToll.value) return
+  answeringToll.value = true
+  try {
+    await explorationStore.answerTollbooth(vaultId.value, exploration.value.id, toll.id, choice)
+    if (choice === 'pay') await vaultStore.refreshVault(vaultId.value)
+  } catch {
+    // handleStoreError already told the player; the panel stays for another answer.
+  } finally {
+    answeringToll.value = false
+  }
 }
 
 const handleRecallExploration = () => {
@@ -358,6 +378,15 @@ watch(isReady, (ready) => {
               :weapon="detailedDweller?.weapon"
               :outfit="detailedDweller?.outfit"
               :pet="detailedDweller?.pet"
+            />
+
+            <!-- A road tollbooth holds the explorer until the player answers. -->
+            <TollboothPanel
+              v-if="exploration.pending_toll"
+              :toll="exploration.pending_toll"
+              :caps="vaultCaps"
+              :busy="answeringToll"
+              @answer="handleTollAnswer"
             />
 
             <!-- Expedition site entry CTA (in-progress journeys: active or returning) -->

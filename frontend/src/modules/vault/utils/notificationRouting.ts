@@ -96,6 +96,10 @@ export function getNotificationRoute(notification: NotificationNavigationContext
     case 'exploration_complete':
       return `${vaultPath}/exploration`
     case 'exploration_update':
+      if (notification.meta_data?.event === 'tollbooth') {
+        const explorationId = metadataString(notification, 'exploration_id')
+        if (explorationId) return `${vaultPath}/exploration/${encodeURIComponent(explorationId)}`
+      }
       if (notification.meta_data?.event === 'site_found') {
         const explorationId = metadataString(notification, 'exploration_id')
         const siteId = metadataString(notification, 'site_id')

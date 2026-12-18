@@ -97,6 +97,17 @@ const chips = computed<StatusChip[]>(() => {
       classes: statusBadgeClass,
     })
   }
+  const toll = props.exploration.pending_toll
+  if (toll) {
+    list.push({
+      key: 'tollbooth',
+      icon: 'mdi:boom-gate',
+      label: 'TOLLBOOTH',
+      tooltip: `Stopped at a raider tollbooth: ${toll.toll} caps to pass. Open the explorer to answer.`,
+      classes: 'border-warning/50 bg-warning/10 text-warning',
+      ariaLabel: 'Stopped at a tollbooth',
+    })
+  }
   if (isAtRisk.value) {
     list.push({
       key: 'at-risk',

@@ -1663,6 +1663,21 @@ describe('WorldMap', () => {
       expect(order).toEqual(['routes', 'fog'])
     })
 
+    it('marks found tollbooths with their toll, as information rather than a destination', () => {
+      const wrapper = mountMap({
+        tollbooths: [{ id: 'booth-a', coord_x: 30, coord_y: 40, tier: 3, toll: 20 }],
+      })
+
+      const booth = markerEls(wrapper).find((m) => m.props('type') === 'tollbooth')!
+      expect(booth.props()).toMatchObject({
+        x: 30,
+        y: 40,
+        icon: 'mdi:boom-gate',
+        status: '20 caps to pass',
+        interactive: false,
+      })
+    })
+
     it('draws roads above terrain and below fog and markers', async () => {
       useMapStore().worldSnapshot = {
         world_id: 'atlas',

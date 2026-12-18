@@ -148,6 +148,8 @@ class ExplorationReadShort(SQLModel):
     # The current leg's planned road path in registry space, [[x, y, hours from the leg's start], ...];
     # null walks the straight heading.
     route: list[list[float]] | None = None
+    # Set while the run waits at a road tollbooth; the explorer card offers the answer.
+    pending_toll: PendingTollRead | None = None
 
 
 class ExplorationPartyMemberRead(SQLModel):

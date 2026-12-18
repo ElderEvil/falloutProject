@@ -9,6 +9,7 @@ export type MarkerType =
   | 'expedition_site'
   | 'combat_zone'
   | 'explorer'
+  | 'tollbooth'
 
 export interface MarkerTypeMeta {
   type: MarkerType

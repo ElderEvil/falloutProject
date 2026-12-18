@@ -82,7 +82,9 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
     beats the tick still counts. A stopped run neither arrives nor runs out of time. A booth dealt with is not asked again on that run; return legs and
     straight walks never stop. While stopped, the run cannot be steered or enter a site; a recall
     drops the stop. Turning the flag off waves a stopped run through, free, and stops no run already
-    out. *Shipped dark; the atlas markers and the answer dialog are the next slice.*
+    out. On screen: found booths are atlas markers with their toll, the dispatch preview warns of the
+    booths on the way, the report is a warning toast whose "Answer" opens the explorer, where a panel
+    offers the three answers, and the explorer card carries a TOLLBOOTH chip. *Shipped dark.*
 - **Decided 2026-12-17 (maintainer):** routes may use only *found* roads. A road counts as
   found once any part of it lies in the vault's explored area; the route may then follow the
   whole road, and walking it reveals the rest. A planned route is drawn only through explored

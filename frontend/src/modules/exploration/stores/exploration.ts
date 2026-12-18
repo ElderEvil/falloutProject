@@ -14,7 +14,9 @@ import {
   type ExplorationReadShort,
   type ExplorationSendRequest,
   type RedirectTarget,
+  type PendingToll,
   type RoutePreview,
+  type TollChoice,
 } from '../api/exploration'
 import type { ExplorationEventType } from '@/modules/exploration/models/exploration'
 import type { components } from '@/core/types/api.generated'
@@ -101,6 +103,8 @@ export interface Exploration {
   pos_y?: number | null
   /** The current leg's planned road path, registry [x, y, hours]; null walks straight. */
   route?: number[][] | null
+  /** Set while the run waits at a road tollbooth for the player's answer. */
+  pending_toll?: PendingToll | null
 }
 
 /**
@@ -484,6 +488,26 @@ export const useExplorationStore = defineStore('exploration', () => {
       throw err
     }
   }
+  async function answerTollbooth(
+    vaultId: string,
+    explorationId: string,
+    boothId: string,
+    choice: TollChoice
+  ): Promise<Exploration> {
+    try {
+      const exploration = (await explorationApi.answerTollbooth(
+        vaultId,
+        explorationId,
+        boothId,
+        choice
+      )) as unknown as Exploration
+      upsertExploration(exploration)
+      return exploration
+    } catch (err) {
+      handleStoreError(err, 'Failed to answer the tollbooth')
+      throw err
+    }
+  }
   /** The way a dispatch to a known place would go: registry waypoints and its travel hours. */
   function previewRoute(vaultId: string, locationId: string): Promise<RoutePreview> {
     return explorationApi.previewRoute(vaultId, locationId)
@@ -695,6 +719,7 @@ export const useExplorationStore = defineStore('exploration', () => {
     sendDwellerToWasteland,
     dispatchToLocation,
     redirectExploration,
+    answerTollbooth,
     previewRoute,
     fetchExplorationsByVault,
     fetchPartiesForActiveExplorations,

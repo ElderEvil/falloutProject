@@ -18,6 +18,7 @@ import { formatRemaining } from '@/modules/exploration/composables/useExploratio
 import type {
   DiscoveryRouteRead,
   CombatZoneMarkerRead,
+  TollboothRead,
   ExpeditionSiteMarkerRead,
   ExplorerTrack,
   MarkerClickPayload,
@@ -63,6 +64,8 @@ interface Props {
   discoveryRoutes?: DiscoveryRouteRead[]
   expeditionSites?: ExpeditionSiteMarkerRead[]
   combatZone?: CombatZoneMarkerRead | null
+  /** Found raider tollbooths on roads. */
+  tollbooths?: TollboothRead[]
   explorerTracks?: ExplorerTrack[]
   /** A dispatch's planned way to the selected place, in wire units; drawn under the fog. */
   previewRoute?: [number, number][] | null
@@ -80,6 +83,7 @@ const props = withDefaults(defineProps<Props>(), {
   discoveryRoutes: () => [],
   expeditionSites: () => [],
   combatZone: null,
+  tollbooths: () => [],
   explorerTracks: () => [],
   previewRoute: null,
   groupColors: true,
@@ -886,6 +890,22 @@ function onGroundClick(event: MouseEvent) {
           :pulse="combatZone.enabled"
           :selected="selectedMarkerId === 'combat-zone'"
           @click="onCombatZoneClick"
+        />
+
+        <!-- Raider tollbooths on found roads: information only, a routed explorer meets them on its way -->
+        <MapMarker
+          v-for="booth in tollbooths"
+          :key="booth.id"
+          :scale="markerScale"
+          :body-scale="PLACE_MARKER_BODY_SCALE"
+          :x="booth.coord_x"
+          :y="booth.coord_y"
+          name="Raider tollbooth"
+          type="tollbooth"
+          icon="mdi:boom-gate"
+          label="Raider tollbooth"
+          :status="`${booth.toll} caps to pass`"
+          :interactive="false"
         />
 
         <!-- Expedition site markers (fixed coordinates, already viewBox-scaled) -->

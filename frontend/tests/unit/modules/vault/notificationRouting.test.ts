@@ -20,6 +20,14 @@ describe('getNotificationRoute', () => {
       '/vault/vault-1/exploration/exp-1?siteId=red_rocket',
     ],
     [
+      'the stopped explorer for a tollbooth, where the answer is',
+      {
+        notification_type: 'exploration_update',
+        meta_data: { event: 'tollbooth', exploration_id: 'exp-1', booth_id: 'booth-1.00-1.00' },
+      },
+      '/vault/vault-1/exploration/exp-1',
+    ],
+    [
       'a bare exploration update',
       { notification_type: 'exploration_update' },
       '/vault/vault-1/exploration',

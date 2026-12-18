@@ -106,6 +106,25 @@ describe('AtlasTerrain', () => {
       expect(rasterised).not.toHaveBeenCalled()
     })
 
+    it('leaves the rivers to the plate, which paints its own', async () => {
+      useMapStore().worldSnapshot = {
+        ...liveSnapshot(),
+        rivers: [
+          [
+            [10, 20],
+            [12.5, 25],
+          ],
+        ],
+      }
+      stubCanvas()
+
+      const wrapper = mount(AtlasTerrain)
+      await flushPromises()
+
+      expect(wrapper.find('.atlas-plate').exists()).toBe(true)
+      expect(wrapper.findAll('polyline')).toHaveLength(0)
+    })
+
     it('falls back to the procedural terrain for another world or a plate that fails to load', async () => {
       const store = useMapStore()
       store.worldSnapshot = snapshot(new Array(16).fill('wasteland'))

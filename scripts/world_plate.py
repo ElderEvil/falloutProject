@@ -65,11 +65,10 @@ def _world(snapshot: Path | None):
 
 
 def _shaded(world) -> list[tuple[int, int, int]]:
-    # A v1 world has no elevation (and older backends no such field): flat colours.
     width, height, elevation = (
         world.width,
         world.height,
-        getattr(world, "elevation", None) or [],
+        world.elevation,
     )
 
     def at(x: int, y: int) -> int:
@@ -95,7 +94,7 @@ def guide(out: Path, size: int, snapshot: Path | None) -> None:
     grid.putdata(_shaded(world))
     image = grid.resize((size, size), Image.Resampling.NEAREST)
     draw = ImageDraw.Draw(image)
-    for line in getattr(world, "rivers", None) or []:
+    for line in world.rivers:
         draw.line(
             [(x * size / 100, y * size / 100) for x, y in line],
             fill=RIVER_COLOUR,
@@ -103,7 +102,7 @@ def guide(out: Path, size: int, snapshot: Path | None) -> None:
         )
     image.save(out)
     print(
-        f"guide for world {checksum}: {out} ({size}px, {width}x{height} cells, {len(getattr(world, 'rivers', None) or [])} rivers)"
+        f"guide for world {checksum}: {out} ({size}px, {width}x{height} cells, {len(world.rivers)} rivers)"
     )
 
 

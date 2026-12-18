@@ -445,6 +445,38 @@ class TestExpeditionEngine:
             await _resolve(async_session, exploration.id, choice_id=question.correct_option_id, question_id=question.id)
         assert (await crud.exploration.get(async_session, exploration.id)).total_caps_found == after_caps
 
+    async def test_trivia_does_not_pay_a_site_another_journey_has_since_finished(self, async_session):
+        """A run open from before the vault cooldown applied cannot cash a site another dweller already cleared."""
+        vault, _, exploration = await _make_exploration(async_session, level=5)
+        await _enter(async_session, exploration, "raider_tollbooth")
+        sibling = await _second_exploration(async_session, vault)
+        async_session.add(
+            ExpeditionRun(
+                exploration_id=sibling.id,
+                vault_id=vault.id,
+                site_id="raider_tollbooth",
+                status=ExpeditionRunStatus.CLEARED,
+                finished_at=utcnow(),
+            )
+        )
+        await async_session.commit()
+        exploration_id = exploration.id
+        before_caps = (await crud.exploration.get(async_session, exploration_id)).total_caps_found
+
+        async def answer_every_question() -> None:
+            for _ in range(10):
+                question, _ = await _open_trivia_question(async_session, exploration_id)
+                await _resolve(
+                    async_session, exploration_id, choice_id=question.correct_option_id, question_id=question.id
+                )
+
+        with pytest.raises(ValidationException, match="quiet after a recent expedition"):
+            await answer_every_question()
+        await async_session.rollback()
+
+        assert (await crud.exploration.get(async_session, exploration_id)).total_caps_found == before_caps
+        assert (await _open_run(async_session, exploration_id)) is not None
+
     async def test_trivia_invalid_answer_leaves_the_encounter_untouched(self, async_session):
         _, _, exploration = await _make_exploration(async_session, level=5)
         await _enter(async_session, exploration, "raider_tollbooth")

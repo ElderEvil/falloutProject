@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.142.0 (2026-12-18)
+
+### Features
+
+* **map:** illustrated plates for both worlds, inked place pictograms, misty fog and gold roads ([#1949](https://github.com/ElderEvil/falloutProject/issues/1949)) 30eca26
+
 ## 3.141.0 (2026-12-18)
 
 ### Features

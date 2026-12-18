@@ -119,7 +119,9 @@ async def test_the_comic_set_scales_settled_caps_and_leaves_the_run_haul_alone(
     await async_session.commit()
     exploration = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4)
     exploration.total_caps_found = 100
-    async_session.add(exploration)
+    # The vault factory rolls caps up to the 999,999 ceiling; leave room for the payout.
+    vault.bottle_caps = 1_000
+    async_session.add_all([exploration, vault])
     await async_session.commit()
     before = vault.bottle_caps
 

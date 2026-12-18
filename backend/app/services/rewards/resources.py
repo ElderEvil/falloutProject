@@ -197,9 +197,9 @@ async def _grant_medication_transaction(
         await persist_reward_change(db_session)
     if owns_transaction:
         await db_session.commit()
-    return result
-    if emit_event and not reward_delivery_is_deferred(db_session):
-        await event_bus.emit(GameEvent.ITEM_COLLECTED, vault_id, {"item_type": reward_type, "amount": amount})
+        # Only a grant that committed its own work reports it; one inside a settlement leaves that to the owner.
+        if emit_event:
+            await event_bus.emit(GameEvent.ITEM_COLLECTED, vault_id, {"item_type": reward_type, "amount": amount})
 
     logger.info("Granted %s %ss in vault %s", amount, reward_type, vault_id)
     return result

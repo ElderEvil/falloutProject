@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.138.0 (2026-12-18)
+
+### Features
+
+* **map:** place raider tollbooths on found roads and show them on the atlas and route previews ([#1945](https://github.com/ElderEvil/falloutProject/issues/1945)) 4d111f0
+
 ## 3.137.0 (2026-12-17)
 
 ### Features

@@ -110,6 +110,9 @@ export const useMapStore = defineStore('map', () => {
   const placeGroupByKey = computed(
     () => new Map(placeGroups.value.map((group) => [group.key, group]))
   )
+  const groupIconByKey = computed(
+    () => new Map(placeGroups.value.map((group) => [group.key, group.icon]))
+  )
 
   function isUnseenDiscovery(loc: WastelandLocationWithDwellers): boolean {
     return (
@@ -279,6 +282,7 @@ export const useMapStore = defineStore('map', () => {
     tollbooths,
     placeGroups,
     placeGroupByKey,
+    groupIconByKey,
     collectibleSets,
     isLoading,
     error,

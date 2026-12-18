@@ -67,16 +67,18 @@ describe('MapMarker', () => {
     )
   })
 
-  it('prints a pictogram on the land and keeps the question mark for an undisclosed hint', () => {
-    const glyphSrc = 'data:image/svg+xml,glyph'
-    const printed = mountMarker({ type: 'visited', glyphSrc })
-    expect(printed.find('g.map-marker').classes()).toContain('marker-printed')
-    expect(printed.find('image.marker-print').attributes('href')).toBe(glyphSrc)
-    expect(printed.find('g.marker-glyph').exists()).toBe(false)
+  it('prints its icon on the land, larger, and keeps the disc for an undisclosed hint', () => {
+    // The glyph is centred by a translate of half its size.
+    const size = (wrapper: ReturnType<typeof mountMarker>) =>
+      -Number(
+        /translate\((-?[\d.]+)/.exec(wrapper.get('g.marker-glyph').attributes('transform')!)![1]
+      )
+    const printed = mountMarker({ type: 'visited', icon: 'mdi:tent', printed: true })
+    expect(printed.find('g.map-marker.marker-printed').exists()).toBe(true)
+    expect(size(printed)).toBeGreaterThan(size(mountMarker({ type: 'visited', icon: 'mdi:tent' })))
 
-    const hint = mountMarker({ type: 'discovery', is_unlocked: false, glyphSrc })
-    expect(hint.find('image.marker-print').exists()).toBe(false)
-    expect(hint.find('g.marker-glyph').exists()).toBe(true)
+    const hint = mountMarker({ type: 'discovery', is_unlocked: false, printed: true })
+    expect(hint.find('g.map-marker.marker-printed').exists()).toBe(false)
   })
 
   it('still exposes the tooltip text via aria-label and native <title>', () => {

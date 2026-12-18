@@ -31,9 +31,9 @@ import {
   EXPEDITION_SITE_ICON,
   PLACE_MARKER_BODY_SCALE,
   locationMarkerIcon,
+  VAULT_ICON,
 } from '../models/markerTypeMeta'
 import { groupColor } from '../models/groupColors'
-import { placeGlyphKey, placeGlyphSrc } from '../models/placeGlyphs'
 import { shapeFor } from '../models/markerShape'
 import MapClusterMarker from './MapClusterMarker.vue'
 import MapMarker from './MapMarker.vue'
@@ -92,11 +92,6 @@ const props = withDefaults(defineProps<Props>(), {
   siteTypeFilter: null,
   matchingLocationIds: null,
 })
-
-/** A pictogram's accent: its family colour while map colours are on, else the terminal green of plain markers. */
-function pictogramAccent(familyColor: string | undefined): string {
-  return (props.groupColors && familyColor) || 'var(--color-terminal-green)'
-}
 
 const emit = defineEmits<{
   (e: 'marker-click', payload: MarkerClickPayload): void
@@ -386,10 +381,6 @@ function onForeignPlayerVaultClick(vault: PlayerVaultMarkerRead, locate = false)
   selectedMarkerId.value = `pv-${vault.vault_id}`
   emit('player-vault-info', vault)
 }
-
-const groupIconByKey = computed(
-  () => new Map([...mapStore.placeGroupByKey].map(([key, group]) => [key, group.icon]))
-)
 
 // Catalog risk/base difficulty ride the same place-group rows as the icons;
 // MapMarker turns them into the danger ring/glow ramp.
@@ -799,13 +790,8 @@ function onGroundClick(event: MouseEvent) {
           :name="loc.name"
           :type="loc.type"
           :shape="shapeFor(loc)"
-          :icon="locationMarkerIcon(loc.type, loc.group_key, groupIconByKey)"
-          :glyph-src="
-            placeGlyphSrc(
-              placeGlyphKey(loc.type, loc.group_key, loc.name),
-              pictogramAccent(groupColor(loc.group_key ?? 'wasteland_site'))
-            )
-          "
+          :icon="locationMarkerIcon(loc.type, loc.group_key, mapStore.groupIconByKey, loc.name)"
+          printed
           :archetype="locationGroup(loc)?.label"
           :is_unlocked="loc.is_unlocked"
           :unseen="mapStore.isUnseenDiscovery(loc)"
@@ -863,7 +849,8 @@ function onGroundClick(event: MouseEvent) {
           :y="signal.coord_y"
           :name="signal.name"
           type="vault"
-          icon="mdi:radioactive"
+          :icon="VAULT_ICON"
+          printed
           label="Vault signal"
           :interactive="true"
           :selected="selectedMarkerId === `vault-${signal.name}`"
@@ -881,7 +868,8 @@ function onGroundClick(event: MouseEvent) {
           :y="vault.coord_y"
           :name="`Vault ${vault.number}`"
           type="vault"
-          icon="mdi:home-city"
+          :icon="VAULT_ICON"
+          printed
           :raidable="Boolean(raidsEnabled && vault.raidable)"
           :status="raidsEnabled ? (vault.raid_blocked_reason ?? undefined) : undefined"
           label="Vault signal"
@@ -917,7 +905,8 @@ function onGroundClick(event: MouseEvent) {
           :name="`Tollbooth: ${booth.toll} caps`"
           type="tollbooth"
           icon="mdi:boom-gate"
-          :glyph-src="placeGlyphSrc('gate', pictogramAccent('var(--color-family-threat)'))"
+          printed
+          :color="groupColors ? 'var(--color-family-threat)' : null"
           label="Raider tollbooth"
           :status="`${booth.toll} caps to pass`"
           :selected="selectedMarkerId === booth.id"
@@ -1027,7 +1016,7 @@ function onGroundClick(event: MouseEvent) {
           class="zoom-btn"
           @click="focusHomeVault"
         >
-          <Icon icon="mdi:home-city" class="zoom-icon" />
+          <Icon :icon="VAULT_ICON" class="zoom-icon" />
         </Button>
         <span v-if="isZoomed" class="zoom-level">{{ Math.round(zoom * 100) }}%</span>
       </div>

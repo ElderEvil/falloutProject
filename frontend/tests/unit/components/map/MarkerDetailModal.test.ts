@@ -5,7 +5,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import MarkerDetailModal from '@/modules/map/components/MarkerDetailModal.vue'
 import SupplySliders from '@/modules/progression/components/party/SupplySliders.vue'
 import { useGroupColors } from '@/core/composables/useGroupColors'
-import { placeGlyphKey, placeGlyphSrc } from '@/modules/map/models/placeGlyphs'
 import { useMapStore } from '@/modules/map/stores/map'
 import { createCabinet, createLocation, createVaultMarker } from '../../helpers/mapFixtures'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
@@ -13,12 +12,6 @@ import type {
   ExpeditionSiteMarkerRead,
   WastelandLocationWithDwellers,
 } from '@/modules/map/models/map'
-
-// Pictograms bake their accent into a data URL from resolved tokens (cached per token), so set them first.
-for (const family of ['civil', 'industry', 'threat', 'knowledge', 'spectacle']) {
-  document.documentElement.style.setProperty(`--color-family-${family}`, '#cc3311')
-}
-document.documentElement.style.setProperty('--color-terminal-green', '#00ff00')
 
 // Mock vue-router
 const mockPush = vi.hoisted(() => vi.fn())
@@ -125,25 +118,30 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.text()).toContain('Low risk')
     })
 
-    it("heads the card with the place's inked pictogram, the same one printed on the map", () => {
+    it('heads the card with the icon the map prints for the place', () => {
+      useMapStore().placeGroups = [
+        {
+          key: 'gas_station',
+          label: 'Gas Station',
+          icon: 'mdi:gas-station',
+          risk: 'low',
+          description: '',
+        },
+      ]
       const wrapper = mountModal({ location: loc({ group_key: 'gas_station' }) })
-      const art = wrapper.find('img.place-pictogram')
-      expect(art.exists()).toBe(true)
-      expect(art.attributes('src')).toMatch(/^data:image\/svg\+xml/)
+      expect(wrapper.getComponent('.place-icon').props('icon')).toBe('mdi:gas-station')
     })
 
-    it('inks the pictogram in terminal green unless colourful map markers are on', () => {
+    it('tints the place icon in the theme colour unless colourful map markers are on', () => {
       const { setGroupColors } = useGroupColors()
-      const location = loc({ group_key: 'gas_station' })
-      const green = placeGlyphSrc(
-        placeGlyphKey(location.type, location.group_key, location.name),
-        'var(--color-terminal-green)'
-      )
-      const src = () => mountModal({ location }).get('img.place-pictogram').attributes('src')
+      const color = () =>
+        mountModal({ location: loc({ group_key: 'gas_station' }) })
+          .get('.place-icon')
+          .attributes('style')
       setGroupColors(false)
-      expect(src()).toBe(green)
+      expect(color()).toContain('var(--color-theme-primary)')
       setGroupColors(true)
-      expect(src()).not.toBe(green)
+      expect(color()).toContain('var(--color-family-')
       setGroupColors(false)
     })
 
@@ -527,12 +525,12 @@ describe('MarkerDetailModal', () => {
 
     it('says how long the dispatch takes and whether it goes by road', async () => {
       const wrapper = mountActionable({ travel: { hours: 3, on_road: true } })
-      expect(wrapper.text()).toContain('3 h to get there, by road')
+      expect(wrapper.text()).toContain('3 h by road')
       await wrapper.setProps({ travel: { hours: 5, on_road: false } })
-      expect(wrapper.text()).toContain('5 h to get there')
+      expect(wrapper.text()).toContain('5 h away')
       expect(wrapper.text()).not.toContain('by road')
       await wrapper.setProps({ travel: null })
-      expect(wrapper.text()).not.toContain('to get there')
+      expect(wrapper.text()).not.toContain('5 h')
     })
 
     it('warns of the found tollbooths a dispatch would pass and what they ask', async () => {

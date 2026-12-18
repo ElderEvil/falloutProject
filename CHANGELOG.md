@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.139.0 (2026-12-18)
+
+### Features
+
+* **map:** routed explorers stop at road tollbooths to pay, fight or detour ([#1946](https://github.com/ElderEvil/falloutProject/issues/1946)) 9b468c1
+
 ## 3.138.1 (2026-12-18)
 
 ### Bug Fixes

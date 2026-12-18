@@ -10,6 +10,7 @@ import {
   registryToWire,
   wireToTile,
   shadeRelief,
+  smoothLine,
 } from '@/modules/map/utils/atlasProjection'
 
 describe('atlasProjection', () => {
@@ -83,5 +84,18 @@ describe('atlasProjection', () => {
     const flat = new Uint8ClampedArray(3 * 4).fill(100)
     shadeRelief(flat, [40, 40, 40], 3, 1)
     expect([...flat]).toEqual(new Array(12).fill(100))
+  })
+
+  it('rounds a stepped line into a curve that keeps both ends', () => {
+    const smooth = smoothLine([
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ])
+
+    expect(smooth[0]).toEqual([0, 0])
+    expect(smooth.at(-1)).toEqual([10, 10])
+    expect(smooth).not.toContainEqual([10, 0])
+    expect(smoothLine([[1, 2]])).toEqual([[1, 2]])
   })
 })

@@ -126,3 +126,22 @@ export function shadeRelief(
     }
   }
 }
+
+/** Chaikin corner cutting: a cell-stepped line (a river's D8 path) reads as a meander, keeping both ends. */
+export function smoothLine(points: [number, number][], passes = 2): [number, number][] {
+  let line = points
+  for (let pass = 0; pass < passes && line.length > 2; pass++) {
+    const next: [number, number][] = [line[0]]
+    for (let i = 0; i < line.length - 1; i++) {
+      const [ax, ay] = line[i]
+      const [bx, by] = line[i + 1]
+      next.push(
+        [0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by],
+        [0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by]
+      )
+    }
+    next.push(line[line.length - 1])
+    line = next
+  }
+  return line
+}

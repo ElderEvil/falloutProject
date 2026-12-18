@@ -7,6 +7,7 @@ import {
   MAP_UNITS,
   registryToWire,
   shadeRelief,
+  smoothLine,
 } from '../utils/atlasProjection'
 import type { TerrainType } from '../models/terrain'
 
@@ -102,7 +103,9 @@ watch(() => store.worldSnapshot, renderTerrain, { immediate: true })
 /** World v2's rivers: fordable, so drawn over the land rather than painted as water cells. */
 const rivers = computed(() =>
   (store.worldSnapshot?.rivers ?? []).map((line) =>
-    line.map(([x, y]) => `${registryToWire(x)},${registryToWire(y)}`).join(' ')
+    smoothLine(line as [number, number][])
+      .map(([x, y]) => `${registryToWire(x)},${registryToWire(y)}`)
+      .join(' ')
   )
 )
 onBeforeUnmount(() => {

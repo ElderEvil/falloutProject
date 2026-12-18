@@ -75,12 +75,14 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
     (an `EXPLORATION_UPDATE` notification, `meta_data.event = "tollbooth"`); the player answers with
     `POST /explorations/{id}/tollbooth`, naming the booth so a replayed answer cannot settle a later one: **pay** (caps, then on), **fight** (one auto-resolved fight
     against a tier-scaled gang, wounds but never kills; a loss detours), or **detour** (a new leg from
-    the booth with its vertex excluded, the dispatch deadline stretched; with no way around, the run
-    turns home). Unanswered `exploration.toll_answer_minutes` (30) after the report, the tick picks
+    the booth; the gang holds the road within `LINK` of it, so the leg walks off-road to rejoin
+    farther on, and a detour always costs time. The dispatch deadline stretches to cover it; with no
+    way around, or none that fits the 24-hour trip, the run turns home). Unanswered `exploration.toll_answer_minutes` (30) after the report, the tick picks
     detour, so an absent owner is never charged; it always reports before it detours, and an answer that
     beats the tick still counts. A stopped run neither arrives nor runs out of time. A booth dealt with is not asked again on that run; return legs and
     straight walks never stop. While stopped, the run cannot be steered or enter a site; a recall
-    drops the stop. *Shipped dark; the atlas markers and the answer dialog are the next slice.*
+    drops the stop. Turning the flag off waves a stopped run through, free, and stops no run already
+    out. *Shipped dark; the atlas markers and the answer dialog are the next slice.*
 - **Decided 2026-12-17 (maintainer):** routes may use only *found* roads. A road counts as
   found once any part of it lies in the vault's explored area; the route may then follow the
   whole road, and walking it reveals the rest. A planned route is drawn only through explored

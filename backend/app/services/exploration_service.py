@@ -1157,12 +1157,16 @@ class ExplorationService:
         if snapshot is not None and goal is not None:
             explored, tiles = await discovery.vault_explored(db_session, exploration.vault_id)
             planned = road_routes.plan(
-                snapshot, snapshot.roads, explored, tiles, here, goal, avoid=frozenset({(booth["x"], booth["y"])})
+                snapshot, snapshot.roads, explored, tiles, here, goal, held=(booth["x"], booth["y"])
             )
-        if planned is None:
+        needed = None
+        if planned is not None and exploration.target_location_id is not None:
+            needed = math.ceil(exploration.elapsed_time_seconds() / 3600) + dispatch_travel_hours(planned[1])
+        # No way around, or none that fits the 24-hour trip (as a redirect refuses): head home instead.
+        if planned is None or (needed is not None and needed > 24):
             self._begin_spatial_return(exploration, now)
             return
-        path, distance = planned
+        path, _ = planned
         self._set_route(
             exploration,
             road_routes.timed(path, game_config.exploration.dispatch.travel_hours_per_unit),
@@ -1171,8 +1175,7 @@ class ExplorationService:
         exploration.heading_degrees = world_terrain.heading_to(here, path[-1])
         self._append_trail(exploration, here[0], here[1], now)
         exploration.trail[-1]["redirect"] = True
-        if exploration.target_location_id is not None:
-            needed = math.ceil(exploration.elapsed_time_seconds() / 3600) + dispatch_travel_hours(distance)
+        if needed is not None:
             exploration.duration = max(exploration.duration, needed)
 
     @staticmethod
@@ -1181,7 +1184,12 @@ class ExplorationService:
 
         Booths are found by position, not stored hours, so a leg re-timed after a pause or a redirect still meets them.
         """
-        if not exploration.route or not exploration.tolls or not exploration.is_active():
+        if (
+            not game_config.features.road_tollbooths
+            or not exploration.route
+            or not exploration.tolls
+            or not exploration.is_active()
+        ):
             return None
         passed = set(exploration.tolls.get("passed", []))
         reached = [

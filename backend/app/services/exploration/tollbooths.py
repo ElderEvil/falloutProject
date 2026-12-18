@@ -42,7 +42,10 @@ class TollboothService:
                 return
             stop = exploration.pending_toll
             now = utcnow()
-            if not stop["notified"]:
+            if not game_config.features.road_tollbooths:
+                # The feature went dark with this run stopped: wave it through, free.
+                self._release(exploration, stop, now)
+            elif not stop["notified"]:
                 await self._report(db_session, exploration, stop)
             elif now >= as_utc(datetime.fromisoformat(stop["deadline"])):
                 await self._settle(db_session, exploration, "detour", now, answered=False)
@@ -110,6 +113,18 @@ class TollboothService:
         exploration.add_event(event_type="tollbooth", description=message)
         exploration.tolls = {**(exploration.tolls or {}), "pending": {**stop, "notified": True}}
 
+    @staticmethod
+    def _release(exploration: Exploration, stop: dict, now: datetime) -> None:
+        """Mark the booth dealt with and let the run walk on."""
+        from app.services.exploration_service import exploration_service
+
+        exploration.tolls = {
+            **(exploration.tolls or {}),
+            "passed": [*(exploration.tolls or {}).get("passed", []), stop["id"]],
+            "pending": None,
+        }
+        exploration_service.resume_from_encounter(exploration, now=now)
+
     async def _settle(
         self, db_session: AsyncSession, exploration: Exploration, choice: TollChoice, now: datetime, *, answered: bool
     ) -> None:
@@ -136,12 +151,7 @@ class TollboothService:
         else:
             outcome = "Went around the tollbooth." if answered else "No answer came: went around the tollbooth."
         exploration.add_event(event_type="tollbooth", description=outcome)
-        exploration.tolls = {
-            **(exploration.tolls or {}),
-            "passed": [*(exploration.tolls or {}).get("passed", []), stop["id"]],
-            "pending": None,
-        }
-        exploration_service.resume_from_encounter(exploration, now=now)
+        self._release(exploration, stop, now)
         if choice == "detour":
             await exploration_service.detour(db_session, exploration, stop, now)
 

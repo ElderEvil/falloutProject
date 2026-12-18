@@ -186,3 +186,19 @@ def test_a_route_meets_the_booths_on_its_road_vertices_once_each_in_walking_orde
 
     assert [b.point for b in road_routes.on_route(found, route)] == [(30, 50), (70, 50)]
     assert road_routes.on_route(found, None) == []
+
+
+def test_a_detour_cannot_rejoin_the_road_the_gang_holds_near_its_booth() -> None:
+    # A road with a vertex every 2 units; the booth stands mid-road. Walking on past it is the gang's stretch.
+    roads = _roads("held", *[(x, 52) for x in range(10, 92, 2)])
+    booth = (50, 52)
+
+    path, cost = road_routes.plan(_world(), roads, ALL_FOUND, TILES, booth, (90, 50), held=booth)
+
+    rejoin = path[1]
+    assert math.dist(rejoin, booth) > road_routes.LINK
+    assert all(math.dist(p, booth) > road_routes.LINK for p in path[1:-1])
+    # Going around costs more than the road straight past the booth would have.
+    free, free_cost = road_routes.plan(_world(), roads, ALL_FOUND, TILES, booth, (90, 50))
+    assert free[1] != rejoin
+    assert cost > free_cost

@@ -135,13 +135,14 @@ def plan(
     tiles: int,
     start: Point,
     goal: Point,
-    avoid: frozenset[Point] = frozenset(),
+    held: Point | None = None,
 ) -> tuple[list[Point], float] | None:
     """The cheapest way from start to goal as (waypoints, walking-equivalent distance), or None.
 
     None means neither a land-clear straight walk nor a found-road route exists; callers keep the legacy
-    straight-line movement then. Distance counts road length at ROAD_TIME. Road vertices in *avoid* (a booth
-    being detoured around) are never walked through, joined or left from.
+    straight-line movement then. Distance counts road length at ROAD_TIME. A gang *held* at a tollbooth owns
+    the road within LINK of it: those vertices are never walked, joined or left from, and the start may cross up
+    to twice LINK off-road to get past them, so going around always costs a walk off the road.
     """
     direct = math.dist(start, goal) if _clear(snapshot, start, goal) else math.inf
     best: tuple[list[Point], float] | None = ([start, goal], direct) if direct < math.inf else None
@@ -149,15 +150,16 @@ def plan(
         return best
     edges, segments = _graph(roads)
     found = _found(segments, explored, tiles)
+    avoid = {v for v in edges if held is not None and math.dist(v, held) <= LINK}
     usable = {v for v, links in edges.items() if v not in avoid and any(index in found for _, _, index in links)}
 
-    def links(point: Point) -> dict[Point, float]:
-        return {v: d for v in usable if (d := math.dist(point, v)) <= LINK and _clear(snapshot, point, v)}
+    def links(point: Point, reach: float = LINK) -> dict[Point, float]:
+        return {v: d for v in usable if (d := math.dist(point, v)) <= reach and _clear(snapshot, point, v)}
 
     exits = links(goal)
     if not exits:
         return best
-    cost = links(start)
+    cost = links(start, LINK if held is None else 2 * LINK)
     previous: dict[Point, Point] = {}
     queue = [(d, v) for v, d in cost.items()]
     heapq.heapify(queue)

@@ -19,6 +19,7 @@ from app.models.exploration import Exploration
 from app.models.notification import Notification
 from app.models.vault import Vault
 from app.models.world_location import VaultLocationState, WorldLocation
+from app.schemas.exploration import ExplorationRead
 from app.services.exploration import combat_calculator as combat_module
 from app.services.exploration.dispatch_resolution import resolve_dispatch_arrival
 from app.services.exploration.expedition import expedition_service
@@ -350,6 +351,44 @@ async def test_with_the_feature_dark_no_booth_is_noted_or_stops_a_run(
     assert run.tolls is None
     assert run.paused_at is None
     assert await exploration_service.has_arrived(async_session, run)
+
+
+async def test_turning_the_feature_off_lets_a_run_already_out_walk_on_free(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, monkeypatch
+) -> None:
+    run, junction = await _stopped(async_session, vault, dweller, monkeypatch)
+    caps = vault.bottle_caps
+    monkeypatch.setattr(game_config.features, "road_tollbooths", False)
+
+    await process_explorations(async_session, vault.id)
+
+    await async_session.refresh(run)
+    await async_session.refresh(vault)
+    assert (run.pending_toll, run.paused_at, run.is_redirected()) == (None, None, False)
+    assert vault.bottle_caps == caps
+    # Booths noted while the flag was on stop nobody once it is off.
+    run.tolls = {**run.tolls, "passed": []}
+    await _commit(async_session, run)
+    run = await exploration_service.advance(async_session, run.id, now=utcnow() + timedelta(hours=24))
+    assert run.pending_toll is None
+    assert await exploration_service.has_arrived(async_session, run)
+
+
+async def test_a_detour_that_cannot_fit_the_trip_turns_the_dispatch_home(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, monkeypatch
+) -> None:
+    run, junction = await _stopped(async_session, vault, dweller, monkeypatch)
+    # Twenty-three hours already gone: no way around fits the 24-hour trip.
+    shift = timedelta(hours=23)
+    run.start_time -= shift
+    run.position_as_of -= shift
+    await _commit(async_session, run)
+
+    run = await tollbooth_service.answer(async_session, vault.id, run.id, _booth(junction), "detour")
+
+    assert run.duration <= 24
+    assert run.is_returning()
+    ExplorationRead.model_validate(run)
 
 
 async def test_an_answer_for_another_booth_is_refused(

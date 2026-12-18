@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.141.0 (2026-12-18)
+
+### Features
+
+* **map:** world generator v2 with elevation, mountains, rivers and highways between major places ([#1950](https://github.com/ElderEvil/falloutProject/issues/1950)) 9ca45ea
+
 ## 3.140.1 (2026-12-18)
 
 ### Bug Fixes

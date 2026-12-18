@@ -1,5 +1,6 @@
 """Exploration schemas for wasteland expeditions."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
@@ -33,6 +34,24 @@ class ExplorationUpdate(SQLModel):
     total_distance: int | None = None
     total_caps_found: int | None = None
     enemies_encountered: int | None = None
+
+
+class PendingTollRead(SQLModel):
+    """The tollbooth a run is stopped at: where, the caps asked, and when it detours on its own."""
+
+    id: str
+    x: float
+    y: float
+    tier: int
+    toll: int
+    deadline: str
+
+
+class TollboothAnswerRequest(SQLModel):
+    """The player's answer to a tollbooth stop, naming the booth so a replayed answer cannot settle a later one."""
+
+    booth_id: str
+    choice: Literal["pay", "fight", "detour"]
 
 
 class ExplorationRead(ExplorationBase):
@@ -92,6 +111,8 @@ class ExplorationRead(ExplorationBase):
 
     # Encounter pause timestamp; NULL while the journey clock is running.
     paused_at: OptionalUTCDateTimeJSON = None
+    # Set while the run waits at a road tollbooth for the player's answer.
+    pending_toll: PendingTollRead | None = None
 
 
 class ExplorationReadShort(SQLModel):

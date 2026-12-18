@@ -55,6 +55,10 @@ class ExplorationBase(SQLModel):
     # The current leg's planned path over found roads, [[x, y, hours from the leg's start], ...] in registry
     # space (app.utils.road_routes). NULL walks the straight heading, as every run did before routing.
     route: list[list[float]] | None = Field(default=None, sa_column=sa.Column(JSONB, nullable=True))
+    # Road tollbooths on the current leg (app/services/exploration/tollbooths.py): {"ahead": [{id, x, y, tier}],
+    # "passed": [booth ids dealt with this run], "pending": {id, x, y, tier, toll, deadline, notified} | None}.
+    # NULL means no booth on the way.
+    tolls: dict | None = Field(default=None, sa_column=sa.Column(JSONB, nullable=True))
     position_as_of: datetime | None = Field(
         sa_type=UTCDateTime, default=None, description="Last processed movement timestamp"
     )
@@ -219,6 +223,11 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
             return 0.0
         return math.dist((origin_x, origin_y), (pos_x, pos_y))
 
+    @property
+    def pending_toll(self) -> dict | None:
+        """The tollbooth this run is stopped at, waiting for the player; None while on the move."""
+        return (self.tolls or {}).get("pending")
+
     def is_redirected(self) -> bool:
         """True once the run was turned toward a map point mid-journey (issue 1840)."""
         return any(step.get("redirect") for step in self.trail)
@@ -256,6 +265,9 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
             self.return_completes_at = now + timedelta(seconds=int(exploring_seconds * RETURN_LEG_FRACTION))
         self.recalled_early = recalled
         self.status = ExplorationStatus.RETURNING
+        # Turning home walks away from a booth the run was stopped at: nothing left to answer.
+        if self.tolls and self.tolls.get("pending"):
+            self.tolls = {**self.tolls, "pending": None}
 
     def return_time_remaining_seconds(self) -> int:
         """Seconds until the dweller arrives home; 0 unless returning."""

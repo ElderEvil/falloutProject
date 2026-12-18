@@ -6,6 +6,7 @@ the modular exploration system in services/exploration/ modules.
 
 import logging
 import math
+import operator
 import random
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -53,7 +54,7 @@ from app.utils.place_groups import effective_place_group, location_xp_for, trade
 from app.utils.place_loot import loot_table
 from app.utils.serialize import serialize_naive_utc_datetime, serialize_optional_utc_datetime
 from app.utils.time import as_utc, utcnow
-from app.utils.vault_slots import slot_coords
+from app.utils.vault_slots import all_slot_coords, slot_coords
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,7 @@ class ExplorationService:
         origin: tuple[float, float] | None = await self._vault_origin(db_session, vault_id)
         world_version: int | None = None
         route: list[list[float]] | None = None
+        roads: dict | None = None
         if heading_degrees is not None and not 0 <= heading_degrees < 360:
             raise ValidationException(detail="heading_degrees must be in [0, 360)")
         if origin is not None:
@@ -173,6 +175,7 @@ class ExplorationService:
             if heading_degrees is None:
                 heading_degrees = self.choose_heading(snapshot, origin, duration, seed=exploration_id)
             route = await self._plan_roam(db_session, vault_id, snapshot, origin, heading_degrees, duration / 2)
+            roads = snapshot.roads
         elif heading_degrees is not None:
             raise ValidationException(detail="Vault has no map placement; cannot depart spatially")
 
@@ -241,7 +244,7 @@ class ExplorationService:
         )
         self._stage_special_snapshot(exploration, dweller)
         self._init_spatial_movement(exploration, origin, heading_degrees, world_version, start_time)
-        exploration.route = route
+        self._set_route(exploration, route, roads)
         return await self._persist_departure_transaction(
             db_session, vault_id=vault_id, dwellers=[dweller], exploration=exploration
         )
@@ -512,7 +515,7 @@ class ExplorationService:
             snapshot.generator_version,
             exploration.start_time,
         )
-        exploration.route = route
+        self._set_route(exploration, route, snapshot.roads)
         db_session.add(exploration)
         try:
             await db_session.flush()
@@ -562,12 +565,18 @@ class ExplorationService:
             if team is not None and len(team.members) > 1:
                 raise ValidationException("A party cannot be redirected yet")
         if exploration.paused_at is not None:
-            raise ValidationException("Finish the expedition site first")
+            raise ValidationException(
+                "Answer the tollbooth first" if exploration.pending_toll else "Finish the expedition site first"
+            )
         now = utcnow()
         await self._settle_movement(db_session, exploration, now)
         if not exploration.is_active():
             await db_session.commit()
             raise ValidationException("The explorer has already turned for home")
+        if exploration.pending_toll is not None:
+            # Walking up to now reached a tollbooth: keep the stop, and let the player answer it first.
+            await db_session.commit()
+            raise ValidationException("Answer the tollbooth first")
         if exploration.is_dispatch_run() and await self.has_arrived(db_session, exploration):
             raise ValidationException("The explorer has already arrived")
         turn = self._position(exploration)
@@ -625,7 +634,7 @@ class ExplorationService:
         exploration.encounter_snapshot = self._encounter_snapshot([dweller], group, tier, difficulty)
         exploration.duration = duration
         exploration.heading_degrees = world_terrain.heading_to(turn, target)
-        exploration.route = route
+        self._set_route(exploration, route, snapshot.roads if snapshot is not None else None)
         self._append_trail(exploration, turn[0], turn[1], now)
         exploration.trail[-1]["redirect"] = True
         # A run redirected before keeps its one-member team.
@@ -661,14 +670,16 @@ class ExplorationService:
             raise ValidationException("That way is blocked")
         exploration.heading_degrees = heading_degrees
         outbound_left = exploration.start_time + timedelta(hours=exploration.duration / 2) - now
-        exploration.route = await self._plan_roam(
+        routing = await self._routing_snapshot(db_session, exploration)
+        route = await self._plan_roam(
             db_session,
             exploration.vault_id,
-            await self._routing_snapshot(db_session, exploration),
+            routing,
             turn,
             heading_degrees,
             max(0.0, outbound_left.total_seconds() / 3600),
         )
+        self._set_route(exploration, route, routing.roads if routing is not None else None)
         self._append_trail(exploration, turn[0], turn[1], now)
         exploration.trail[-1]["redirect"] = True
 
@@ -1110,17 +1121,122 @@ class ExplorationService:
         exploration.pos_x, exploration.pos_y = new_x, new_y
         self._append_trail(exploration, new_x, new_y, now)
 
-    def _advance_route(self, exploration: Exploration, now: datetime, position_as_of: datetime) -> None:
-        """Walk a routed leg: the planned path is land-checked, so it never blocks. Corners join the trail."""
+    @staticmethod
+    def _set_route(exploration: Exploration, route: list[list[float]] | None, roads: dict | None) -> None:
+        """Give a leg its route and note the tollbooths on it; booths already dealt with this run stay dealt with."""
+        exploration.route = route
+        booths = (
+            road_routes.on_route(list(road_routes.booths(roads, list(all_slot_coords()))), route)
+            if game_config.features.road_tollbooths
+            else []
+        )
+        passed = (exploration.tolls or {}).get("passed", [])
+        if not booths and not passed:
+            exploration.tolls = None
+            return
+        exploration.tolls = {
+            "ahead": [{"id": b.id, "x": b.point[0], "y": b.point[1], "tier": b.tier} for b in booths],
+            "passed": passed,
+            "pending": None,
+        }
+
+    async def detour(self, db_session: AsyncSession, exploration: Exploration, booth: dict, now: datetime) -> None:
+        """Replan the leg from a tollbooth around it; turn the run home when no way around exists (caller commits).
+
+        The detour starts a new leg where the dweller stands, as a redirect does; a dispatch's deadline stretches to
+        cover the longer way.
+        """
+        here = self._position(exploration)
+        if exploration.target_location_id is not None:
+            location = await crud_world_location.get_registry(db_session, exploration.target_location_id)
+            goal = (location.coord_x, location.coord_y) if location is not None else None
+        else:
+            goal = (exploration.route[-1][0], exploration.route[-1][1]) if exploration.route else None
+        snapshot = await self._routing_snapshot(db_session, exploration)
+        planned = None
+        if snapshot is not None and goal is not None:
+            explored, tiles = await discovery.vault_explored(db_session, exploration.vault_id)
+            planned = road_routes.plan(
+                snapshot, snapshot.roads, explored, tiles, here, goal, held=(booth["x"], booth["y"])
+            )
+        needed = None
+        if planned is not None and exploration.target_location_id is not None:
+            needed = math.ceil(exploration.elapsed_time_seconds() / 3600) + dispatch_travel_hours(planned[1])
+        # No way around, or none that fits the 24-hour trip (as a redirect refuses): head home instead.
+        if planned is None or (needed is not None and needed > 24):
+            self._begin_spatial_return(exploration, now)
+            return
+        path, _ = planned
+        self._set_route(
+            exploration,
+            road_routes.timed(path, game_config.exploration.dispatch.travel_hours_per_unit),
+            snapshot.roads if snapshot is not None else None,
+        )
+        exploration.heading_degrees = world_terrain.heading_to(here, path[-1])
+        self._append_trail(exploration, here[0], here[1], now)
+        exploration.trail[-1]["redirect"] = True
+        if needed is not None:
+            exploration.duration = max(exploration.duration, needed)
+
+    @staticmethod
+    def _booth_ahead(exploration: Exploration, before: float, after: float) -> tuple[dict, float] | None:
+        """The first booth this leg reaches between *before* and *after* hours in, unless the run already dealt with it.
+
+        Booths are found by position, not stored hours, so a leg re-timed after a pause or a redirect still meets them.
+        """
+        if (
+            not game_config.features.road_tollbooths
+            or not exploration.route
+            or not exploration.tolls
+            or not exploration.is_active()
+        ):
+            return None
+        passed = set(exploration.tolls.get("passed", []))
+        reached = [
+            (booth, hours)
+            for booth in exploration.tolls.get("ahead", [])
+            if booth["id"] not in passed
+            and before <= (hours := road_routes.hours_at(exploration.route, (booth["x"], booth["y"]))) <= after
+            and math.dist(road_routes.position(exploration.route, hours), (booth["x"], booth["y"])) < 1e-6
+        ]
+        return min(reached, key=operator.itemgetter(1), default=None)
+
+    def _advance_route(
+        self, exploration: Exploration, now: datetime, position_as_of: datetime, seen: datetime | None = None
+    ) -> None:
+        """Walk a routed leg: the planned path is land-checked, so it never blocks. Corners join the trail.
+
+        A tollbooth on the way stops the walk on it: the run pauses there, from the moment it arrived, until the
+        player answers (app/services/exploration/tollbooths.py).
+        """
         route = exploration.route or []
         _, started = self._leg_start(exploration) or (self._origin(exploration), exploration.start_time)
         before = (position_as_of - started).total_seconds() / 3600
         after = (now - started).total_seconds() / 3600
+        stop = self._booth_ahead(exploration, before, after)
+        # The player gets the full answer window from when the run is seen to stop (*seen*, the real settle time,
+        # which a roam's capped *now* may lag), even after a long catch-up.
+        seen = seen or now
+        if stop is not None:
+            after = stop[1]
+            now = started + timedelta(hours=after)
         for x, y, hours in route:
             if before < hours < after:
                 self._append_trail(exploration, x, y, started + timedelta(hours=hours))
         exploration.pos_x, exploration.pos_y = road_routes.position(route, after)
         self._append_trail(exploration, exploration.pos_x, exploration.pos_y, now)
+        if stop is not None:
+            booth = stop[0]
+            exploration.paused_at = now
+            exploration.tolls = {
+                **(exploration.tolls or {}),
+                "pending": {
+                    **booth,
+                    "toll": game_config.exploration.road_tolls[booth["tier"] - 1],
+                    "deadline": (seen + timedelta(minutes=game_config.exploration.toll_answer_minutes)).isoformat(),
+                    "notified": False,
+                },
+            }
 
     def _advance_return(self, exploration: Exploration, now: datetime) -> None:
         """Move the dweller back along the traveled path at the same speed."""
@@ -1146,8 +1262,13 @@ class ExplorationService:
             exploration.pos_y = max_y - dy * retraced
 
     async def has_arrived(self, db_session: AsyncSession, exploration: Exploration) -> bool:
-        """True when a spatial dispatch run reaches its target over traversable terrain."""
-        if exploration.target_location_id is None or exploration.pos_x is None or exploration.pos_y is None:
+        """True when a spatial dispatch run reaches its target over traversable terrain; never while it is paused."""
+        if (
+            exploration.target_location_id is None
+            or exploration.pos_x is None
+            or exploration.pos_y is None
+            or exploration.paused_at is not None
+        ):
             return False
         location = await crud_world_location.get_registry(db_session, exploration.target_location_id)
         if location is None:
@@ -1188,8 +1309,8 @@ class ExplorationService:
                 await self._advance_dispatch(db_session, exploration, now, snapshot, position_as_of)
             elif exploration.route:
                 # A roam on roads holds at its aim, if it gets there early, until the outbound half is spent.
-                self._advance_route(exploration, min(now, forward_end), position_as_of)
-                if now > forward_end:
+                self._advance_route(exploration, min(now, forward_end), position_as_of, seen=now)
+                if now > forward_end and exploration.paused_at is None:
                     self._begin_spatial_return(exploration, forward_end)
             elif now <= forward_end:
                 await self._advance_forward(db_session, exploration, now, snapshot, position_as_of)
@@ -1233,6 +1354,9 @@ class ExplorationService:
         """
         now = now or utcnow()
         await self._settle_movement(db_session, exploration, now)
+        if exploration.pending_toll is not None:
+            # The walk up to the entry reached a tollbooth first: one pause at a time, and the booth comes first.
+            raise ValidationException("Answer the tollbooth first")
         if exploration.paused_at is None:
             exploration.paused_at = now
         if exploration.position_as_of is not None:

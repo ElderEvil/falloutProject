@@ -9,6 +9,7 @@ from sqlmodel import select
 
 from app import crud
 from app.core.enums import GenderEnum, ItemTypeEnum, JunkTypeEnum, ObjectiveCategoryEnum, RarityEnum, RewardType
+from app.core.event_bus import GameEvent, event_bus
 from app.crud.objective import objective_crud
 from app.models.dweller import Dweller
 from app.models.item import Item
@@ -383,6 +384,25 @@ async def test_grant_stimpak_commits_once_so_a_failed_storage_write_grants_nothi
     await async_session.refresh(dweller)
     await async_session.refresh(storage)
     assert (dweller.stimpack, storage.stimpack) == (14, 0), "the unit on the carrier survived the failure"
+
+
+async def test_a_stimpak_grant_reports_the_collection_once_it_commits(async_session: AsyncSession) -> None:
+    """A standalone stimpak grant tells the event bus (objectives count it); a radaway grant stays quiet by default."""
+    vault = await _vault(async_session)
+    await _dweller(async_session, vault, first_name="Chem", last_name="Runner")
+    collected: list[dict] = []
+
+    async def record(_event_type, _vault_id, data) -> None:
+        collected.append(data)
+
+    event_bus.subscribe(GameEvent.ITEM_COLLECTED, record)
+    try:
+        await resources.grant_stimpak(async_session, vault.id, 2)
+        await resources.grant_radaway(async_session, vault.id, 1)
+    finally:
+        event_bus.unsubscribe(GameEvent.ITEM_COLLECTED, record)
+
+    assert collected == [{"item_type": RewardType.STIMPAK, "amount": 2}]
 
 
 async def test_grant_radaway_success(async_session: AsyncSession) -> None:

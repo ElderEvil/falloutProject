@@ -93,7 +93,10 @@ v1 roads are generated exactly as before.
    uv run --project backend python scripts/world_plate.py guide guide.png --world world-v2.json
    ```
 
-   Ship `plate-<checksum>.webp` (checked with `--world world-v2.json --write`), then set `ATLAS_WORLD_VERSION=2`. Spatial runs in progress keep their planned routes
+   The **Build world** workflow runs the build and the export and uploads the JSON as an artifact. Ship
+   `plate-<checksum>.webp` (checked with `--world world-v2.json --write`), then set the repository variable
+   `ATLAS_WORLD_VERSION=2` and redeploy: the deploy writes it into `backend-env` for the API and the worker
+   (unset means 1). Setting it back to 1 and redeploying returns to v1; both worlds stay stored. Spatial runs in progress keep their planned routes
    and finish on them. A straight leg that now meets water already falls back to `nearest_land`.
 
 ## Intake answers

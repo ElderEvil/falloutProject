@@ -66,12 +66,23 @@ def uses_single_scene(site: SiteDefinition, *, spatial: bool) -> bool:
 
 
 async def site_block_state(
-    db_session: AsyncSession, vault_id: UUID, site_id: str, *, include_open: bool = True
+    db_session: AsyncSession,
+    vault_id: UUID,
+    site_id: str,
+    *,
+    include_open: bool = True,
+    other_than: UUID | None = None,
 ) -> SiteBlockState:
-    """Return the vault/site expedition gate with the remaining anti-farm window."""
+    """Return the vault/site expedition gate with the remaining anti-farm window.
+
+    *other_than* is a spatial journey asking for itself: its own runs never block it, so a retreat stays
+    resumable on that journey (its own spent sites are checked separately).
+    """
     if (
         include_open
-        and await crud.expedition_run.get_open_for_vault_site(db_session, vault_id=vault_id, site_id=site_id)
+        and await crud.expedition_run.get_open_for_vault_site(
+            db_session, vault_id=vault_id, site_id=site_id, other_than=other_than
+        )
         is not None
     ):
         return SiteBlockState(reason="open")
@@ -80,6 +91,7 @@ async def site_block_state(
         vault_id=vault_id,
         site_id=site_id,
         since=utcnow() - timedelta(days=ANTI_FARM_DAYS),
+        other_than=other_than,
     )
     if recent is None:
         return SiteBlockState()
@@ -92,7 +104,14 @@ async def site_block_state(
 
 
 async def site_block_reason(
-    db_session: AsyncSession, vault_id: UUID, site_id: str, *, include_open: bool = True
+    db_session: AsyncSession,
+    vault_id: UUID,
+    site_id: str,
+    *,
+    include_open: bool = True,
+    other_than: UUID | None = None,
 ) -> Literal["open", "cooldown"] | None:
     """Return the vault/site gate that prevents a new entry or finale payout."""
-    return (await site_block_state(db_session, vault_id, site_id, include_open=include_open)).reason
+    return (
+        await site_block_state(db_session, vault_id, site_id, include_open=include_open, other_than=other_than)
+    ).reason

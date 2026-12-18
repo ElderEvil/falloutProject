@@ -311,6 +311,11 @@ async def _reopen_run(db_session: AsyncSession, run: ExpeditionRun) -> Expeditio
     return await _refresh_run(db_session, run)
 
 
+def _journey(exploration: Exploration) -> UUID | None:
+    """A spatial journey's id, whose own runs never block it; legacy runs keep the plain vault gate."""
+    return exploration.id if exploration.heading_degrees is not None else None
+
+
 def _arrived_home(exploration: Exploration) -> bool:
     return (
         exploration.is_returning()
@@ -466,12 +471,11 @@ class ExpeditionService:
             raise ResourceConflictException(f"{site.name} is already spent for this journey")
         if exploration.heading_degrees is not None:
             await self._require_site_near_trail(db_session, exploration, site)
-        else:
-            blocked = await site_block_reason(db_session, exploration.vault_id, site_id)
-            if blocked == "open":
-                raise ResourceConflictException(f"{site_id} already has an open expedition run")
-            if blocked == "cooldown" and not _is_all_sites_scenario(exploration):
-                raise ResourceConflictException(f"{site.name} is quiet after a recent expedition")
+        blocked = await site_block_reason(db_session, exploration.vault_id, site_id, other_than=_journey(exploration))
+        if blocked == "open":
+            raise ResourceConflictException(f"{site_id} already has an open expedition run")
+        if blocked == "cooldown" and not _is_all_sites_scenario(exploration):
+            raise ResourceConflictException(f"{site.name} is quiet after a recent expedition")
 
         latest = await crud.expedition_run.get_latest_for_exploration_site(
             db_session, exploration_id=exploration_id, site_id=site_id
@@ -509,9 +513,8 @@ class ExpeditionService:
     async def list_available_sites(self, db_session: AsyncSession, exploration_id: UUID) -> list[AvailableSiteView]:
         """List expedition sites the dweller may currently enter.
 
-        Spatial runs are offered the catalog sites near their traveled trail
-        (one-time journey consumption replaces the vault-wide repeat cooldown);
-        legacy runs keep catalog listing with the anti-farm gates.
+        Spatial runs are offered the catalog sites near their traveled trail, legacy runs the whole catalog;
+        both pass the vault's anti-farm gate, where a spatial journey's own runs never block it.
         """
         exploration = await _get_exploration(db_session, exploration_id)
         if not exploration.is_in_progress():
@@ -570,13 +573,13 @@ class ExpeditionService:
                 continue
             if _is_all_sites_scenario(exploration) and _scenario_single_scene_only(exploration) and len(site.rooms) > 1:
                 continue
-            if context is not None:
-                if not site_is_offered(site, context):
-                    continue
-            else:
-                blocked = await site_block_reason(db_session, exploration.vault_id, site.id)
-                if blocked is not None and not (_is_all_sites_scenario(exploration) and blocked == "cooldown"):
-                    continue
+            if context is not None and not site_is_offered(site, context):
+                continue
+            blocked = await site_block_reason(
+                db_session, exploration.vault_id, site.id, other_than=_journey(exploration)
+            )
+            if blocked is not None and not (_is_all_sites_scenario(exploration) and blocked == "cooldown"):
+                continue
             available.append(site)
         return available
 
@@ -633,7 +636,7 @@ class ExpeditionService:
                 notification_service.discard_deferred_notifications(db_session)
 
         # The finale pays the reward vault; re-check eligibility under the claim so a run that outlived a terminal
-        # sibling cannot pay into a locked site. Spatial runs check journey consumption instead of the vault cooldown.
+        # sibling cannot pay into a locked site. Spatial runs also check their own journey's consumption.
         if room.node.kind == "finale":
             if exploration.heading_degrees is not None:
                 consumed = await crud.expedition_run.get_consumed_for_exploration_site(
@@ -641,8 +644,8 @@ class ExpeditionService:
                 )
                 if consumed is not None:
                     raise ValidationException(f"{site.name} is already spent for this journey")
-            elif not _is_all_sites_scenario(exploration) and await site_block_reason(
-                db_session, exploration.vault_id, run.site_id, include_open=False
+            if not _is_all_sites_scenario(exploration) and await site_block_reason(
+                db_session, exploration.vault_id, run.site_id, include_open=False, other_than=_journey(exploration)
             ):
                 raise ValidationException(f"{site.name} is quiet after a recent expedition")
 

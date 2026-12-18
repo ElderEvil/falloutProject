@@ -70,22 +70,26 @@ class CRUDExpeditionRun(CRUDBase[ExpeditionRun, ExpeditionRun, ExpeditionRun]):
         return result.scalars().first()
 
     async def get_open_for_vault_site(
-        self, db_session: AsyncSession, *, vault_id: UUID, site_id: str
+        self, db_session: AsyncSession, *, vault_id: UUID, site_id: str, other_than: UUID | None = None
     ) -> ExpeditionRun | None:
-        """Return the still-open run for a vault+site, if any (exclusivity)."""
-        result = await db_session.execute(
+        """Return the still-open run for a vault+site, if any (exclusivity), skipping journey *other_than*'s own."""
+        query = (
             select(ExpeditionRun)
             .where(ExpeditionRun.vault_id == vault_id)
             .where(ExpeditionRun.site_id == site_id)
             .where(ExpeditionRun.status.in_(OPEN_STATUSES))
         )
+        if other_than is not None:
+            query = query.where(ExpeditionRun.exploration_id != other_than)
+        result = await db_session.execute(query)
         return result.scalars().first()
 
     async def get_recent_terminal(
-        self, db_session: AsyncSession, *, vault_id: UUID, site_id: str, since: datetime
+        self, db_session: AsyncSession, *, vault_id: UUID, site_id: str, since: datetime, other_than: UUID | None = None
     ) -> ExpeditionRun | None:
-        """Return a terminal run (CLEARED/RETREATED/DIED) of this site by this vault since the given timestamp."""
-        result = await db_session.execute(
+        """Return a terminal run (CLEARED/RETREATED/DIED) of this site by this vault since the given timestamp,
+        skipping journey *other_than*'s own runs."""
+        query = (
             select(ExpeditionRun)
             .where(ExpeditionRun.vault_id == vault_id)
             .where(ExpeditionRun.site_id == site_id)
@@ -93,6 +97,9 @@ class CRUDExpeditionRun(CRUDBase[ExpeditionRun, ExpeditionRun, ExpeditionRun]):
             .where(ExpeditionRun.finished_at >= since)
             .order_by(ExpeditionRun.finished_at.desc())
         )
+        if other_than is not None:
+            query = query.where(ExpeditionRun.exploration_id != other_than)
+        result = await db_session.execute(query)
         return result.scalars().first()
 
     async def get_consumed_for_exploration_site(

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.140.0 (2026-12-18)
+
+### Features
+
+* **map:** answer road tollbooths from a toast and the explorer, and see them on the atlas ([#1947](https://github.com/ElderEvil/falloutProject/issues/1947)) 770f7af
+
 ## 3.139.0 (2026-12-18)
 
 ### Features

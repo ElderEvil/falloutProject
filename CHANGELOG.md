@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.143.0 (2026-12-18)
+
+### Features
+
+* **map:** vault markers keep the vault icon with a raid badge; tidier place modal ([#1953](https://github.com/ElderEvil/falloutProject/issues/1953)) 6a93716
+
 ## 3.142.0 (2026-12-18)
 
 ### Features

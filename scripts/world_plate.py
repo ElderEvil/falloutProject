@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
+from app.services.map import heightmap
 from app.services.map.world_generation import (
     WorldConfig,
     WorldRecipe,
@@ -87,6 +88,20 @@ def _shaded(world) -> list[tuple[int, int, int]]:
     return colours
 
 
+def _ribbon(
+    points: list[tuple[float, float]], widths: list[float], scale: float
+) -> list[tuple[float, float]]:
+    """A course's outline in pixels: the left bank downstream, the right bank back (as atlasProjection.riverRibbon)."""
+    left, right = [], []
+    for i, (x, y) in enumerate(points):
+        (ax, ay), (bx, by) = points[max(0, i - 1)], points[min(len(points) - 1, i + 1)]
+        length = math.hypot(bx - ax, by - ay) or 1.0
+        nx, ny = (by - ay) / length * widths[i] / 2, -(bx - ax) / length * widths[i] / 2
+        left.append(((x + nx) * scale, (y + ny) * scale))
+        right.append(((x - nx) * scale, (y - ny) * scale))
+    return left + right[::-1]
+
+
 def guide(out: Path, size: int, snapshot: Path | None) -> None:
     world, checksum = _world(snapshot)
     width, height = world.width, world.height
@@ -94,12 +109,12 @@ def guide(out: Path, size: int, snapshot: Path | None) -> None:
     grid.putdata(_shaded(world))
     image = grid.resize((size, size), Image.Resampling.NEAREST)
     draw = ImageDraw.Draw(image)
-    for line in world.rivers:
-        draw.line(
-            [(x * size / 100, y * size / 100) for x, y in line],
-            fill=RIVER_COLOUR,
-            width=max(2, size // 200),
-        )
+    # The atlas's own river geometry (heightmap.river_courses), so a painted plate matches it bend for bend.
+    courses = heightmap.river_courses(
+        world.rivers, world.terrain, world.elevation, width, height
+    )
+    for points, widths in courses:
+        draw.polygon(_ribbon(points, widths, size / 100), fill=RIVER_COLOUR)
     image.save(out)
     print(
         f"guide for world {checksum}: {out} ({size}px, {width}x{height} cells, {len(world.rivers)} rivers)"

@@ -10,7 +10,7 @@ import {
   registryToWire,
   wireToTile,
   shadeRelief,
-  smoothLine,
+  riverRibbon,
 } from '@/modules/map/utils/atlasProjection'
 
 describe('atlasProjection', () => {
@@ -91,16 +91,16 @@ describe('atlasProjection', () => {
     expect([...flat]).toEqual(new Array(12).fill(100))
   })
 
-  it('rounds a stepped line into a curve that keeps both ends', () => {
-    const smooth = smoothLine([
-      [0, 0],
-      [10, 0],
-      [10, 10],
-    ])
-
-    expect(smooth[0]).toEqual([0, 0])
-    expect(smooth.at(-1)).toEqual([10, 10])
-    expect(smooth).not.toContainEqual([10, 0])
-    expect(smoothLine([[1, 2]])).toEqual([[1, 2]])
+  it('outlines a river course as a closed ribbon as wide as each point says', () => {
+    const d = riverRibbon(
+      [
+        [0, 0],
+        [10, 0],
+      ],
+      [2, 6]
+    )
+    // Left bank out (y - w/2), right bank back (y + w/2), closed.
+    expect(d).toBe('M0,-1L10,-3L10,3L0,1Z')
+    expect(riverRibbon([[1, 2]], [1])).toBe('')
   })
 })

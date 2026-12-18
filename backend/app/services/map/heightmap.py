@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import heapq
 import math
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Sequence
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -27,6 +28,19 @@ RUINS = 0.12
 # Rivers start where this many cells drain through one; shorter streams are not drawn.
 RIVER_FLOW = 70
 MIN_RIVER_CELLS = 6
+# Drawn river width in registry units (the map is 100 wide, ~20 px per unit on a 2048 px plate): a spring is
+# a 2-3 px thread, a trunk river 8-9 px, and a mouth into a lake flares to ~12 px.
+RIVER_MIN_WIDTH = 0.12
+RIVER_MAX_WIDTH = 0.45
+RIVER_MOUTH_WIDTH = 0.6
+RIVER_FULL_FLOW = 4000
+# Hack's law: a river's own basin grows about as its length ** 1.7; HACK_SPAN cells double a head's length.
+HACK_EXPONENT = 1.7
+HACK_SPAN = 4
+# Meanders: a sideways drift of 3-7 px over a 50-120 px wavelength on flat ground, damped on slopes.
+MEANDER_AMPLITUDE = (0.15, 0.35)
+MEANDER_WAVELENGTH = (2.4, 6.0)
+MEANDER_STEEP = 40  # elevation bytes per cell at which a valley is too steep to wander
 # Anchors flatten the land within this many cells; the inner cells are fully clamped.
 ANCHOR_RADIUS = 2.5
 ANCHOR_CORE = 1.5
@@ -161,6 +175,144 @@ def rivers(elevation: list[float], water: set[int], width: int, height: int, avo
         drawn.update(path)
         lines.append([(round((j % width + 0.5) * cell_x, 2), round((j // width + 0.5) * cell_y, 2)) for j in path])
     return lines
+
+
+def river_widths(lines: Sequence[Sequence[Sequence[float]]]) -> list[list[float]]:
+    """A width for every river point, from the flow the stored polylines imply.
+
+    ``rivers()`` emits the biggest river first and a tributary always ends on a point of a river emitted
+    before it, so walking the lines backwards settles each tributary before the river it joins. A head drains
+    ``RIVER_FLOW`` cells; downstream a river's own basin grows by Hack's law, and each tributary adds its
+    total where it joins. Width grows with the square root of flow, as a channel's does. A visual estimate,
+    derived on read and never stored: the world and its checksum stay.
+    """
+    low, span = math.sqrt(RIVER_FLOW), math.sqrt(RIVER_FULL_FLOW) - math.sqrt(RIVER_FLOW)
+    inflow: dict[tuple[float, float], int] = {}
+    widths: list[list[float]] = [[] for _ in lines]
+    for index in range(len(lines) - 1, -1, -1):
+        flow, joined, out, last = float(RIVER_FLOW), 0, [], len(lines[index]) - 1
+        for k, (x, y) in enumerate(lines[index]):
+            # A line's last point is where it hands its water on, so whatever else joins there goes on too.
+            joined += inflow.get((x, y), 0) if k < last else 0
+            flow = RIVER_FLOW * (1 + k / HACK_SPAN) ** HACK_EXPONENT + joined
+            share = min(1.0, max(0.0, (math.sqrt(flow) - low) / span))
+            out.append(round(RIVER_MIN_WIDTH + (RIVER_MAX_WIDTH - RIVER_MIN_WIDTH) * share, 3))
+        if lines[index]:
+            ex, ey = lines[index][-1]
+            inflow[ex, ey] = inflow.get((ex, ey), 0) + round(flow)
+        widths[index] = out
+    return widths
+
+
+RiverCourse = tuple[list[tuple[float, float]], list[float]]
+
+
+def _chaikin(points: list[tuple[float, float, float]], passes: int = 3) -> list[tuple[float, float, float]]:
+    """Corner-cut ``(x, y, width)`` points three times, keeping both ends where they are."""
+    for _ in range(passes):
+        if len(points) < 3:
+            break
+        cut = [points[0]]
+        for (ax, ay, aw), (bx, by, bw) in pairwise(points):
+            cut.extend(
+                (
+                    (0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by, 0.75 * aw + 0.25 * bw),
+                    (0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by, 0.25 * aw + 0.75 * bw),
+                )
+            )
+        points = [*cut, points[-1]]
+    return points
+
+
+def _steepness(elevation: Sequence[int], width: int, height: int, x: float, y: float) -> float:
+    """0 on flat ground to 1 in a steep valley, from the cell's largest step to a 4-neighbour."""
+    cx, cy = min(width - 1, int(x * width / 100)), min(height - 1, int(y * height / 100))
+    here = elevation[cy * width + cx]
+    steps = [
+        abs(here - elevation[ny * width + nx])
+        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1))
+        if 0 <= nx < width and 0 <= ny < height
+    ]
+    return min(1.0, max(steps, default=0) / MEANDER_STEEP)
+
+
+def _meander(
+    points: list[tuple[float, float, float]], seed: int, steep: Callable[[float, float], float]
+) -> list[tuple[float, float, float]]:
+    """Push each point sideways along a slow two-wave curve that fades to nothing at both ends."""
+    if len(points) < 3:
+        return points
+    lengths = [0.0]
+    for (ax, ay, _), (bx, by, _) in pairwise(points):
+        lengths.append(lengths[-1] + math.hypot(bx - ax, by - ay))
+    total = lengths[-1]
+    golden = (seed * 0.6180339887) % 1
+    wave = MEANDER_WAVELENGTH[0] + (MEANDER_WAVELENGTH[1] - MEANDER_WAVELENGTH[0]) * ((seed * 0.381966) % 1)
+    low, high = MEANDER_AMPLITUDE
+    out = [points[0]]
+    for k in range(1, len(points) - 1):
+        (px, py, _), (x, y, w), (nx, ny, _) = points[k - 1], points[k], points[k + 1]
+        tx, ty = nx - px, ny - py
+        norm = math.hypot(tx, ty) or 1.0
+        s = lengths[k]
+        fade = min(1.0, s / (wave / 2), (total - s) / (wave / 2))
+        phase = 2 * math.pi * (s / wave + golden)
+        swing = 0.75 * math.sin(phase) + 0.25 * math.sin(2.3 * phase + 1.0)
+        amplitude = high - (high - low) * steep(x, y)
+        shift = amplitude * swing * fade
+        out.append((x - ty / norm * shift, y + tx / norm * shift, w))
+    return [*out, points[-1]]
+
+
+def _nearest_on(course: list[tuple[float, float, float]], x: float, y: float) -> tuple[float, float]:
+    """The closest point to ``(x, y)`` on a course's centreline."""
+    best, at = math.inf, (x, y)
+    for (ax, ay, _), (bx, by, _) in pairwise(course):
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / ((dx * dx + dy * dy) or 1.0)))
+        qx, qy = ax + t * dx, ay + t * dy
+        if (d := math.hypot(x - qx, y - qy)) < best:
+            best, at = d, (qx, qy)
+    return at
+
+
+def river_courses(
+    lines: Sequence[Sequence[Sequence[float]]],
+    terrain: Sequence[str],
+    elevation: Sequence[int],
+    width: int,
+    height: int,
+) -> list[RiverCourse]:
+    """The drawn shape of every river: smoothed, meandering, widening downstream, joined where rivers meet.
+
+    One geometry for every painter: the atlas draws it as a ribbon and the plate guide paints it, so the two
+    always agree. Derived from the stored rivers on read, so the world and its checksum stay as they are.
+    """
+
+    def cell(x: float, y: float) -> int:
+        return min(height - 1, int(y * height / 100)) * width + min(width - 1, int(x * width / 100))
+
+    owner: dict[tuple[float, float], int] = {}
+    courses: list[list[tuple[float, float, float]]] = []
+    for index, (line, widths) in enumerate(zip(lines, river_widths(lines), strict=True)):
+        points = [(float(x), float(y), w) for (x, y), w in zip(line, widths, strict=True)]
+        ex, ey, ew = points[-1]
+        end = (ex, ey)
+        cx, cy = cell(ex, ey) % width, cell(ex, ey) // width
+        joins = owner.get(end)
+        if terrain[cell(ex, ey)] == "water":
+            points[-1] = (ex, ey, min(RIVER_MOUTH_WIDTH, ew * 1.4))
+        elif joins is None and (cx in (0, width - 1) or cy in (0, height - 1)):
+            # Stored outlets sit half a cell inland: run the river out through the frame.
+            edge = min((ex, 0.0), (100 - ex, 1.0), (ey, 2.0), (100 - ey, 3.0))[1]
+            points.append(((0.0, 100.0, ex, ex)[int(edge)], (ey, ey, 0.0, 100.0)[int(edge)], ew))
+        course = _meander(_chaikin(points), index, lambda x, y: _steepness(elevation, width, height, x, y))
+        if joins is not None:
+            course[-1] = (*_nearest_on(courses[joins], ex, ey), course[-1][2])
+        courses.append(course)
+        for x, y in line:
+            owner.setdefault((float(x), float(y)), index)
+    return [([(round(x, 3), round(y, 3)) for x, y, _ in c], [round(w, 3) for _, _, w in c]) for c in courses]
 
 
 def _distance_to(sources: set[int], width: int, height: int) -> list[int]:

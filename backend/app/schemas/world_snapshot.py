@@ -46,6 +46,11 @@ class WorldSlotRead(SQLModel):
     coord_y: float
 
 
+class RiverCourseRead(SQLModel):
+    points: list[tuple[float, float]]
+    widths: list[float]
+
+
 class WorldSnapshotRead(SQLModel):
     """Public base-world snapshot; terrain is row-major over width x height.
     Private ownership, discoveries, and expedition state are never included.
@@ -63,3 +68,6 @@ class WorldSnapshotRead(SQLModel):
     # Generator v2 only: one elevation byte (0-255) per terrain cell, and fordable rivers in registry coords.
     elevation: list[int] | None = None
     rivers: list[list[tuple[float, float]]] | None = None
+    # Each river's drawn course (smoothed, meandering, joined) with a width per point, both in registry units.
+    # Derived from the rivers on read for the atlas and the plate guide alike; not stored.
+    river_courses: list[RiverCourseRead] | None = None

@@ -20,8 +20,14 @@ from app.crud.world_location import world_location as location_crud
 from app.crud.world_snapshot import world_snapshot as snapshot_crud
 from app.models.world_location import WorldLocation
 from app.models.world_snapshot import WorldSnapshot
-from app.schemas.world_snapshot import WorldRoadConnectionsResult, WorldRoadsRead, WorldSlotRead, WorldSnapshotRead
-from app.services.map.heightmap import v2_anchors
+from app.schemas.world_snapshot import (
+    RiverCourseRead,
+    WorldRoadConnectionsResult,
+    WorldRoadsRead,
+    WorldSlotRead,
+    WorldSnapshotRead,
+)
+from app.services.map.heightmap import river_courses, v2_anchors
 from app.services.map.road_generation import ROAD_VERSION, RoadPlan, generate_roads, place_access_road, place_on_road
 from app.services.map.world_generation import (
     WORLD_ID,
@@ -168,6 +174,15 @@ class WorldSnapshotService:
             added=added, off_road=skipped, already_connected=len(connected), removed=removed
         )
 
+    @staticmethod
+    def _river_courses(snapshot: WorldSnapshot) -> list[RiverCourseRead] | None:
+        """The drawn river shapes for the atlas and the plate guide; None on a world without rivers."""
+        if not snapshot.rivers:
+            return None
+        width, height = snapshot.config["width"], snapshot.config["height"]
+        courses = river_courses(snapshot.rivers, snapshot.terrain, snapshot.elevation or [], width, height)
+        return [RiverCourseRead(points=points, widths=widths) for points, widths in courses]
+
     async def read(self, db_session: AsyncSession, generator_version: int | None = None) -> WorldSnapshotRead:
         """Read public cartography; never backfill an existing world during GET."""
         if generator_version is None:
@@ -194,6 +209,7 @@ class WorldSnapshotService:
             roads=roads,
             elevation=snapshot.elevation,
             rivers=snapshot.rivers,
+            river_courses=self._river_courses(snapshot),
         )
 
     async def backfill_roads(

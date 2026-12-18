@@ -23,6 +23,9 @@ import { useMapStore } from '../stores/map'
 import { isHintLocation, isKnownLocation } from '../utils/visibility'
 import { markerTypeMeta } from '../models/markerTypeMeta'
 import PartyOutlook from './PartyOutlook.vue'
+import { groupColor } from '../models/groupColors'
+import { placeGlyphKey, placeGlyphSrc } from '../models/placeGlyphs'
+import { getRarityBorderClass, getRarityTextClass } from '@/core/models/items'
 
 interface Props {
   modelValue: boolean
@@ -192,7 +195,8 @@ const reclearReady = computed(() => isCleared.value && reclearFinished.value)
 const reclearCountdown = computed(() =>
   reclearSeconds.value > 0 ? formatRemaining(reclearSeconds.value) : ''
 )
-const lootTableLabel = computed(() => clearState.value?.loot_table ?? '')
+// Clears escalate the defenders; the first clear is the baseline, so only a repeat earns a mention.
+const reinforcement = computed(() => clearState.value?.tier ?? 0)
 const missingPiece = computed(() => {
   const site = props.location
   if (!site || !isKnownLocation(site)) return null
@@ -203,7 +207,15 @@ const missingPiece = computed(() => {
 const lootPreview = computed(() => clearState.value?.loot_preview ?? [])
 const xpPerSurvivor = computed(() => clearState.value?.xp_per_survivor ?? 0)
 
-const lootSummary = computed(() => lootPreview.value.map(lootEntryLabel).join(', '))
+// The place's inked pictogram, the same one printed on the map (placeGlyphs.ts).
+const pictogram = computed(() => {
+  const place = props.location
+  if (!place || isHintLocation(place)) return null
+  return placeGlyphSrc(
+    placeGlyphKey(place.type, place.group_key, place.name),
+    groupColor(place.group_key ?? 'wasteland_site') ?? 'var(--color-terminal-green)'
+  )
+})
 
 // Shopping-trip offer (issue 1493): the visiting Canterbury merchant, what the cart hauls, a flat
 // fee, and the single reason it is refused.
@@ -242,7 +254,8 @@ function lootEntryLabel(entry: {
     /\b\w/g,
     (char) => char.toUpperCase()
   )
-  return entry.rarity === 'common' ? material : `${entry.rarity.toUpperCase()} ${material}`
+  if (entry.rarity === 'common') return material
+  return `${entry.rarity.charAt(0).toUpperCase()}${entry.rarity.slice(1)} ${material}`
 }
 
 // Send-team state for the in-modal dispatch section. Dispatch mode passes the
@@ -539,45 +552,76 @@ function dwellerDisplayName(first: string, last: string | null) {
           </div>
         </section>
       </div>
-      <div v-else class="space-y-4">
-        <!-- Identity: archetype, tier, state. Survey trivia does not earn card space. -->
-        <section class="rounded border border-theme-primary/20 bg-surface-sunken p-4">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 sm:justify-between">
-            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-              <Badge v-if="!placeGroup" :variant="badgeVariant" :class="badgeClass">{{
-                placeTypeLabel
-              }}</Badge>
-              <span
-                v-if="placeGroup"
-                class="flex items-center gap-1.5 text-sm font-semibold text-theme-primary/85"
-                :title="placeGroup.description"
+      <div v-else class="space-y-3">
+        <!-- Identity: the place's own pictogram, archetype, state, then what is known of it. -->
+        <section class="rounded border border-theme-primary/20 bg-surface-sunken p-3">
+          <div class="flex items-start gap-3">
+            <img
+              v-if="pictogram"
+              :src="pictogram"
+              alt=""
+              class="place-pictogram size-12 shrink-0"
+            />
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-2 sm:justify-between">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <Badge v-if="!placeGroup" :variant="badgeVariant" :class="badgeClass">{{
+                    placeTypeLabel
+                  }}</Badge>
+                  <span
+                    v-if="placeGroup"
+                    class="flex items-center gap-1.5 text-sm font-semibold text-theme-primary/85"
+                    :title="placeGroup.description"
+                  >
+                    <Icon :icon="placeGroup.icon" class="size-4 shrink-0" />
+                    {{ placeGroup.label }}
+                  </span>
+                  <span
+                    v-if="
+                      !isLocked &&
+                      placeGroup &&
+                      riskLabel(placeGroup.risk, placeGroup.base_difficulty)
+                    "
+                    class="text-xs text-theme-primary/65"
+                  >
+                    · {{ riskLabel(placeGroup.risk, placeGroup.base_difficulty) }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span
+                    v-if="isClearable && reinforcement > 0"
+                    class="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-theme-primary/85"
+                    title="Each clear brings tougher defenders next time"
+                  >
+                    <Icon icon="mdi:shield-alert" class="size-4" />
+                    Reinforced +{{ reinforcement }}
+                  </span>
+                  <Badge
+                    class="text-xs"
+                    :variant="identityStatusVariant"
+                    :class="identityStatusClass"
+                  >
+                    {{ identityStatus }}
+                  </Badge>
+                </div>
+              </div>
+              <p class="mt-2 text-sm leading-6 text-theme-primary/85">{{ description }}</p>
+              <p
+                v-if="firstFind"
+                class="mt-1.5 flex items-center gap-1.5 text-xs text-theme-primary/70"
               >
-                <Icon :icon="placeGroup.icon" class="size-4 shrink-0" />
-                {{ placeGroup.label }}
-              </span>
-              <span
-                v-if="
-                  !isLocked && placeGroup && riskLabel(placeGroup.risk, placeGroup.base_difficulty)
-                "
-                class="text-xs text-theme-primary/65"
-              >
-                · {{ riskLabel(placeGroup.risk, placeGroup.base_difficulty) }}
-              </span>
-            </div>
-            <div class="flex items-center gap-3">
-              <span
-                v-if="isClearable"
-                class="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-theme-primary/85"
-                :title="lootTableLabel || undefined"
-              >
-                <Icon icon="mdi:shield-alert" class="size-4" />
-                Tier {{ clearState?.tier }}
-              </span>
-              <Badge class="text-xs" :variant="identityStatusVariant" :class="identityStatusClass">
-                {{ identityStatus }}
-              </Badge>
+                <Icon icon="mdi:flag-checkered" class="h-3.5 w-3.5" />
+                {{ firstFind }}
+              </p>
             </div>
           </div>
+          <p
+            v-if="isVaultMarker"
+            class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"
+          >
+            No overseer is recorded for this signal. It is not a travel destination — raids launch
+            from another overseer's vault on the atlas.
+          </p>
           <p
             v-if="missingPiece"
             class="mt-3 flex items-center gap-2 text-sm font-semibold text-theme-primary"
@@ -659,6 +703,47 @@ function dwellerDisplayName(first: string, last: string | null) {
           >
             <Icon icon="mdi:alert-circle-outline" class="h-3.5 w-3.5" />
             {{ shopping.refusal_reason }}
+          </p>
+        </section>
+
+        <!-- What a clear pays: each roll on its own, rarer ones in their colour. -->
+        <section
+          v-if="
+            isClearable &&
+            (lootPreview.length || xpPerSurvivor > 0 || (isCleared && reclearCountdown))
+          "
+          class="space-y-2"
+        >
+          <template v-if="lootPreview.length">
+            <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">POSSIBLE LOOT</p>
+            <ul class="flex flex-wrap gap-1.5">
+              <li
+                v-for="(entry, i) in lootPreview"
+                :key="i"
+                class="loot-entry rounded border px-2 py-0.5 text-xs"
+                :class="
+                  entry.rarity === 'common'
+                    ? 'border-theme-primary/30 text-theme-primary/85'
+                    : [getRarityBorderClass(entry.rarity), getRarityTextClass(entry.rarity)]
+                "
+              >
+                {{ lootEntryLabel(entry) }}
+              </li>
+            </ul>
+          </template>
+          <p
+            v-if="xpPerSurvivor > 0"
+            class="flex items-center gap-1.5 text-xs text-theme-primary/70"
+          >
+            <Icon icon="mdi:star-four-points" class="h-3.5 w-3.5 shrink-0" />
+            {{ xpPerSurvivor }} XP per survivor
+          </p>
+          <p
+            v-if="isCleared && reclearCountdown"
+            class="flex items-center gap-1.5 text-xs text-theme-primary/75"
+          >
+            <Icon icon="mdi:clock-outline" class="h-3.5 w-3.5 shrink-0" />
+            Re-clear available: {{ reclearCountdown }}
           </p>
         </section>
 
@@ -752,56 +837,6 @@ function dwellerDisplayName(first: string, last: string | null) {
               Send {{ roamer.name }} here
             </Button>
           </div>
-        </section>
-
-        <!-- Dossier: rewards, site notes, and known dwellers. -->
-        <section
-          v-if="
-            isClearable && (lootSummary || xpPerSurvivor > 0 || (isCleared && reclearCountdown))
-          "
-          class="border-t border-theme-primary/20 pt-4"
-        >
-          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">CLEAR STATUS</p>
-          <p
-            v-if="lootSummary"
-            class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-theme-primary/80"
-          >
-            <Icon icon="mdi:package-variant-closed-check" class="size-4 shrink-0" />
-            <span>Possible loot: {{ lootSummary }}</span>
-            <span v-if="xpPerSurvivor > 0" class="text-theme-primary/55"
-              >· {{ xpPerSurvivor }} XP per survivor</span
-            >
-          </p>
-          <p
-            v-else-if="xpPerSurvivor > 0"
-            class="mt-2 flex items-center gap-2 text-sm text-theme-primary/80"
-          >
-            <Icon icon="mdi:star-four-points" class="size-4 shrink-0" />
-            {{ xpPerSurvivor }} XP per survivor
-          </p>
-          <p
-            v-if="isCleared && reclearCountdown"
-            class="mt-2 flex items-center gap-2 text-sm text-theme-primary/75"
-          >
-            <Icon icon="mdi:clock-outline" class="size-4 shrink-0" />
-            Re-clear available: {{ reclearCountdown }}
-          </p>
-        </section>
-
-        <section class="border-l-2 border-theme-primary/50 bg-surface p-4">
-          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">SITE NOTES</p>
-          <p class="mt-2 text-sm leading-6 text-theme-primary/85">{{ description }}</p>
-          <p v-if="firstFind" class="mt-2 flex items-center gap-1.5 text-xs text-theme-primary/70">
-            <Icon icon="mdi:flag-checkered" class="h-3.5 w-3.5" />
-            {{ firstFind }}
-          </p>
-          <p
-            v-if="isVaultMarker"
-            class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"
-          >
-            No overseer is recorded for this signal. It is not a travel destination — raids launch
-            from another overseer's vault on the atlas.
-          </p>
         </section>
 
         <section v-if="linkedDwellers" class="border-t border-theme-primary/20 pt-3">

@@ -117,6 +117,13 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.text()).toContain('Low risk')
     })
 
+    it("heads the card with the place's inked pictogram, the same one printed on the map", () => {
+      const wrapper = mountModal({ location: loc({ group_key: 'gas_station' }) })
+      const art = wrapper.find('img.place-pictogram')
+      expect(art.exists()).toBe(true)
+      expect(art.attributes('src')).toMatch(/^data:image\/svg\+xml/)
+    })
+
     it('lists linked dwellers as keyboard-operable buttons', () => {
       const wrapper = mountModal({ location: loc() })
       const buttons = wrapper.findAll('button.dweller-entry')
@@ -220,7 +227,7 @@ describe('MarkerDetailModal', () => {
 
     it('renders no clear status without clear_state', () => {
       const text = mountWithClearState(null).text()
-      expect(text).not.toContain('CLEAR STATUS')
+      expect(text).not.toContain('POSSIBLE LOOT')
       expect(text).not.toContain('CLEARED')
       expect(text).not.toContain('Dispatch')
     })
@@ -228,13 +235,19 @@ describe('MarkerDetailModal', () => {
     it('shows a Dispatch button for a clearable, not-yet-cleared point', () => {
       const wrapper = mountWithClearState(clearableState)
       expect(wrapper.text()).toContain('UNCLAIMED')
-      expect(wrapper.text()).toContain('Tier 2')
+      expect(wrapper.text()).toContain('Reinforced +2')
       expect(findButton(wrapper, 'Dispatch')).toBeDefined()
       expect(wrapper.text()).not.toContain('CLEARED')
     })
 
-    it('shows the signature roll, incidental drops and base XP per survivor', () => {
-      const text = mountWithClearState({
+    it('says nothing about reinforcement before the first clear', () => {
+      const text = mountWithClearState({ ...clearableState, tier: 0 }).text()
+      expect(text).not.toContain('Reinforced')
+      expect(text).not.toContain('Tier')
+    })
+
+    it('lists the possible loot as separate entries, rarer ones labelled, with XP per survivor', () => {
+      const wrapper = mountWithClearState({
         ...clearableState,
         xp_per_survivor: 34,
         loot_preview: [
@@ -254,15 +267,20 @@ describe('MarkerDetailModal', () => {
           },
           {
             item_type: 'outfit',
-            rarity: 'common',
+            rarity: 'rare',
             junk_types: [],
             weapon_types: [],
             signature: false,
           },
         ],
-      }).text()
-      expect(text).toContain('Possible loot: Adhesive, Steel / Leather, Outfit')
-      expect(text).toContain('34 XP per survivor')
+      })
+      expect(wrapper.text()).toContain('POSSIBLE LOOT')
+      expect(wrapper.findAll('li.loot-entry').map((li) => li.text())).toEqual([
+        'Adhesive',
+        'Steel / Leather',
+        'Rare Outfit',
+      ])
+      expect(wrapper.text()).toContain('34 XP per survivor')
     })
 
     it('hides dispatch and explains while a party is en route', () => {

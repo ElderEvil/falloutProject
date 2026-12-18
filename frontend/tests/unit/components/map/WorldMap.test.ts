@@ -35,6 +35,7 @@ const MapMarkerStub = {
     icon: null,
     artSrc: { default: null },
     glyphSrc: { default: null },
+    raidable: { default: false },
     label: null,
     cleared: null,
     exploring: null,
@@ -782,6 +783,39 @@ describe('WorldMap', () => {
     expect(ids()).toEqual(['loc-loc-0', 'site-site-1'])
     await wrapper.setProps({ siteTypeFilter: 'military' })
     expect(ids()).toEqual(['site-site-1'])
+  })
+
+  it("draws other players' vaults as vaults, flagging only the raidable one", async () => {
+    const raidable = ownedVault({
+      is_mine: false,
+      vault_id: 'r',
+      number: 88,
+      coord_x: 22,
+      coord_y: 22,
+      raidable: true,
+    })
+    const shielded = ownedVault({
+      is_mine: false,
+      vault_id: 's',
+      number: 89,
+      coord_x: 24,
+      coord_y: 24,
+    })
+    const wrapper = mountMap(
+      {
+        locations: [currentVault({ coord_x: 20, coord_y: 20 })],
+        playerVaults: [raidable, shielded],
+        raidsEnabled: true,
+      },
+      { explored: exploredAround([20, 20]) }
+    )
+    await zoomPastDeclutterThreshold(wrapper)
+
+    const vault = (name: string) => markerNamed(wrapper, name)
+    expect(vault('Vault 88').props('icon')).toBe('mdi:home-city')
+    expect(vault('Vault 89').props('icon')).toBe('mdi:home-city')
+    expect(vault('Vault 88').props('raidable')).toBe(true)
+    expect(vault('Vault 89').props('raidable')).toBe(false)
   })
 
   it('keeps hidden vaults out of the index and routes while allowing a discovered target to be located', async () => {

@@ -25,6 +25,8 @@ interface Props {
   cooldown?: boolean
   cleared?: boolean
   salvage?: boolean
+  /** Another player's vault that can be raided now: a small crossed-swords badge, never the main icon. */
+  raidable?: boolean
   exploring?: boolean
   pulse?: boolean
   status?: string
@@ -53,6 +55,7 @@ const props = withDefaults(defineProps<Props>(), {
   cooldown: false,
   cleared: false,
   salvage: false,
+  raidable: false,
   exploring: false,
   pulse: false,
   interactive: true,
@@ -116,6 +119,7 @@ const bodyShape = computed<MarkerShape>(() =>
 const purposeLabel = computed(() => (props.shape ? shapeMeta(props.shape).label : null))
 const badgeKind = computed(() => {
   if (isLocked.value) return null
+  if (props.raidable) return 'raid'
   if (props.cooldown) return 'cooldown'
   if (props.cleared) return 'cleared'
   return props.salvage ? 'salvage' : null
@@ -162,6 +166,7 @@ const tooltipText = computed(() => {
   const states = [
     props.cooldown ? 'Cooldown' : props.cleared ? 'Cleared' : null,
     props.salvage ? 'Salvage available' : null,
+    props.raidable ? 'Raidable' : null,
     props.status,
   ].filter(Boolean)
   if (!props.shape) {
@@ -269,6 +274,11 @@ const tooltipText = computed(() => {
       <path
         v-if="badgeKind === 'cooldown'"
         d="M 2.7 -3.65 V -2.7 L 3.35 -2.25"
+        class="marker-badge-mark"
+      />
+      <path
+        v-else-if="badgeKind === 'raid'"
+        d="M 2.05 -3.35 L 3.35 -2.05 M 3.35 -3.35 L 2.05 -2.05 M 2.1 -2.45 L 2.45 -2.1 M 2.95 -2.1 L 3.3 -2.45"
         class="marker-badge-mark"
       />
       <path
@@ -390,6 +400,11 @@ const tooltipText = computed(() => {
   fill: var(--color-surface);
   stroke: var(--color-theme-primary);
   stroke-width: 0.3;
+}
+
+.marker-raid-badge .marker-badge-bg,
+.marker-raid-badge .marker-badge-mark {
+  stroke: var(--color-family-threat);
 }
 
 .marker-badge-mark {

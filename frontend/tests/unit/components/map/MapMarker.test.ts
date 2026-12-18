@@ -67,6 +67,18 @@ describe('MapMarker', () => {
     )
   })
 
+  it('prints a pictogram on the land and keeps the question mark for an undisclosed hint', () => {
+    const glyphSrc = 'data:image/svg+xml,glyph'
+    const printed = mountMarker({ type: 'visited', glyphSrc })
+    expect(printed.find('g.map-marker').classes()).toContain('marker-printed')
+    expect(printed.find('image.marker-print').attributes('href')).toBe(glyphSrc)
+    expect(printed.find('g.marker-glyph').exists()).toBe(false)
+
+    const hint = mountMarker({ type: 'discovery', is_unlocked: false, glyphSrc })
+    expect(hint.find('image.marker-print').exists()).toBe(false)
+    expect(hint.find('g.marker-glyph').exists()).toBe(true)
+  })
+
   it('still exposes the tooltip text via aria-label and native <title>', () => {
     const wrapper = mountMarker()
     expect(wrapper.attributes('aria-label')).toBe('Sunken Church (Origin)')

@@ -22,7 +22,7 @@ const DETAIL_ZOOM = 4
 // One isolated opacity group for the whole road network: SVG flattens the
 // children first, unions their fully opaque strokes, then applies this once.
 // That keeps shared endpoints and crossings from stacking alpha.
-const ROAD_OPACITY = 0.72
+const ROAD_OPACITY = 0.85
 
 // Survey graticule: every 16 units across the 160-unit viewBox (11 lines each way).
 const GRATICULE_STEPS = Array.from({ length: 11 }, (_, index) => index * 16)
@@ -289,7 +289,7 @@ const exploredClip = computed(() => {
             v-for="road in layer.segments"
             :key="`${road.id}-casing`"
             :points="road.points"
-            class="stroke-terminal-background"
+            class="stroke-terrain-ink"
             :stroke-width="layer.kind === 'country' ? 0.68 : 1.36"
             v-bind="{ 'data-role': 'casing' }"
           />
@@ -338,7 +338,7 @@ const exploredClip = computed(() => {
               :stroke-width="layer.kind === 'country' ? 0.18 : 0.32"
               stroke-dasharray="0.4 1.2"
               stroke-linecap="butt"
-              class="stroke-terminal-background"
+              class="stroke-terrain-ink"
               v-bind="{ 'data-role': 'road-decay' }"
             />
           </template>
@@ -356,7 +356,7 @@ const exploredClip = computed(() => {
             d="M -2.2 -2 H 2.2 L 2.2 0.4 Q 2.2 2.4 0 2.8 Q -2.2 2.4 -2.2 0.4 Z"
             stroke-width="0.22"
             stroke-linejoin="round"
-            class="fill-terminal-background stroke-terrain-road"
+            class="fill-terrain-ink stroke-terrain-road"
           />
           <text
             x="0"
@@ -396,7 +396,7 @@ const exploredClip = computed(() => {
             width="3.2"
             height="3.2"
             stroke-width="0.18"
-            class="fill-terminal-background stroke-terrain-rail/80"
+            class="fill-terrain-ink stroke-terrain-rail/80"
           />
         </template>
         <template v-else>
@@ -405,7 +405,7 @@ const exploredClip = computed(() => {
             cy="-2.2"
             r="1.1"
             stroke-width="0.18"
-            class="fill-terminal-background stroke-terrain-rail/80"
+            class="fill-terrain-ink stroke-terrain-rail/80"
           />
           <line
             x1="-0.8"

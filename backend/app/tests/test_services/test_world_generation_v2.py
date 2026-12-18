@@ -137,3 +137,14 @@ def test_anchor_clearing_clamps_the_core_and_fades_out():
     assert cleared[core] == pytest.approx(0.6)
     assert 0.6 < cleared[41 * 80 + 41] < 1.0, "the edge of the radius only eases toward the band"
     assert cleared[40 * 80 + 40 + math.ceil(heightmap.ANCHOR_RADIUS) + 1] == 1.0
+
+
+def test_rivers_on_a_non_square_grid_stay_inside_the_map():
+    """Registry y scales by the grid's height, not its width (coords are 0-100 on both axes)."""
+    width, height = 10, 80
+    elevation = [1 - y / height for y in range(height) for _ in range(width)]
+
+    lines = heightmap.rivers(elevation, set(), width, height, set())
+
+    assert lines
+    assert all(0 <= x <= 100 and 0 <= y <= 100 for line in lines for x, y in line)

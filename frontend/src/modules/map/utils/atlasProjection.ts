@@ -108,7 +108,10 @@ const RELIEF_GAIN = 0.02
 const RELIEF_MIN = 0.6
 const RELIEF_MAX = 1.4
 
-/** Light from the north-west: slopes facing it brighten, the far sides darken (world v2's elevation bytes). */
+/**
+ * Light from the north-west: slopes facing it brighten, the far sides darken (world v2's elevation bytes).
+ * Ground rising to the east or south faces west or north, so the gradient reads east-minus-west, south-minus-north.
+ */
 export function shadeRelief(
   rgba: Uint8ClampedArray,
   elevation: number[],
@@ -119,7 +122,7 @@ export function shadeRelief(
     elevation[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))]
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const facing = at(x - 1, y) - at(x + 1, y) + at(x, y - 1) - at(x, y + 1)
+      const facing = at(x + 1, y) - at(x - 1, y) + at(x, y + 1) - at(x, y - 1)
       const shade = Math.min(RELIEF_MAX, Math.max(RELIEF_MIN, 1 + facing * RELIEF_GAIN))
       const idx = (y * width + x) * 4
       for (let c = 0; c < 3; c++) rgba[idx + c] = rgba[idx + c] * shade

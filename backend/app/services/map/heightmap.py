@@ -147,7 +147,7 @@ def rivers(elevation: list[float], water: set[int], width: int, height: int, avo
             flow[down[i]] += flow[i]
     river = {i for i in range(len(flow)) if flow[i] >= RIVER_FLOW and i not in water}
     fed = {down[i] for i in river if down[i] >= 0}
-    cell = 100 / width
+    cell_x, cell_y = 100 / width, 100 / height
     lines: list[list[Point]] = []
     drawn: set[int] = set()
     for head in sorted(river - fed - avoid, key=lambda k: (-flow[k], k)):
@@ -159,7 +159,7 @@ def rivers(elevation: list[float], water: set[int], width: int, height: int, avo
         if len(path) < MIN_RIVER_CELLS:
             continue
         drawn.update(path)
-        lines.append([(round((j % width + 0.5) * cell, 2), round((j // width + 0.5) * cell, 2)) for j in path])
+        lines.append([(round((j % width + 0.5) * cell_x, 2), round((j // width + 0.5) * cell_y, 2)) for j in path])
     return lines
 
 

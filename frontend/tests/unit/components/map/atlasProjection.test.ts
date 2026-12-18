@@ -71,15 +71,20 @@ describe('atlasProjection', () => {
   })
 
   it('shades relief from elevation: flat land keeps its colour, slopes facing the north-west light brighten', () => {
-    // 3x1 strip climbing eastwards: the middle cell faces east (away from the light), so it darkens.
+    // 3x1 strip rising eastwards: the middle cell's slope faces west, towards the light, so it brightens.
     const rising = new Uint8ClampedArray(3 * 4).fill(100)
     shadeRelief(rising, [0, 50, 100], 3, 1)
-    expect(rising[4]).toBeLessThan(100)
+    expect(rising[4]).toBeGreaterThan(100)
+    expect(rising[7]).toBe(100)
+
+    // 1x3 strip rising southwards: its slope faces north, towards the light, so it brightens too.
+    const southward = new Uint8ClampedArray(3 * 4).fill(100)
+    shadeRelief(southward, [0, 50, 100], 1, 3)
+    expect(southward[4]).toBeGreaterThan(100)
 
     const falling = new Uint8ClampedArray(3 * 4).fill(100)
     shadeRelief(falling, [100, 50, 0], 3, 1)
-    expect(falling[4]).toBeGreaterThan(100)
-    expect(falling[7]).toBe(100)
+    expect(falling[4]).toBeLessThan(100)
 
     const flat = new Uint8ClampedArray(3 * 4).fill(100)
     shadeRelief(flat, [40, 40, 40], 3, 1)

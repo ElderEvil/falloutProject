@@ -1524,7 +1524,7 @@ class AtlasConfig(BaseSettings):
 
     world_version: int = Field(
         default=1,
-        description="Active world generator version. Raise it only after `fo-cli world activate` built that world.",
+        description="Active world generator version. Raise it only after `fo-cli backfill build-world --version N` built that world.",
         ge=1,
         le=2,
     )

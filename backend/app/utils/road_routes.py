@@ -8,9 +8,11 @@ the result is the cheaper of the straight walk and the best road route (EXPEDITI
 
 from __future__ import annotations
 
+import collections
 import heapq
 import itertools
 import math
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from app.utils import world_terrain
@@ -24,6 +26,11 @@ Point = tuple[float, float]
 ROAD_TIME = 0.5
 #: Longest off-road walk to join or leave a road, in registry units.
 LINK = 6.0
+
+#: Tollbooths sit on road vertices shared by two or more roads, at least BOOTH_GAP apart and BOOTH_CLEARANCE from
+#: every vault slot, so no vault starts at a gang's door (measured: 21 booths on the default world).
+BOOTH_GAP = 12.0
+BOOTH_CLEARANCE = 5.0
 
 # One graph per roads checksum: vertex -> [(neighbour, length, segment index)], plus each segment's points.
 _graphs: dict[str, tuple[dict[Point, list[tuple[Point, float, int]]], list[list[Point]]]] = {}
@@ -49,15 +56,67 @@ def _graph(roads: dict) -> tuple[dict[Point, list[tuple[Point, float, int]]], li
     return edges, segments
 
 
+def _explored_at(point: Point, explored: bytes | bytearray, tiles: int) -> bool:
+    x = min(tiles - 1, max(0, int(point[0] / 100 * tiles)))
+    y = min(tiles - 1, max(0, int(point[1] / 100 * tiles)))
+    return explored[y * tiles + x] == 1
+
+
 def _found(segments: list[list[Point]], explored: bytes | bytearray, tiles: int) -> set[int]:
     """Segments with at least one point on an explored tile."""
+    return {index for index, points in enumerate(segments) if any(_explored_at(p, explored, tiles) for p in points)}
 
-    def explored_at(point: Point) -> bool:
-        x = min(tiles - 1, max(0, int(point[0] / 100 * tiles)))
-        y = min(tiles - 1, max(0, int(point[1] / 100 * tiles)))
-        return explored[y * tiles + x] == 1
 
-    return {index for index, points in enumerate(segments) if any(explored_at(p) for p in points)}
+@dataclass(frozen=True)
+class Booth:
+    """A raider tollbooth on a road vertex. Tier 1 on country roads, 2 on a highway, 3 where highways meet."""
+
+    id: str
+    point: Point
+    tier: int
+
+
+_booths: dict[str, tuple[Booth, ...]] = {}
+
+
+def booths(roads: dict | None, slots: list[Point]) -> tuple[Booth, ...]:
+    """The world's tollbooths, derived from the roads alone: same roads, same booths, on every server."""
+    if not roads:
+        return ()
+    checksum = roads["checksum"]
+    if (cached := _booths.get(checksum)) is not None:
+        return cached
+    _, segments = _graph(roads)
+    kinds = [segment["kind"] for segment in roads["segments"] if segment["kind"] != "railroad"]
+    shared: dict[Point, collections.Counter[str]] = collections.defaultdict(collections.Counter)
+    for kind, points in zip(kinds, segments, strict=True):
+        for point in set(points):
+            shared[point][kind] += 1
+    picked: list[Booth] = []
+    for point in sorted(v for v, roads_here in shared.items() if roads_here.total() >= 2):
+        if any(math.dist(point, slot) < BOOTH_CLEARANCE for slot in slots):
+            continue
+        if any(math.dist(point, booth.point) < BOOTH_GAP for booth in picked):
+            continue
+        highways = shared[point]["highway"]
+        tier = 3 if highways >= 2 else 2 if highways else 1
+        picked.append(Booth(id=f"booth-{point[0]:.2f}-{point[1]:.2f}", point=point, tier=tier))
+    _booths[checksum] = tuple(picked)
+    return _booths[checksum]
+
+
+def visible(found: tuple[Booth, ...], explored: bytes | bytearray, tiles: int) -> list[Booth]:
+    """Booths on explored tiles: the only ones a vault may see, on the atlas or in a route preview."""
+    return [booth for booth in found if _explored_at(booth.point, explored, tiles)]
+
+
+def on_route(found: list[Booth], route: list[list[float]] | None) -> list[Booth]:
+    """Booths the route passes, in walking order. Routes list every road vertex they walk, booths included."""
+    if not route:
+        return []
+    at = {booth.point: booth for booth in found}
+    order = [at[point] for x, y, *_ in route if (point := (round(x, 4), round(y, 4))) in at]
+    return list(dict.fromkeys(order))
 
 
 def _clear(snapshot: TerrainSnapshot, a: Point, b: Point) -> bool:

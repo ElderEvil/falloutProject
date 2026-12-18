@@ -13036,6 +13036,16 @@ export interface components {
             hours: number;
             /** On Road */
             on_road: boolean;
+            /**
+             * Tollbooths
+             * @default []
+             */
+            tollbooths: string[];
+            /**
+             * Toll
+             * @default 0
+             */
+            toll: number;
         };
         /**
          * SPECIALEnum
@@ -13345,6 +13355,22 @@ export interface components {
             refresh_token: string;
             /** Token Type */
             token_type: string;
+        };
+        /**
+         * TollboothRead
+         * @description A raider tollbooth on a found road: where it stands and the caps its gang asks.
+         */
+        TollboothRead: {
+            /** Id */
+            id: string;
+            /** Coord X */
+            coord_x: number;
+            /** Coord Y */
+            coord_y: number;
+            /** Tier */
+            tier: number;
+            /** Toll */
+            toll: number;
         };
         /**
          * TrainingGoalUpdate
@@ -13834,6 +13860,11 @@ export interface components {
              */
             collectible_sets: components["schemas"]["CollectibleSetProgressRead"][];
             combat_zone?: components["schemas"]["CombatZoneMarkerRead"] | null;
+            /**
+             * Tollbooths
+             * @default []
+             */
+            tollbooths: components["schemas"]["TollboothRead"][];
         };
         /**
          * VaultMarkerRead

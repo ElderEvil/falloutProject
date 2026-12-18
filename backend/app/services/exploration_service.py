@@ -701,7 +701,15 @@ class ExplorationService:
         goal = (location.coord_x, location.coord_y)
         route, distance = await self._plan_leg(db_session, vault_id, snapshot, start, goal)
         points = [[x, y] for x, y, _ in route] if route else [list(start), list(goal)]
-        return RoutePreview(points=points, hours=dispatch_travel_hours(distance), on_road=route is not None)
+        explored, tiles = await discovery.vault_explored(db_session, vault_id)
+        booths = road_routes.on_route(await discovery.visible_tollbooths(db_session, explored, tiles), route)
+        return RoutePreview(
+            points=points,
+            hours=dispatch_travel_hours(distance),
+            on_road=route is not None,
+            tollbooths=[booth.id for booth in booths],
+            toll=sum(game_config.exploration.road_tolls[booth.tier - 1] for booth in booths),
+        )
 
     @staticmethod
     async def _routing_snapshot(db_session: AsyncSession, exploration: Exploration):

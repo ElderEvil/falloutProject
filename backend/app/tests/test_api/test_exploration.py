@@ -536,6 +536,68 @@ async def test_route_preview_takes_a_found_road_and_hides_unknown_places(
 
 
 @pytest.mark.usefixtures("default_world_snapshot")
+async def test_found_tollbooths_show_on_the_map_and_on_a_route_that_passes_them(
+    async_client, superuser_token_headers, async_session, vault, dweller, monkeypatch
+) -> None:
+    from app.core.game_config import game_config
+    from app.services.map import discovery
+    from app.services.world_snapshot_service import world_snapshot_service
+    from app.utils.places import WORLD_SCALE
+    from app.utils.road_routes import BOOTH_CLEARANCE, _explored_at
+    from app.utils.vault_slots import all_slot_coords, slot_coords
+
+    state = await _target_ready(async_session, vault, dweller)
+    location = await crud.world_location.get_registry(async_session, state.location_id)
+    slot = await vault_slot.get_by_vault(async_session, vault.id)
+    origin, target = slot_coords(slot.slot_index), (location.coord_x, location.coord_y)
+    explored, tiles = await discovery.vault_explored(async_session, vault.id)
+    # Two highways meet on the way: the first explored point along it clear of every slot (a tier 3 booth).
+    junction = next(
+        point
+        for f in (i / 20 for i in range(1, 20))
+        if (
+            point := (
+                round(origin[0] + (target[0] - origin[0]) * f, 4),
+                round(origin[1] + (target[1] - origin[1]) * f, 4),
+            )
+        )
+        and min(math.dist(point, s) for s in all_slot_coords()) >= BOOTH_CLEARANCE
+        and _explored_at(point, explored, tiles)
+    )
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [
+            {"id": "in", "kind": "highway", "points": [list(origin), list(junction)]},
+            {"id": "out", "kind": "highway", "points": [list(junction), list(target)]},
+        ],
+    }
+    async_session.add(snapshot)
+    await async_session.commit()
+    url = f"/explorations/route-preview?vault_id={vault.id}&location_id={state.location_id}"
+    booth_id = f"booth-{junction[0]:.2f}-{junction[1]:.2f}"
+
+    dark_preview = (await async_client.get(url, headers=superuser_token_headers)).json()
+    dark_map = (await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)).json()
+    monkeypatch.setattr(game_config.features, "road_tollbooths", True)
+    preview = (await async_client.get(url, headers=superuser_token_headers)).json()
+    atlas = (await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)).json()
+
+    assert (dark_preview["tollbooths"], dark_preview["toll"], dark_map["tollbooths"]) == ([], 0, [])
+    assert preview["on_road"] is True
+    assert (preview["tollbooths"], preview["toll"]) == ([booth_id], game_config.exploration.road_tolls[2])
+    assert atlas["tollbooths"] == [
+        {
+            "id": booth_id,
+            "coord_x": round(junction[0] * WORLD_SCALE, 1),
+            "coord_y": round(junction[1] * WORLD_SCALE, 1),
+            "tier": 3,
+            "toll": game_config.exploration.road_tolls[2],
+        }
+    ]
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
 async def test_route_preview_for_a_redirect_starts_where_the_explorer_stands(
     async_client, superuser_token_headers, async_session, vault, dweller
 ) -> None:

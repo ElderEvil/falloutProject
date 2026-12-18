@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, NotificationPriority, NotificationType
+from app.core.game_config import game_config
 from app.crud.exploration import exploration as exploration_crud
 from app.crud.vault import vault as vault_crud
 from app.crud.vault_slot import vault_slot as vault_slot_crud
@@ -20,15 +21,16 @@ from app.schemas.wasteland_location import DiscoveryRoutePoint, DiscoveryRouteRe
 from app.services.map.world_generation import GENERATOR_VERSION, WorldConfig
 from app.services.notification_service import notification_service
 from app.services.world_snapshot_service import world_snapshot_service
-from app.utils import world_terrain
+from app.utils import road_routes, world_terrain
 from app.utils.places import WORLD_SCALE
 from app.utils.time import utcnow
-from app.utils.vault_slots import slot_coords
+from app.utils.vault_slots import all_slot_coords, slot_coords
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
 
     from app.models.world_location import WorldLocation
+    from app.utils.road_routes import Booth
 
 logger = logging.getLogger(__name__)
 
@@ -255,6 +257,14 @@ async def sweep_reclears(db_session: AsyncSession) -> int:
     await db_session.commit()
     await notification_service.deliver_deferred_notifications(db_session)
     return len(pairs)
+
+
+async def visible_tollbooths(db_session: AsyncSession, explored: bytes | bytearray, tiles: int) -> list[Booth]:
+    """The current world's tollbooths this fog mask has uncovered; none while the feature is dark."""
+    if not game_config.features.road_tollbooths:
+        return []
+    snapshot = await world_snapshot_service.get_or_generate(db_session)
+    return road_routes.visible(road_routes.booths(snapshot.roads, list(all_slot_coords())), explored, tiles)
 
 
 async def grid_tiles(db_session: AsyncSession) -> int:

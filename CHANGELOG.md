@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.144.0 (2026-12-18)
+
+### Features
+
+* **map:** unified Material Design place icons and a calmer place modal ([#1954](https://github.com/ElderEvil/falloutProject/issues/1954)) 7441fd3
+
 ## 3.143.0 (2026-12-18)
 
 ### Features

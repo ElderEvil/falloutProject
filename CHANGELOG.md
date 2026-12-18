@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.140.1 (2026-12-18)
+
+### Bug Fixes
+
+* **rewards:** stimpak grants report ITEM_COLLECTED again ([#1948](https://github.com/ElderEvil/falloutProject/issues/1948)) df4f1d0
+
 ## 3.140.0 (2026-12-18)
 
 ### Features

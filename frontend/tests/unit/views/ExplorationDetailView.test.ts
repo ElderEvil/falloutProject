@@ -246,6 +246,24 @@ describe('ExplorationDetailView', () => {
       wrapper.unmount()
     })
 
+    it('re-reads the run and the caps when an answer fails, so a stale stop does not linger', async () => {
+      exploration = { ...makeExploration(), pending_toll: pendingToll } as never
+      explorationStore.activeExplorations['expl-1'] = exploration as never
+      vi.spyOn(explorationStore, 'answerTollbooth').mockRejectedValue(new Error('409'))
+      await mountView()
+      const details = vi.mocked(explorationStore.fetchExplorationDetails)
+      details.mockClear()
+      vi.mocked(vaultStore.refreshVault).mockClear()
+
+      const fight = wrapper.findAll('button').find((b) => b.text().includes('Fight'))!
+      await fight.trigger('click')
+      await flushPromises()
+
+      expect(details).toHaveBeenCalledWith('expl-1')
+      expect(vaultStore.refreshVault).toHaveBeenCalledWith('test-vault')
+      wrapper.unmount()
+    })
+
     it('shows no tollbooth for an explorer on the move', async () => {
       await mountView()
 

@@ -892,7 +892,8 @@ function onGroundClick(event: MouseEvent) {
           @click="onCombatZoneClick"
         />
 
-        <!-- Raider tollbooths on found roads: information only, a routed explorer meets them on its way -->
+        <!-- Raider tollbooths on found roads: a routed explorer meets them on its way. Hover, focus or a
+             click shows the toll; there is nothing to open. -->
         <MapMarker
           v-for="booth in tollbooths"
           :key="booth.id"
@@ -900,12 +901,13 @@ function onGroundClick(event: MouseEvent) {
           :body-scale="PLACE_MARKER_BODY_SCALE"
           :x="booth.coord_x"
           :y="booth.coord_y"
-          name="Raider tollbooth"
+          :name="`Tollbooth: ${booth.toll} caps`"
           type="tollbooth"
           icon="mdi:boom-gate"
           label="Raider tollbooth"
           :status="`${booth.toll} caps to pass`"
-          :interactive="false"
+          :selected="selectedMarkerId === booth.id"
+          @click="selectedMarkerId = booth.id"
         />
 
         <!-- Expedition site markers (fixed coordinates, already viewBox-scaled) -->

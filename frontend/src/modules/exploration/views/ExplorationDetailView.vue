@@ -163,7 +163,9 @@ const handleTollAnswer = async (choice: TollChoice) => {
     await explorationStore.answerTollbooth(vaultId.value, exploration.value.id, toll.id, choice)
     if (choice === 'pay') await vaultStore.refreshVault(vaultId.value)
   } catch {
-    // handleStoreError already told the player; the panel stays for another answer.
+    // handleStoreError already told the player. The stop may be gone (the tick detoured) or the vault short:
+    // re-read both so the panel shows what is true now instead of offering the same failing answer.
+    await Promise.allSettled([refreshExploration(), vaultStore.refreshVault(vaultId.value)])
   } finally {
     answeringToll.value = false
   }

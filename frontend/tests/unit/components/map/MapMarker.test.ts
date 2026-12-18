@@ -359,6 +359,21 @@ describe('MapMarker zoom compensation', () => {
     expect(wrapper.attributes('aria-label')).toContain('Cooldown')
   })
 
+  it('marks a raidable vault with a small crossed-swords badge, not a swords icon', () => {
+    const wrapper = mountMarker({
+      name: 'Vault 88',
+      type: 'vault',
+      icon: 'mdi:home-city',
+      raidable: true,
+    })
+
+    expect(wrapper.find('.marker-raid-badge').exists()).toBe(true)
+    expect(wrapper.attributes('aria-label')).toContain('Raidable')
+    expect(
+      mountMarker({ type: 'vault', icon: 'mdi:home-city' }).find('.marker-raid-badge').exists()
+    ).toBe(false)
+  })
+
   it('scales around its coordinate without shifting the location', () => {
     const wrapper = mountMarker({ x: 20, y: 30, name: 'Depot', type: 'visited', scale: 0.5 })
     expect(wrapper.find('g.map-marker').attributes('transform')).toBe(

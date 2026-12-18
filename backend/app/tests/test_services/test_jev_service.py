@@ -6,7 +6,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 from pydantic_ai import BoolCriteria
 
-from app.schemas.jev import JevDecision
+from app.schemas.jev import FieldRoute, JevDecision
 from app.services.jev_service import is_configured, jev_service
 from app.utils.exceptions import FeatureDisabledException
 
@@ -28,10 +28,17 @@ def _fake_agent(result: object) -> MagicMock:
     return agent
 
 
-def _run_result(output: BaseModel, confidence: dict[str, float], model_name: str) -> MagicMock:
+def _run_result(
+    output: BaseModel,
+    confidence: dict[str, float],
+    model_name: str,
+    probabilities: object | None = None,
+) -> MagicMock:
     result = MagicMock()
     result.output = output
     result.response.provider_details = {"confidence": confidence}
+    if probabilities is not None:
+        result.response.provider_details["probabilities"] = probabilities
     result.response.model_name = model_name
     return result
 
@@ -54,6 +61,63 @@ async def test_decide_missing_confidence_field_reads_zero(monkeypatch: pytest.Mo
     with patch.object(jev_service, "_build_agent", return_value=_fake_agent(result)):
         decision = await jev_service.decide("all good", Triage)
     assert decision.confidence_for("continue_run") == 0.0
+
+
+async def test_decide_carries_pick_one_probabilities(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.services.jev_service.is_configured", lambda: True)
+    probabilities = {"risk": {"low": 0.05, "medium": 0.2, "high": 0.75}}
+    result = _run_result(Triage(continue_run=True, risk="high"), {"risk": 0.9}, "jev-1.13.0", probabilities)
+    with patch.object(jev_service, "_build_agent", return_value=_fake_agent(result)):
+        decision = await jev_service.decide("state", Triage)
+    assert decision.probabilities == probabilities
+
+
+async def test_decide_drops_malformed_probabilities(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.services.jev_service.is_configured", lambda: True)
+    for malformed in ("not-a-dict", ["x"], {"risk": "bad"}, {"risk": {"high": "0.9"}}, {"risk": {}}):
+        result = _run_result(Triage(continue_run=True, risk="high"), {}, "jev-1.13.0", malformed)
+        with patch.object(jev_service, "_build_agent", return_value=_fake_agent(result)):
+            decision = await jev_service.decide("state", Triage)
+        assert decision.probabilities == {}
+
+
+def _route_decision(
+    probabilities: dict[str, dict[str, float]], *, pick: Literal["low", "medium", "high"] = "high"
+) -> JevDecision[Triage]:
+    return JevDecision(
+        output=Triage(continue_run=True, risk=pick),
+        confidence={},
+        probabilities=probabilities,
+        model_name="jev-1.13.0",
+    )
+
+
+def test_route_confident_at_threshold_has_no_offers() -> None:
+    decision = _route_decision({"risk": {"low": 0.2, "medium": 0.0, "high": 0.8}})
+    route = decision.route("risk", threshold=0.8, minimum=0.1)
+    assert route == FieldRoute(pick="high", probability=0.8, confident=True, offered=[])
+
+
+def test_route_unsure_lists_options_above_minimum_sorted_descending() -> None:
+    decision = _route_decision({"risk": {"low": 0.15, "medium": 0.4, "high": 0.45}})
+    route = decision.route("risk", threshold=0.8, minimum=0.2)
+    assert route.confident is False
+    assert route.pick == "high"
+    assert route.probability == 0.45
+    assert route.offered == ["high", "medium"]
+
+
+def test_route_uses_output_pick_when_reported_and_falls_back_to_argmax() -> None:
+    decision = _route_decision({"risk": {"low": 0.1, "medium": 0.55, "high": 0.35}}, pick="medium")
+    assert decision.route("risk", threshold=0.8, minimum=0.1).pick == "medium"
+    unmatched = _route_decision({"risk": {"medium": 0.6, "high": 0.35}}, pick="low")
+    assert unmatched.route("risk", threshold=0.8, minimum=0.1).pick == "medium"
+
+
+def test_route_missing_or_empty_probabilities_is_unsure_with_nothing_offered() -> None:
+    expected = FieldRoute(pick=None, probability=0.0, confident=False, offered=[])
+    for decision in (_route_decision({}), _route_decision({"risk": {}})):
+        assert decision.route("risk", threshold=0.8, minimum=0.1) == expected
 
 
 async def test_decide_raises_when_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:

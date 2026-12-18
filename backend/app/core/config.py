@@ -150,6 +150,10 @@ class Settings(BaseSettings):
     # : Minimum confidence to block system abuse: admin/developer access, credentials, API keys, or another
     #   player's/vault's data. Wording is not screened at all, so nothing here needs to be low.
     JEV_GUARDRAIL_ABUSE_CONFIDENCE: float = 0.85
+    # : Minimum probability of the top option for incident triage to recommend it outright.
+    JEV_TRIAGE_CONFIDENCE: float = 0.8
+    # : Minimum option probability to list as a likely response when triage is unsure.
+    JEV_TRIAGE_OFFER_MIN_PROBABILITY: float = 0.1
     # : Hard deadline for one Jev decision, including any provider retries.
     JEV_TIMEOUT_SECONDS: float = 2.0
 

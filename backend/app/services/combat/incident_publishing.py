@@ -10,6 +10,7 @@ from app.core.websocket_manager import manager as connection_manager
 from app.models.incident import Incident, get_incident_definition
 from app.models.incident_event import IncidentEvent
 from app.schemas.incident_sse import IncidentSseEvent
+from app.services import incident_triage_service
 from app.services.notification_service import notification_service
 from app.utils.time import utcnow
 
@@ -94,26 +95,49 @@ async def publish_sse(
 
 async def notify_spawn(db_session, incident: Incident, room_name: str, incident_name: str, difficulty: int) -> None:
     """Best-effort: tell the owner a new incident needs a response."""
-    await notification_service.notify_owner(
-        db_session,
-        incident.vault_id,
-        context=f"combat_started incident={incident.id} vault={incident.vault_id}",
-        sender=lambda user_id: notification_service.create_and_send(
+
+    async def sender(user_id):
+        message = f"{incident_name} in {room_name}! Send dwellers to defend."
+        meta_data = {
+            "incident_id": str(incident.id),
+            "room_id": str(incident.room_id),
+            "room_name": room_name,
+            "incident_type": incident.type.value,
+            "difficulty": difficulty,
+        }
+        try:
+            advice = await incident_triage_service.advise(db_session, incident, room_name, user_id=user_id)
+        except Exception:
+            logger.exception("Incident triage advice failed for incident=%s", incident.id)
+            advice = None
+        if advice is not None:
+            meta_data["triage"] = {
+                "status": advice.status,
+                "recommended": advice.pick if advice.status == "confident" else None,
+                "offered": list(advice.offered),
+                "probability": round(advice.probability, 3),
+                "model": advice.model,
+            }
+            if advice.status == "confident":
+                message += f" Suggested response: {advice.pick}."
+            elif advice.offered:
+                message += f" Likely responses: {', '.join(advice.offered)}."
+        return await notification_service.create_and_send(
             db_session,
             user_id=user_id,
             vault_id=incident.vault_id,
             notification_type=NotificationType.COMBAT_STARTED,
             priority=NotificationPriority.HIGH,
             title=f"Incident: {incident_name}",
-            message=f"{incident_name} in {room_name}! Send dwellers to defend.",
-            meta_data={
-                "incident_id": str(incident.id),
-                "room_id": str(incident.room_id),
-                "room_name": room_name,
-                "incident_type": incident.type.value,
-                "difficulty": difficulty,
-            },
-        ),
+            message=message,
+            meta_data=meta_data,
+        )
+
+    await notification_service.notify_owner(
+        db_session,
+        incident.vault_id,
+        context=f"combat_started incident={incident.id} vault={incident.vault_id}",
+        sender=sender,
     )
 
 

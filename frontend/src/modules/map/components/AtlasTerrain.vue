@@ -14,6 +14,25 @@ import type { TerrainType } from '../models/terrain'
 const store = useMapStore()
 const imageUrl = ref('')
 
+// Illustrated plates, painted from a world's biome guide and checked against it by
+// scripts/world_plate.py, ship as plate-<snapshot checksum>.webp. A plate only ever
+// stands for the exact world it was checked against; any other world, or a plate that
+// fails to load, gets the procedural terrain below.
+const PLATES: Record<string, string> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('@/assets/map/plate-*.webp', {
+      eager: true,
+      query: '?url',
+      import: 'default',
+    })
+  ).map(([path, url]) => [path.slice(path.lastIndexOf('plate-') + 6, -5), url])
+)
+const plateFailed = ref(false)
+const plateUrl = computed(() => {
+  const checksum = store.worldSnapshot?.snapshot_checksum
+  return checksum && !plateFailed.value ? PLATES[checksum] : undefined
+})
+
 // Backend-owned terrain: renders the persisted snapshot verbatim. No local
 // generation, no fallback geography — a missing snapshot renders nothing rather
 // than a second, divergent world. AtlasRoads renders the same snapshot's optional
@@ -47,7 +66,7 @@ function resolveTerrainColors(): Record<TerrainType, string> {
 
 function renderTerrain(): void {
   const snapshot = store.worldSnapshot
-  if (snapshot === null) {
+  if (snapshot === null || plateUrl.value) {
     imageUrl.value = ''
     return
   }
@@ -98,11 +117,11 @@ function renderTerrain(): void {
   imageUrl.value = canvas.toDataURL()
 }
 
-watch(() => store.worldSnapshot, renderTerrain, { immediate: true })
+watch([() => store.worldSnapshot, plateUrl], renderTerrain, { immediate: true })
 
-/** World v2's rivers: fordable, so drawn over the land rather than painted as water cells. */
+/** World v2's rivers: fordable, so drawn over the land rather than painted as water cells. A plate paints its own. */
 const rivers = computed(() =>
-  (store.worldSnapshot?.rivers ?? []).map((line) =>
+  (plateUrl.value ? [] : (store.worldSnapshot?.rivers ?? [])).map((line) =>
     smoothLine(line as [number, number][])
       .map(([x, y]) => `${registryToWire(x)},${registryToWire(y)}`)
       .join(' ')
@@ -116,7 +135,18 @@ onBeforeUnmount(() => {
 <template>
   <g class="atlas-terrain" aria-hidden="true">
     <image
-      v-if="imageUrl"
+      v-if="plateUrl"
+      :href="plateUrl"
+      x="0"
+      y="0"
+      :width="MAP_UNITS"
+      :height="MAP_UNITS"
+      preserveAspectRatio="none"
+      class="atlas-image atlas-plate"
+      @error="plateFailed = true"
+    />
+    <image
+      v-else-if="imageUrl"
       :href="imageUrl"
       x="0"
       y="0"

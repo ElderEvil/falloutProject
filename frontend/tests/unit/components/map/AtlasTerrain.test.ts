@@ -25,7 +25,9 @@ describe('AtlasTerrain', () => {
       putImageData: vi.fn(),
     }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as any)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,x')
+    return vi
+      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockReturnValue('data:image/png;base64,x')
   }
 
   function snapshot(terrain: string[]) {
@@ -80,6 +82,47 @@ describe('AtlasTerrain', () => {
     await flushPromises()
 
     expect(wrapper.find('polyline').attributes('points')).toBe('16,32 20,40')
+  })
+
+  describe('illustrated plate', () => {
+    // The shipped plate is keyed by the live world's checksum (scripts/world_plate.py).
+    const LIVE_WORLD = 'bb7fc58a79da88423878a35a06520e19'
+    const liveSnapshot = () => ({
+      ...snapshot(new Array(16).fill('wasteland')),
+      snapshot_checksum: LIVE_WORLD,
+    })
+
+    it('draws the plate checked against this world instead of the procedural terrain', async () => {
+      useMapStore().worldSnapshot = liveSnapshot()
+      const rasterised = stubCanvas()
+
+      const wrapper = mount(AtlasTerrain)
+      await flushPromises()
+
+      const images = wrapper.findAll('image')
+      expect(images).toHaveLength(1)
+      expect(images[0]!.classes()).toContain('atlas-plate')
+      expect(images[0]!.attributes('href')).toContain(`plate-${LIVE_WORLD}`)
+      expect(rasterised).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the procedural terrain for another world or a plate that fails to load', async () => {
+      const store = useMapStore()
+      store.worldSnapshot = snapshot(new Array(16).fill('wasteland'))
+      stubCanvas()
+      const other = mount(AtlasTerrain)
+      await flushPromises()
+      expect(other.find('.atlas-plate').exists()).toBe(false)
+      expect(other.find('image').attributes('href')).toBe('data:image/png;base64,x')
+
+      store.worldSnapshot = liveSnapshot()
+      const broken = mount(AtlasTerrain)
+      await flushPromises()
+      await broken.find('.atlas-plate').trigger('error')
+      await flushPromises()
+      expect(broken.find('.atlas-plate').exists()).toBe(false)
+      expect(broken.find('image').attributes('href')).toBe('data:image/png;base64,x')
+    })
   })
 
   it('renders no terrain without a snapshot', async () => {

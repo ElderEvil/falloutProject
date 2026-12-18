@@ -8,9 +8,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-added-large-files
-        # Curated audio assets are legitimately large; the guard is for
-        # accidental blobs elsewhere in the repo.
-        exclude: ^frontend/public/audio/.*\.(mp3|wav)$
+        # Curated audio and checked map plates (scripts/world_plate.py) are
+        # legitimately large; the guard is for accidental blobs elsewhere.
+        exclude: ^frontend/(public/audio/.*\.(mp3|wav)|src/assets/map/plate-[0-9a-f]+\.webp)$
       - id: check-json
       - id: check-toml
       - id: check-yaml

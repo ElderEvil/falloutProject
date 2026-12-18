@@ -42,4 +42,4 @@ For a known `wasteland_site`, normalize the canonical name with Unicode NFKC, lo
 3. **mill** → `rotor`
 4. **camp** → `tent`
 
-“Camp Bridge” selects `span`. “Campbell” does not match **camp**. Without a match, join the tokens with single spaces and take `(creatureSeed(name) >>> 0) % 3`. The fixed order is 0 → `cairn`, 1 → `slab`, 2 → `rubble`. Use the pennant when no usable name is available. Keep the original label, purpose, loot and risk. Never expose name-derived art on an undiscovered hint.
+“Camp Bridge” selects `span`. “Campbell” does not match **camp**. Without a match, join the tokens with single spaces and take the 32-bit FNV-1a hash of that string (offset basis `0x811c9dc5`, prime `0x01000193`, as unsigned) modulo 3. The fixed order is 0 → `cairn`, 1 → `slab`, 2 → `rubble`. Use the pennant when no usable name is available. Keep the original label, purpose, loot and risk. Never expose name-derived art on an undiscovered hint.

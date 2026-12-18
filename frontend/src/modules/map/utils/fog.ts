@@ -19,3 +19,17 @@ export function isExploredTile(
   if (x < 0 || x >= tiles || y < 0 || y >= tiles) return false
   return mask[y * tiles + x] === 1
 }
+
+/**
+ * The fog mask padded by one cell on every side, row-major over (tiles + 2)²: each padding cell repeats its
+ * nearest edge cell, so the blur fades at the map's border instead of into it. Inner cells are the mask itself,
+ * so explored ground never gains fog.
+ */
+export function paddedFog(explored: ArrayLike<number>, tiles: number): boolean[] {
+  const size = tiles + 2
+  const clamp = (v: number) => Math.min(tiles - 1, Math.max(0, v - 1))
+  return Array.from(
+    { length: size * size },
+    (_, i) => explored[clamp(Math.floor(i / size)) * tiles + clamp(i % size)] !== 1
+  )
+}

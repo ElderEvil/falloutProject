@@ -34,6 +34,7 @@ const MapMarkerStub = {
     is_unlocked: null,
     icon: null,
     artSrc: { default: null },
+    glyphSrc: { default: null },
     label: null,
     cleared: null,
     exploring: null,
@@ -91,6 +92,12 @@ const defaultStubs = {
 }
 
 const TILES = ATLAS_TILES * ATLAS_TILES
+
+// Pictograms bake their accent into a data URL from resolved tokens (cached per token), so set them first.
+for (const family of ['civil', 'industry', 'threat', 'knowledge', 'spectacle']) {
+  document.documentElement.style.setProperty(`--color-family-${family}`, '#cc3311')
+}
+document.documentElement.style.setProperty('--color-terminal-green', '#00ff00')
 
 /** A served fog mask that explores a square of tiles around each wire point, fog elsewhere. */
 function exploredAround(...points: [number, number][]): string {
@@ -355,6 +362,21 @@ describe('WorldMap', () => {
       const marker = markerEls(wrapper)[0]
       expect(marker.props('icon')).toBe('mdi:gas-station')
       expect(marker.props('artSrc')).toBeNull()
+    })
+
+    it('tints printed pictograms by family only while map colours are on', async () => {
+      const [location] = createLocations(1)
+      const grouped = { ...location, type: 'visited' as const, group_key: 'gas_station' }
+      const accent = async (groupColors: boolean) => {
+        const wrapper = mountMap({ locations: [grouped], groupColors })
+        await zoomPastDeclutterThreshold(wrapper)
+        return decodeURIComponent(markerEls(wrapper)[0].props('glyphSrc') as string)
+      }
+
+      expect(await accent(true)).toContain('#cc3311')
+      const plain = await accent(false)
+      expect(plain).not.toContain('#cc3311')
+      expect(plain).toContain('#00ff00')
     })
 
     it('falls back to the neutral place glyph without an archetype', async () => {

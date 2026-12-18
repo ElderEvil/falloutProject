@@ -93,6 +93,11 @@ const props = withDefaults(defineProps<Props>(), {
   matchingLocationIds: null,
 })
 
+/** A pictogram's accent: its family colour while map colours are on, else the terminal green of plain markers. */
+function pictogramAccent(familyColor: string | undefined): string {
+  return (props.groupColors && familyColor) || 'var(--color-terminal-green)'
+}
+
 const emit = defineEmits<{
   (e: 'marker-click', payload: MarkerClickPayload): void
   (e: 'update:selectedMarkerId', value: string | null): void
@@ -798,7 +803,7 @@ function onGroundClick(event: MouseEvent) {
           :glyph-src="
             placeGlyphSrc(
               placeGlyphKey(loc.type, loc.group_key, loc.name),
-              groupColor(loc.group_key ?? 'wasteland_site') ?? 'currentColor'
+              pictogramAccent(groupColor(loc.group_key ?? 'wasteland_site'))
             )
           "
           :archetype="locationGroup(loc)?.label"
@@ -911,7 +916,7 @@ function onGroundClick(event: MouseEvent) {
           :name="`Tollbooth: ${booth.toll} caps`"
           type="tollbooth"
           icon="mdi:boom-gate"
-          :glyph-src="placeGlyphSrc('gate', 'var(--color-family-threat)')"
+          :glyph-src="placeGlyphSrc('gate', pictogramAccent('var(--color-family-threat)'))"
           label="Raider tollbooth"
           :status="`${booth.toll} caps to pass`"
           :selected="selectedMarkerId === booth.id"

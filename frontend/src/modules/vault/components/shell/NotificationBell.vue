@@ -193,6 +193,16 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
       run: () => handleNotificationClick(newNotif),
     })
   }
+  if (
+    notificationData.notification_type === 'exploration_update' &&
+    notificationData.meta_data?.event === 'tollbooth'
+  ) {
+    // The explorer waits at the booth until answered: the alert opens the answer, not just the bell.
+    toast.warning(notificationData.message, 15_000, {
+      label: 'Answer',
+      run: () => handleNotificationClick(newNotif),
+    })
+  }
   // A hazard team join surfaces beyond the bell (progression red line).
   if (
     ['storage_item_degraded', 'storage_item_upgraded'].includes(notificationData.notification_type)

@@ -1663,6 +1663,29 @@ describe('WorldMap', () => {
       expect(order).toEqual(['routes', 'fog'])
     })
 
+    it('marks found tollbooths with their toll, shown when a booth is pointed at or picked', async () => {
+      const wrapper = mountMap({
+        tollbooths: [{ id: 'booth-a', coord_x: 30, coord_y: 40, tier: 3, toll: 20 }],
+      })
+
+      const booth = () => markerEls(wrapper).find((m) => m.props('type') === 'tollbooth')!
+      expect(booth().props()).toMatchObject({
+        x: 30,
+        y: 40,
+        name: 'Tollbooth: 20 caps',
+        icon: 'mdi:boom-gate',
+        status: '20 caps to pass',
+        selected: false,
+      })
+      booth().vm.$emit('click')
+      await nextTick()
+      // Picking a booth only selects it (its label shows); there is nothing to open, so no marker-click goes out.
+      expect(wrapper.emitted('update:selectedMarkerId')).toEqual([['booth-a']])
+      expect(wrapper.emitted('marker-click')).toBeUndefined()
+      await wrapper.setProps({ selectedMarkerId: 'booth-a' })
+      expect(booth().props('selected')).toBe(true)
+    })
+
     it('draws roads above terrain and below fog and markers', async () => {
       useMapStore().worldSnapshot = {
         world_id: 'atlas',

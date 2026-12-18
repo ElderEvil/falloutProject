@@ -929,6 +929,7 @@ const hasNoData = computed(
               :discovery-routes="mapStore.discoveryRoutes"
               :expedition-sites="mapStore.expeditionSites"
               :combat-zone="mapStore.combatZone"
+              :tollbooths="mapStore.tollbooths"
               :explorer-tracks="explorerTracks"
               :preview-route="previewRoutePoints ?? null"
               :group-colors="groupColors"

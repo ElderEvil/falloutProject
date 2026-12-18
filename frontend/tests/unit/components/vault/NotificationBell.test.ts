@@ -387,6 +387,22 @@ describe('NotificationBell SSE watcher null-safety', () => {
     report?.action?.run()
     expect(mockPush).toHaveBeenCalledWith('/vault/vault-1/exploration/exp-1?siteId=red_rocket')
   })
+  it('lets the tollbooth toast open the stopped explorer to answer it', async () => {
+    await deliver(
+      notification({
+        notification_type: 'exploration_update',
+        vault_id: 'vault-1',
+        message: 'Lucy is stopped at a raider tollbooth: 20 caps to pass.',
+        meta_data: { event: 'tollbooth', exploration_id: 'exp-1', booth_id: 'booth-a', toll: 20 },
+      })
+    )
+    const report = useToast().toasts.value.find((toast) => toast.message.includes('tollbooth'))
+    expect(report?.variant).toBe('warning')
+    expect(report?.action?.label).toBe('Answer')
+
+    report?.action?.run()
+    expect(mockPush).toHaveBeenCalledWith('/vault/vault-1/exploration/exp-1')
+  })
   it.each([
     ['objective_completed', 'objectiveReady'],
     ['level_up', 'levelUp'],

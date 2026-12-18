@@ -7,6 +7,7 @@ export const EXPLORATION_EVENT_TYPES = [
   'item_use',
   'equip',
   'site',
+  'tollbooth',
 ] as const
 
 export type ExplorationEventType = (typeof EXPLORATION_EVENT_TYPES)[number]
@@ -22,6 +23,7 @@ export const EVENT_ICON_MAP: EventMap = {
   item_use: 'mdi:medical-bag',
   equip: 'mdi:sword-cross',
   site: 'mdi:radio-tower',
+  tollbooth: 'mdi:boom-gate',
   default: 'mdi:circle-medium',
 }
 
@@ -34,6 +36,7 @@ export const EVENT_COLOR_MAP: EventMap = {
   item_use: 'var(--color-rarity-rare)',
   equip: 'var(--color-warning)',
   site: 'var(--color-theme-accent)',
+  tollbooth: 'var(--color-warning)',
   default: 'var(--color-theme-primary)',
 }
 

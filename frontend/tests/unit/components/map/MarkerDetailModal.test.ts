@@ -494,6 +494,19 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.text()).not.toContain('to get there')
     })
 
+    it('warns of the found tollbooths a dispatch would pass and what they ask', async () => {
+      const wrapper = mountActionable({
+        travel: { hours: 3, on_road: true, tollbooths: ['booth-a'], toll: 20 },
+      })
+      expect(wrapper.text()).toContain('A raider tollbooth on the way: 20 caps')
+      await wrapper.setProps({
+        travel: { hours: 3, on_road: true, tollbooths: ['booth-a', 'booth-b'], toll: 25 },
+      })
+      expect(wrapper.text()).toContain('2 raider tollbooths on the way: 25 caps')
+      await wrapper.setProps({ travel: { hours: 3, on_road: true, tollbooths: [], toll: 0 } })
+      expect(wrapper.text()).not.toContain('tollbooth')
+    })
+
     it('renders the party slots, dweller list and supply sliders when actionable', () => {
       const wrapper = mountActionable()
       expect(wrapper.text()).toContain('SEND TEAM')

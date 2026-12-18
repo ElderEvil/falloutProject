@@ -93,4 +93,12 @@ describe('ExplorationStatusBadges', () => {
     expect(wrapper.text()).toContain('AT RISK')
     expect(wrapper.find('[aria-label="Dweller at risk"]').exists()).toBe(true)
   })
+
+  it('flags a run stopped at a tollbooth so the list leads to the answer', () => {
+    atClock('2026-01-01T01:00:00Z')
+    const toll = { id: 'booth-a', x: 1, y: 2, tier: 2, toll: 10, deadline: '2026-01-01T01:30:00Z' }
+
+    expect(mountBadges({ pending_toll: toll }).text()).toContain('TOLLBOOTH')
+    expect(mountBadges().text()).not.toContain('TOLLBOOTH')
+  })
 })

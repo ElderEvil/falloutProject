@@ -9714,6 +9714,7 @@ export interface components {
             pos_y?: number | null;
             /** Route */
             route?: number[][] | null;
+            pending_toll?: components["schemas"]["PendingTollRead"] | null;
         };
         /**
          * ExplorationRedirectRequest

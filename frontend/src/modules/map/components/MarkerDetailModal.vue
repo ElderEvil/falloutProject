@@ -40,7 +40,7 @@ interface Props {
   /** Explorers out on a free roam, who can be turned toward this point (issue 1840). */
   roamers?: { explorationId: string; name: string }[]
   /** How long a dispatch from the vault takes, and whether it follows a road; null while unknown. */
-  travel?: { hours: number; on_road: boolean } | null
+  travel?: { hours: number; on_road: boolean; tollbooths?: string[]; toll?: number } | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -686,6 +686,18 @@ function dwellerDisplayName(first: string, last: string | null) {
           <p v-if="travel" class="flex items-center gap-1.5 text-xs text-theme-primary/65">
             <Icon :icon="travel.on_road ? 'mdi:road-variant' : 'mdi:walk'" class="h-3.5 w-3.5" />
             {{ travel.hours }} h to get there{{ travel.on_road ? ', by road' : '' }}
+          </p>
+          <p
+            v-if="travel?.tollbooths?.length"
+            class="flex items-center gap-1.5 text-xs text-warning"
+          >
+            <Icon icon="mdi:boom-gate" class="h-3.5 w-3.5" />
+            {{
+              travel.tollbooths.length === 1
+                ? 'A raider tollbooth'
+                : `${travel.tollbooths.length} raider tollbooths`
+            }}
+            on the way: {{ travel.toll }} caps, or fight or go around
           </p>
           <PartySlots
             :selected-dwellers="selectedDwellers"

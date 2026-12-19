@@ -48,9 +48,11 @@ def _in_town_now() -> datetime:
     return period_start + timedelta(hours=hours - CONFIG.stay_hours - 1, minutes=30)
 
 
-def _pin_gear_merchant(monkeypatch: pytest.MonkeyPatch) -> None:
+def _pin_gear_merchant(monkeypatch: pytest.MonkeyPatch, specialty: str | None = None) -> None:
     """Hold the circuit on a merchant with a shelf: which trader the period lands on is the clock's."""
-    merchant = next(entry for entry in merchants() if entry.specialty != "chems")
+    merchant = next(
+        entry for entry in merchants() if entry.specialty != "chems" and specialty in (None, entry.specialty)
+    )
     original = visit_service._window
 
     def pinned(vault_id: UUID, period_index: int) -> tuple[object, datetime, datetime]:
@@ -372,7 +374,9 @@ async def test_a_merchant_week_discounts_the_shelf_and_counts_purchases(
 ) -> None:
     monkeypatch.setattr(game_config.features, "world_events", True)
     monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
-    _pin_gear_merchant(monkeypatch)
+    # Weapons: every price clears the discount; some 1-2 cap junk rounds back to the same price, so a
+    # junk shelf drawn from the random vault id made this test fail about one run in thirty.
+    _pin_gear_merchant(monkeypatch, "weapon")
     week = load_world_weeks()["MERCHANT_WEEK"]
     schedule = visit_service.schedule_for(caravan_vault.id, _in_town_now())
     event = _week_row(week, schedule.arrival - timedelta(minutes=1))

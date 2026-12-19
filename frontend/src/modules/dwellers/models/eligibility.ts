@@ -2,6 +2,7 @@ import {
   ADULT_AGE_GROUPS,
   UNAVAILABLE_STATUSES,
   isMature,
+  passesAsHuman,
   type DwellerShort,
   type SpecialKey,
 } from './dweller'
@@ -23,6 +24,16 @@ export type RosterFeature =
   | 'room-move'
   | 'overseer'
   | 'departure'
+  /** Barbershop worker: mature and not dead — away statuses are allowed. */
+  | 'barbershop-barber'
+  /** Barbershop customer: as the barber, and must pass as human. */
+  | 'barbershop-client'
+  /** Raid party roster, matching `canDepartToWasteland`. */
+  | 'raid-party'
+  /** Combat zone contender: mature, idle or working. */
+  | 'combat-zone'
+  /** Chat exploration command: the card and toast gate only on maturity. */
+  | 'chat-command'
 
 export interface RosterContext {
   feature: RosterFeature
@@ -74,13 +85,21 @@ const FULL_REASONS: Record<RosterFeature, string> = {
   'room-move': 'Room is full',
   overseer: 'The chair is taken',
   departure: 'No free slot',
+  'barbershop-barber': 'Barber chair is taken',
+  'barbershop-client': 'No free slot',
+  'raid-party': 'Party is full',
+  'combat-zone': 'No free slot',
+  'chat-command': 'No free slot',
 }
 
 const name = (dweller: DwellerShort) =>
   `${dweller.first_name} ${dweller.last_name}`.trim().toLowerCase()
 
 /** The fields a rule actually reads, so a full `Dweller` can be tested without a cast. */
-export type RosterSubject = Pick<DwellerShort, 'status' | 'age_group' | 'health' | 'room_id'>
+export type RosterSubject = Pick<
+  DwellerShort,
+  'status' | 'age_group' | 'health' | 'room_id' | 'visual_attributes'
+>
 
 function awayReason(dweller: RosterSubject): string | null {
   if (dweller.status === 'dead') return 'Dead'
@@ -128,6 +147,30 @@ export function exclusionReason(dweller: RosterSubject, feature: RosterFeature):
       if (away) return away
       return dweller.health > 0 ? null : 'Too badly hurt to travel'
     }
+
+    case 'barbershop-barber':
+      if (dweller.status === 'dead') return 'Dead'
+      return isMature(dweller) ? null : 'Only adults can be a barber'
+
+    case 'barbershop-client':
+      if (dweller.status === 'dead') return 'Dead'
+      if (!isMature(dweller)) return 'Only adults can be a customer'
+      return passesAsHuman(dweller) ? null : 'Only humans can be a customer'
+
+    case 'raid-party':
+      if (!ADULT_AGE_GROUPS.has(dweller.age_group)) return 'Children cannot leave the vault'
+      if (UNAVAILABLE_STATUSES.has(dweller.status)) {
+        return AWAY_REASONS[dweller.status] ?? 'Away from the vault'
+      }
+      return dweller.health > 0 ? null : 'Too badly hurt to travel'
+
+    case 'combat-zone':
+      if (away) return away
+      if (!isMature(dweller)) return 'Only adults can fight'
+      return dweller.status === 'idle' || dweller.status === 'working' ? null : 'Not ready to fight'
+
+    case 'chat-command':
+      return isMature(dweller) ? null : 'Too young for the wasteland'
   }
 }
 

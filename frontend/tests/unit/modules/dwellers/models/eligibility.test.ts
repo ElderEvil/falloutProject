@@ -289,4 +289,107 @@ describe('eligibleDwellers', () => {
       expect(blocked[0]!.reason).toBe('On a raid')
     })
   })
+
+  describe('barbershop', () => {
+    const human = { race: 'human' }
+    const ghoul = { race: 'ghoul' }
+    const synth = (state: string) => ({ race: 'synth', state_of_being: state })
+
+    it('offers adults, elders and non-humans to the barber chair but not the dead or the young', () => {
+      const roster = [
+        dweller({ id: '1', first_name: 'Adult' }),
+        dweller({ id: '2', first_name: 'Elder', age_group: 'elder' }),
+        dweller({ id: '3', first_name: 'Ghoul', visual_attributes: ghoul }),
+        dweller({ id: '4', first_name: 'Away', status: 'questing' }),
+        dweller({ id: '5', first_name: 'Dead', status: 'dead' }),
+        dweller({ id: '6', first_name: 'Child', age_group: 'child' }),
+      ]
+
+      const { candidates, blocked } = eligibleDwellers(roster, { feature: 'barbershop-barber' })
+
+      expect(candidates.map((d) => d.id)).toEqual(['1', '2', '3', '4'])
+      expect(blocked.map((b) => [b.dweller.first_name, b.reason])).toEqual([
+        ['Child', 'Only adults can be a barber'],
+        ['Dead', 'Dead'],
+      ])
+    })
+
+    it('keeps the chair human-passing while allowing quiet away statuses', () => {
+      const roster = [
+        dweller({ id: '1', first_name: 'Human', visual_attributes: human }),
+        dweller({ id: '2', first_name: 'Synth', visual_attributes: synth('gen_3') }),
+        dweller({ id: '3', first_name: 'GenOne', visual_attributes: synth('gen_1') }),
+        dweller({ id: '4', first_name: 'Ghoul', visual_attributes: ghoul }),
+        dweller({ id: '5', first_name: 'Dead', status: 'dead' }),
+        dweller({ id: '6', first_name: 'Child', age_group: 'child' }),
+      ]
+
+      const { candidates, blocked } = eligibleDwellers(roster, { feature: 'barbershop-client' })
+
+      expect(candidates.map((d) => d.first_name)).toEqual(['Human', 'Synth'])
+      expect(blocked.map((b) => b.reason)).toEqual([
+        'Only adults can be a customer',
+        'Dead',
+        'Only humans can be a customer',
+        'Only humans can be a customer',
+      ])
+    })
+  })
+
+  describe('raids, combat zone and chat', () => {
+    it('keeps the raid roster aligned with canDepartToWasteland', () => {
+      const roster = [
+        dweller({ id: '1', first_name: 'Fit' }),
+        dweller({ id: '2', first_name: 'Training', status: 'training' }),
+        dweller({ id: '3', first_name: 'Hurt', health: 0 }),
+        dweller({ id: '4', first_name: 'Child', age_group: 'child' }),
+        dweller({ id: '5', first_name: 'Raiding', status: 'raiding' }),
+        dweller({ id: '6', first_name: 'Dead', status: 'dead' }),
+      ]
+
+      const { candidates, blocked } = eligibleDwellers(roster, { feature: 'raid-party' })
+
+      expect(candidates.map((d) => d.id)).toEqual(['1', '2'])
+      expect(blocked.map((b) => b.reason)).toEqual([
+        'Children cannot leave the vault',
+        'Dead',
+        'Too badly hurt to travel',
+        'On a raid',
+      ])
+    })
+
+    it('offers only idle or working adults to the combat zone', () => {
+      const roster = [
+        dweller({ id: '1', first_name: 'Idle' }),
+        dweller({ id: '2', first_name: 'Working', status: 'working' }),
+        dweller({ id: '3', first_name: 'Resting', status: 'resting' }),
+        dweller({ id: '4', first_name: 'Child', age_group: 'child' }),
+        dweller({ id: '5', first_name: 'Dead', status: 'dead' }),
+        dweller({ id: '6', first_name: 'Questing', status: 'questing' }),
+      ]
+
+      const { candidates, blocked } = eligibleDwellers(roster, { feature: 'combat-zone' })
+
+      expect(candidates.map((d) => d.first_name)).toEqual(['Idle', 'Working'])
+      expect(blocked.map((b) => b.reason)).toEqual([
+        'Only adults can fight',
+        'Dead',
+        'On a quest',
+        'Not ready to fight',
+      ])
+    })
+
+    it('gates the chat exploration command on maturity only', () => {
+      const roster = [
+        dweller({ id: '1', first_name: 'Adult' }),
+        dweller({ id: '2', first_name: 'Hurt', health: 0 }),
+        dweller({ id: '3', first_name: 'Child', age_group: 'child' }),
+      ]
+
+      const { candidates, blocked } = eligibleDwellers(roster, { feature: 'chat-command' })
+
+      expect(candidates.map((d) => d.first_name)).toEqual(['Adult', 'Hurt'])
+      expect(blocked.map((b) => b.reason)).toEqual(['Too young for the wasteland'])
+    })
+  })
 })

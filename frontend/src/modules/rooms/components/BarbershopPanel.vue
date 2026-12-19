@@ -15,11 +15,10 @@ import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import {
   formatIdentityLabel,
   getDwellerDisplayName,
-  isMature,
   isAvailableUnassignedDweller,
-  passesAsHuman,
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import type { Room } from '../models/room'
 import {
@@ -98,13 +97,11 @@ const swatchClass = (map: Record<string, string>, value: string): string =>
   map[value] ?? 'bg-theme-primary/30'
 
 const barberCandidates = computed(() =>
-  roster.value.filter((dweller) => isMature(dweller) && dweller.status !== 'dead')
+  roster.value.filter((dweller) => !exclusionReason(dweller, 'barbershop-barber'))
 )
 
 const clientCandidates = computed(() =>
-  roster.value.filter(
-    (dweller) => isMature(dweller) && dweller.status !== 'dead' && passesAsHuman(dweller)
-  )
+  roster.value.filter((dweller) => !exclusionReason(dweller, 'barbershop-client'))
 )
 
 const barber = computed(
@@ -357,11 +354,11 @@ const slotOptions = computed(() => {
       if (isAvailableUnassignedDweller(entry)) candidates.set(entry.id, entry)
     }
   }
+  const feature = activeSlot.value === 'worker' ? 'barbershop-barber' : 'barbershop-client'
   return [...candidates.values()].filter(
     (entry) =>
-      isMature(entry) &&
-      entry.status !== 'dead' &&
-      (activeSlot.value === 'worker' || (passesAsHuman(entry) && entry.id !== barberId.value)) &&
+      !exclusionReason(entry, feature) &&
+      (activeSlot.value === 'worker' || entry.id !== barberId.value) &&
       getDwellerDisplayName(entry).toLowerCase().includes(search.value.trim().toLowerCase())
   )
 })

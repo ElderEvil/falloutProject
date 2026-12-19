@@ -7,7 +7,7 @@ import {
   MAP_UNITS,
   registryToWire,
   shadeRelief,
-  smoothLine,
+  riverRibbon,
 } from '../utils/atlasProjection'
 import type { TerrainType } from '../models/terrain'
 
@@ -119,12 +119,13 @@ function renderTerrain(): void {
 
 watch([() => store.worldSnapshot, plateUrl], renderTerrain, { immediate: true })
 
-/** World v2's rivers: fordable, so drawn over the land rather than painted as water cells. A plate paints its own. */
+/** World v2's rivers: fordable ribbons over the land, widening downstream. A plate paints its own. */
 const rivers = computed(() =>
-  (plateUrl.value ? [] : (store.worldSnapshot?.rivers ?? [])).map((line) =>
-    smoothLine(line as [number, number][])
-      .map(([x, y]) => `${registryToWire(x)},${registryToWire(y)}`)
-      .join(' ')
+  (plateUrl.value ? [] : (store.worldSnapshot?.river_courses ?? [])).map(({ points, widths }) =>
+    riverRibbon(
+      points.map(([x, y]) => [registryToWire(x), registryToWire(y)]),
+      widths.map(registryToWire)
+    )
   )
 )
 onBeforeUnmount(() => {
@@ -155,12 +156,7 @@ onBeforeUnmount(() => {
       preserveAspectRatio="none"
       class="atlas-image"
     />
-    <polyline
-      v-for="(points, i) in rivers"
-      :key="i"
-      :points="points"
-      class="atlas-river fill-none stroke-terrain-river"
-    />
+    <path v-for="(d, i) in rivers" :key="i" :d="d" class="atlas-river fill-terrain-river" />
   </g>
 </template>
 
@@ -170,10 +166,7 @@ onBeforeUnmount(() => {
 }
 
 .atlas-river {
-  stroke-width: 0.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .atlas-image {

@@ -1,5 +1,6 @@
 """Generator v2: elevation, mountains, lakes and rivers, with every vault slot and catalog place kept on open land."""
 
+import itertools
 import math
 
 import pytest
@@ -148,3 +149,85 @@ def test_rivers_on_a_non_square_grid_stay_inside_the_map():
 
     assert lines
     assert all(0 <= x <= 100 and 0 <= y <= 100 for line in lines for x, y in line)
+
+
+def test_river_widths_grow_downstream_and_swell_where_a_tributary_joins():
+    main = [(1.0, 1.0), (2.0, 1.0), (3.0, 1.0), (4.0, 1.0)]
+    tributary = [(2.0, 5.0), (2.0, 4.0), (2.0, 3.0), (2.0, 2.0), (3.0, 1.0)]
+    widths = heightmap.river_widths([main, tributary])
+
+    assert [len(w) for w in widths] == [4, 5]
+    assert widths[0] == sorted(widths[0])
+    joined = widths[0][2] - widths[0][1]
+    assert joined > (widths[0][1] - widths[0][0]) * 3
+    assert widths[0][2] > widths[1][-1]
+
+
+def _courses(world):
+    return heightmap.river_courses(world.rivers, world.terrain, world.elevation, world.width, world.height)
+
+
+def _distance_to_line(point, line):
+    px, py = point
+    best = math.inf
+    for (ax, ay), (bx, by) in itertools.pairwise(line):
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / ((dx * dx + dy * dy) or 1)))
+        best = min(best, math.hypot(px - ax - t * dx, py - ay - t * dy))
+    return best
+
+
+def test_river_courses_are_smoothed_widthed_and_deterministic(world):
+    courses = _courses(world)
+    assert courses == _courses(world)
+    assert len(courses) == len(world.rivers)
+    for (points, widths), line in zip(courses, world.rivers, strict=True):
+        assert len(points) == len(widths) > len(line)
+        assert points[0] == pytest.approx(line[0])
+        assert all(heightmap.RIVER_MIN_WIDTH <= w <= heightmap.RIVER_MOUTH_WIDTH for w in widths)
+
+
+def test_a_tributary_course_ends_on_the_course_it_joins(world):
+    courses = _courses(world)
+    joins = 0
+    for i, line in enumerate(world.rivers):
+        end = tuple(line[-1])
+        receiver = next((j for j in range(i) if end in {tuple(p) for p in world.rivers[j]}), None)
+        if receiver is not None:
+            joins += 1
+            assert _distance_to_line(courses[i][0][-1], courses[receiver][0]) < 1e-3
+    assert joins
+
+
+def test_a_long_flat_river_meanders_a_little_but_keeps_its_ends():
+    line = [(10.0 + i, 50.0) for i in range(30)]
+    flat = ["wasteland"] * (80 * 80)
+    [(points, _)] = heightmap.river_courses([line], flat, [100] * (80 * 80), 80, 80)
+    drift = max(abs(y - 50.0) for _, y in points)
+    assert 0.1 < drift <= 0.4
+    assert points[0] == pytest.approx(line[0])
+
+
+def test_a_river_reaching_the_map_edge_runs_out_to_the_boundary():
+    line = [(50.0, 90.0 + i * 1.25) for i in range(8)]
+    flat = ["wasteland"] * (80 * 80)
+    [(points, _)] = heightmap.river_courses([line], flat, [100] * (80 * 80), 80, 80)
+    assert points[-1][1] == pytest.approx(100.0)
+
+
+def test_two_tributaries_meeting_a_river_at_one_point_are_each_counted_once():
+    main = [(1.0, 1.0), (2.0, 1.0), (3.0, 1.0)]
+    left = [(2.0, 4.0), (2.0, 3.0), (2.0, 2.0), (2.0, 1.0)]
+    right = [(2.5, 4.0), (2.5, 3.0), (2.5, 2.0), (2.0, 1.0)]
+    alone = heightmap.river_widths([main, left])
+    both = heightmap.river_widths([main, left, right])
+
+    assert both[1] == alone[1]
+    assert both[0][1] > alone[0][1]
+
+
+def test_river_courses_without_elevation_treat_the_land_as_flat():
+    line = [(10.0 + i, 50.0) for i in range(30)]
+    flat = ["wasteland"] * (80 * 80)
+    without = heightmap.river_courses([line], flat, [], 80, 80)
+    assert without == heightmap.river_courses([line], flat, [100] * (80 * 80), 80, 80)

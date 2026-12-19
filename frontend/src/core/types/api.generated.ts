@@ -12839,6 +12839,16 @@ export interface components {
             /** Vault Caps */
             vault_caps: number;
         };
+        /** RiverCourseRead */
+        RiverCourseRead: {
+            /** Points */
+            points: [
+                number,
+                number
+            ][];
+            /** Widths */
+            widths: number[];
+        };
         /**
          * RoomBuild
          * @description The only player-controlled input for building a room.
@@ -14869,6 +14879,8 @@ export interface components {
                 number,
                 number
             ][][] | null;
+            /** River Courses */
+            river_courses?: components["schemas"]["RiverCourseRead"][] | null;
         };
         /**
          * WorldWeekTeaser

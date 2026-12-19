@@ -332,7 +332,7 @@ async def test_a_v2_world_is_built_around_every_place_and_served_once_config_swi
 
     await seed_places_from_json(async_session)
     v1 = await svc.read(async_session)
-    assert (v1.generator_version, v1.elevation, v1.rivers) == (1, None, None)
+    assert (v1.generator_version, v1.elevation, v1.rivers, v1.river_courses) == (1, None, None, None)
     monkeypatch.setattr(game_config.atlas, "world_version", 2)
     with pytest.raises(ResourceConflictException, match="not built"):
         await svc.read(async_session)
@@ -344,6 +344,7 @@ async def test_a_v2_world_is_built_around_every_place_and_served_once_config_swi
     assert v2.elevation is not None
     assert len(v2.elevation) == v2.width * v2.height
     assert v2.rivers
+    assert len(v2.river_courses or []) == len(v2.rivers)
     assert "mountains" in v2.terrain
     places = (await async_session.execute(select(WorldLocation))).scalars().all()
     assert {a["id"].rsplit(":", 1)[-1] for a in built.anchors if a["id"].startswith("place:")} == {

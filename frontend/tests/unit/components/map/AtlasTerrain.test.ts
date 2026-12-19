@@ -66,22 +66,28 @@ describe('AtlasTerrain', () => {
     stubCanvas()
     const wrapper = mount(AtlasTerrain)
     await flushPromises()
-    expect(wrapper.findAll('polyline')).toHaveLength(0)
+    expect(wrapper.findAll('path.atlas-river')).toHaveLength(0)
 
     store.worldSnapshot = {
       ...snapshot(['mountains', ...new Array(15).fill('wasteland')]),
       generator_version: 2,
       elevation: new Array(16).fill(128),
-      rivers: [
-        [
-          [10, 20],
-          [12.5, 25],
-        ],
+      river_courses: [
+        {
+          points: [
+            [10, 20],
+            [10, 25],
+          ],
+          widths: [0.5, 1],
+        },
       ],
     }
     await flushPromises()
 
-    expect(wrapper.find('polyline').attributes('points')).toBe('16,32 20,40')
+    // Registry units become map units (x1.6), widths included.
+    expect(wrapper.find('path.atlas-river').attributes('d')).toBe(
+      'M16.4,32L16.8,40L15.2,40L15.6,32Z'
+    )
   })
 
   describe('illustrated plate', () => {
@@ -109,11 +115,14 @@ describe('AtlasTerrain', () => {
     it('leaves the rivers to the plate, which paints its own', async () => {
       useMapStore().worldSnapshot = {
         ...liveSnapshot(),
-        rivers: [
-          [
-            [10, 20],
-            [12.5, 25],
-          ],
+        river_courses: [
+          {
+            points: [
+              [10, 20],
+              [10, 25],
+            ],
+            widths: [0.5, 1],
+          },
         ],
       }
       stubCanvas()
@@ -122,7 +131,7 @@ describe('AtlasTerrain', () => {
       await flushPromises()
 
       expect(wrapper.find('.atlas-plate').exists()).toBe(true)
-      expect(wrapper.findAll('polyline')).toHaveLength(0)
+      expect(wrapper.findAll('path.atlas-river')).toHaveLength(0)
     })
 
     it('falls back to the procedural terrain for another world or a plate that fails to load', async () => {

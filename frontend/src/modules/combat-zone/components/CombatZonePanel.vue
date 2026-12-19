@@ -8,7 +8,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { DWELLER_LIST_CHANGED_MESSAGE } from '@/modules/dwellers/stores/dwellerFilter'
-import { isMature } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { formatRemaining } from '@/modules/exploration/composables/useExplorationProgress'
 import type { CombatZoneMarkerRead } from '@/modules/map/models/map'
 import { useCombatZoneStore } from '../stores/combatZone'
@@ -52,12 +52,7 @@ const caps = computed(() => vaultStore.loadedVaults[props.vaultId]?.bottle_caps 
 const fee = computed(() => combatZone.lobby?.entry_fee_caps ?? null)
 
 const eligibleDwellers = computed(() =>
-  dwellerStore.allDwellers.filter(
-    (dweller) =>
-      isMature(dweller) &&
-      dweller.status !== 'dead' &&
-      (dweller.status === 'idle' || dweller.status === 'working')
-  )
+  dwellerStore.allDwellers.filter((dweller) => !exclusionReason(dweller, 'combat-zone'))
 )
 
 const selectedDweller = computed(

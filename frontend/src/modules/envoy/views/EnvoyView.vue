@@ -13,7 +13,7 @@ import { Button } from '@/core/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 import { useToast } from '@/core/composables/useToast'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
-import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import EnvoyDispatchDialog, { type DispatchOffer } from '../components/EnvoyDispatchDialog.vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -153,7 +153,7 @@ const treatyOffer = computed<DispatchOffer>(() => ({
 
 /** The party picker draws from the living roster. */
 const raidRoster = computed(() =>
-  dwellerFilter.allDwellers.filter((dweller) => canDepartToWasteland(dweller))
+  dwellerFilter.allDwellers.filter((dweller) => !exclusionReason(dweller, 'raid-party'))
 )
 
 const warMessage = computed(

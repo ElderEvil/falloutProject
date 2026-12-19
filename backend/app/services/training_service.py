@@ -98,14 +98,19 @@ class TrainingService:
         if dweller.status not in (DwellerStatusEnum.IDLE, DwellerStatusEnum.TRAINING):
             return False, f"Dweller is {dweller.status} and cannot train"
 
+        reason = await self.room_refusal(db_session, dweller, room)
+        return (False, reason) if reason else (True, "Can start training")
+
+    async def room_refusal(self, db_session: AsyncSession, dweller: Dweller, room: Room) -> str | None:
+        """Why this training room cannot take this adult, whatever they are doing now; None when it can."""
         if not room.ability:
-            return False, "Training room has no assigned SPECIAL stat"
+            return "Training room has no assigned SPECIAL stat"
 
         stat_to_train = room.ability
         current_stat_value = SPECIALModel.get_stat(dweller, stat_to_train)
 
         if current_stat_value >= game_config.training.special_stat_max:
-            return False, f"{stat_to_train.value} is already at maximum ({game_config.training.special_stat_max})"
+            return f"{stat_to_train.value} is already at maximum ({game_config.training.special_stat_max})"
 
         active_trainees = await training_crud.training.get_active_by_room(db_session, room.id)
         effective_capacity = room.capacity
@@ -113,9 +118,26 @@ class TrainingService:
             # Calculate capacity based on room size: size/3*2 (minimum 1)
             effective_capacity = max(calculate_room_capacity(room.size), 1)
         if effective_capacity is not None and len(active_trainees) >= effective_capacity:
-            return False, "Training room is at full capacity"
+            return "Training room is at full capacity"
+        return None
 
-        return True, "Can start training"
+    async def resume_stranded(self, db_session: AsyncSession, vault_id: UUID) -> int:
+        """Give each stranded adult trainee a session, or release them when the room cannot train them.
+
+        Staged for the caller's commit. Heals postings made before every move into a training room started one.
+        """
+        from app.schemas.dweller import DwellerUpdate
+
+        stranded = await training_crud.training.get_stranded_trainees(db_session, vault_id)
+        for dweller in stranded:
+            room = await room_crud.get_or_none(db_session, dweller.room_id) if dweller.room_id else None
+            if room is not None and (await self.can_start_training(db_session, dweller, room))[0]:
+                await self.start_training(db_session, dweller.id, room.id, commit=False)
+            else:
+                await dweller_crud.update(
+                    db_session, dweller.id, DwellerUpdate(status=DwellerStatusEnum.IDLE, room_id=None), commit=False
+                )
+        return len(stranded)
 
     async def start_training(
         self,

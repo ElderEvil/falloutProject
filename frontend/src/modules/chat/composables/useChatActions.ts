@@ -125,11 +125,16 @@ export function useChatActions(options: UseChatActionsOptions) {
           return false
         }
 
+        // The move itself starts the session on the server.
         await dwellerManagementStore.assignDwellerToRoom(
           options.dwellerId,
           availableTrainingRoom.id
         )
-        trainingRoomId = availableTrainingRoom.id
+        void trainingStore.fetchVaultTrainings(vaultId)
+        toast.success(
+          `${options.dwellerName} started ${availableTrainingRoom.ability ?? stat} training`
+        )
+        return true
       }
 
       if (!trainingRoomId) {

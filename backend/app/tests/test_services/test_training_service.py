@@ -22,7 +22,8 @@ from app.schemas.room import RoomCreate
 from app.schemas.vault import VaultCreate, VaultUpdate
 from app.services.room_service import room_service
 from app.services.training_service import TrainingService
-from app.utils.exceptions import InvalidVaultTransferException, VaultOperationException
+from app.tests.factory.dwellers import create_fake_adult_dweller
+from app.utils.exceptions import InvalidVaultTransferException, ResourceConflictException, VaultOperationException
 from app.utils.time import utcnow
 
 
@@ -559,3 +560,61 @@ async def test_training_notification_explains_round_outcome(
     completed = next(item for item in notifications if item.notification_type == NotificationType.TRAINING_COMPLETE)
     assert completed.title == f"{dweller.first_name} {dweller.last_name or ''}".strip() + f" — {outcome}"
     assert completed.message == f"[Vault {vault.number}] Strength improved by 1, now 6. {explanation}"
+
+
+async def test_moving_an_adult_into_a_training_room_starts_a_session(async_session, vault, dweller):
+    from app.services.dweller_service import dweller_service
+
+    dweller.age_group = AgeGroupEnum.ADULT
+    await _idle_dweller(async_session, dweller)
+    room = await _room(async_session, vault.id)
+
+    await dweller_service.move_to_room(async_session, dweller.id, room.id)
+
+    session = await training_crud.training.get_active_by_dweller(async_session, dweller.id)
+    assert session is not None
+    assert session.room_id == room.id
+    await async_session.refresh(dweller)
+    assert (dweller.room_id, dweller.status) == (room.id, DwellerStatusEnum.TRAINING)
+
+
+async def test_moving_a_maxed_adult_into_its_training_room_is_refused(async_session, vault, dweller):
+    from app.services.dweller_service import dweller_service
+
+    dweller.age_group = AgeGroupEnum.ADULT
+    await _idle_dweller(async_session, dweller)
+    dweller.strength = game_config.training.special_stat_max
+    async_session.add(dweller)
+    await async_session.commit()
+    room_id, dweller_id = (await _room(async_session, vault.id)).id, dweller.id
+
+    with pytest.raises(ResourceConflictException, match="already at maximum"):
+        await dweller_service.move_to_room(async_session, dweller_id, room_id)
+
+    await async_session.rollback()
+    assert (await crud.dweller.get(async_session, dweller_id)).room_id != room_id
+    assert await training_crud.training.get_active_by_dweller(async_session, dweller_id) is None
+
+
+async def test_the_tick_restarts_or_releases_a_trainee_without_a_session(async_session, vault, dweller):
+    from app.services.game_tick.dwellers_tick import process_training
+
+    room = await _room(async_session, vault.id)
+    maxed = Dweller(**create_fake_adult_dweller(), vault_id=vault.id)
+    maxed.strength = game_config.training.special_stat_max
+    dweller.age_group = AgeGroupEnum.ADULT
+    dweller.strength = 3
+    for stranded in (dweller, maxed):
+        stranded.status = DwellerStatusEnum.TRAINING
+        stranded.room_id = room.id
+        stranded.health = stranded.max_health = 100
+        async_session.add(stranded)
+    await async_session.commit()
+
+    await process_training(async_session, vault.id)
+
+    session = await training_crud.training.get_active_by_dweller(async_session, dweller.id)
+    assert session is not None
+    assert session.room_id == room.id
+    await async_session.refresh(maxed)
+    assert (maxed.room_id, maxed.status) == (None, DwellerStatusEnum.IDLE)

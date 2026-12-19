@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import TrainingStatus
+from app.core.enums import ADULT_AGE_GROUPS, DwellerStatusEnum, TrainingStatus
 from app.crud.base import CRUDBase
 from app.models.dweller import Dweller
 from app.models.training import Training
@@ -50,6 +50,21 @@ class CRUDTraining(CRUDBase[Training, TrainingCreate, TrainingUpdate]):
         """Get all active training sessions in a vault."""
         result = await db_session.execute(
             select(Training).where(Training.vault_id == vault_id).where(Training.status == TrainingStatus.ACTIVE)
+        )
+        return list(result.scalars().all())
+
+    async def get_stranded_trainees(self, db_session: AsyncSession, vault_id: UUID) -> list[Dweller]:
+        """Adults marked TRAINING with no active session: posted to a training room without one starting."""
+        active = select(Training.dweller_id).where(Training.status == TrainingStatus.ACTIVE)
+        result = await db_session.execute(
+            select(Dweller).where(
+                Dweller.vault_id == vault_id,
+                Dweller.status == DwellerStatusEnum.TRAINING,
+                Dweller.age_group.in_(ADULT_AGE_GROUPS),
+                ~Dweller.is_dead,
+                ~Dweller.is_deleted,
+                Dweller.id.not_in(active),
+            )
         )
         return list(result.scalars().all())
 

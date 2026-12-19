@@ -280,14 +280,9 @@ const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Pr
 
   await dwellerManagementStore.assignDwellerToRoom(dwellerId, roomId)
 
-  // The post already landed; a training start failure must not report the move
-  // as failed or leave the tap selection dangling.
-  if (targetRoom?.category?.toLowerCase() === 'training') {
-    try {
-      await trainingStore.startTraining(dwellerId, roomId)
-    } catch (error) {
-      notifyErrorOnce(error, 'Dweller assigned, but training did not start')
-    }
+  // The server starts the session with the move; refresh so the training counts include it.
+  if (targetRoom?.category?.toLowerCase() === 'training' && vaultId.value) {
+    void trainingStore.fetchVaultTrainings(vaultId.value)
   }
 
   const action = currentRoomId ? 'moved' : 'assigned'

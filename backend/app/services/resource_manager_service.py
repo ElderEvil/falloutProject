@@ -31,8 +31,8 @@ from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.collectibles import PRODUCTION_PCT
 from app.utils.happiness import (
     DwellerSituation,
+    advance_happiness,
     contentment_target,
-    drift_toward_target,
     production_efficiency,
     resource_state_from_ratios,
 )
@@ -237,7 +237,12 @@ class ResourceManager:
                             targets[dweller_id] = contentment_target(replace(situation, resource_state=state_now))[0]
                 # Advance by this slice's share of a minute, so a short tail slice drifts less.
                 for dweller_id, happiness in projected.items():
-                    projected[dweller_id] = drift_toward_target(happiness, targets[dweller_id], step / 60.0)
+                    projected[dweller_id] = advance_happiness(
+                        happiness,
+                        targets[dweller_id],
+                        step / 60.0,
+                        radio_rate=happiness_situations[dweller_id].radio_happiness_rate,
+                    )
             for key in production:
                 production[key] += made[key]
             elapsed += step

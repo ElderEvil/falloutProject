@@ -663,7 +663,7 @@ def _situation(**overrides: Any) -> DwellerSituation:
         "in_combat": False,
         "resource_state": RESOURCE_OK,
         "incident_count": 0,
-        "broadcast_active": False,
+        "radio_happiness_rate": 0.0,
     }
     return DwellerSituation(**{**base, **overrides})
 

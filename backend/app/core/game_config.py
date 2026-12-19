@@ -789,10 +789,38 @@ class RadioConfig(BaseSettings):
     tier_2_multiplier: float = Field(default=1.5, ge=0.0)
     tier_3_multiplier: float = Field(default=2.0, ge=0.0)
 
-    happiness_bonus: int = Field(
-        default=1,
-        description="Happiness per tick per staffed Radio Studio in happiness mode; an unstaffed room broadcasts nothing",
-        ge=0,
+    # Happiness mode is a per-dweller saturating top-up toward happiness_floor: strongest staffed studio
+    # counts fully, each additional one adds happiness_room_stack_factor of the previous studio's share,
+    # the vault rate is capped at happiness_cap, and each dweller's share fades to zero at the floor.
+    happiness_floor: float = Field(
+        default=70.0,
+        description="Contentment floor the happiness broadcast tops up toward; at or above it a dweller gets nothing",
+        gt=0.0,
+        le=100.0,
+    )
+    happiness_base: float = Field(
+        default=1.2,
+        description="Per-minute top-up at zero happiness from a tier-1 studio at full crew and neutral charisma",
+        ge=0.0,
+    )
+    happiness_charisma_multiplier: float = Field(
+        default=0.04, description="Crew quality gain per average charisma point above neutral", ge=0.0
+    )
+    happiness_charisma_neutral: float = Field(
+        default=5.0, description="Average crew charisma at which broadcast quality is 1.0", ge=0.0
+    )
+    happiness_charisma_quality_min: float = Field(default=1.0, description="Minimum broadcast crew quality", ge=0.0)
+    happiness_charisma_quality_max: float = Field(default=2.0, description="Maximum broadcast crew quality", ge=0.0)
+    happiness_room_stack_factor: float = Field(
+        default=0.5,
+        description="Share of the previous studio's rate each additional staffed studio contributes",
+        ge=0.0,
+        le=1.0,
+    )
+    happiness_cap: float = Field(
+        default=1.5,
+        description="Maximum per-dweller per-minute happiness top-up across all staffed studios",
+        ge=0.0,
     )
 
     recycle_enabled: bool = Field(default=True, description="Prefer soft-deleted dwellers when radio recruits")

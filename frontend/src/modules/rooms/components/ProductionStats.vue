@@ -44,9 +44,9 @@ defineProps<Props>()
             <div class="stat-value">Happiness</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Happiness Bonus</div>
-            <div class="stat-value">+{{ radioStats.radioHappinessBonus.toFixed(1) }}</div>
-            <div class="stat-subvalue">per dweller per tick</div>
+            <div class="stat-label">Happiness Top-up</div>
+            <div class="stat-value">+{{ radioStats.radioHappinessBonus.toFixed(1) }} /min</div>
+            <div class="stat-subvalue">per dweller at zero happiness; fades toward the floor</div>
           </div>
         </template>
         <template v-else>

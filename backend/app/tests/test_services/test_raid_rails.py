@@ -18,6 +18,7 @@ from app.crud import raid as raid_crud
 from app.crud import vault_relation as relation_crud
 from app.models.dweller import Dweller
 from app.models.notification import Notification
+from app.models.raid import Raid
 from app.models.room import Room
 from app.models.user import User
 from app.models.vault import Vault
@@ -147,6 +148,22 @@ async def test_the_power_gap_refuses_a_weak_guard(
     _, defender = user_with_vault
     await _at_war(async_session, vault, defender)
     monkeypatch.setattr(game_config.diplomacy, "raid_power_gap_pct", 25)
+    door = await _door(async_session, defender)
+    dweller.level = 50
+    dweller.strength = dweller.perception = dweller.endurance = 10
+    dweller.charisma = dweller.intelligence = dweller.agility = dweller.luck = 10
+    dweller_in_vault.level = 1
+    dweller_in_vault.room_id = door.id
+    dweller_in_vault.status = DwellerStatusEnum.WORKING
+    async_session.add(dweller)
+    async_session.add(dweller_in_vault)
+    await async_session.commit()
+
+    with pytest.raises(ValidationException, match="too weak"):
+        await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
+
+
+async def _door(async_session: AsyncSession, defender: Vault) -> Room:
     door = Room(
         name="Vault Door",
         category=RoomTypeEnum.MISC,
@@ -161,18 +178,37 @@ async def test_the_power_gap_refuses_a_weak_guard(
     async_session.add(door)
     await async_session.commit()
     await async_session.refresh(door)
+    return door
+
+
+async def test_a_weaker_guard_is_raided_for_a_smaller_cut(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    dweller_in_vault: Dweller,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, defender = user_with_vault
+    await _at_war(async_session, vault, defender)
+    monkeypatch.setattr(game_config.diplomacy, "raid_power_gap_pct", 99)
+    full = raid_service._quote_loot(defender)
+    assert full > 0
     dweller.level = 50
     dweller.strength = dweller.perception = dweller.endurance = 10
-    dweller.charisma = dweller.intelligence = dweller.agility = dweller.luck = 10
     dweller_in_vault.level = 1
-    dweller_in_vault.room_id = door.id
+    dweller_in_vault.room_id = (await _door(async_session, defender)).id
     dweller_in_vault.status = DwellerStatusEnum.WORKING
     async_session.add(dweller)
     async_session.add(dweller_in_vault)
     await async_session.commit()
 
-    with pytest.raises(ValidationException, match="too weak"):
-        await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
+    await raid_service.create_raid(async_session, vault.id, target_vault_id=defender.id, dweller_ids=[dweller.id])
+
+    raid = (await async_session.exec(select(Raid).where(Raid.attacker_vault_id == vault.id))).one()
+    ratio = raid_service._guard_ratio(raid.attacker_snapshot, raid.defender_snapshot)
+    assert 0 < ratio < 1
+    assert raid.loot_quoted == int(full * ratio) < full
 
 
 async def test_a_raid_declares_war_on_a_pair_that_never_met(

@@ -108,6 +108,10 @@ async def test_door_guards_defend_and_the_win_pays_caps(
     vault.bottle_caps = 5_000
     defender.bottle_caps = 5_000
     _set_up_winning_attack(dweller, dweller_in_vault, door)
+    # A peer-strength guard keeps the loot ratio at 1: this test is about the caps payout, not the cut.
+    dweller_in_vault.level = dweller.level
+    dweller_in_vault.strength = dweller_in_vault.perception = dweller_in_vault.endurance = 10
+    dweller_in_vault.charisma = dweller_in_vault.intelligence = dweller_in_vault.agility = dweller_in_vault.luck = 10
     async_session.add(dweller)
     async_session.add(dweller_in_vault)
     await async_session.commit()

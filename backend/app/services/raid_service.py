@@ -140,7 +140,8 @@ class RaidService:
             now=utcnow(),
             frozen_after_days=game_config.game_loop.frozen_after_days,
         )
-        self._assert_power_gap(attacker_snapshot, defender_snapshot)
+        ratio = self._guard_ratio(attacker_snapshot, defender_snapshot)
+        self._assert_power_gap(ratio)
         if defenders and attacker.user_id:
             attacker_snapshot["raid_base_xp"] = game_config.combat.xp_per_difficulty
         raid = await self._persist_raid_transaction(
@@ -151,6 +152,7 @@ class RaidService:
             attacker_snapshot,
             defender_snapshot,
             defender_room,
+            ratio,
         )
         logger.info(
             "Vault %s launched a raid on %s with %s raider(s); %s defender(s)",
@@ -274,6 +276,7 @@ class RaidService:
         attacker_snapshot: dict[str, Any],
         defender_snapshot: dict[str, Any],
         defender_room: Room | None,
+        guard_ratio: float,
     ) -> Raid:
         for dweller in party:
             dweller.status = DwellerStatusEnum.RAIDING
@@ -287,7 +290,7 @@ class RaidService:
             attacker_snapshot=attacker_snapshot,
             defender_snapshot=defender_snapshot,
             defender_room_id=defender_room.id if defender_room is not None else None,
-            loot_quoted=self._quote_loot(defender),
+            loot_quoted=self._quote_loot(defender, guard_ratio),
             loot_item_name=game_config.diplomacy.raid_item_name,
             resolves_at=now + timedelta(minutes=game_config.diplomacy.raid_duration_minutes),
         )
@@ -423,27 +426,33 @@ class RaidService:
         return sorted(dwellers, key=lambda dweller: (-dweller.combat_power, str(dweller.id)))[:limit]
 
     @staticmethod
-    def _assert_power_gap(attacker_snapshot: dict[str, Any], defender_snapshot: dict[str, Any]) -> None:
-        """A raid must not be a guaranteed win: seal-clubbing is refused, raiding up is not."""
-        gap = game_config.diplomacy.raid_power_gap_pct
-        if gap <= 0:
-            return
+    def _guard_ratio(attacker_snapshot: dict[str, Any], defender_snapshot: dict[str, Any]) -> float:
+        """The guard's power over the party's, capped at 1: raiding up is never penalised.
+
+        An empty vault has no guard to be unfair against (1.0); the unopposed win is its own outcome.
+        """
         attacker_power = sum(float(member.get("power", 0)) for member in attacker_snapshot.get("members", []))
         defender_power = sum(float(member.get("power", 0)) for member in defender_snapshot.get("members", []))
-        # An empty vault has no guard to be unfair against; the unopposed win is its own outcome.
         if attacker_power <= 0 or not defender_snapshot.get("members"):
-            return
-        if defender_power * 100 < attacker_power * (100 - gap):
+            return 1.0
+        return min(1.0, defender_power / attacker_power)
+
+    @staticmethod
+    def _assert_power_gap(ratio: float) -> None:
+        """Only a hopeless mismatch is refused; a merely weaker guard is raided for a smaller cut."""
+        gap = game_config.diplomacy.raid_power_gap_pct
+        if gap > 0 and ratio * 100 < 100 - gap:
             raise ValidationException("That vault's guard is too weak to be worth raiding.")
 
     @staticmethod
-    def _quote_loot(defender: Vault) -> int:
+    def _quote_loot(defender: Vault, ratio: float = 1.0) -> int:
+        """The usual cut, scaled by the guard ratio: beating a weaker guard takes proportionally less."""
         caps = max(0, defender.bottle_caps)
         if caps <= 0:
             return 0
         diplomacy = game_config.diplomacy
         quoted = max(diplomacy.raid_loot_min, caps * diplomacy.raid_loot_pct // 100)
-        return min(quoted, diplomacy.raid_loot_max, caps)
+        return int(min(quoted, diplomacy.raid_loot_max, caps) * ratio)
 
     async def _resolve_transaction(self, db_session: AsyncSession, raid_id: UUID) -> bool:
         """Settle one raid in one transaction; a second caller finds it RESOLVED and does nothing."""

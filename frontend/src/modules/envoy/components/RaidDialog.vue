@@ -123,9 +123,10 @@ function close(): void {
         <span class="text-sm font-bold text-theme-primary">{{ target }}</span>
         <p v-if="guardReport" role="status" class="text-sm text-theme-primary/85">
           <template v-if="guardReport.state === 'checking'">Checking defences…</template>
-          <template v-else-if="guardReport.state === 'ready'"
-            >Guard estimate · {{ guardReport.estimate }}</template
-          >
+          <template v-else-if="guardReport.state === 'ready'">
+            <span>Guard estimate · {{ guardReport.estimate }}</span>
+            <span class="block text-xs text-theme-primary/60">Weaker guard: smaller cut</span>
+          </template>
           <span v-else class="text-warning">Scouting unavailable · {{ guardReport.reason }}</span>
         </p>
       </div>

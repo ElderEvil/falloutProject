@@ -117,6 +117,26 @@ describe('Combat Zone panel', () => {
     filter.fetchAllDwellers = vi.fn().mockResolvedValue(undefined)
   })
 
+  it('offers only idle or working adults as contenders', async () => {
+    const filter = useDwellerStore().filter
+    filter.allDwellers = [
+      { id: 'd1', first_name: 'Idle', status: 'idle', age_group: 'adult', level: 1 },
+      { id: 'd2', first_name: 'Working', status: 'working', age_group: 'adult', level: 1 },
+      { id: 'd3', first_name: 'Resting', status: 'resting', age_group: 'adult', level: 1 },
+      { id: 'd4', first_name: 'Child', status: 'idle', age_group: 'child', level: 1 },
+      { id: 'd5', first_name: 'Dead', status: 'dead', age_group: 'adult', level: 1 },
+    ] as never
+    const wrapper = mountPanel()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Idle')
+    expect(wrapper.text()).toContain('Working')
+    expect(wrapper.text()).not.toContain('Resting')
+    expect(wrapper.text()).not.toContain('Child')
+    expect(wrapper.text()).not.toContain('Dead')
+    wrapper.unmount()
+  })
+
   it('forces a fresh roster read when the party comes home', async () => {
     const wrapper = mountPanel()
     await flushPromises()

@@ -4,7 +4,8 @@ import type { RouteLocationRaw } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import DwellerChat from './DwellerChat.vue'
-import { isMature, type Dweller } from '@/modules/dwellers/models/dweller'
+import type { Dweller } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useAsyncAction } from '@/core/composables/useAsyncAction'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -106,7 +107,7 @@ watch(
         :vault-id="vaultId"
         :dweller-status="dweller.status"
         :room-name="dweller.room?.name"
-        :dweller-can-explore="isMature(dweller)"
+        :dweller-can-explore="!exclusionReason(dweller, 'chat-command')"
         :is-dead="dweller.is_dead"
         :is-permanently-dead="dweller.is_permanently_dead"
       />

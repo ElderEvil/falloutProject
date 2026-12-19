@@ -497,6 +497,33 @@ describe('EnvoyView', () => {
     expect(dialog.props('open')).toBe(false)
   })
 
+  it('offers only raid-ready dwellers in the raid party roster', async () => {
+    useVaultStore().loadedVaults['vault-1'] = {
+      id: 'vault-1',
+      vault_mode: 'standard',
+    } as VaultWithNumbers
+    api.signals.mockResolvedValue([atWar])
+    api.scoutRaid.mockResolvedValueOnce({ band: 'steady', min_power: 75, max_power_exclusive: 175 })
+    getDwellers.mockResolvedValue([
+      dweller('d1', 'Ada'),
+      { ...dweller('d2', 'Child'), age_group: 'child' },
+      { ...dweller('d3', 'Hurt'), health: 0 },
+      { ...dweller('d4', 'Away'), status: 'raiding' },
+    ])
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
+    await flushPromises()
+
+    expect(
+      wrapper
+        .findComponent(RaidDialog)
+        .props('roster')
+        .map((entry: DwellerShort) => entry.id)
+    ).toEqual(['d1'])
+  })
+
   it.each([
     [404, 'No report for this vault yet.'],
     [409, 'Shielded for 2 h.'],

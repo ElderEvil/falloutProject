@@ -40,7 +40,7 @@ import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
 import { raidLootTerms, type RaidLootTerms } from '@/modules/envoy/models/envoy'
 import { envoyService } from '@/modules/envoy/services/envoyService'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
-import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import DwellerMarkerPopover from '../components/DwellerMarkerPopover.vue'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import type {
@@ -243,7 +243,9 @@ const raidError = ref<string | null>(null)
 // The filtered roster page is not the raid roster: a search, a status filter or a
 // page in the dweller list hides adults a player is entitled to send. The complete
 // set is what the sheet offers, matching how the Envoy terminal builds its party.
-const raidRoster = computed(() => dwellerStore.allDwellers.filter(canDepartToWasteland))
+const raidRoster = computed(() =>
+  dwellerStore.allDwellers.filter((dweller) => !exclusionReason(dweller, 'raid-party'))
+)
 // The server owns the party cap and the travel time; ask it once instead of
 // letting the sheet invent numbers that the launch would then contradict.
 const raidLimits = ref<{

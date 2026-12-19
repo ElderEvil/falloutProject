@@ -1452,6 +1452,13 @@ class FeatureConfig(BaseSettings):
             "the first playtest wave; the tuning knobs stay live without it."
         ),
     )
+    quest_duration_by_party: bool = Field(
+        default=False,
+        description=(
+            "Party strength picks the point inside a catalog quest duration range (combat quests only; "
+            "non-combat categories use the midpoint). Off resolves every range to its midpoint. Owner: Elder.Evil."
+        ),
+    )
     seeking_happiness_threshold: int = Field(
         default=40, ge=0, le=100, description="Dwellers at or below this happiness seek company"
     )

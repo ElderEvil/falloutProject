@@ -57,6 +57,32 @@ class CRUDTeam(CRUDBase[Team, None, None]):
         """All members of the vault's team for a quest, dweller eager-loaded, slot-ordered."""
         return self._members(await self.get_quest_team_row(db_session, quest_id, vault_id))
 
+    async def get_quest_team_dwellers(self, db_session: AsyncSession, quest_id: UUID, vault_id: UUID) -> list[Dweller]:
+        """The quest team's dweller rows with combat-relevant relations eager-loaded."""
+        grouped = await self.get_quest_team_dwellers_by_quest(db_session, vault_id=vault_id, quest_ids=[quest_id])
+        return grouped.get(quest_id, [])
+
+    async def get_quest_team_dwellers_by_quest(
+        self, db_session: AsyncSession, *, vault_id: UUID, quest_ids: list[UUID]
+    ) -> dict[UUID, list[Dweller]]:
+        """Combat-ready dwellers for each quest's staged team, in slot order."""
+        if not quest_ids:
+            return {}
+        statement = (
+            select(Team.quest_id, Dweller)
+            .join(TeamMember, TeamMember.team_id == Team.id)
+            .join(Dweller, Dweller.id == TeamMember.dweller_id)
+            .options(selectinload(Dweller.weapon), selectinload(Dweller.outfit), selectinload(Dweller.pet))
+            .where(Team.vault_id == vault_id, Team.quest_id.in_(quest_ids))  # ty: ignore[missing-attribute] -- nullable column, filtered by in_
+            .order_by(Team.quest_id, TeamMember.slot_number)
+        )
+        result = await db_session.execute(statement)
+        by_quest: dict[UUID, list[Dweller]] = {}
+        for quest_id, dweller in result.all():
+            if quest_id is not None:
+                by_quest.setdefault(quest_id, []).append(dweller)
+        return by_quest
+
     async def get_exploration_team(self, db_session: AsyncSession, exploration_id: UUID) -> Team | None:
         """The team row for an exploration dispatch, members and dwellers eager-loaded, or None."""
         statement = (

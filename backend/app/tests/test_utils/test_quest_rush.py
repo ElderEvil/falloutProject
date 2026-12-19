@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from app.core.game_config import NukaRushConfig
 from app.schemas.quest import infer_item_type
 from app.seeding.load_quests import load_all_quest_chain_files
+from app.utils.quest_duration import duration_range_midpoint
 from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
 from app.utils.storage_policy import is_nuka_cola_consumable
 
@@ -22,12 +23,11 @@ NUKA_SELF_FUNDING_QUESTS: dict[str, tuple[int, int]] = {
     "Our Cups Runneth Over... WITH FAILURE": (3, 3),
     "Friendly Settlement!": (3, 3),
     "Spelun-King Training": (3, 3),
-    "Jack Ain't Back": (3, 3),
     "Wonders of Science": (4, 3),
-    "Game Show Gauntlet": (4, 3),
-    "Vault-Tec Experiment Review": (4, 3),
+    "Game Show Gauntlet": (4, 4),
+    "Vault-Tec Experiment Review": (4, 4),
     "Nuka-Cola Quantum Run": (4, 3),
-    "Who's Carving the Turkey?": (5, 3),
+    "Who's Carving the Turkey?": (5, 4),
     "The Case of the Quantum Creeper": (5, 3),
     "Vaultopolis Awaits!": (5, 3),
     "Headhunting": (6, 4),
@@ -135,7 +135,7 @@ def test_no_catalog_quest_funds_its_own_rush() -> None:
             payout = _nuka_payout(quest)
             if not payout:
                 continue
-            price = rush_price_bottles(quest.duration_minutes or 60, config)
+            price = rush_price_bottles(duration_range_midpoint(quest.duration_range), config)
             if payout >= price:
                 self_funding[quest.quest_name] = (payout, price)
 

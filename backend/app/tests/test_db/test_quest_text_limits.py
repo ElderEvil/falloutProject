@@ -9,6 +9,7 @@ from app.models.quest import Quest
 from app.schemas.quest import QuestRead
 from app.seeding.load_quests import load_all_quest_chain_files
 from app.seeding.seed_quests import seed_quests_from_json
+from app.utils.quest_duration import duration_range_midpoint
 
 pytest_plugins = ["app.tests.test_alembic._support"]
 
@@ -51,7 +52,7 @@ def test_all_authored_quest_texts_fit_schema_limits() -> None:
                     "quest_category": quest.quest_category,
                     "chain_id": chain.chain_id,
                     "chain_order": quest.chain_order,
-                    "duration_minutes": quest.duration_minutes,
+                    "duration_minutes": duration_range_midpoint(quest.duration_range),
                 }
             )
 

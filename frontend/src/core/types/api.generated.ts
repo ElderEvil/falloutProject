@@ -9802,6 +9802,8 @@ export interface components {
             combat_zone: boolean;
             /** Dweller Room Seeking */
             dweller_room_seeking: boolean;
+            /** Quest Duration By Party */
+            quest_duration_by_party: boolean;
         };
         /**
          * GameBalanceResponse
@@ -12254,6 +12256,11 @@ export interface components {
              * @description The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. None means it is not rushable (feature off, no live leg, or a window outside the NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price.
              */
             rush_price_bottles?: number | null;
+            /**
+             * Estimated Duration Minutes
+             * @description Effective duration for the selected team before Start, including the party-strength pick and the Overseer's Office bonus. Null on a quest read without a duration.
+             */
+            estimated_duration_minutes?: number | null;
         };
         /** QuestRequirementRead */
         QuestRequirementRead: {

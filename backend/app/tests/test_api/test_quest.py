@@ -139,6 +139,7 @@ async def test_vault_quest_list_serializes_return_leg_and_completion_details(asy
     assert by_id[str(quest.id)]["return_completes_at"] is not None
     assert by_id[str(completed.id)]["completed_at"] is not None
     assert by_id[str(completed.id)]["granted_rewards"] == [{"reward_type": "caps", "amount": 50}]
+    assert by_id[str(quest.id)]["estimated_duration_minutes"] == 60
 
 
 async def test_assign_returns_the_completion_link_wire_shape(async_client, async_session: AsyncSession) -> None:

@@ -141,6 +141,31 @@ def test_quest_loader_rejects_invalid_nested_quest_data(tmp_path, file_format):
         load_quest_chain_from_json(str(path))
 
 
+def test_quest_json_accepts_duration_ranges_and_enforces_the_type_cap() -> None:
+    weekly = QuestJSON.model_validate(
+        {"quest_name": "Weekly Range", "quest_type": "repeatable", "duration_minutes": [240, 720]}
+    )
+    assert weekly.duration_range == (240, 720)
+    event = QuestJSON.model_validate({"quest_name": "Event Range", "quest_type": "event", "duration_minutes": [45, 90]})
+    assert event.duration_range == (45, 90)
+
+    for payload in (
+        {"quest_name": "Event Too Long", "quest_type": "event", "duration_minutes": [240, 720]},
+        {"quest_name": "Inverted", "quest_type": "repeatable", "duration_minutes": [720, 240]},
+        {"quest_name": "Too Few", "quest_type": "event", "duration_minutes": [60]},
+    ):
+        with pytest.raises(ValidationError, match="duration_minutes"):
+            QuestJSON.model_validate(payload)
+
+
+@pytest.mark.asyncio
+async def test_seeding_stores_the_midpoint_of_a_duration_range(async_session: AsyncSession, tmp_path: Path) -> None:
+    directory = _seed_one(tmp_path, _quest("Range Weekly", quest_type="repeatable", duration_minutes=[240, 720]))
+    await _seed(async_session, directory)
+    row = await _quest_row(async_session, "Range Weekly")
+    assert row.duration_minutes == 480
+
+
 @pytest.mark.parametrize(
     ("field", "alias"),
     [

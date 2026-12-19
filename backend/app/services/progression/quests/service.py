@@ -55,7 +55,9 @@ from app.utils.exceptions import (
 from app.utils.quest_duration import (
     STATE_QUEST_CATEGORIES,
     effective_quest_duration_minutes,
+    quest_duration_range,
     quest_return_leg_minutes,
+    resolve_quest_duration_minutes,
 )
 from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
 from app.utils.quest_scene import quest_scene
@@ -79,11 +81,16 @@ class QuestService:
             return snapshot
         return (snapshot or {"rules_version": 1, "band": EncounterBand.CLEAN.value, "damage": {}}) | {"mishap": True}
 
-    def _danger_snapshot(self, quest: Quest, party: list) -> dict | None:
-        """Start-time band for a combat quest; None keeps legacy quests resolution-free."""
-        profile = quest_encounter_profile(
+    @staticmethod
+    def _quest_profile(quest: Quest):
+        """The combat profile a quest resolves against, or None when strength does not gate it."""
+        return quest_encounter_profile(
             quest.quest_category, quest.chain_id, quest.chain_order, quest.quest_requirements, quest.danger
         )
+
+    def _danger_snapshot(self, quest: Quest, party: list) -> dict | None:
+        """Start-time band for a combat quest; None keeps legacy quests resolution-free."""
+        profile = self._quest_profile(quest)
         if profile is None:
             return None
         party_power = total_combat_power(party)
@@ -99,6 +106,16 @@ class QuestService:
             "lethal": False,
             "damage": {str(dweller.id): band_damage(dweller.max_health, band) for dweller in party},
         }
+
+    def _start_duration_minutes(self, quest: Quest, party: list, office_tier: int | None) -> int:
+        """Resolve the catalog range for this party (flag-gated), then apply multiplier and tier."""
+        by_party = game_config.features.quest_duration_by_party
+        profile = self._quest_profile(quest) if by_party else None
+        party_power = total_combat_power(party) if profile is not None and party else None
+        selected = resolve_quest_duration_minutes(
+            quest_duration_range(quest), party_power=party_power, profile=profile, by_party=by_party
+        )
+        return effective_quest_duration_minutes(selected, office_tier=office_tier, quest_type=quest.quest_type)
 
     @staticmethod
     def _release_dwellers(dwellers: list) -> None:
@@ -286,7 +303,7 @@ class QuestService:
         link.encounter_snapshot = self._roll_mishap(quest, self._danger_snapshot(quest, party_dwellers))
         link.started_at = utcnow()
         link.is_reward_ready = False
-        link.duration_minutes = effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier)
+        link.duration_minutes = self._start_duration_minutes(quest, party_dwellers, office_tier)
 
         await db_session.commit()
         await db_session.refresh(link)
@@ -387,9 +404,11 @@ class QuestService:
 
     async def get_vault_quest(self, db_session: AsyncSession, vault_id: UUID, quest_id: UUID) -> QuestRead:
         """Load a quest only when it is assigned to the vault."""
-        link = await crud.quest_crud.get_link(db_session, quest_id=quest_id, vault_id=vault_id)
-        ensure_found(link, Quest, identifier=quest_id)
-        return await crud.quest_crud.get_read(db_session, quest_id)
+        office_tier = await crud.room.get_room_tier_by_name(db_session, vault_id, availability.OFFICE_ROOM_TYPE)
+        read = await crud.quest_crud.get_read_for_vault(
+            db_session, quest_id=quest_id, vault_id=vault_id, office_tier=office_tier
+        )
+        return ensure_found(read, Quest, identifier=quest_id)
 
     async def update_quest_template(
         self, db_session: AsyncSession, quest_id: UUID, quest_data: QuestUpdate

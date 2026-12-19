@@ -7,11 +7,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.core.enums import DwellerStatusEnum, RequirementType
 from app.core.game_config import game_config
+from app.crud.game_state import game_state_crud
 from app.models.dweller import Dweller
 from app.models.notification import Notification
 from app.models.quest_requirement import QuestRequirement
 from app.models.room import Room
 from app.schemas.quest import QuestCreate
+from app.services.progression.objectives.refresh_service import objective_periods
 from app.services.progression.quests.service import quest_service
 from app.services.team_service import team_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
@@ -276,3 +278,86 @@ async def test_catalog_danger_bands_a_quest_its_level_gate_would_wave_through(
 
     assert link.encounter_snapshot["band"] == "repelled"
     assert link.encounter_snapshot["min_party"] == game_config.exploration.dispatch.quest_danger_profiles[5].min_party
+
+
+@pytest.mark.parametrize(
+    ("flag_on", "special", "level", "expected"), [(False, 10, 5, 480), (True, 10, 5, 240), (True, 1, 1, 720)]
+)
+async def test_party_strength_picks_a_point_in_a_weekly_duration_range(
+    async_session: AsyncSession,
+    vault,
+    monkeypatch: pytest.MonkeyPatch,
+    flag_on: bool,
+    special: int,
+    level: int,
+    expected: int,
+) -> None:
+    monkeypatch.setattr("app.utils.quest_duration.catalog_duration_ranges", lambda: {"Range Weekly": (240, 720)})
+    monkeypatch.setattr(game_config.features, "quest_duration_by_party", flag_on)
+    state = await game_state_crud.get_or_create(async_session, vault.id)
+    state.weekly_quests_period = objective_periods(utcnow())[1]
+    await async_session.commit()
+
+    _quest, link, _dweller = await _started_combat_quest(
+        async_session,
+        vault,
+        special=special,
+        level=level,
+        title="Range Weekly",
+        quest_type="repeatable",
+        duration_minutes=480,
+    )
+
+    assert link.duration_minutes == expected
+
+
+@pytest.mark.parametrize(("flag_on", "expected"), [(False, 480), (True, 240)])
+async def test_vault_quest_read_estimates_duration_for_the_selected_team(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch, flag_on: bool, expected: int
+) -> None:
+    monkeypatch.setattr("app.utils.quest_duration.catalog_duration_ranges", lambda: {"Range Weekly": (240, 720)})
+    monkeypatch.setattr(game_config.features, "quest_duration_by_party", flag_on)
+    quest = await crud.quest_crud.create(
+        async_session,
+        obj_in=_quest_in(title="Range Weekly", quest_type="repeatable", duration_minutes=480, quest_category="combat"),
+    )
+    async_session.add(
+        QuestRequirement(
+            quest_id=quest.id,
+            requirement_type=RequirementType.LEVEL,
+            requirement_data={"level": 1, "count": 1},
+            is_mandatory=True,
+        )
+    )
+    await crud.quest_crud.assign_to_vault(async_session, quest.id, vault.id, is_visible=True)
+    dweller = Dweller(
+        **(create_fake_adult_dweller() | dict.fromkeys(SPECIAL, 10) | {"level": 5, "health": 100, "max_health": 100}),
+        vault_id=vault.id,
+    )
+    async_session.add_all([Room(**create_overseers_office(), vault_id=vault.id), dweller])
+    await async_session.commit()
+    await team_service.assign_quest_team(async_session, quest.id, vault.id, [dweller.id])
+
+    read = await crud.quest_crud.get_read_for_vault(async_session, quest_id=quest.id, vault_id=vault.id)
+
+    assert read is not None
+    assert read.duration_minutes == 480
+    assert read.estimated_duration_minutes == expected
+
+
+async def test_vault_quest_detail_uses_the_vault_estimate(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.utils.quest_duration.catalog_duration_ranges", lambda: {"Range Weekly": (240, 720)})
+    monkeypatch.setattr(game_config.features, "quest_duration_by_party", False)
+    quest = await crud.quest_crud.create(
+        async_session, obj_in=_quest_in(title="Range Weekly", quest_type="repeatable", duration_minutes=480)
+    )
+    await crud.quest_crud.assign_to_vault(async_session, quest.id, vault.id, is_visible=True)
+    async_session.add(Room(**create_overseers_office(tier=3), vault_id=vault.id))
+    await async_session.commit()
+
+    read = await quest_service.get_vault_quest(async_session, vault.id, quest.id)
+
+    # Tier-3 office: 480 x 0.8, the same figure the vault list and Start resolve.
+    assert read.estimated_duration_minutes == 384

@@ -15,6 +15,7 @@ from app.models.quest_requirement import QuestRequirement
 from app.models.quest_reward import QuestReward
 from app.schemas.quest import QuestChainJSON, QuestJSON, QuestRequirementJSON, QuestRewardJSON
 from app.seeding.load_quests import load_all_quest_chain_files
+from app.utils.quest_duration import duration_range_midpoint
 from app.utils.static_data import game_data_store
 
 logger = logging.getLogger(__name__)
@@ -82,7 +83,8 @@ def _quest_metadata(quest_json: QuestJSON, chain_id: str | None) -> dict[str, An
         "quest_category": quest_json.quest_category,
         "chain_id": chain_id,
         "chain_order": quest_json.chain_order,
-        "duration_minutes": quest_json.duration_minutes,
+        # The Quest table stores one int; the range stays in the catalog and resolves at read/start time.
+        "duration_minutes": duration_range_midpoint(quest_json.duration_range),
         "danger": quest_json.danger,
         **_quest_text_fields(quest_json),
     }

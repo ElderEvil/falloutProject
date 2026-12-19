@@ -265,9 +265,13 @@ const handleAssignAndStart = () => {
         />
 
         <!-- Quest Duration Info -->
-        <div v-if="quest && quest.duration_minutes" class="quest-duration">
+        <div
+          v-if="quest && (quest.estimated_duration_minutes ?? quest.duration_minutes)"
+          class="quest-duration"
+        >
           <Icon icon="mdi:clock-outline" class="inline-icon" />
-          Estimated Duration: {{ quest.duration_minutes }} minutes
+          Estimated Duration:
+          {{ quest.estimated_duration_minutes ?? quest.duration_minutes }} minutes
         </div>
       </div>
 

@@ -431,48 +431,50 @@ const exploredClip = computed(() => {
         </g>
       </g>
 
-      <g
-        v-for="stop in railStops"
-        :key="stop.key"
-        :clip-path="fogClip"
-        :transform="`translate(${stop.x} ${stop.y})`"
-        v-bind="{ 'data-role': 'rail-stop' }"
-      >
-        <template v-if="stop.kind === 'station'">
-          <rect
-            x="-1.6"
-            y="-1.6"
-            width="3.2"
-            height="3.2"
-            stroke-width="0.18"
-            class="fill-terrain-ink stroke-terrain-rail/80"
-          />
-        </template>
-        <template v-else>
-          <circle
-            cx="0"
-            cy="-2.2"
-            r="1.1"
-            stroke-width="0.18"
-            class="fill-terrain-ink stroke-terrain-rail/80"
-          />
-          <line
-            x1="-0.8"
-            y1="-1.1"
-            x2="-0.8"
-            y2="0.8"
-            stroke-width="0.18"
-            class="stroke-terrain-rail/80"
-          />
-          <line
-            x1="0.8"
-            y1="-1.1"
-            x2="0.8"
-            y2="0.8"
-            stroke-width="0.18"
-            class="stroke-terrain-rail/80"
-          />
-        </template>
+      <!-- The clip sits outside the translated stops: userSpaceOnUse would move it with them. -->
+      <g :clip-path="fogClip">
+        <g
+          v-for="stop in railStops"
+          :key="stop.key"
+          :transform="`translate(${stop.x} ${stop.y})`"
+          v-bind="{ 'data-role': 'rail-stop' }"
+        >
+          <template v-if="stop.kind === 'station'">
+            <rect
+              x="-1.6"
+              y="-1.6"
+              width="3.2"
+              height="3.2"
+              stroke-width="0.18"
+              class="fill-terrain-ink stroke-terrain-rail/80"
+            />
+          </template>
+          <template v-else>
+            <circle
+              cx="0"
+              cy="-2.2"
+              r="1.1"
+              stroke-width="0.18"
+              class="fill-terrain-ink stroke-terrain-rail/80"
+            />
+            <line
+              x1="-0.8"
+              y1="-1.1"
+              x2="-0.8"
+              y2="0.8"
+              stroke-width="0.18"
+              class="stroke-terrain-rail/80"
+            />
+            <line
+              x1="0.8"
+              y1="-1.1"
+              x2="0.8"
+              y2="0.8"
+              stroke-width="0.18"
+              class="stroke-terrain-rail/80"
+            />
+          </template>
+        </g>
       </g>
     </g>
   </g>

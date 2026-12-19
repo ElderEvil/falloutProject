@@ -51,7 +51,9 @@ duty: every vault slot and every registry place must stand on passable ground.
 
 The road recipe is `ROAD_VERSION = 5`. Without a plan, v1 roads are generated exactly as before (v5 changes only
 planned worlds). Upgrade a built world's roads with the `Build world` workflow's `upgrade_roads` input, which runs
-`fo-cli backfill world-roads --upgrade --version N` and then reconnects the places.
+`fo-cli backfill world-roads --upgrade --version N` and then reconnects the places. The workflow builds only v2 and
+later; a v1 world keeps its geometry but its stored layer is still v4, so before switching back to v1 run
+`fo-cli backfill world-roads --upgrade --version 1` (then `connect-world-places`) by hand.
 
 - **Highways** join the seed places of the `city`, `settlement` and `vault_tec` groups: nearest-first spanning
   tree, plus up to fourteen (`HUB_LOOPS`) loops on new corridors. Paths are A* over terrain cost plus a cost per elevation

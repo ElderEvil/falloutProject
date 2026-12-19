@@ -112,7 +112,15 @@ describe('AtlasRoads', () => {
     const shields = detail.findAll('[data-role="route-shield"]')
     expect(shields).toHaveLength(1)
     expect(shields[0].attributes('data-route')).toMatch(/^\d+$/)
-    expect(detail.findAll('[data-role="rail-stop"]')).toHaveLength(2)
+    const stops = detail.findAll('[data-role="rail-stop"]')
+    expect(stops).toHaveLength(2)
+    // The fog clip is in map space: it must sit on an untranslated ancestor, never on the translated stop.
+    for (const stop of stops) {
+      expect(stop.attributes('clip-path')).toBeUndefined()
+      const clipped = stop.element.parentElement!
+      expect(clipped.getAttribute('clip-path')).toContain(detail.find('clipPath').attributes('id'))
+      expect(clipped.getAttribute('transform')).toBeNull()
+    }
     expect(detail.findAll('[data-role="region-label"]').length).toBeGreaterThanOrEqual(1)
   })
 
@@ -130,7 +138,7 @@ describe('AtlasRoads', () => {
     expect(passWidth(country.find('[data-role="road"]'))).toBe('0.32')
   })
 
-  it('draws each pass as one opacity group of opaque strokes, casings multiplied into the plate', () => {
+  it('draws each pass as one opacity group of opaque strokes, with nothing above it to isolate the blend', () => {
     const wrapper = mount(AtlasRoads, {
       props: { snapshot: railSnapshot(), explored: new Uint8Array(4).fill(1), zoom: 4 },
     })
@@ -145,9 +153,6 @@ describe('AtlasRoads', () => {
     for (const road of roads) {
       expect(road.attributes('opacity')).toBeUndefined()
       expect(Number(road.element.parentElement!.getAttribute('opacity'))).toBeLessThan(1)
-    }
-    for (const casing of wrapper.findAll('[data-role="casing"]')) {
-      expect(casing.element.parentElement!.classList.contains('mix-blend-multiply')).toBe(true)
     }
   })
 

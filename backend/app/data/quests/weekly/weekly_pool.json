@@ -7,7 +7,7 @@
     "quest_objective": "Play to win!",
     "quest_type": "repeatable",
     "quest_category": "exploration",
-    "duration_minutes": 60,
+    "duration_minutes": [240, 720],
     "quest_requirements": [],
     "quest_rewards": [
       {"reward_type": "CAPS", "reward_data": {"amount": 1200}, "reward_chance": 1.0},
@@ -28,7 +28,7 @@
     ],
     "quest_type": "repeatable",
     "quest_category": "exploration",
-    "duration_minutes": 60,
+    "duration_minutes": [240, 720],
     "quest_requirements": [],
     "quest_rewards": [
       {"reward_type": "CAPS", "reward_data": {"amount": 1200}, "reward_chance": 1.0},

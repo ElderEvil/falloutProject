@@ -434,6 +434,7 @@ class HappinessConfig(BaseSettings):
     target_healthy: float = Field(default=5.0)
     target_living_quarters: float = Field(default=10.0)
     target_radio_room: float = Field(default=10.0)
+    target_radio_broadcast: float = Field(default=7.0)
     target_partner: float = Field(default=10.0)
     target_high_resources: float = Field(default=5.0)
     target_low_resources: float = Field(default=-25.0)

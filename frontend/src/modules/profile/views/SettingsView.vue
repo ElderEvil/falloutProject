@@ -247,6 +247,11 @@
               :value="settings.happiness.target_radio_room"
               :decimals="2"
             />
+            <SettingItem
+              label="Radio broadcast"
+              :value="settings.happiness.target_radio_broadcast"
+              :decimals="2"
+            />
           </CardContent>
         </Card>
 

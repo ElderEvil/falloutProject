@@ -42,8 +42,13 @@ async def _dweller(
         "radiation": 0,
         "age_group": "adult",
     }
-    obj = DwellerCreate(**data, vault_id=vault.id, room_id=room.id)
-    return await crud.dweller.create(db_session=session, obj_in=obj)
+    dweller = await crud.dweller.create(db_session=session, obj_in=DwellerCreate(**data, vault_id=vault.id))
+    # DwellerCreate does not carry a room, so post the dweller explicitly or the studio is never staffed.
+    dweller.room_id = room.id
+    session.add(dweller)
+    await session.commit()
+    await session.refresh(dweller)
+    return dweller
 
 
 async def _radio_vault(session: AsyncSession, vault: Vault) -> tuple[Room, Room]:
@@ -64,42 +69,48 @@ def _effective(dweller: Dweller) -> float:
 
 
 @pytest.mark.asyncio
-async def test_below_floor_dweller_rises_and_radio_never_pushes_past_the_floor(
-    async_session: AsyncSession, vault: Vault
-) -> None:
+async def test_unhappy_dweller_recovers_faster_on_air(async_session: AsyncSession, vault: Vault) -> None:
     _studio, power = await _radio_vault(async_session, vault)
-    dweller = await _dweller(async_session, vault, power, first_name="Low", happiness=60)
-    floor = game_config.radio.happiness_floor
-    start = _effective(dweller)
-    for _ in range(60):
-        await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
+    dweller = await _dweller(async_session, vault, power, first_name="Low", happiness=30)
+
+    async def recover(mode: str) -> float:
+        dweller.happiness = 30
+        dweller.happiness_remainder = 0.0
+        vault.radio_mode = mode
+        async_session.add_all([dweller, vault])
+        await async_session.commit()
+        for _ in range(10):
+            await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
         await async_session.refresh(dweller)
-        assert _effective(dweller) <= floor
-    assert _effective(dweller) > start
+        return _effective(dweller)
+
+    quiet = await recover("recruitment")
+    on_air = await recover("happiness")
+
+    assert 30 < quiet < on_air < game_config.radio.happiness_floor
 
 
 @pytest.mark.asyncio
-async def test_above_floor_dweller_gets_no_broadcast_bonus(async_session: AsyncSession, vault: Vault) -> None:
+async def test_above_floor_dweller_still_gains_from_the_broadcast(async_session: AsyncSession, vault: Vault) -> None:
     _studio, power = await _radio_vault(async_session, vault)
     dweller = await _dweller(async_session, vault, power, first_name="High", happiness=85)
 
-    vault.radio_mode = "recruitment"
-    async_session.add(vault)
-    await async_session.commit()
-    await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
-    await async_session.refresh(dweller)
-    quiet_change = _effective(dweller) - 85
+    async def settle(mode: str) -> float:
+        dweller.happiness = 85
+        dweller.happiness_remainder = 0.0
+        vault.radio_mode = mode
+        async_session.add_all([dweller, vault])
+        await async_session.commit()
+        for _ in range(30):
+            await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
+        await async_session.refresh(dweller)
+        return _effective(dweller)
 
-    dweller.happiness = 85
-    dweller.happiness_remainder = 0.0
-    vault.radio_mode = "happiness"
-    async_session.add_all([dweller, vault])
-    await async_session.commit()
-    await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=60)
-    await async_session.refresh(dweller)
-    on_air_change = _effective(dweller) - 85
+    quiet = await settle("recruitment")
+    on_air = await settle("happiness")
 
-    assert on_air_change == pytest.approx(quiet_change)
+    # Happy dwellers keep the broadcast's contentment lift; only the extra top-up stops at the floor.
+    assert on_air > quiet
 
 
 @pytest.mark.asyncio

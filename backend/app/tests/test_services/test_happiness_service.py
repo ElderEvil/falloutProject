@@ -28,7 +28,6 @@ from app.options.races import DISCOMFORT_EFFECTS, DiscomfortSeverity
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.services.happiness_service import HappinessService, happiness_service
-from app.services.radio_service import RadioService
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room
 from app.tests.test_services._transaction_helpers import counting_commit
@@ -139,11 +138,10 @@ class TestHappinessService:
         async_session.add(vault)
         await async_session.commit()
         on_air = await happiness_service.get_happiness_modifiers(async_session, recipient.id)
-        rate = await RadioService.calculate_happiness_rate(async_session, vault)
-        expected = rate * (game_config.radio.happiness_floor - 50) / game_config.radio.happiness_floor
-        assert on_air["drift_per_tick"] - quiet["drift_per_tick"] == pytest.approx(expected if receives_radio else 0.0)
+        expected = game_config.happiness.target_radio_broadcast if receives_radio else 0.0
+        assert on_air["target"] - quiet["target"] == pytest.approx(expected)
         names = {entry["name"] for entry in on_air["positive"]}
-        assert "Radio broadcast" not in names
+        assert ("Radio broadcast" in names) is receives_radio
 
     async def test_radio_broadcast_requires_a_working_dweller(
         self, async_session: AsyncSession, vault: Vault, working_dweller: Dweller, test_room: Room
@@ -675,5 +673,5 @@ async def test_explorers_get_no_broadcast(async_session: AsyncSession, vault: Va
     _outside, outside_parts = contentment_target(outside_situation)
     assert inside_situation.radio_happiness_rate == pytest.approx(game_config.radio.happiness_base)
     assert outside_situation.radio_happiness_rate == 0.0
-    assert "Radio broadcast" not in inside_parts
+    assert inside_parts["Radio broadcast"] == pytest.approx(game_config.happiness.target_radio_broadcast)
     assert "Radio broadcast" not in outside_parts

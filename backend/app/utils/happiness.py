@@ -143,6 +143,10 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Living quarters"] = cfg.target_living_quarters
     if situation.working_the_booth:
         parts["Radio booth"] = cfg.target_radio_room
+    # The broadcast lifts everyone in the vault once, however many studios are on air; the saturating
+    # top-up in advance_happiness is extra help for dwellers below the floor.
+    if situation.radio_happiness_rate > 0.0:
+        parts["Radio broadcast"] = cfg.target_radio_broadcast
     if situation.partner_in_room:
         parts["Partner"] = cfg.target_partner
     if situation.resource_state == RESOURCE_CRITICAL:

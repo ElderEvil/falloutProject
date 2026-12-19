@@ -641,51 +641,37 @@ describe('RoomGrid', () => {
   })
 
   describe('Training Assignment on Drop', () => {
-    const arrangeDrop = (room: Record<string, unknown>, trainingStart?: unknown) => {
+    const arrangeDrop = (room: Record<string, unknown>) => {
       useAuthStore().token = 'mock-token'
       useRoomStore().rooms = [room]
       const assign = vi
         .spyOn(useDwellerStore().management, 'assignDwellerToRoom')
         .mockResolvedValue({ id: 'dweller-123', room_id: room.id, status: 'training' } as any)
-      // `null` is an explicit result (a rejected start), not an omitted argument.
-      const startTraining =
-        trainingStart !== undefined
-          ? vi.spyOn(useTrainingStore(), 'startTraining').mockResolvedValue(trainingStart as never)
-          : vi.spyOn(useTrainingStore(), 'startTraining')
-      return { assign, startTraining }
+      const training = useTrainingStore()
+      const startTraining = vi.spyOn(training, 'startTraining')
+      const refresh = vi.spyOn(training, 'fetchVaultTrainings').mockResolvedValue()
+      return { assign, startTraining, refresh }
     }
 
-    it('starts a training session for a dweller dropped into a training room', async () => {
-      const { assign, startTraining } = arrangeDrop(trainingRoom, {
-        id: 'training-session-123',
-        dweller_id: 'dweller-123',
-        room_id: 'training-room-123',
-        stat_being_trained: 'strength',
-        status: 'active',
-      })
+    it('lets the move start the session and refreshes the training counts', async () => {
+      const { assign, startTraining, refresh } = arrangeDrop(trainingRoom)
 
       await dropOn(render(), 'dweller-123')
 
       expect(assign).toHaveBeenCalledWith('dweller-123', 'training-room-123')
-      expect(startTraining).toHaveBeenCalledWith('dweller-123', 'training-room-123')
+      // The server starts the session with the move; a second start would be refused as "already training".
+      expect(startTraining).not.toHaveBeenCalled()
+      expect(refresh).toHaveBeenCalled()
     })
 
-    it('does not start training when the dweller lands in a non-training room', async () => {
-      const { assign, startTraining } = arrangeDrop(productionRoom)
+    it('leaves training alone when the dweller lands in a non-training room', async () => {
+      const { assign, startTraining, refresh } = arrangeDrop(productionRoom)
 
       await dropOn(render(), 'dweller-123')
 
       expect(assign).toHaveBeenCalled()
       expect(startTraining).not.toHaveBeenCalled()
-    })
-
-    it('survives a training start that returns nothing', async () => {
-      const { startTraining } = arrangeDrop(trainingRoom, null)
-
-      await dropOn(render(), 'dweller-123')
-
-      expect(startTraining).toHaveBeenCalled()
-      expect(await startTraining.mock.results[0].value).toBeNull()
+      expect(refresh).not.toHaveBeenCalled()
     })
   })
 

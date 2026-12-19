@@ -419,6 +419,11 @@ async def process_training(db_session: AsyncSession, vault_id: UUID) -> Training
     }
 
     try:
+        from app.services.training_service import training_service
+
+        if await training_service.resume_stranded(db_session, vault_id):
+            await db_session.commit()
+
         # Get all active training sessions in this vault
         active_trainings = await training_crud.training.get_active_by_vault(db_session, vault_id)
         stats["active_count"] = len(active_trainings)

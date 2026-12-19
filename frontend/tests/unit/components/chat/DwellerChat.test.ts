@@ -665,7 +665,8 @@ describe('DwellerChat', () => {
         return
       }
       expect(assignSpy).toHaveBeenCalledWith('dweller-123', expected)
-      expect(trainingService.startTraining).toHaveBeenCalledWith('dweller-123', expected)
+      // The move starts the session on the server; a second start would be refused.
+      expect(trainingService.startTraining).not.toHaveBeenCalled()
     })
 
     it('fetches rooms from the room store when the vault carries none', async () => {
@@ -683,7 +684,7 @@ describe('DwellerChat', () => {
 
       expect(mockFetchRooms).toHaveBeenCalledWith('vault-123')
       expect(assignSpy).toHaveBeenCalledWith('dweller-123', 'training-room-789')
-      expect(trainingService.startTraining).toHaveBeenCalledWith('dweller-123', 'training-room-789')
+      expect(trainingService.startTraining).not.toHaveBeenCalled()
     })
   })
 

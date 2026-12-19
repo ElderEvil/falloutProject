@@ -312,6 +312,7 @@ async def production_ctx(live_pg_engine: AsyncEngine) -> AsyncIterator[dict]:
         async with maker() as session:
             for statement in (
                 "DELETE FROM notification WHERE vault_id = :vault_id",
+                "DELETE FROM training WHERE vault_id = :vault_id",
                 "DELETE FROM room WHERE vault_id = :vault_id",
                 "DELETE FROM dweller WHERE vault_id = :vault_id",
                 "DELETE FROM vault WHERE id = :vault_id",

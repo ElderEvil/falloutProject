@@ -73,6 +73,7 @@ from app.services.room_assignment_policy import (
 from app.services.training_service import training_service
 from app.services.user_service import user_service
 from app.utils.appearance_roll import complete_appearance
+from app.utils.dweller_availability import DwellerAction, purposeful_action_error
 from app.utils.dwellers import elder_birth_threshold
 from app.utils.exceptions import (
     ContentNoChangeException,
@@ -638,6 +639,17 @@ class DwellerService:
 
         await validate_room_assignment(db_session, dweller_obj, room_obj)
 
+        # An adult posted to a training room trains: every path (drag, modal, chat, returns) gets a session, and a
+        # room that cannot take them refuses before anything is staged. Children apprentice instead.
+        trains = room_obj.category == RoomTypeEnum.TRAINING and dweller_obj.is_mature
+        if trains and (
+            refusal := purposeful_action_error(dweller_obj, DwellerAction.TRAIN)
+            or await training_service.room_refusal(db_session, dweller_obj, room_obj)
+        ):
+            raise ResourceConflictException(detail=refusal)
+        if active_training := await training_crud.training.get_active_by_dweller(db_session, dweller_id):
+            await training_service.cancel_training(db_session, active_training.id, dweller=dweller_obj, commit=False)
+
         # Work assignment never changes population: the dweller is already counted, assigned or not. No capacity gate
         # here.
 
@@ -657,6 +669,9 @@ class DwellerService:
         dweller_obj = await crud.dweller.update(
             db_session, dweller_id, {"room_id": room_id, "status": new_status, **apprenticeship_update}, commit=False
         )
+        if trains:
+            await training_service.start_training(db_session, dweller_id, room_id, commit=False)
+            dweller_obj = await crud.dweller.get(db_session, dweller_id)
 
         if commit:
             await db_session.commit()

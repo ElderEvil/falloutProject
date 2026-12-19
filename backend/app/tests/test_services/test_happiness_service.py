@@ -159,22 +159,23 @@ class TestHappinessService:
         await async_session.commit()
         rooms = await RadioService.get_radio_rooms(async_session, vault.id)
         assert rooms
-        assert await RadioService.calculate_happiness_rate(async_session, vault, rooms) == pytest.approx(0.0)
+        assert await RadioService.happiness_broadcast(async_session, vault, rooms) == (False, 0.0)
         working_dweller.room_id = test_room.id
         working_dweller.status = DwellerStatusEnum.WORKING
         async_session.add(working_dweller)
         await async_session.commit()
-        assert await RadioService.calculate_happiness_rate(async_session, vault, rooms) == pytest.approx(
-            game_config.radio.happiness_base
+        assert await RadioService.happiness_broadcast(async_session, vault, rooms) == (
+            True,
+            pytest.approx(game_config.radio.happiness_base),
         )
         working_dweller.status = DwellerStatusEnum.TRAINING
         async_session.add(working_dweller)
         await async_session.commit()
-        assert await RadioService.calculate_happiness_rate(async_session, vault, rooms) == pytest.approx(0.0)
+        assert await RadioService.happiness_broadcast(async_session, vault, rooms) == (False, 0.0)
         vault.radio_mode = "recruitment"
         async_session.add(vault)
         await async_session.commit()
-        assert await RadioService.calculate_happiness_rate(async_session, vault, rooms) == pytest.approx(0.0)
+        assert await RadioService.happiness_broadcast(async_session, vault, rooms) == (False, 0.0)
 
     async def test_update_vault_happiness_batches_room_and_partner_lookups(
         self, async_session: AsyncSession, vault: Vault, working_dweller: Dweller, test_room: Room

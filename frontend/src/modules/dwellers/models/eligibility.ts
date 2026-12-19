@@ -24,13 +24,12 @@ export type RosterFeature =
   /** May be moved into a room from wherever they are now — an existing post is no bar. */
   | 'room-move'
   | 'overseer'
+  /** Leaving the vault — wasteland dispatch and raids — per `canDepartToWasteland`. */
   | 'departure'
   /** Barbershop worker: mature and not dead — away statuses are allowed. */
   | 'barbershop-barber'
   /** Barbershop customer: as the barber, and must pass as human. */
   | 'barbershop-client'
-  /** Raid party roster, matching `canDepartToWasteland`. */
-  | 'raid-party'
   /** Combat zone contender: mature, idle or working. */
   | 'combat-zone'
   /** Chat exploration command: the card and toast gate only on maturity. */
@@ -78,19 +77,13 @@ const AWAY_REASONS: Record<string, string> = {
   training: 'In training',
 }
 
-const FULL_REASONS: Record<RosterFeature, string> = {
+/** Why a picker with a slot limit is full; only features that pass `slots` need an entry. */
+const FULL_REASONS: Partial<Record<RosterFeature, string>> = {
   'quest-party': 'Party is full',
   'room-worker': 'Room is full',
   'room-apprentice': 'Apprentice slot taken',
-  'roster-assignment': 'No free slot',
   'room-move': 'Room is full',
   overseer: 'The chair is taken',
-  departure: 'No free slot',
-  'barbershop-barber': 'Barber chair is taken',
-  'barbershop-client': 'No free slot',
-  'raid-party': 'Party is full',
-  'combat-zone': 'No free slot',
-  'chat-command': 'No free slot',
 }
 
 const name = (dweller: DwellerShort) =>
@@ -143,12 +136,6 @@ export function exclusionReason(dweller: RosterSubject, feature: RosterFeature):
       if (away) return away
       return isMature(dweller) ? null : 'Only adults can hold the chair'
 
-    case 'departure': {
-      if (!ADULT_AGE_GROUPS.has(dweller.age_group)) return 'Children cannot leave the vault'
-      if (away) return away
-      return dweller.health > 0 ? null : 'Too badly hurt to travel'
-    }
-
     case 'barbershop-barber':
       if (dweller.status === 'dead') return 'Dead'
       return isMature(dweller) ? null : 'Only adults can be a barber'
@@ -158,7 +145,7 @@ export function exclusionReason(dweller: RosterSubject, feature: RosterFeature):
       if (!isMature(dweller)) return 'Only adults can be a customer'
       return passesAsHuman(dweller) ? null : 'Only humans can be a customer'
 
-    case 'raid-party':
+    case 'departure':
       // canDepartToWasteland owns the rule; this only explains a refusal.
       if (canDepartToWasteland(dweller)) return null
       if (!ADULT_AGE_GROUPS.has(dweller.age_group)) return 'Children cannot leave the vault'
@@ -216,7 +203,7 @@ export function eligibleDwellers(
 
     const reason =
       exclusionReason(dweller, context.feature) ??
-      (outOfSlots ? FULL_REASONS[context.feature] : null)
+      (outOfSlots ? (FULL_REASONS[context.feature] ?? 'No free slot') : null)
 
     if (reason) blocked.push({ dweller, reason })
     else candidates.push(dweller)

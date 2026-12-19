@@ -153,7 +153,7 @@ const treatyOffer = computed<DispatchOffer>(() => ({
 
 /** The party picker draws from the living roster. */
 const raidRoster = computed(() =>
-  dwellerFilter.allDwellers.filter((dweller) => !exclusionReason(dweller, 'raid-party'))
+  dwellerFilter.allDwellers.filter((dweller) => !exclusionReason(dweller, 'departure'))
 )
 
 const warMessage = computed(

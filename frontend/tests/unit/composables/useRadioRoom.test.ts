@@ -51,7 +51,7 @@ const STATS_RESPONSE = {
     estimated_hours_per_recruit: 4,
     manual_cost_caps: 250,
     radio_mode: 'recruitment',
-    radio_happiness_bonus: 0,
+    radio_happiness_rate: 0,
     raid_risk_per_hour: 0.15,
   },
 }

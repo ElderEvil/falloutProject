@@ -18,7 +18,7 @@ interface RadioStats {
   estimatedHoursPerRecruit: number
   manualCostCaps: number
   radioMode: string
-  radioHappinessBonus: number
+  radioHappinessRate: number
 }
 
 interface Props {
@@ -45,7 +45,7 @@ defineProps<Props>()
           </div>
           <div class="stat-card">
             <div class="stat-label">Happiness Top-up</div>
-            <div class="stat-value">+{{ radioStats.radioHappinessBonus.toFixed(1) }} /min</div>
+            <div class="stat-value">+{{ radioStats.radioHappinessRate.toFixed(1) }} /min</div>
             <div class="stat-subvalue">per dweller at zero happiness; fades toward the floor</div>
           </div>
         </template>

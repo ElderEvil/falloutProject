@@ -12454,10 +12454,11 @@ export interface components {
             /** Radio Mode */
             radio_mode: string;
             /**
-             * Radio Happiness Bonus
+             * Radio Happiness Rate
+             * @description Effective per-minute happiness top-up rate at zero happiness; each dweller's share fades toward the contentment floor
              * @default 0
              */
-            radio_happiness_bonus: number;
+            radio_happiness_rate: number;
             /**
              * Raid Risk Per Hour
              * @description Raider-attack chance per hour from a staffed recruitment broadcast; 0 otherwise

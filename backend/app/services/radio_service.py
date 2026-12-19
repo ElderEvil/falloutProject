@@ -78,14 +78,7 @@ class RadioService:
         if not radio_rooms:
             return 0.0
 
-        # Prefetch every radio room's assigned dwellers in one query. The radio tick runs for every vault, so a per-
-        # room query is a per-vault N+1.
-        dwellers_by_room: dict[UUID, list[Dweller]] = {}
-        room_dwellers = await crud.dweller.get_by_room_ids(db_session, vault.id, [room.id for room in radio_rooms])
-        for dweller in room_dwellers:
-            if dweller.room_id is None:
-                continue
-            dwellers_by_room.setdefault(dweller.room_id, []).append(dweller)
+        dwellers_by_room = await RadioService._crew_by_room(db_session, vault.id, radio_rooms)
 
         # Start with base rate
         rate = game_config.radio.base_recruitment_rate
@@ -139,13 +132,18 @@ class RadioService:
         return max(settings.manual_recruitment_cost, price)
 
     @staticmethod
-    async def calculate_happiness_rate(
-        db_session: AsyncSession,
-        vault: Vault,
-        radio_rooms: list[Room] | None = None,
-    ) -> float:
-        """Effective per-minute happiness top-up at zero happiness from staffed studios."""
-        return (await RadioService.happiness_broadcast(db_session, vault, radio_rooms))[1]
+    async def _crew_by_room(
+        db_session: AsyncSession, vault_id: UUID, radio_rooms: list[Room], *, working_only: bool = False
+    ) -> dict[UUID, list[Dweller]]:
+        """Each radio room's dwellers from one query; the radio tick runs for every vault, so per-room is N+1.
+
+        ``working_only`` keeps the dwellers actually staffing the broadcast.
+        """
+        crew: dict[UUID, list[Dweller]] = {}
+        for dweller in await crud.dweller.get_by_room_ids(db_session, vault_id, [room.id for room in radio_rooms]):
+            if dweller.room_id is not None and (not working_only or dweller.status == "working"):
+                crew.setdefault(dweller.room_id, []).append(dweller)
+        return crew
 
     @staticmethod
     async def happiness_broadcast(
@@ -168,12 +166,7 @@ class RadioService:
         if not radio_rooms:
             return False, 0.0
 
-        room_dwellers = await crud.dweller.get_by_room_ids(db_session, vault.id, [room.id for room in radio_rooms])
-        crew_by_room: dict[UUID, list[Dweller]] = {}
-        for dweller in room_dwellers:
-            if dweller.room_id is not None and dweller.status == "working":
-                crew_by_room.setdefault(dweller.room_id, []).append(dweller)
-
+        crew_by_room = await RadioService._crew_by_room(db_session, vault.id, radio_rooms, working_only=True)
         rates = []
         for room in radio_rooms:
             crew = crew_by_room.get(room.id)
@@ -194,11 +187,8 @@ class RadioService:
     @staticmethod
     async def _staffed_radio_tiers(db_session: AsyncSession, vault_id: UUID, radio_rooms: list[Room]) -> set[int]:
         """Tiers of the radio rooms with at least one dweller actively working the broadcast."""
-        room_dwellers = await crud.dweller.get_by_room_ids(db_session, vault_id, [room.id for room in radio_rooms])
-        staffed_rooms = {
-            dweller.room_id for dweller in room_dwellers if dweller.room_id is not None and dweller.status == "working"
-        }
-        return {room.tier for room in radio_rooms if room.id in staffed_rooms}
+        staffed = await RadioService._crew_by_room(db_session, vault_id, radio_rooms, working_only=True)
+        return {room.tier for room in radio_rooms if room.id in staffed}
 
     @staticmethod
     async def _recruitment_tier(db_session: AsyncSession, vault_id: UUID) -> int:
@@ -571,7 +561,7 @@ class RadioService:
                 "radio_rooms_count": 0,
                 "manual_cost_caps": game_config.radio.manual_recruitment_cost,
                 "radio_mode": "recruitment",
-                "radio_happiness_bonus": 0.0,
+                "radio_happiness_rate": 0.0,
                 "raid_risk_per_hour": 0.0,
                 "rare_chance": 0.0,
                 "legendary_chance": 0.0,
@@ -595,7 +585,7 @@ class RadioService:
                 "radio_rooms_count": 0,
                 "manual_cost_caps": manual_cost_caps,
                 "radio_mode": vault.radio_mode,
-                "radio_happiness_bonus": 0.0,
+                "radio_happiness_rate": 0.0,
                 "raid_risk_per_hour": 0.0,
                 "rare_chance": 0.0,
                 "legendary_chance": 0.0,
@@ -609,7 +599,7 @@ class RadioService:
         rate_per_hour = rate_per_minute * 60
         hours_per_recruit = 1.0 / rate_per_hour if rate_per_hour > 0 else 0.0
 
-        radio_happiness_bonus = await RadioService.calculate_happiness_rate(db_session, vault, radio_rooms)
+        _on_air, radio_happiness_rate = await RadioService.happiness_broadcast(db_session, vault, radio_rooms)
         raid_risk_per_hour = await RadioService.calculate_raid_risk(db_session, vault, radio_rooms)
         # The odds the tier actually buys, from the same best-staffed-tier rule the recruit roll uses.
         tiers = await RadioService._staffed_radio_tiers(db_session, vault_id, radio_rooms)
@@ -624,7 +614,7 @@ class RadioService:
             "radio_rooms_count": len(radio_rooms),
             "manual_cost_caps": manual_cost_caps,
             "radio_mode": vault.radio_mode,
-            "radio_happiness_bonus": radio_happiness_bonus,
+            "radio_happiness_rate": radio_happiness_rate,
             "raid_risk_per_hour": raid_risk_per_hour,
             "rare_chance": rare_chance,
             "legendary_chance": legendary_chance,

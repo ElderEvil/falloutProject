@@ -752,6 +752,7 @@ describe('MapView', () => {
           age_group: 'adult',
           is_adult: true,
           status: 'idle',
+          health: 100,
         } as never,
       ]
       vi.spyOn(dwellerFilter, 'fetchDwellersByVault').mockResolvedValue(undefined)
@@ -788,6 +789,20 @@ describe('MapView', () => {
         expect(detail(wrapper).props('dwellers')).toEqual([])
       }
     )
+
+    it('offers only dwellers the server lets leave: not raiding, not wounded', async () => {
+      mountWithClearable()
+      const { filter } = useDwellerStore()
+      const base = { last_name: 'X', age_group: 'adult', is_adult: true, health: 100 }
+      filter.dwellers = [
+        { ...base, id: 'fit', first_name: 'Fit', status: 'idle' },
+        { ...base, id: 'raider', first_name: 'Raider', status: 'raiding' },
+        { ...base, id: 'hurt', first_name: 'Hurt', status: 'idle', health: 0 },
+      ] as never
+      const wrapper = await mountReady()
+      const ids = (detail(wrapper).props('dwellers') as { id: string }[]).map((d) => d.id)
+      expect(ids).toEqual(['fit'])
+    })
 
     it('allows members of completed teams and teams in another vault', async () => {
       mountWithClearable()

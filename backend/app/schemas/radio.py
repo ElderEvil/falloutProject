@@ -16,7 +16,7 @@ class RadioStatsRead(SQLModel):
     radio_rooms_count: int
     manual_cost_caps: int
     radio_mode: str
-    radio_happiness_bonus: float = Field(
+    radio_happiness_rate: float = Field(
         default=0.0,
         description="Effective per-minute happiness top-up rate at zero happiness; each dweller's share fades toward the contentment floor",
     )

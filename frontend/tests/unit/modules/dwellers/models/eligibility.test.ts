@@ -347,7 +347,7 @@ describe('eligibleDwellers', () => {
         dweller({ id: '6', first_name: 'Dead', status: 'dead' }),
       ]
 
-      const { candidates, blocked } = eligibleDwellers(roster, { feature: 'raid-party' })
+      const { candidates, blocked } = eligibleDwellers(roster, { feature: 'departure' })
 
       expect(candidates.map((d) => d.id)).toEqual(['1', '2'])
       expect(blocked.map((b) => b.reason)).toEqual([

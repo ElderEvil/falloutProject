@@ -11,7 +11,7 @@ import type { RoutePreview } from '@/modules/exploration/api/exploration'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '@/modules/vault/stores/vault'
-import { isMature, type DwellerShort } from '@/modules/dwellers/models/dweller'
+import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useGroupColors } from '@/core/composables/useGroupColors'
 import { useToast } from '@/core/composables/useToast'
 import { notifyErrorOnce, getErrorMessage } from '@/core/utils/errorHandler'
@@ -244,7 +244,7 @@ const raidError = ref<string | null>(null)
 // page in the dweller list hides adults a player is entitled to send. The complete
 // set is what the sheet offers, matching how the Envoy terminal builds its party.
 const raidRoster = computed(() =>
-  dwellerStore.allDwellers.filter((dweller) => !exclusionReason(dweller, 'raid-party'))
+  dwellerStore.allDwellers.filter((dweller) => !exclusionReason(dweller, 'departure'))
 )
 // The server owns the party cap and the travel time; ask it once instead of
 // letting the sheet invent numbers that the launch would then contradict.
@@ -672,19 +672,10 @@ const departingDwellerIds = computed(
     )
 )
 
-// Mirror the backend availability policy (app/utils/dweller_availability): a
-// dweller is unavailable when dead or already out (exploring/questing). The
-// status check keeps this correct even when the exploration store is empty or
-// stale, which the loaded-records set alone cannot cover. A dead dweller carries
-// the `dead` status, so listing it here covers `is_dead` too.
-const UNAVAILABLE_DEPARTURE_STATUSES = new Set(['exploring', 'questing', 'dead'])
-
+// The shared departure rule mirrors the server's explore availability; dwellers already
+// committed to a dispatch in flight are held back too.
 function isAvailableForDeparture(dweller: DwellerShort): boolean {
-  return (
-    isMature(dweller) &&
-    !UNAVAILABLE_DEPARTURE_STATUSES.has(dweller.status) &&
-    !departingDwellerIds.value.has(dweller.id)
-  )
+  return !exclusionReason(dweller, 'departure') && !departingDwellerIds.value.has(dweller.id)
 }
 
 const roomNameById = computed(() =>

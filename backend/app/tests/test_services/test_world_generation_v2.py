@@ -224,3 +224,10 @@ def test_two_tributaries_meeting_a_river_at_one_point_are_each_counted_once():
 
     assert both[1] == alone[1]
     assert both[0][1] > alone[0][1]
+
+
+def test_river_courses_without_elevation_treat_the_land_as_flat():
+    line = [(10.0 + i, 50.0) for i in range(30)]
+    flat = ["wasteland"] * (80 * 80)
+    without = heightmap.river_courses([line], flat, [], 80, 80)
+    assert without == heightmap.river_courses([line], flat, [100] * (80 * 80), 80, 80)

@@ -226,6 +226,8 @@ def _chaikin(points: list[tuple[float, float, float]], passes: int = 3) -> list[
 
 def _steepness(elevation: Sequence[int], width: int, height: int, x: float, y: float) -> float:
     """0 on flat ground to 1 in a steep valley, from the cell's largest step to a 4-neighbour."""
+    if not elevation:
+        return 0.0  # no relief recorded: treat the land as flat
     cx, cy = min(width - 1, int(x * width / 100)), min(height - 1, int(y * height / 100))
     here = elevation[cy * width + cx]
     steps = [

@@ -237,3 +237,11 @@ The default world now has 83 roads (nine highways and 74 country-road segments),
 plus the same two railway alignments. Local roads extend into the outer map regions
 and prioritize gaps farthest from the existing network. Apply with
 `uv run fo-cli backfill world-roads --upgrade`; terrain and placements stay fixed.
+
+### Density and grade revision (recipe v5)
+
+Planned (v2) worlds only. More highway loops and new village roads between neighbouring places roughly double the
+country network; straightened stretches can no longer cut over a ridge their route went around. Details in
+`WORLD_GENERATION_V2.md`. The renderer now draws each pass (casing, rail ties, core) as its own opacity group:
+weathered-ink casings and ties `multiply` into the painted plate, while dusty cores stay normal so they read over
+forest. Each pass carries the fog clip itself, because a clipped parent would isolate the blend.

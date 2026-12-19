@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.146.0 (2026-12-19)
+
+### Features
+
+* **dev:** target-aware actions and articulated hands for the dweller rig ([#1938](https://github.com/ElderEvil/falloutProject/issues/1938)) 1ef2d13
+* **dwellers:** put barbershop, raids, combat zone and chat on the eligibility layer ([#1958](https://github.com/ElderEvil/falloutProject/issues/1958)) 300c03b, closes #1683
+* **quests:** duration ranges with party-strength resolution ([#1957](https://github.com/ElderEvil/falloutProject/issues/1957)) 57d26d1, closes #1873
+* **radio:** saturating happiness top-up toward a contentment floor ([#1959](https://github.com/ElderEvil/falloutProject/issues/1959)) 1016735, closes #1483
+
+### Bug Fixes
+
+* **backend:** stop masking dispatch and seeding failures ([#1956](https://github.com/ElderEvil/falloutProject/issues/1956)) 633ebe3, closes #1499
+
 ## 3.145.0 (2026-12-19)
 
 ### Features

@@ -7,7 +7,6 @@ import pytest
 from app.core.game_config import game_config
 from app.utils.happiness import advance_happiness
 from app.utils.radio_happiness import (
-    radio_happiness_top_up,
     room_happiness_rate,
     saturating_happiness_bonus,
     stacked_happiness_rate,
@@ -63,8 +62,9 @@ def test_room_rate_scales_with_tier_crew_ratio_and_charisma() -> None:
 
 def test_top_up_never_lifts_happiness_past_the_floor() -> None:
     floor = game_config.radio.happiness_floor
-    assert radio_happiness_top_up(1.5, floor - 10, ticks=1000.0) == pytest.approx(10.0)
-    assert radio_happiness_top_up(1.5, floor, ticks=10.0) == 0.0
+    # Drift alone settles at 20; however long the catch-up, the broadcast stops at the floor.
+    assert advance_happiness(floor - 10, 20.0, 1000.0, radio_rate=1.5) <= floor
+    assert advance_happiness(floor, floor, 10.0, radio_rate=1.5) == pytest.approx(floor)
 
 
 def test_advance_happiness_adds_the_saturating_top_up_after_drift() -> None:
@@ -76,3 +76,20 @@ def test_advance_happiness_adds_the_saturating_top_up_after_drift() -> None:
     assert with_radio < floor
     # At or above the floor, the broadcast adds nothing.
     assert advance_happiness(80.0, 65.0, 1.0, radio_rate=1.5) == pytest.approx(advance_happiness(80.0, 65.0, 1.0))
+
+
+def test_simulator_never_tops_up_past_the_floor_once_drift_crossed_it() -> None:
+    from app.cli.simulate_happiness import HappinessConfig, HappinessSimulator, VaultState
+    from app.utils.happiness import advance_happiness
+
+    simulator = HappinessSimulator(HappinessConfig(tick_interval=600, starting_dwellers=1, working_ratio=1.0))
+    vault = VaultState(happiness=69.0)
+    delta = simulator._calculate_target_delta(vault)
+
+    roster = simulator._roster
+    assert roster is not None
+    from app.utils.happiness import contentment_target
+
+    target = contentment_target(roster[0])[0]
+    expected = advance_happiness(69.0, target, 10.0, radio_rate=roster[0].radio_happiness_rate) - 69.0
+    assert delta == pytest.approx(expected)

@@ -70,6 +70,8 @@ class DwellerSituation:
     incident_count: int
     # Effective per-minute broadcast rate; 0 when the studio is silent or the dweller is outside the vault.
     radio_happiness_rate: float = 0.0
+    # A staffed studio in happiness mode reaches this dweller; grants the target lift even if the rate is capped to 0.
+    radio_on_air: bool = False
     has_happiness_pet: bool = False
     discomfort_rank: int = 0
     rival_count: int = 0
@@ -97,16 +99,25 @@ def advance_happiness(happiness: float, target: float, ticks: float, *, radio_ra
     """Happiness after ``ticks`` of drift plus the radio broadcast's saturating top-up.
 
     The broadcast tops up after drift, only below the floor, and is capped so the radio alone can never
-    lift a dweller past the floor. Live ticks and the offline resource window both call this.
+    lift a dweller past the floor. With a broadcast the two compose one minute at a time (plus any fractional
+    tail), so a catch-up over many minutes matches the same minutes applied one by one; without one, drift
+    keeps its closed form. Live ticks and the offline resource window both call this.
     """
-    drifted = drift_toward_target(happiness, target, ticks)
     if radio_rate <= 0.0 or ticks <= 0.0:
-        return drifted
+        return drift_toward_target(happiness, target, ticks)
     floor = game_config.radio.happiness_floor
-    if drifted >= floor:
-        return drifted
-    top_up = min(saturating_happiness_bonus(radio_rate, happiness) * ticks, floor - drifted)
-    return clamp_happiness(drifted + top_up)
+    whole = int(ticks)
+    steps = [1.0] * whole + ([ticks - whole] if ticks > whole else [])
+    for step in steps:
+        drifted = drift_toward_target(happiness, target, step)
+        if drifted < floor:
+            drifted = clamp_happiness(
+                drifted + min(saturating_happiness_bonus(radio_rate, happiness) * step, floor - drifted)
+            )
+        if abs(drifted - happiness) < 1e-9:
+            break  # settled: every later minute would leave it unchanged
+        happiness = drifted
+    return happiness
 
 
 HAPPINESS_OUTPUT_FLOOR = 0.5
@@ -145,7 +156,7 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Radio booth"] = cfg.target_radio_room
     # The broadcast lifts everyone in the vault once, however many studios are on air; the saturating
     # top-up in advance_happiness is extra help for dwellers below the floor.
-    if situation.radio_happiness_rate > 0.0:
+    if situation.radio_on_air:
         parts["Radio broadcast"] = cfg.target_radio_broadcast
     if situation.partner_in_room:
         parts["Partner"] = cfg.target_partner

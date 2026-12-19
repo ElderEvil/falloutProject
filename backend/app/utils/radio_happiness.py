@@ -41,14 +41,3 @@ def saturating_happiness_bonus(rate: float, happiness: float) -> float:
         return 0.0
     floor = game_config.radio.happiness_floor
     return rate * max(0.0, min(1.0, (floor - happiness) / floor))
-
-
-def radio_happiness_top_up(rate: float, happiness: float, ticks: float = 1.0) -> float:
-    """Total top-up over ``ticks`` 60-second ticks, never lifting happiness past the floor."""
-    if rate <= 0.0 or ticks <= 0.0:
-        return 0.0
-    floor = game_config.radio.happiness_floor
-    headroom = max(0.0, floor - happiness)
-    if headroom <= 0.0:
-        return 0.0
-    return min(saturating_happiness_bonus(rate, happiness) * ticks, headroom)

@@ -233,7 +233,7 @@ class HappinessService:
         )
 
         # A studio only broadcasts while a dweller works it; an unstaffed room adds nothing.
-        radio_happiness_rate = await RadioService.calculate_happiness_rate(db_session, vault, radio_rooms)
+        radio_on_air, radio_happiness_rate = await RadioService.happiness_broadcast(db_session, vault, radio_rooms)
 
         return {
             "has_low_resources": has_low_resources,
@@ -242,6 +242,7 @@ class HappinessService:
             "power_ratio": power_ratio,
             "food_ratio": food_ratio,
             "water_ratio": water_ratio,
+            "radio_on_air": radio_on_air,
             "radio_happiness_rate": radio_happiness_rate,
         }
 
@@ -275,7 +276,8 @@ class HappinessService:
             resource_state=resources,
             incident_count=vault_factors["active_incident_count"],
             # Explorers and quest parties get no broadcast.
-            radio_happiness_rate=vault_factors.get("radio_happiness_rate", 0.0) if dweller.is_in_vault else 0.0,
+            radio_on_air=vault_factors.get("radio_on_air", False) and dweller.is_in_vault,
+            radio_happiness_rate=HappinessService._dweller_radio_rate(dweller, vault_factors),
             has_happiness_pet=bool(pet_modifiers_for(dweller).happiness),
             discomfort_rank=max(
                 (
@@ -433,12 +435,7 @@ class HappinessService:
         target, parts = contentment_target(situation)
         # The tick skips idle children and teens, so report no drift for them either.
         skipped = dweller.status == "idle" and dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}
-        drift_per_tick = 0.0
-        if not skipped:
-            drift_per_tick = (
-                advance_happiness(dweller.happiness, target, 1.0, radio_rate=situation.radio_happiness_rate)
-                - dweller.happiness
-            )
+        drift_per_tick = 0.0 if skipped else HappinessService._tick_delta(dweller, vault_factors, target, 1.0)
         return {
             "current_happiness": dweller.happiness,
             "target": target,

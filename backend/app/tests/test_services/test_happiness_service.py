@@ -666,7 +666,7 @@ async def test_explorers_get_no_broadcast(async_session: AsyncSession, vault: Va
     vault.radio_mode = "happiness"
     async_session.add_all([speaker, explorer, vault])
     await async_session.commit()
-    factors = FACTORS | {"radio_happiness_rate": game_config.radio.happiness_base}
+    factors = FACTORS | {"radio_on_air": True, "radio_happiness_rate": game_config.radio.happiness_base}
     inside_situation = HappinessService._situation(speaker, factors, room=test_room)
     outside_situation = HappinessService._situation(explorer, factors)
     _inside, inside_parts = contentment_target(inside_situation)
@@ -675,3 +675,21 @@ async def test_explorers_get_no_broadcast(async_session: AsyncSession, vault: Va
     assert outside_situation.radio_happiness_rate == 0.0
     assert inside_parts["Radio broadcast"] == pytest.approx(game_config.happiness.target_radio_broadcast)
     assert "Radio broadcast" not in outside_parts
+
+
+async def test_modifier_drift_uses_effective_happiness(async_session: AsyncSession, vault: Vault, test_room: Room):
+    from app.utils.happiness import advance_happiness
+
+    dweller = Dweller(
+        **create_fake_dweller() | {"happiness": 45, "status": "idle", "age_group": "adult"},
+        vault_id=vault.id,
+    )
+    dweller.happiness_remainder = 0.9
+    async_session.add(dweller)
+    await async_session.commit()
+
+    modifiers = await happiness_service.get_happiness_modifiers(async_session, dweller.id)
+
+    effective = 45.9
+    expected = advance_happiness(effective, modifiers["target"], 1.0) - effective
+    assert modifiers["drift_per_tick"] == pytest.approx(expected)

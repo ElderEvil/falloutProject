@@ -144,20 +144,29 @@ class RadioService:
         vault: Vault,
         radio_rooms: list[Room] | None = None,
     ) -> float:
-        """Effective per-minute happiness top-up at zero happiness from staffed studios.
+        """Effective per-minute happiness top-up at zero happiness from staffed studios."""
+        return (await RadioService.happiness_broadcast(db_session, vault, radio_rooms))[1]
+
+    @staticmethod
+    async def happiness_broadcast(
+        db_session: AsyncSession,
+        vault: Vault,
+        radio_rooms: list[Room] | None = None,
+    ) -> tuple[bool, float]:
+        """Whether a staffed studio is on air in happiness mode, and its capped per-minute top-up rate.
 
         Only rooms with a dweller actively working the broadcast count: an unstaffed studio is silent, so
-        building one is not a passive happiness source. Each dweller's share of this rate scales toward the
-        contentment floor (see ``saturating_happiness_bonus``).
+        building one is not a passive happiness source. Each dweller's share of the rate scales toward the
+        contentment floor (see ``saturating_happiness_bonus``); being on air is what grants the target lift.
         """
         if vault.radio_mode != "happiness":
-            return 0.0
+            return False, 0.0
 
         if radio_rooms is None:
             radio_rooms = await RadioService.get_radio_rooms(db_session, vault.id)
 
         if not radio_rooms:
-            return 0.0
+            return False, 0.0
 
         room_dwellers = await crud.dweller.get_by_room_ids(db_session, vault.id, [room.id for room in radio_rooms])
         crew_by_room: dict[UUID, list[Dweller]] = {}
@@ -180,7 +189,7 @@ class RadioService:
                     avg_charisma=sum(dweller.charisma for dweller in crew) / len(crew),
                 )
             )
-        return stacked_happiness_rate(rates)
+        return bool(rates), stacked_happiness_rate(rates)
 
     @staticmethod
     async def _staffed_radio_tiers(db_session: AsyncSession, vault_id: UUID, radio_rooms: list[Room]) -> set[int]:

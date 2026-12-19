@@ -30,10 +30,11 @@ from app.utils.happiness import (
     RESOURCE_LOW,
     RESOURCE_OK,
     DwellerSituation,
+    advance_happiness,
     contentment_target,
     drift_share,
+    drift_toward_target,
 )
-from app.utils.radio_happiness import radio_happiness_top_up
 
 DEFAULT_TICK_INTERVAL = 60
 DEFAULT_SIMULATION_DAYS = 3
@@ -270,6 +271,7 @@ class HappinessSimulator:
                     resource_state=RESOURCE_OK,
                     incident_count=0,
                     # An unstaffed studio is silent, so the broadcast needs someone working the booth.
+                    radio_on_air=booth_staffed,
                     radio_happiness_rate=game_config.radio.happiness_base if booth_staffed else 0.0,
                 )
             )
@@ -307,11 +309,13 @@ class HappinessSimulator:
         for name, value in parts_total.items():
             vault.delta_breakdown[name] += (value / count) * drift
         vault.delta_breakdown["gap"] -= vault.happiness * drift
+        minutes = self.cfg.tick_interval / 60.0
         mean_rate = statistics.mean(situation.radio_happiness_rate for situation in self._roster)
-        top_up = radio_happiness_top_up(mean_rate, vault.happiness, self.cfg.tick_interval / 60.0)
-        if top_up:
-            vault.delta_breakdown["Radio broadcast"] += top_up
-        return (mean_target - vault.happiness) * drift + top_up
+        drifted = drift_toward_target(vault.happiness, mean_target, minutes)
+        advanced = advance_happiness(vault.happiness, mean_target, minutes, radio_rate=mean_rate)
+        if advanced != drifted:
+            vault.delta_breakdown["Radio broadcast"] += advanced - drifted
+        return advanced - vault.happiness
 
     def _track_happiness_band(self, vault: VaultState) -> None:
         h = vault.happiness

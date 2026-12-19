@@ -145,12 +145,12 @@ async def test_record_usage_swallows_a_failed_write(async_session) -> None:
         model_name="jev-1.13.0",
         total_tokens=5,
     )
-    sentinel = LLMInteraction(usage="sentinel")
-    async_session.add(sentinel)
+    existing_row = LLMInteraction(usage="sentinel")
+    async_session.add(existing_row)
     await async_session.flush()
 
     async def duplicate_key(db_session, obj_in):
-        db_session.add(LLMInteraction(id=sentinel.id, usage="dup"))
+        db_session.add(LLMInteraction(id=existing_row.id, usage="dup"))
         await db_session.flush()
 
     with patch.object(llm_interaction_crud, "create", new=duplicate_key):

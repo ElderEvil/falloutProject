@@ -16,7 +16,10 @@ class RadioStatsRead(SQLModel):
     radio_rooms_count: int
     manual_cost_caps: int
     radio_mode: str
-    radio_happiness_bonus: float = 0.0  # +happiness per dweller per tick in happiness mode
+    radio_happiness_bonus: float = Field(
+        default=0.0,
+        description="Effective per-minute happiness top-up rate at zero happiness; each dweller's share fades toward the contentment floor",
+    )
     raid_risk_per_hour: float = Field(
         default=0.0,
         description="Raider-attack chance per hour from a staffed recruitment broadcast; 0 otherwise",

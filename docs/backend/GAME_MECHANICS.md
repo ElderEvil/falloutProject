@@ -410,11 +410,18 @@ even unstaffed, at its base rate; in happiness mode it is silent without someone
   (charisma × 0.05)` per assigned dweller, then `× (1 + happiness × 0.01)`. A full vault is switched to
   happiness mode automatically and its overseer is notified.
 - **Happiness** — a staffed studio (at least one **working** dweller) raises the contentment target of
-  every dweller inside the vault by `happiness.target_radio_broadcast` (+7). Explorers and quest parties
-  get nothing. The bonus is per vault, not per dweller dressed in the room: an empty studio is silent, and
-  a dweller training or idling there does not staff it.
+  every dweller inside the vault by `happiness.target_radio_broadcast` (+7), once per vault however many
+  studios are on air. On top of that it broadcasts a per-dweller saturating recovery top-up toward
+  `radio.happiness_floor` (70). Each staffed studio's per-minute rate at zero happiness is
+  `happiness_base (1.2) × tier_multiplier × crew_ratio × quality`, with `crew_ratio = min(1, working crew /
+  capacity)` and `quality = clamp(1 + 0.04 × (avg_charisma − 5), 1.0, 2.0)`. The strongest studio counts fully,
+  each additional staffed studio adds `happiness_room_stack_factor` (50%) of the previous studio's contribution,
+  and the vault rate is capped at `happiness_cap` (1.5/min). A dweller's top-up is
+  `rate × clamp((floor − happiness) / floor, 0, 1)`, applied after drift and capped so the radio alone never
+  lifts them past the floor; at or above the floor the top-up stops and only the +7 lift remains. Explorers and quest parties get nothing.
+  An empty studio is silent, and a dweller training or idling there does not staff it.
 - **Working the booth** — a dweller **working** in a radio room also gets the personal
-  `target_radio_room` (+10) target part; halves of the same mechanic, one vault-wide and one personal.
+  `target_radio_room` (+10) target part.
 - Capacity is `(size // 3) * 2`, so a size-3 studio seats two.
 - **Who answers** — a fresh recruit's rarity comes from the best **staffed** studio, the same tier the
   beacon's risk uses, so stacking studios raises throughput but never odds:

@@ -107,9 +107,13 @@ def catalog_duration_ranges() -> dict[str, DurationRange]:
 
 
 def quest_duration_range(quest: QuestDurationSource) -> DurationRange:
-    """The catalog range for a quest, falling back to the row's stored single duration."""
+    """The catalog range for a quest, falling back to the row's stored single duration.
+
+    Seeding stores the range midpoint, so a row that differs was edited by an admin: that edit wins until the
+    next reseed, as it did before ranges existed.
+    """
     catalog_range = catalog_duration_ranges().get(quest.title)
-    if catalog_range is not None:
+    if catalog_range is not None and duration_range_midpoint(catalog_range) == quest.duration_minutes:
         return catalog_range
     return parse_duration_range(quest.duration_minutes)
 

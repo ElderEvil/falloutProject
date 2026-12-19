@@ -343,3 +343,21 @@ async def test_vault_quest_read_estimates_duration_for_the_selected_team(
     assert read is not None
     assert read.duration_minutes == 480
     assert read.estimated_duration_minutes == expected
+
+
+async def test_vault_quest_detail_uses_the_vault_estimate(
+    async_session: AsyncSession, vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.utils.quest_duration.catalog_duration_ranges", lambda: {"Range Weekly": (240, 720)})
+    monkeypatch.setattr(game_config.features, "quest_duration_by_party", False)
+    quest = await crud.quest_crud.create(
+        async_session, obj_in=_quest_in(title="Range Weekly", quest_type="repeatable", duration_minutes=480)
+    )
+    await crud.quest_crud.assign_to_vault(async_session, quest.id, vault.id, is_visible=True)
+    async_session.add(Room(**create_overseers_office(tier=3), vault_id=vault.id))
+    await async_session.commit()
+
+    read = await quest_service.get_vault_quest(async_session, vault.id, quest.id)
+
+    # Tier-3 office: 480 x 0.8, the same figure the vault list and Start resolve.
+    assert read.estimated_duration_minutes == 384

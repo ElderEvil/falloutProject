@@ -98,7 +98,7 @@ export interface VaultQuest extends Quest {
   started_at: string | null
   duration_minutes: number | null
   /** Effective duration for the selected team before Start; absent falls back to duration_minutes. */
-  estimated_duration_minutes?: number | null
+  estimated_duration_minutes?: components['schemas']['QuestRead']['estimated_duration_minutes']
   return_started_at: string | null
   return_completes_at: string | null
   completed_at: string | null

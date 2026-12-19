@@ -104,10 +104,16 @@ def test_cap_exempts_weekly_quests_only(monkeypatch) -> None:
 
 
 def test_catalog_weekly_and_event_ranges_are_loaded() -> None:
-    weekly = quest_duration_range(SimpleNamespace(title="Game Show Gauntlet", duration_minutes=60))
-    event = quest_duration_range(SimpleNamespace(title="Who's Carving the Turkey?", duration_minutes=60))
+    weekly = quest_duration_range(SimpleNamespace(title="Game Show Gauntlet", duration_minutes=480))
+    event = quest_duration_range(SimpleNamespace(title="Who's Carving the Turkey?", duration_minutes=67))
     fallback = quest_duration_range(SimpleNamespace(title="Unknown Test Quest", duration_minutes=75))
 
     assert weekly == (240, 720)
     assert event == (45, 90)
     assert fallback == (75, 75)
+
+
+def test_an_edited_template_duration_overrides_the_catalog_range() -> None:
+    # Seeding stores the range midpoint; a row that differs was edited by an admin and wins until the next reseed.
+    edited = quest_duration_range(SimpleNamespace(title="Game Show Gauntlet", duration_minutes=300))
+    assert edited == (300, 300)

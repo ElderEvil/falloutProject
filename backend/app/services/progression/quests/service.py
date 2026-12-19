@@ -404,9 +404,11 @@ class QuestService:
 
     async def get_vault_quest(self, db_session: AsyncSession, vault_id: UUID, quest_id: UUID) -> QuestRead:
         """Load a quest only when it is assigned to the vault."""
-        link = await crud.quest_crud.get_link(db_session, quest_id=quest_id, vault_id=vault_id)
-        ensure_found(link, Quest, identifier=quest_id)
-        return await crud.quest_crud.get_read(db_session, quest_id)
+        office_tier = await crud.room.get_room_tier_by_name(db_session, vault_id, availability.OFFICE_ROOM_TYPE)
+        read = await crud.quest_crud.get_read_for_vault(
+            db_session, quest_id=quest_id, vault_id=vault_id, office_tier=office_tier
+        )
+        return ensure_found(read, Quest, identifier=quest_id)
 
     async def update_quest_template(
         self, db_session: AsyncSession, quest_id: UUID, quest_data: QuestUpdate

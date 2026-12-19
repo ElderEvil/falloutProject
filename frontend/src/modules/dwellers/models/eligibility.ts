@@ -2,6 +2,7 @@ import {
   ADULT_AGE_GROUPS,
   UNAVAILABLE_STATUSES,
   isMature,
+  canDepartToWasteland,
   passesAsHuman,
   type DwellerShort,
   type SpecialKey,
@@ -158,11 +159,13 @@ export function exclusionReason(dweller: RosterSubject, feature: RosterFeature):
       return passesAsHuman(dweller) ? null : 'Only humans can be a customer'
 
     case 'raid-party':
+      // canDepartToWasteland owns the rule; this only explains a refusal.
+      if (canDepartToWasteland(dweller)) return null
       if (!ADULT_AGE_GROUPS.has(dweller.age_group)) return 'Children cannot leave the vault'
       if (UNAVAILABLE_STATUSES.has(dweller.status)) {
         return AWAY_REASONS[dweller.status] ?? 'Away from the vault'
       }
-      return dweller.health > 0 ? null : 'Too badly hurt to travel'
+      return 'Too badly hurt to travel'
 
     case 'combat-zone':
       if (away) return away

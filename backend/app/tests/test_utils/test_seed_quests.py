@@ -360,8 +360,11 @@ async def test_seed_quests_handles_input_edge_cases(async_session: AsyncSession,
 @pytest.mark.asyncio
 async def test_seed_quests_rollback_on_error(async_session: AsyncSession, tmp_path: Path) -> None:
     quest_dir = _seed_one(tmp_path, _quest())
-    with patch.object(async_session, "commit", side_effect=Exception("Database error")):
-        assert await _seed(async_session, quest_dir) == 0
+    with (
+        patch.object(async_session, "commit", side_effect=Exception("Database error")),
+        pytest.raises(Exception, match="Database error"),
+    ):
+        await _seed(async_session, quest_dir)
     assert len((await async_session.execute(select(Quest))).scalars().all()) == 0
 
 

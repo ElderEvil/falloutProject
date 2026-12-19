@@ -76,8 +76,11 @@ async def test_seed_objectives_prevents_duplicates(async_session: AsyncSession, 
 async def test_seed_objectives_rollback_on_error(async_session: AsyncSession, tmp_path: Path) -> None:
     objectives_dir = _dir(tmp_path)
     _put(objectives_dir, "test.json", [_objective("Test objective", "10 caps")])
-    with patch.object(async_session, "commit", side_effect=Exception("Database error")):
-        assert await seed_objectives_from_json(async_session, objectives_dir=objectives_dir) == 0
+    with (
+        patch.object(async_session, "commit", side_effect=Exception("Database error")),
+        pytest.raises(Exception, match="Database error"),
+    ):
+        await seed_objectives_from_json(async_session, objectives_dir=objectives_dir)
     assert len((await async_session.execute(select(Objective))).scalars().all()) == 0
 
 

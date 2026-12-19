@@ -54,6 +54,10 @@ function railSnapshot(): WorldSnapshotRead {
   return world
 }
 
+/** A pass sets the stroke width once on its group, for every road inside it. */
+const passWidth = (road: { element: Element }) =>
+  road.element.parentElement!.getAttribute('stroke-width')
+
 describe('AtlasRoads', () => {
   it('draws a distinct railway with sleepers beneath roads and inside the same fog clip', () => {
     const wrapper = mount(AtlasRoads, {
@@ -61,11 +65,11 @@ describe('AtlasRoads', () => {
     })
 
     const rail = wrapper.find('[data-layer="railroad"]')
-    expect(rail.findAll('polyline')).toHaveLength(3)
-    const sleepers = rail.find('polyline[stroke-linecap="butt"]')
-    expect(sleepers.attributes('stroke-dasharray')).toBe('0.14 0.8')
+    const sleepers = rail.find('[data-role="sleepers"]')
+    const ties = sleepers.element.parentElement!
+    expect(ties.getAttribute('stroke-dasharray')).toBe('0.12 0.55')
+    expect(ties.getAttribute('clip-path')).toContain(wrapper.find('clipPath').attributes('id'))
     expect(sleepers.attributes('points')).toBe('16,16 144,144')
-    expect(wrapper.find('g[clip-path]').element.contains(rail.element)).toBe(true)
     expect(wrapper.findAll('g[data-layer]')[0].attributes('data-layer')).toBe('railroad')
   })
 
@@ -82,13 +86,10 @@ describe('AtlasRoads', () => {
 
     const highway = wrapper.find('[data-layer="highway"]')
     expect(highway.find('polyline').attributes('points')).toBe('16,32 40,56 112,64')
-    expect(highway.findAll('[data-role="road"]')[0].attributes('stroke-width')).toBe('0.8')
-    expect(
-      wrapper
-        .find('[data-layer="country"]')
-        .findAll('[data-role="road"]')[0]
-        .attributes('stroke-width')
-    ).toBe('0.36')
+    expect(passWidth(highway.find('[data-role="road"]'))).toBe('0.66')
+    expect(passWidth(wrapper.find('[data-layer="country"]').find('[data-role="road"]'))).toBe(
+      '0.32'
+    )
     expect(wrapper.attributes('aria-hidden')).toBe('true')
   })
 
@@ -126,23 +127,27 @@ describe('AtlasRoads', () => {
 
     const country = wrapper.find('[data-layer="country"]')
     expect(country.exists()).toBe(true)
-    expect(country.findAll('[data-role="road"]')[0].attributes('stroke-width')).toBe('0.36')
+    expect(passWidth(country.find('[data-role="road"]'))).toBe('0.32')
   })
 
-  it('flattens road paint into one isolated opacity group with opaque strokes', () => {
+  it('draws each pass as one opacity group of opaque strokes, casings multiplied into the plate', () => {
     const wrapper = mount(AtlasRoads, {
       props: { snapshot: railSnapshot(), explored: new Uint8Array(4).fill(1), zoom: 4 },
     })
 
+    // Nothing above the passes may clip or fade: either would isolate them from the plate.
     const paint = wrapper.find('[data-role="road-paint"]')
-    expect(paint.exists()).toBe(true)
-    expect(Number(paint.attributes('opacity'))).toBeLessThan(1)
+    expect(paint.attributes('opacity')).toBeUndefined()
+    expect(paint.attributes('clip-path')).toBeUndefined()
 
     const roads = wrapper.findAll('[data-role="road"]')
     expect(roads.length).toBeGreaterThan(0)
     for (const road of roads) {
-      expect(paint.element.contains(road.element)).toBe(true)
       expect(road.attributes('opacity')).toBeUndefined()
+      expect(Number(road.element.parentElement!.getAttribute('opacity'))).toBeLessThan(1)
+    }
+    for (const casing of wrapper.findAll('[data-role="casing"]')) {
+      expect(casing.element.parentElement!.classList.contains('mix-blend-multiply')).toBe(true)
     }
   })
 
@@ -168,7 +173,7 @@ describe('AtlasRoads', () => {
 
     const graticule = wrapper.find('[data-role="graticule"]')
     expect(graticule.findAll('line')).toHaveLength(22)
-    expect(wrapper.find('g[clip-path]').element.contains(graticule.element)).toBe(true)
+    expect(graticule.attributes('clip-path')).toContain(wrapper.find('clipPath').attributes('id'))
   })
 
   it('renders worn segments with a decay overlay at close zoom', () => {
@@ -221,7 +226,8 @@ describe('AtlasRoads', () => {
     const wrapper = mount(AtlasRoads, {
       props: { snapshot: snapshot(), explored: new Uint8Array(4), zoom: 2 },
     })
-    expect(wrapper.findAll('polyline')).toHaveLength(5)
+    // Casing and core for each road; centre dashes wait for close zoom.
+    expect(wrapper.findAll('polyline')).toHaveLength(4)
     const stale = snapshot()
     stale.snapshot_checksum = 'different-base'
     await wrapper.setProps({ snapshot: stale })

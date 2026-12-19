@@ -59,12 +59,13 @@ def connect_world_places(
 @app.command(name="world-roads")
 def world_roads(
     upgrade: Annotated[bool, typer.Option(help="Replace an older road recipe on the same terrain")] = False,
+    version: Annotated[int | None, typer.Option(help="The world generator version; the active one if omitted")] = None,
 ) -> None:
     """Add roads to the existing shared world once, preserving terrain and placements."""
 
     async def _run() -> int:
         async with async_session_maker() as session:
-            snapshot = await world_snapshot_service.backfill_roads(session, upgrade=upgrade)
+            snapshot = await world_snapshot_service.backfill_roads(session, generator_version=version, upgrade=upgrade)
             return len(snapshot.roads["segments"]) if snapshot.roads is not None else 0
 
     count = asyncio.run(_run())

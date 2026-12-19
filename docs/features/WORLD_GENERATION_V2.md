@@ -49,15 +49,20 @@ duty: every vault slot and every registry place must stand on passable ground.
 
 ## Roads on v2 (`RoadPlan`)
 
-The road recipe keeps `ROAD_VERSION = 4`: a v2 world is a new base, so it has only one road recipe. Without a plan,
-v1 roads are generated exactly as before.
+The road recipe is `ROAD_VERSION = 5`. Without a plan, v1 roads are generated exactly as before (v5 changes only
+planned worlds). Upgrade a built world's roads with the `Build world` workflow's `upgrade_roads` input, which runs
+`fo-cli backfill world-roads --upgrade --version N` and then reconnects the places.
 
 - **Highways** join the seed places of the `city`, `settlement` and `vault_tec` groups: nearest-first spanning
-  tree, plus up to eight loops on genuinely new corridors. Paths are A* over terrain cost plus a cost per elevation
+  tree, plus up to fourteen (`HUB_LOOPS`) loops on new corridors. Paths are A* over terrain cost plus a cost per elevation
   step, so they take valleys and passes. Mountains and water are impassable; rivers are crossed freely (bridges
   are a drawing concern for the frontend).
 - **Country roads** run from every other seed place (NPC vaults included) to the nearest network vertex, farthest
   first. A place within a driveway (`MAX_ACCESS_LENGTH`) gets its `connect_places` spur instead.
+- **Village roads** then join neighbouring places (within `STOP_LINK_RANGE`, at most two links each, `STOP_LINKS`
+  in all) when the route opens a new corridor, so settled areas form loops instead of dead-end spurs.
+- Straightening follows the ground: a stretch may become one line only if its elevation stays within
+  `GRADE_TOLERANCE` of a steady grade, so highways and the railroad keep to the pass they were routed through.
 - The meander never bends a road away from the places it serves: hub cells and driveway joins are pinned vertices.
 - **One railroad** runs between the two hubs farthest apart.
 - Each place's road role is recorded in its anchor id (`place:hub:`, `place:stop:`, `place:`), so `backfill_roads`

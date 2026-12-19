@@ -112,12 +112,18 @@
     /* World v2 only: impassable ranges, and the fordable rivers drawn over the land. */
     --color-terrain-mountains: #6b6455;
     --color-terrain-river: #3d6a80;
-    /* Background cartography; both road sizes derive from this warm print gold, cased in
-       the plate's brown ink so roads read over painted terrain. */
-    --color-terrain-road: #e0a83e;
-    --color-terrain-road-dim: color-mix(in srgb, var(--color-terrain-road) 78%, var(--color-terrain-ink));
+    /* Background cartography: weathered asphalt highways with faded paint, dusty country
+       tracks, so roads sit in the painted plate instead of on it. Casings and rail ties
+       multiply into the paint. */
+    --color-terrain-road: #6f6a62;
+    --color-terrain-road-casing: #2e2a26;
+    --color-terrain-road-paint: #d6c493;
+    --color-terrain-road-dim: #b58a59;
+    --color-terrain-track-casing: #68452d;
     --color-terrain-ink: #2a1d12;
-    --color-terrain-rail: #9baca6;
+    --color-terrain-rail: #908477;
+    --color-terrain-rail-bed: #493b30;
+    --color-terrain-rail-tie: #392e26;
 
     /* Fog of war — unexplored atlas regions. Near-black olive drawn from the
        terrain palette, fully opaque so hidden terrain and markers do not ghost

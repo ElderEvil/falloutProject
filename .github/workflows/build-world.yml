@@ -11,6 +11,10 @@ on:
         description: 'World generator version to build and export'
         required: true
         default: '2'
+      upgrade_roads:
+        description: 'Replace an older road recipe (ROAD_VERSION bump) on that world, then reconnect its places'
+        type: boolean
+        default: false
 
 concurrency:
   group: fallout-production-deployment
@@ -47,6 +51,16 @@ jobs:
           user: ${{ secrets.HETZNER_USER }}
           key: ${{ secrets.HETZNER_SSH_KEY }}
 
+      - name: Upgrade the road layer
+        if: ${{ inputs.upgrade_roads }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes hetzner-prod \
+            "kubectl -n fallout exec deployment/backend -- uv run fo-cli backfill world-roads --upgrade --version $VERSION"
+
+      # Also reconnects places to the network, so after a road upgrade every place gets its access road back.
       - name: Build the world
         env:
           VERSION: ${{ inputs.version }}

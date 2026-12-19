@@ -6,7 +6,9 @@ from uuid import uuid4
 
 import pytest
 
+from app.services.map import road_generation
 from app.services.map.road_generation import (
+    RoadPlan,
     _geometry,
     generate_roads,
     place_access_road,
@@ -135,6 +137,62 @@ def test_railroad_keeps_open_corridors_straight():
     assert all(y == 50 for _, y in result)
     assert len(result) <= 4
     assert (50.0, 50.0) in result
+
+
+def _ridge_world():
+    """40x40 open land split by a high ridge (x 45-55) with one low pass near the top (y 10-20).
+
+    Returns the ridge's crest (x 47.5-52.5, clear of the pass): curves may graze the ridge's flanks at the pass.
+    """
+    size = 40
+    ridge = {y * size + x for y in range(size) for x in range(18, 22) if not 4 <= y < 8}
+    crest = {y * size + x for y in range(10, size) for x in range(19, 21)}
+    return size, [250 if cell in ridge else 20 for cell in range(size * size)], crest
+
+
+def test_straightened_roads_keep_to_the_pass_instead_of_crossing_a_ridge():
+    size, elevation, crest = _ridge_world()
+    roads = generate_roads(
+        terrain=["wasteland"] * size * size,
+        width=size,
+        height=size,
+        seed=SEED,
+        base_checksum="base",
+        plan=RoadPlan(elevation=elevation, hubs=[(20.0, 60.0), (80.0, 60.0)], stops=[]),
+    )
+
+    trunk = [r for r in roads.segments if r.kind in ("highway", "railroad")]
+    assert {r.kind for r in trunk} == {"highway", "railroad"}
+    for road in trunk:
+        for a, b in pairwise(road.points):
+            for i in range(21):
+                x, y = a[0] + (b[0] - a[0]) * i / 20, a[1] + (b[1] - a[1]) * i / 20
+                assert int(y * size / 100) * size + int(x * size / 100) not in crest, (road.kind, (x, y))
+
+
+def test_neighbouring_places_link_into_loops(monkeypatch):
+    size = 60
+    plan = RoadPlan(
+        elevation=[20] * size * size,
+        hubs=[(15.0, 15.0), (85.0, 15.0)],
+        stops=[(30.0, 70.0), (42.0, 78.0), (55.0, 70.0), (68.0, 78.0)],
+    )
+
+    def country(base):  # a distinct base per call: the suite memoises generation by its arguments
+        roads = generate_roads(
+            terrain=["wasteland"] * size * size, width=size, height=size, seed=SEED, base_checksum=base, plan=plan
+        )
+        return [r.points for r in roads.segments if r.kind == "country"]
+
+    linked = country("linked")
+    monkeypatch.setattr(road_generation, "STOP_LINKS", 0)
+    spurs = country("spurs-only")
+
+    added = [road for road in linked if road not in spurs]
+    assert added, "neighbouring places gained no road between them"
+    network = {point for road in spurs for point in road}
+    # Each link closes a loop: it starts and ends on the existing network rather than dangling.
+    assert all(road[0] in network and road[-1] in network for road in added)
 
 
 def _access_road_for(origin):

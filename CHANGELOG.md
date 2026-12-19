@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.147.0 (2026-12-19)
+
+### Features
+
+* **map:** denser, grade-aware roads painted into the plate (road recipe v5) ([#1962](https://github.com/ElderEvil/falloutProject/issues/1962)) 6d6d24d
+
+### Code Refactoring
+
+* radio crew lookups, radio rate naming, one departure rule; deflake caravan test ([#1961](https://github.com/ElderEvil/falloutProject/issues/1961)) f242014, closes #1959
+
 ## 3.146.0 (2026-12-19)
 
 ### Features

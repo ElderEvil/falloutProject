@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.145.0 (2026-12-19)
+
+### Features
+
+* **map:** realistic rivers with varied width, meanders and clean junctions ([#1955](https://github.com/ElderEvil/falloutProject/issues/1955)) af282e1
+
 ## 3.144.0 (2026-12-18)
 
 ### Features

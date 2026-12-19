@@ -110,6 +110,25 @@ async def test_fire_spawn_dispatches_active_team(async_session, room_with_dwelle
     assert all(member.status == DISPATCHED_STATUS for member in members)
 
 
+async def test_spawn_announces_the_incident_even_when_dispatch_fails(async_session, room_with_dwellers):
+    room, vault = room_with_dwellers["room"], room_with_dwellers["vault"]
+    await _posted_team(async_session, vault, room_with_dwellers["dwellers"])
+
+    with (
+        patch("app.services.combat.incident_spawning.random.choice", return_value=room),
+        patch.object(
+            hazard_team_service, "dispatch_to_incident", new_callable=AsyncMock, side_effect=SQLAlchemyError("boom")
+        ),
+        patch("app.services.combat.incident_publishing.notify_spawn", new_callable=AsyncMock) as notify,
+        patch("app.services.combat.incident_publishing.publish_sse", new_callable=AsyncMock) as publish,
+        pytest.raises(SQLAlchemyError, match="boom"),
+    ):
+        await incident_service.spawn_incident(async_session, vault.id, IncidentType.FIRE)
+
+    notify.assert_awaited_once()
+    publish.assert_awaited_once()
+
+
 async def test_dispatch_ignores_non_hazard_incidents_and_teams_without_active_members(
     async_session, room_with_dwellers
 ):

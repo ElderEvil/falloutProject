@@ -226,16 +226,18 @@ async def activate_incident(
         target_room.name,
         vault.id,
     )
-    if hazard_team_for(incident.type):
-        from app.services.hazard_team_service import hazard_team_service
-
-        if await hazard_team_service.dispatch_to_incident(db_session, incident):
-            await db_session.commit()
-
+    # The incident is already live, so a failed dispatch must not hide it: notify first, and publish the spawn
+    # (which makes clients refetch dweller positions) after the dispatch whether or not it succeeded.
     await incident_publishing.notify_spawn(db_session, incident, target_room.name, incident_name, incident.difficulty)
-    await incident_publishing.publish_sse(
-        incident, "incident_spawned", room_name=target_room.name, is_paused=auto_paused
-    )
+    try:
+        if hazard_team_for(incident.type):
+            from app.services.hazard_team_service import hazard_team_service
+
+            await hazard_team_service.dispatch_to_incident(db_session, incident)
+    finally:
+        await incident_publishing.publish_sse(
+            incident, "incident_spawned", room_name=target_room.name, is_paused=auto_paused
+        )
 
 
 async def select_spawn_room(

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.147.1 (2026-12-19)
+
+### Bug Fixes
+
+* **training:** every move into a training room starts a session; heal stranded trainees ([#1963](https://github.com/ElderEvil/falloutProject/issues/1963)) 6056f70
+
 ## 3.147.0 (2026-12-19)
 
 ### Features

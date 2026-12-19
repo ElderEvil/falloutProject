@@ -97,6 +97,8 @@ export interface VaultQuest extends Quest {
   is_reward_ready?: boolean
   started_at: string | null
   duration_minutes: number | null
+  /** Effective duration for the selected team before Start; absent falls back to duration_minutes. */
+  estimated_duration_minutes?: number | null
   return_started_at: string | null
   return_completes_at: string | null
   completed_at: string | null

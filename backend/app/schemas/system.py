@@ -100,6 +100,7 @@ class FeaturesResponse(BaseModel):
     vault_diplomacy: bool
     combat_zone: bool
     dweller_room_seeking: bool
+    quest_duration_by_party: bool
 
 
 class ChangeEntry(BaseModel):

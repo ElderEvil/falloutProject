@@ -28,6 +28,7 @@ from app.options.races import DISCOMFORT_EFFECTS, DiscomfortSeverity
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.services.happiness_service import HappinessService, happiness_service
+from app.services.radio_service import RadioService
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room
 from app.tests.test_services._transaction_helpers import counting_commit
@@ -40,7 +41,7 @@ FACTORS = {
     "power_ratio": 0.9,
     "food_ratio": 0.9,
     "water_ratio": 0.9,
-    "radio_happiness_bonus": 0.0,
+    "radio_happiness_rate": 0.0,
 }
 HALF_RESOURCES = FACTORS | {"power_ratio": 0.5, "food_ratio": 0.5, "water_ratio": 0.5}
 
@@ -138,10 +139,11 @@ class TestHappinessService:
         async_session.add(vault)
         await async_session.commit()
         on_air = await happiness_service.get_happiness_modifiers(async_session, recipient.id)
-        expected = game_config.happiness.target_radio_broadcast if receives_radio else 0.0
-        assert on_air["target"] - quiet["target"] == pytest.approx(expected)
+        rate = await RadioService.calculate_happiness_rate(async_session, vault)
+        expected = rate * (game_config.radio.happiness_floor - 50) / game_config.radio.happiness_floor
+        assert on_air["drift_per_tick"] - quiet["drift_per_tick"] == pytest.approx(expected if receives_radio else 0.0)
         names = {entry["name"] for entry in on_air["positive"]}
-        assert ("Radio broadcast" in names) is receives_radio
+        assert "Radio broadcast" not in names
 
     async def test_radio_broadcast_requires_a_working_dweller(
         self, async_session: AsyncSession, vault: Vault, working_dweller: Dweller, test_room: Room
@@ -149,6 +151,9 @@ class TestHappinessService:
         from app.services.radio_service import RadioService
 
         test_room.name = "Radio studio"
+        test_room.size = 2  # below the 3-size slot floor: capacity 0 counts as fully crewed
+        test_room.tier = 1
+        working_dweller.charisma = 5
         working_dweller.room_id = None
         working_dweller.status = DwellerStatusEnum.IDLE
         vault.radio_mode = "happiness"
@@ -156,22 +161,22 @@ class TestHappinessService:
         await async_session.commit()
         rooms = await RadioService.get_radio_rooms(async_session, vault.id)
         assert rooms
-        assert await RadioService.calculate_happiness_bonus(async_session, vault, rooms) == pytest.approx(0.0)
+        assert await RadioService.calculate_happiness_rate(async_session, vault, rooms) == pytest.approx(0.0)
         working_dweller.room_id = test_room.id
         working_dweller.status = DwellerStatusEnum.WORKING
         async_session.add(working_dweller)
         await async_session.commit()
-        assert await RadioService.calculate_happiness_bonus(async_session, vault, rooms) == pytest.approx(
-            game_config.radio.happiness_bonus
+        assert await RadioService.calculate_happiness_rate(async_session, vault, rooms) == pytest.approx(
+            game_config.radio.happiness_base
         )
         working_dweller.status = DwellerStatusEnum.TRAINING
         async_session.add(working_dweller)
         await async_session.commit()
-        assert await RadioService.calculate_happiness_bonus(async_session, vault, rooms) == pytest.approx(0.0)
+        assert await RadioService.calculate_happiness_rate(async_session, vault, rooms) == pytest.approx(0.0)
         vault.radio_mode = "recruitment"
         async_session.add(vault)
         await async_session.commit()
-        assert await RadioService.calculate_happiness_bonus(async_session, vault, rooms) == pytest.approx(0.0)
+        assert await RadioService.calculate_happiness_rate(async_session, vault, rooms) == pytest.approx(0.0)
 
     async def test_update_vault_happiness_batches_room_and_partner_lookups(
         self, async_session: AsyncSession, vault: Vault, working_dweller: Dweller, test_room: Room
@@ -663,8 +668,12 @@ async def test_explorers_get_no_broadcast(async_session: AsyncSession, vault: Va
     vault.radio_mode = "happiness"
     async_session.add_all([speaker, explorer, vault])
     await async_session.commit()
-    factors = FACTORS | {"happiness_broadcast_active": True}
-    _inside, inside_parts = contentment_target(HappinessService._situation(speaker, factors, room=test_room))
-    _outside, outside_parts = contentment_target(HappinessService._situation(explorer, factors))
-    assert inside_parts["Radio broadcast"] == pytest.approx(game_config.happiness.target_radio_broadcast)
+    factors = FACTORS | {"radio_happiness_rate": game_config.radio.happiness_base}
+    inside_situation = HappinessService._situation(speaker, factors, room=test_room)
+    outside_situation = HappinessService._situation(explorer, factors)
+    _inside, inside_parts = contentment_target(inside_situation)
+    _outside, outside_parts = contentment_target(outside_situation)
+    assert inside_situation.radio_happiness_rate == pytest.approx(game_config.radio.happiness_base)
+    assert outside_situation.radio_happiness_rate == 0.0
+    assert "Radio broadcast" not in inside_parts
     assert "Radio broadcast" not in outside_parts

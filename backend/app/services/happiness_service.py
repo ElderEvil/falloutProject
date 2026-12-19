@@ -24,8 +24,8 @@ from app.services.radio_service import RadioService
 from app.utils.exceptions import ResourceNotFoundException
 from app.utils.happiness import (
     DwellerSituation,
+    advance_happiness,
     contentment_target,
-    drift_share,
     resource_state_from_ratios,
 )
 
@@ -233,7 +233,7 @@ class HappinessService:
         )
 
         # A studio only broadcasts while a dweller works it; an unstaffed room adds nothing.
-        radio_happiness_bonus = await RadioService.calculate_happiness_bonus(db_session, vault, radio_rooms)
+        radio_happiness_rate = await RadioService.calculate_happiness_rate(db_session, vault, radio_rooms)
 
         return {
             "has_low_resources": has_low_resources,
@@ -242,8 +242,7 @@ class HappinessService:
             "power_ratio": power_ratio,
             "food_ratio": food_ratio,
             "water_ratio": water_ratio,
-            "radio_happiness_bonus": radio_happiness_bonus,
-            "happiness_broadcast_active": radio_happiness_bonus > 0,
+            "radio_happiness_rate": radio_happiness_rate,
         }
 
     @staticmethod
@@ -276,7 +275,7 @@ class HappinessService:
             resource_state=resources,
             incident_count=vault_factors["active_incident_count"],
             # Explorers and quest parties get no broadcast.
-            broadcast_active=vault_factors.get("happiness_broadcast_active", False) and dweller.is_in_vault,
+            radio_happiness_rate=vault_factors.get("radio_happiness_rate", 0.0) if dweller.is_in_vault else 0.0,
             has_happiness_pet=bool(pet_modifiers_for(dweller).happiness),
             discomfort_rank=max(
                 (
@@ -310,6 +309,11 @@ class HappinessService:
         )
 
     @staticmethod
+    def _dweller_radio_rate(dweller: Dweller, vault_factors: dict) -> float:
+        """The vault's broadcast rate, only for dwellers inside the vault; explorers get nothing."""
+        return vault_factors.get("radio_happiness_rate", 0.0) if dweller.is_in_vault else 0.0
+
+    @staticmethod
     def _target_delta(
         dweller: Dweller,
         vault_factors: dict,
@@ -320,7 +324,7 @@ class HappinessService:
         dwellers_by_room: dict[UUID, list[Dweller]] | None = None,
         rivals_by_dweller: dict[UUID, set[UUID]] | None = None,
     ) -> float:
-        """One tick of drift toward the dweller's contentment target."""
+        """One tick of drift toward the dweller's contentment target plus the radio top-up."""
         target, _parts = contentment_target(
             HappinessService._resolve_situation(
                 dweller,
@@ -331,7 +335,19 @@ class HappinessService:
                 rivals_by_dweller=rivals_by_dweller,
             )
         )
-        return (target - dweller.effective_happiness) * drift_share(tick_multiplier)
+        return HappinessService._tick_delta(dweller, vault_factors, target, tick_multiplier)
+
+    @staticmethod
+    def _tick_delta(dweller: Dweller, vault_factors: dict, target: float, tick_multiplier: float) -> float:
+        """Drift to ``target`` plus the broadcast top-up, measured from effective happiness."""
+        before = dweller.effective_happiness
+        after = advance_happiness(
+            before,
+            target,
+            tick_multiplier,
+            radio_rate=HappinessService._dweller_radio_rate(dweller, vault_factors),
+        )
+        return after - before
 
     @staticmethod
     async def _calculate_happiness_change(
@@ -369,7 +385,7 @@ class HappinessService:
                 dwellers_by_room=dwellers_by_room,
                 rivals_by_dweller=rivals_by_dweller,
             )
-        return (target - dweller.effective_happiness) * drift_share(tick_multiplier)
+        return HappinessService._tick_delta(dweller, vault_factors, target, tick_multiplier)
 
     @staticmethod
     async def get_happiness_modifiers(
@@ -411,17 +427,22 @@ class HappinessService:
             for other in (relationship.dweller_1_id, relationship.dweller_2_id)
             if other != dweller.id
         }
-        target, parts = contentment_target(
-            HappinessService._situation(
-                dweller, vault_factors, room=room, partner=partner, coworkers=coworkers, rival_ids=rival_ids
-            )
+        situation = HappinessService._situation(
+            dweller, vault_factors, room=room, partner=partner, coworkers=coworkers, rival_ids=rival_ids
         )
+        target, parts = contentment_target(situation)
         # The tick skips idle children and teens, so report no drift for them either.
         skipped = dweller.status == "idle" and dweller.age_group in {AgeGroupEnum.CHILD, AgeGroupEnum.TEEN}
+        drift_per_tick = 0.0
+        if not skipped:
+            drift_per_tick = (
+                advance_happiness(dweller.happiness, target, 1.0, radio_rate=situation.radio_happiness_rate)
+                - dweller.happiness
+            )
         return {
             "current_happiness": dweller.happiness,
             "target": target,
-            "drift_per_tick": 0.0 if skipped else (target - dweller.happiness) * game_config.happiness.target_drift,
+            "drift_per_tick": drift_per_tick,
             "positive": [{"name": name, "value": value} for name, value in parts.items() if value > 0],
             "negative": [{"name": name, "value": value} for name, value in parts.items() if value < 0],
         }

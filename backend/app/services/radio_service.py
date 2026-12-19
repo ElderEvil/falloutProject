@@ -17,10 +17,12 @@ from app.models.room import Room
 from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreateCommonOverride
 from app.services.notification_service import notification_service
+from app.services.room_assignment_policy import calculate_room_capacity
 from app.services.room_service import room_service
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.dwellers import pick_recruit_rarity
 from app.utils.exceptions import ValidationException, VaultOperationException
+from app.utils.radio_happiness import room_happiness_rate, stacked_happiness_rate
 from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
@@ -137,15 +139,16 @@ class RadioService:
         return max(settings.manual_recruitment_cost, price)
 
     @staticmethod
-    async def calculate_happiness_bonus(
+    async def calculate_happiness_rate(
         db_session: AsyncSession,
         vault: Vault,
         radio_rooms: list[Room] | None = None,
     ) -> float:
-        """Happiness per tick from broadcasting in happiness mode.
+        """Effective per-minute happiness top-up at zero happiness from staffed studios.
 
         Only rooms with a dweller actively working the broadcast count: an unstaffed studio is silent, so
-        building one is not a passive happiness source.
+        building one is not a passive happiness source. Each dweller's share of this rate scales toward the
+        contentment floor (see ``saturating_happiness_bonus``).
         """
         if vault.radio_mode != "happiness":
             return 0.0
@@ -157,11 +160,27 @@ class RadioService:
             return 0.0
 
         room_dwellers = await crud.dweller.get_by_room_ids(db_session, vault.id, [room.id for room in radio_rooms])
-        staffed_rooms = {
-            dweller.room_id for dweller in room_dwellers if dweller.room_id is not None and dweller.status == "working"
-        }
+        crew_by_room: dict[UUID, list[Dweller]] = {}
+        for dweller in room_dwellers:
+            if dweller.room_id is not None and dweller.status == "working":
+                crew_by_room.setdefault(dweller.room_id, []).append(dweller)
 
-        return float(game_config.radio.happiness_bonus * len(staffed_rooms))
+        rates = []
+        for room in radio_rooms:
+            crew = crew_by_room.get(room.id)
+            if not crew:
+                continue
+            size = room.size if room.size is not None else room.size_min
+            capacity = calculate_room_capacity(size)
+            rates.append(
+                room_happiness_rate(
+                    tier=room.tier,
+                    crew=len(crew),
+                    capacity=capacity,
+                    avg_charisma=sum(dweller.charisma for dweller in crew) / len(crew),
+                )
+            )
+        return stacked_happiness_rate(rates)
 
     @staticmethod
     async def _staffed_radio_tiers(db_session: AsyncSession, vault_id: UUID, radio_rooms: list[Room]) -> set[int]:
@@ -581,7 +600,7 @@ class RadioService:
         rate_per_hour = rate_per_minute * 60
         hours_per_recruit = 1.0 / rate_per_hour if rate_per_hour > 0 else 0.0
 
-        radio_happiness_bonus = await RadioService.calculate_happiness_bonus(db_session, vault, radio_rooms)
+        radio_happiness_bonus = await RadioService.calculate_happiness_rate(db_session, vault, radio_rooms)
         raid_risk_per_hour = await RadioService.calculate_raid_risk(db_session, vault, radio_rooms)
         # The odds the tier actually buys, from the same best-staffed-tier rule the recruit roll uses.
         tiers = await RadioService._staffed_radio_tiers(db_session, vault_id, radio_rooms)

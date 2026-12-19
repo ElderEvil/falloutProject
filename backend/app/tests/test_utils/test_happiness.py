@@ -30,7 +30,6 @@ IDLE_IN_CORRIDOR = {
     "in_combat": False,
     "resource_state": RESOURCE_OK,
     "incident_count": 0,
-    "broadcast_active": False,
 }
 DEVELOPED = {
     "working": True,
@@ -44,7 +43,6 @@ DEVELOPED = {
     "in_combat": False,
     "resource_state": RESOURCE_OK,
     "incident_count": 0,
-    "broadcast_active": False,
 }
 
 
@@ -59,13 +57,12 @@ def situation(**changes) -> DwellerSituation:
         ("idle in living quarters", {"in_living_quarters": True}, 40.0),
         ("basic healthy worker", {"working": True, "healthy": True, "idle": False}, 65.0),
         ("developed dweller", DEVELOPED, 85.0),
-        ("developed dweller with the studio on air", DEVELOPED | {"broadcast_active": True}, 92.0),
         ("developed dweller mid-incident", DEVELOPED | {"incident_count": 1}, 70.0),
         ("developed dweller during a shortage", DEVELOPED | {"resource_state": RESOURCE_LOW}, 55.0),
         (
             "DJ working the booth",
-            {"working": True, "healthy": True, "idle": False, "working_the_booth": True, "broadcast_active": True},
-            82.0,
+            {"working": True, "healthy": True, "idle": False, "working_the_booth": True},
+            75.0,
         ),
     ],
 )
@@ -85,10 +82,11 @@ def test_parts_add_up_to_the_target() -> None:
     assert parts["Incidents"] == pytest.approx(game_config.happiness.target_incident)
 
 
-def test_broadcast_counts_once() -> None:
-    parts_quiet = contentment_target(situation(**DEVELOPED))[1]
-    parts_on_air = contentment_target(situation(**DEVELOPED | {"broadcast_active": True}))[1]
-    assert parts_on_air["Radio broadcast"] - parts_quiet.get("Radio broadcast", 0.0) == pytest.approx(7.0)
+def test_radio_rate_does_not_change_the_contentment_target() -> None:
+    quiet = contentment_target(situation(**DEVELOPED))[1]
+    on_air = contentment_target(situation(**DEVELOPED | {"radio_happiness_rate": 1.5}))[1]
+    assert "Radio broadcast" not in on_air
+    assert on_air == quiet
 
 
 @pytest.mark.parametrize(("rank", "expected"), [(1, -5.0), (2, -10.0), (3, -15.0)])

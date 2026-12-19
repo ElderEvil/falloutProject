@@ -102,6 +102,7 @@ async def seed_from_json[T: BaseModel, M](
     """Seed a table from JSON files, validating with the Pydantic schema.
 
     Dedupes on ``unique_field`` and inserts via ``transform_fn``; returns the number seeded.
+    Rolls back and re-raises on database failures.
     """
     try:
         all_data = await _load_json_files(directory, file_pattern, schema_class)
@@ -121,6 +122,5 @@ async def seed_from_json[T: BaseModel, M](
     except Exception:
         logger.exception("Failed to seed records from JSON files")
         await db_session.rollback()
-        return 0
-    else:
-        return seeded_count
+        raise
+    return seeded_count

@@ -436,5 +436,5 @@ async def seed_quests_from_json(db_session: AsyncSession, quest_dir: Path | None
     except Exception:
         logger.exception("Failed to seed quests from JSON files")
         await db_session.rollback()
-        return 0
+        raise
     return seeded_count

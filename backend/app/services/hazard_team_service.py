@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from uuid import UUID
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import db_locks
@@ -292,82 +293,82 @@ class HazardTeamService:
         """Auto-dispatch the vault's standing hazard team to a matching incident.
 
         Active members of the matching team move into the incident room marked dispatched so room-occupancy
-        combat picks them up. Best-effort, never raises.
+        combat picks them up. Returns [] when there are no eligible responders; database failures propagate.
         """
         team = hazard_team_for(incident.type)
         if not team:
             return []
-        try:
-            active_members = [
-                member
-                for member in await team_crud.get_hazard_team(db_session, incident.vault_id, team)
-                if member.status == ACTIVE_STATUS
-            ]
-            if not active_members:
-                return []
-
-            # Respect the responder cap: only fill the room left on the roster.
-            from app.services.combat.incident_service import MAX_INCIDENT_RESPONDERS, committed_responder_ids
-
-            existing = await team_crud.get_incident_team(db_session, incident.id, incident.vault_id)
-            room = MAX_INCIDENT_RESPONDERS - len(existing)
-            if room <= 0:
-                return []
-
-            member_ids = [member.dweller_id for member in active_members]
-            dwellers = list(await crud_dweller.get_by_ids_in_vault(db_session, member_ids, incident.vault_id))
-            existing_ids = {member.dweller_id for member in existing}
-            committed_ids = await committed_responder_ids(
-                db_session, incident.vault_id, exclude_incident_id=incident.id
-            )
-            skipped = [dweller for dweller in dwellers if dweller.id in committed_ids]
-            candidates = [
-                dweller
-                for dweller in dwellers
-                if dweller.id not in existing_ids
-                and dweller.room_id != incident.room_id
-                and dweller.id not in committed_ids
-                and is_incident_responder_available(dweller)
-            ][:room]
-            if not candidates:
-                return []
-
-            # Snapshot every responder's posting before the move overwrites room_id, so the return pass can restore
-            # their posting.
-            origins = {dweller.id: dweller.room_id for dweller in candidates}
-            ids = [dweller.id for dweller in candidates]
-            members = await team_crud.add_incident_team_members(
-                db_session, incident.id, incident.vault_id, ids, status=DISPATCHED_STATUS
-            )
-            for member in members:
-                member.origin_room_id = origins.get(member.dweller_id)
-                db_session.add(member)
-
-            from app.services.dweller_service import dweller_service
-
-            dispatched: list[UUID] = []
-            for dweller in candidates:
-                try:
-                    await dweller_service.update_dweller(db_session, dweller.id, {"room_id": incident.room_id})
-                    dispatched.append(dweller.id)
-                except Exception:
-                    logger.exception("Failed to move dispatched responder %s into incident room", dweller.id)
-            if dispatched:
-                from app.services.combat import incident_publishing
-
-                incident_publishing.record_event(
-                    db_session,
-                    incident,
-                    "responders_dispatched",
-                    f"{len(dispatched)} hazard-team responder(s) dispatched.",
-                    data={"skipped": [dweller.first_name for dweller in skipped]} if skipped else None,
-                )
-                await db_session.commit()
-        except Exception:
-            logger.exception("Hazard auto-dispatch failed for incident %s", incident.id)
+        active_members = [
+            member
+            for member in await team_crud.get_hazard_team(db_session, incident.vault_id, team)
+            if member.status == ACTIVE_STATUS
+        ]
+        if not active_members:
             return []
-        else:
-            return dispatched
+
+        # Respect the responder cap: only fill the room left on the roster.
+        from app.services.combat.incident_service import MAX_INCIDENT_RESPONDERS, committed_responder_ids
+
+        existing = await team_crud.get_incident_team(db_session, incident.id, incident.vault_id)
+        room = MAX_INCIDENT_RESPONDERS - len(existing)
+        if room <= 0:
+            return []
+
+        member_ids = [member.dweller_id for member in active_members]
+        dwellers = list(await crud_dweller.get_by_ids_in_vault(db_session, member_ids, incident.vault_id))
+        existing_ids = {member.dweller_id for member in existing}
+        committed_ids = await committed_responder_ids(db_session, incident.vault_id, exclude_incident_id=incident.id)
+        skipped_names = [dweller.first_name for dweller in dwellers if dweller.id in committed_ids]
+        candidates = [
+            dweller
+            for dweller in dwellers
+            if dweller.id not in existing_ids
+            and dweller.room_id != incident.room_id
+            and dweller.id not in committed_ids
+            and is_incident_responder_available(dweller)
+        ][:room]
+        if not candidates:
+            return []
+
+        # Snapshot every responder's posting before the move overwrites room_id, so the return pass can restore
+        # their posting.
+        origins = {dweller.id: dweller.room_id for dweller in candidates}
+        members = await team_crud.add_incident_team_members(
+            db_session, incident.id, incident.vault_id, list(origins), status=DISPATCHED_STATUS
+        )
+        for member in members:
+            member.origin_room_id = origins.get(member.dweller_id)
+            db_session.add(member)
+
+        from app.services.dweller_service import dweller_service
+
+        dispatched: list[UUID] = []
+        for member in members:
+            try:
+                # update_dweller owns its commit, so a responder the move could not place is removed from the
+                # roster rather than left marked as dispatched.
+                await dweller_service.update_dweller(db_session, member.dweller_id, {"room_id": incident.room_id})
+                dispatched.append(member.dweller_id)
+            except SQLAlchemyError:
+                raise
+            except Exception:
+                logger.exception("Failed to move dispatched responder %s into incident room", member.dweller_id)
+                await db_session.delete(member)
+        if not dispatched:
+            await db_session.commit()
+            return []
+
+        from app.services.combat import incident_publishing
+
+        incident_publishing.record_event(
+            db_session,
+            incident,
+            "responders_dispatched",
+            f"{len(dispatched)} hazard-team responder(s) dispatched.",
+            data={"skipped": skipped_names} if skipped_names else None,
+        )
+        await db_session.commit()
+        return dispatched
 
     async def _return_to_posting(self, db_session: AsyncSession, member: TeamMember, incident: Incident) -> bool:
         """Restore a posting with normal capacity checks; wait unassigned if it is busy."""

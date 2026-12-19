@@ -1,4 +1,7 @@
 {
+  "target": "#66fff1",
+  "steel": "#91b0b7",
+  "outfits": { "blue": { "gloves": null }, "teal": { "gloves": "#855034" } },
   "ink": "#201510",
   "seam": "#181410",
   "skin": {

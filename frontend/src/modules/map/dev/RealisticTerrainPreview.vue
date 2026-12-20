@@ -19,6 +19,7 @@ import {
   biomeCounts,
   partyPosition,
   placeById,
+  pointAlongPolyline,
   regionFocusId,
   revealedRoutes,
   roadRouteBetween,
@@ -221,6 +222,31 @@ const raidVisible = computed(
   () => knownPlaceIds.value.has('vault-12') && knownPlaceIds.value.has('home')
 )
 
+const corridorShields = computed(() => {
+  const groups = new Map<
+    string,
+    { length: number; roadClass: string; points: [number, number][] }
+  >()
+  for (const route of terrainAtlas.roads) {
+    for (const corridorId of route.corridorIds ?? []) {
+      const existing = groups.get(corridorId)
+      if (!existing || route.length > existing.length) {
+        groups.set(corridorId, {
+          length: route.length,
+          roadClass: route.roadClass ?? 'regional',
+          points: route.points,
+        })
+      }
+    }
+  }
+  return [...groups.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([id, data]) => {
+      const point = pointAlongPolyline(data.points, 0.5) ?? [50, 50]
+      return { id, x: point[0], y: point[1], roadClass: data.roadClass }
+    })
+})
+
 const overlayItems = computed<OverlayAnchor[]>(() => {
   const items: OverlayAnchor[] = overlayMarkers.value.map((marker) => ({
     id: `marker-${marker.id}`,
@@ -228,6 +254,14 @@ const overlayItems = computed<OverlayAnchor[]>(() => {
     y: marker.y,
     lift: marker.explorer ? 1.5 : 1.2,
   }))
+  for (const shield of corridorShields.value) {
+    items.push({
+      id: `corridor-${shield.id}`,
+      x: shield.x,
+      y: shield.y,
+      lift: 0.75,
+    })
+  }
   if (showRegions.value) {
     for (const region of terrainAtlas.regions) {
       items.push({
@@ -425,6 +459,22 @@ function layoutOverlays(): void {
     element.style.transform = `translate3d(${projection.x}px, ${projection.y}px, 0)`
     element.style.visibility = finalVisible ? 'visible' : 'hidden'
   }
+  for (const shield of corridorShields.value) {
+    const key = `corridor-${shield.id}`
+    const element = overlayEls.get(key)
+    if (!element) continue
+    const projection = projectedAnchors.get(key)
+    if (!projection?.visible || zoomTier.value === 'overview') {
+      element.style.visibility = 'hidden'
+      continue
+    }
+    const blocked = obstacles.some(
+      (position) =>
+        Math.abs(position.x - projection.x) < 44 && Math.abs(position.y - projection.y) < 20
+    )
+    element.style.transform = `translate3d(${projection.x}px, ${projection.y}px, 0)`
+    element.style.visibility = blocked ? 'hidden' : 'visible'
+  }
 }
 
 function focusCluster(cluster: ClusterMarker): void {
@@ -443,6 +493,7 @@ function syncScene(): void {
     clearAll: scenarioEntry.value.clearAll,
   })
   syncOverlay()
+  scene.setZoomTier(zoomTier.value)
   scene.setPreviewRoute(previewRoute.value)
   scene.setRaidVisible(raidVisible.value)
   scene.setLayerVisibility('fog', showFog.value)
@@ -517,6 +568,7 @@ watch(scenario, () => {
   syncScene()
 })
 watch(overlayItems, syncOverlay)
+watch(zoomTier, (tier) => scene?.setZoomTier(tier))
 watch(previewRoute, (points) => scene?.setPreviewRoute(points))
 watch(raidVisible, (visible) => scene?.setRaidVisible(visible))
 watch(showFog, (value) => scene?.setLayerVisibility('fog', value))
@@ -679,6 +731,17 @@ onBeforeUnmount(() => {
                   <span class="region-label__name">{{ region.name }}</span>
                   <span class="region-label__sub">{{ region.subtitle }}</span>
                 </Button>
+              </div>
+
+              <div
+                v-for="shield in corridorShields"
+                :key="`corridor-${shield.id}`"
+                :ref="overlayRef(`corridor-${shield.id}`)"
+                class="overlay-anchor corridor-anchor"
+              >
+                <span class="corridor-shield" :class="`corridor-shield--${shield.roadClass}`">
+                  {{ shield.id }}
+                </span>
               </div>
 
               <div
@@ -1400,6 +1463,39 @@ onBeforeUnmount(() => {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.corridor-anchor {
+  z-index: 3;
+}
+
+.corridor-shield {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--color-theme-primary) 42%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-surface-sunken) 88%, transparent);
+  color: var(--color-theme-primary);
+  font-family: var(--font-family-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.corridor-shield--highway {
+  border-color: color-mix(in srgb, var(--color-caps) 74%, transparent);
+  background: color-mix(in srgb, var(--color-surface-sunken) 80%, var(--color-caps));
+}
+
+.corridor-shield--regional {
+  border-color: color-mix(in srgb, var(--color-theme-primary) 46%, transparent);
+  background: color-mix(in srgb, var(--color-surface-sunken) 86%, var(--color-theme-primary));
 }
 
 .marker-anchor {

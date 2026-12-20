@@ -202,6 +202,14 @@ Files:
   segments/junction edges, required corridor connectivity/distances and maximum settlement detour
   (1.98 reference). Validation enforces corridor-tagged continuity and uses road-only major-town
   connectivity.
+- M7b roadside & junction polish: class-specific road meshes now sit in per-class groups, so
+  local roads and trails hide at country overview and remain visible once zoomed in; region
+  boundary ribbons fade to 10% opacity in local view. Road intersections receive terrain-draped
+  radial junction pads colored by the highest incident road class, covering overlapping pavement
+  edges and centerline crossings. Corridor shields (H-1/H-3 highways, R-5 regional) appear as DOM
+  overlays at regional/local zoom and cull against nearby marker clusters. Roadside scatter gains
+  instanced ruined service stations with nearby wreck clusters, highway signs, lattice pylons
+  along highways, and checkpoint booths/barriers near major-town approaches.
 
 ### Prototype controls shown
 
@@ -211,6 +219,8 @@ Files:
 - Semantic zoom: Country overview / Regional view / Local view label in the camera controls; pins
   appear in priority tiers and nearby hidden sites collapse into clickable count clusters that zoom
   into their area. Protected home, selected place, party and active raid markers stay visible.
+  Local roads/trails hide in country overview, corridor shields appear from regional view, and
+  region boundaries fade in local view.
 - Inspector validation also reports starting finds within 15 travel units and rival vaults
   (count + nearest distance) alongside quotas, connectivity, spacing, invalid placements and
   network shape.
@@ -218,8 +228,9 @@ Files:
 - Route legend distinguishes Highway, Regional, Local and Trail; the inspector reports road class
   totals, corridor links, junctions, unique road length, short junction links, secondary connector
   count and the Tidewater → Bazaar eastern corridor length.
-- Details layer shows role-specific settlement/industry/vault/ruin kits plus dead trees, roadside
-  wrecks and existing vegetation/rock scatter.
+- Details layer shows role-specific settlement/industry/vault/ruin kits plus dead trees,
+  service-station ruins, highway signs, power pylons, checkpoints, roadside wrecks and existing
+  vegetation/rock scatter.
 - Site filters with counts; selecting a place draws its A\* road-network preview in gold and
   shows region, terrain, elevation, travel hours, collectible meter or raid callout.
 - DOM pins projected from 3D; party marker on the home→Coyote Wash road; incoming raid arc from

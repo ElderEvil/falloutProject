@@ -101,6 +101,18 @@ const ROAD_CLASS_STYLES: Record<string, RoadClassStyle> = {
   },
 }
 
+const ROAD_CLASS_PRIORITY: Record<string, number> = {
+  trail: 0,
+  local: 1,
+  regional: 2,
+  highway: 3,
+}
+
+function routeRoadClass(route: TerrainRoute): string {
+  if (route.roadClass && ROAD_CLASS_STYLES[route.roadClass]) return route.roadClass
+  return route.kind === 'trail' ? 'trail' : 'local'
+}
+
 export interface TerrainSceneCallbacks {
   onProject?: (id: string, x: number, y: number, visible: boolean) => void
   onHover?: (info: HoverInfo | null) => void
@@ -431,6 +443,75 @@ function buildFenceGeometry(): THREE.BufferGeometry {
   ])
 }
 
+function buildServiceStationGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(1.1, 0.06, 0.7).translate(0, 0.03, 0), 0x6d675c),
+    paintGeometry(new THREE.BoxGeometry(0.06, 0.58, 0.06).translate(-0.45, 0.32, -0.24), 0x7d7466),
+    paintGeometry(new THREE.BoxGeometry(0.06, 0.58, 0.06).translate(0.45, 0.32, -0.24), 0x7d7466),
+    paintGeometry(new THREE.BoxGeometry(0.06, 0.58, 0.06).translate(-0.45, 0.32, 0.24), 0x7d7466),
+    paintGeometry(new THREE.BoxGeometry(0.06, 0.58, 0.06).translate(0.45, 0.32, 0.24), 0x7d7466),
+    paintGeometry(new THREE.BoxGeometry(1.16, 0.09, 0.76).translate(0, 0.64, 0), 0x8d8474),
+    paintGeometry(new THREE.BoxGeometry(1.0, 0.12, 0.03).translate(0, 0.72, 0.39), 0xa88955),
+    paintGeometry(new THREE.BoxGeometry(0.42, 0.34, 0.36).translate(-0.27, 0.2, -0.14), 0x8d8170),
+    paintGeometry(new THREE.BoxGeometry(0.11, 0.1, 0.03).translate(-0.27, 0.22, 0.05), 0xd0b377),
+    paintGeometry(new THREE.BoxGeometry(0.16, 0.22, 0.14).translate(0.16, 0.2, 0.12), 0x9b4a3b),
+    paintGeometry(new THREE.BoxGeometry(0.16, 0.22, 0.14).translate(-0.08, 0.2, 0.12), 0x9b4a3b),
+  ])
+}
+
+function buildHighwaySignGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(
+      new THREE.CylinderGeometry(0.025, 0.025, 0.7, 4).translate(-0.24, 0.35, 0),
+      0x5c5952
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.025, 0.025, 0.7, 4).translate(0.24, 0.35, 0),
+      0x5c5952
+    ),
+    paintGeometry(new THREE.BoxGeometry(0.7, 0.34, 0.05).translate(0, 0.72, 0), 0x8e9a8a),
+    paintGeometry(new THREE.BoxGeometry(0.45, 0.1, 0.04).translate(0, 0.43, 0), 0xb8ad8d),
+    paintGeometry(new THREE.BoxGeometry(0.08, 0.16, 0.055).translate(0.1, 0.72, 0.005), 0xd5c9a4),
+  ])
+}
+
+function buildPylonGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.04, 1.5, 0.04).translate(-0.17, 0.75, -0.17), 0x4f504b),
+    paintGeometry(new THREE.BoxGeometry(0.04, 1.5, 0.04).translate(0.17, 0.75, -0.17), 0x4f504b),
+    paintGeometry(new THREE.BoxGeometry(0.04, 1.5, 0.04).translate(-0.17, 0.75, 0.17), 0x4f504b),
+    paintGeometry(new THREE.BoxGeometry(0.04, 1.5, 0.04).translate(0.17, 0.75, 0.17), 0x4f504b),
+    paintGeometry(new THREE.BoxGeometry(0.38, 0.04, 0.04).translate(0, 0.45, -0.17), 0x454641),
+    paintGeometry(new THREE.BoxGeometry(0.38, 0.04, 0.04).translate(0, 0.45, 0.17), 0x454641),
+    paintGeometry(new THREE.BoxGeometry(0.04, 0.04, 0.38).translate(-0.17, 0.9, 0), 0x454641),
+    paintGeometry(new THREE.BoxGeometry(0.04, 0.04, 0.38).translate(0.17, 0.9, 0), 0x454641),
+    paintGeometry(new THREE.BoxGeometry(0.82, 0.05, 0.05).translate(0, 1.18, 0), 0x545550),
+    paintGeometry(new THREE.BoxGeometry(0.64, 0.045, 0.045).translate(0, 1.0, 0), 0x545550),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.08, 5).translate(-0.4, 1.24, 0),
+      0x8a8f8c
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.08, 5).translate(0.4, 1.24, 0),
+      0x8a8f8c
+    ),
+    paintGeometry(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 4).translate(0, 1.62, 0), 0x6a6c67),
+  ])
+}
+
+function buildCheckpointGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.34, 0.44, 0.34).translate(-0.44, 0.22, 0), 0x8e8677),
+    paintGeometry(new THREE.BoxGeometry(0.1, 0.12, 0.03).translate(-0.44, 0.25, 0.18), 0xd0b377),
+    paintGeometry(new THREE.BoxGeometry(0.07, 0.52, 0.07).translate(-0.12, 0.26, 0), 0x56514b),
+    paintGeometry(new THREE.BoxGeometry(0.07, 0.52, 0.07).translate(0.62, 0.26, 0), 0x56514b),
+    paintGeometry(new THREE.BoxGeometry(0.26, 0.07, 0.07).translate(0.01, 0.43, 0), 0xb9a44f),
+    paintGeometry(new THREE.BoxGeometry(0.26, 0.07, 0.07).translate(0.27, 0.43, 0), 0x3a352f),
+    paintGeometry(new THREE.BoxGeometry(0.26, 0.07, 0.07).translate(0.53, 0.43, 0), 0xb9a44f),
+    paintGeometry(new THREE.BoxGeometry(0.45, 0.2, 0.18).translate(0.22, 0.1, 0.34), 0x7b7468),
+  ])
+}
+
 interface DetailItem {
   x: number
   y: number
@@ -458,6 +539,10 @@ const DETAIL_KINDS = [
   'stash',
   'deadTree',
   'fence',
+  'serviceStation',
+  'highwaySign',
+  'pylon',
+  'checkpoint',
 ] as const
 
 type DetailKind = (typeof DETAIL_KINDS)[number]
@@ -554,6 +639,8 @@ class TerrainScene {
   private contoursEnabled = false
   private waterTimeUniform: { value: number } | null = null
   private readonly detailGroup = new THREE.Group()
+  private readonly roadClassGroups = new Map<string, THREE.Group>()
+  private regionLineMaterial: THREE.MeshBasicMaterial | null = null
   private detailSpecs: DetailSpec[] = []
   private readonly startTime = performance.now()
   private previewMesh: THREE.Mesh | null = null
@@ -1452,14 +1539,20 @@ float terrainFbm(vec2 p) {
     const pierTransforms: THREE.Matrix4[] = []
     const abutmentTransforms: THREE.Matrix4[] = []
     const portals: TunnelPortal[] = []
+    const classGroups = new Map<string, THREE.Group>()
+    const getClassGroup = (roadClass: string): THREE.Group => {
+      let classGroup = classGroups.get(roadClass)
+      if (!classGroup) {
+        classGroup = new THREE.Group()
+        classGroup.name = `road-class-${roadClass}`
+        group.add(classGroup)
+        classGroups.set(roadClass, classGroup)
+      }
+      return classGroup
+    }
     const surface = (x: number, y: number) => this.surfaceAtMap(x, y)
     for (const road of terrainAtlas.roads) {
-      const styleKey =
-        road.roadClass && ROAD_CLASS_STYLES[road.roadClass]
-          ? road.roadClass
-          : road.kind === 'trail'
-            ? 'trail'
-            : 'local'
+      const styleKey = routeRoadClass(road)
       const style = ROAD_CLASS_STYLES[styleKey] ?? ROAD_CLASS_STYLES.local
       const buffers = buffersFor(styleKey)
       const trail = styleKey === 'trail'
@@ -1591,10 +1684,11 @@ float terrainFbm(vec2 p) {
       const buffers = buffersByClass.get(roadClass)
       const style = ROAD_CLASS_STYLES[roadClass]
       if (!buffers || !style || buffers.topPositions.length === 0) continue
-      group.add(
+      const classGroup = getClassGroup(roadClass)
+      classGroup.add(
         meshFromRibbons(buffers.casingPositions, buffers.casingIndices, style.casingColor, 0.96)
       )
-      group.add(meshFromRibbons(buffers.topPositions, buffers.topIndices, style.topColor, 0.9))
+      classGroup.add(meshFromRibbons(buffers.topPositions, buffers.topIndices, style.topColor, 0.9))
       if (buffers.centerPositions.length > 0 && style.centerColor !== undefined) {
         const centerline = meshFromRibbons(
           buffers.centerPositions,
@@ -1604,8 +1698,70 @@ float terrainFbm(vec2 p) {
           0.66
         )
         centerline.renderOrder = 1
-        group.add(centerline)
+        classGroup.add(centerline)
       }
+    }
+    const junctionClasses = new Map<string, string>()
+    for (const road of terrainAtlas.roads) {
+      const roadClass = routeRoadClass(road)
+      for (const node of [road.from, road.to]) {
+        if (!node.startsWith('junction-')) continue
+        const existing = junctionClasses.get(node)
+        if (
+          !existing ||
+          (ROAD_CLASS_PRIORITY[roadClass] ?? 0) > (ROAD_CLASS_PRIORITY[existing] ?? 0)
+        ) {
+          junctionClasses.set(node, roadClass)
+        }
+      }
+    }
+    const junctionById = new Map(terrainAtlas.junctions.map((junction) => [junction.id, junction]))
+    const junctionBuffers = new Map<string, { positions: number[]; indices: number[] }>()
+    const gridWidth = terrainAtlas.width
+    const gridHeight = terrainAtlas.height
+    for (const [junctionId, roadClass] of junctionClasses) {
+      const junction = junctionById.get(junctionId)
+      const style = ROAD_CLASS_STYLES[roadClass]
+      if (!junction || !style) continue
+      const ix = clamp(Math.floor((junction.x / 100) * gridWidth), 0, gridWidth - 1)
+      const iy = clamp(Math.floor((junction.y / 100) * gridHeight), 0, gridHeight - 1)
+      const cell = iy * gridWidth + ix
+      if (waterBytes[cell] > 0 || elevationBytes[cell] / 255 >= TUNNEL_LEVEL) {
+        continue
+      }
+      let buffers = junctionBuffers.get(roadClass)
+      if (!buffers) {
+        buffers = { positions: [], indices: [] }
+        junctionBuffers.set(roadClass, buffers)
+      }
+      const radius = style.casingWidth * 0.7
+      const lift = 0.145
+      const base = buffers.positions.length / 3
+      const [worldX, worldZ] = mapToWorld(junction.x, junction.y)
+      buffers.positions.push(worldX, this.surfaceAtMap(junction.x, junction.y) + lift, worldZ)
+      const segments = 10
+      for (let step = 0; step < segments; step++) {
+        const angle = (step / segments) * Math.PI * 2
+        const px = clamp(junction.x + Math.cos(angle) * radius, 0, 100)
+        const py = clamp(junction.y + Math.sin(angle) * radius, 0, 100)
+        const [pxWorld, pyWorld] = mapToWorld(px, py)
+        buffers.positions.push(pxWorld, this.surfaceAtMap(px, py) + lift, pyWorld)
+      }
+      for (let step = 0; step < segments; step++) {
+        const a = base + 1 + step
+        const b = base + 1 + ((step + 1) % segments)
+        buffers.indices.push(base, a, b)
+      }
+    }
+    for (const [roadClass, buffers] of junctionBuffers) {
+      const style = ROAD_CLASS_STYLES[roadClass]
+      if (!style || buffers.positions.length === 0) continue
+      getClassGroup(roadClass).add(
+        meshFromRibbons(buffers.positions, buffers.indices, style.topColor, 0.9)
+      )
+    }
+    for (const [roadClass, classGroup] of classGroups) {
+      this.roadClassGroups.set(roadClass, classGroup)
     }
     if (bridgeDeckPositions.length > 0) {
       group.add(meshFromRibbons(bridgeCasingPositions, bridgeCasingIndices, 0x5c5345, 0.95))
@@ -1853,6 +2009,7 @@ float terrainFbm(vec2 p) {
       depthWrite: false,
       side: THREE.DoubleSide,
     })
+    this.regionLineMaterial = material
     const mesh = new THREE.Mesh(geometry, material)
     mesh.renderOrder = 8
     group.add(mesh)
@@ -1985,6 +2142,10 @@ float terrainFbm(vec2 p) {
       stash: [],
       deadTree: [],
       fence: [],
+      serviceStation: [],
+      highwaySign: [],
+      pylon: [],
+      checkpoint: [],
     }
     const roadMask = new Uint8Array(count)
     const placeMask = new Uint8Array(count)
@@ -2203,6 +2364,136 @@ float terrainFbm(vec2 p) {
       }
     }
 
+    const usedRoadside: [number, number][] = []
+    const roadsideSpotFree = (x: number, y: number, maxSlope: number): boolean => {
+      if (x < 1 || x > 99 || y < 1 || y > 99) return false
+      if (!terrainValid(x, y, maxSlope, false)) return false
+      const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
+      const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      if (placeMask[iy * width + ix]) return false
+      return !usedRoadside.some(([ux, uy]) => Math.hypot(x - ux, y - uy) < 0.95)
+    }
+    const sampleRoadside = (
+      routeFilter: (route: TerrainRoute) => boolean,
+      kind: DetailKind,
+      spacingMin: number,
+      spacingMax: number,
+      offset: number,
+      maxSlope: number,
+      scaleMin: number,
+      scaleMax: number,
+      rotationMode: 'panel' | 'along' | 'cross'
+    ) => {
+      let side = 1
+      for (const route of terrainAtlas.roads) {
+        if (route.kind !== 'road' || !routeFilter(route)) continue
+        const points = route.points
+        let travelled = 0
+        let next = spacingMin + rng() * (spacingMax - spacingMin)
+        for (let index = 1; index < points.length; index++) {
+          const a = points[index - 1]
+          const b = points[index]
+          const dx = b[0] - a[0]
+          const dy = b[1] - a[1]
+          const length = Math.hypot(dx, dy)
+          if (length <= 0) continue
+          while (travelled + length >= next) {
+            const t = (next - travelled) / length
+            const px = a[0] + dx * t
+            const py = a[1] + dy * t
+            const nx = -dy / length
+            const ny = dx / length
+            side = -side
+            const x = px + nx * offset * side
+            const y = py + ny * offset * side
+            if (roadsideSpotFree(x, y, maxSlope)) {
+              usedRoadside.push([x, y])
+              const rotation =
+                rotationMode === 'panel'
+                  ? Math.atan2(dx, dy)
+                  : rotationMode === 'cross'
+                    ? Math.atan2(-dx, -dy)
+                    : -Math.atan2(dy, dx)
+              buckets[kind].push({
+                x,
+                y,
+                rotation,
+                scale: scaleMin + rng() * (scaleMax - scaleMin),
+                shade: rng(),
+              })
+            }
+            next += spacingMin + rng() * (spacingMax - spacingMin)
+          }
+          travelled += length
+        }
+      }
+    }
+    const isHighway = (route: TerrainRoute) => route.roadClass === 'highway'
+    const isHighwayOrRegional = (route: TerrainRoute) =>
+      route.roadClass === 'highway' || route.roadClass === 'regional'
+    sampleRoadside(isHighwayOrRegional, 'serviceStation', 58, 84, 1.45, 0.22, 0.88, 1.08, 'along')
+    sampleRoadside(isHighwayOrRegional, 'highwaySign', 14, 22, 1.12, 0.3, 0.8, 1.05, 'panel')
+    sampleRoadside(isHighway, 'pylon', 25, 38, 1.75, 0.32, 0.85, 1.05, 'along')
+    for (const station of [...buckets.serviceStation]) {
+      for (const angleOffset of [0.8, 2.3]) {
+        const angle = rng() * tau
+        const distance = 0.55 + rng() * 0.35
+        const x = station.x + Math.cos(angle) * distance
+        const y = station.y + Math.sin(angle) * distance
+        if (!terrainValid(x, y, 0.3, false)) continue
+        buckets.wreck.push({
+          x,
+          y,
+          rotation: rng() * tau,
+          scale: 0.65 + rng() * 0.25,
+          shade: rng(),
+        })
+        if (angleOffset > 2) break
+      }
+    }
+    for (const place of terrainAtlas.places) {
+      if (place.role !== 'major-town') continue
+      const route = terrainAtlas.roads.find(
+        (entry) =>
+          entry.kind === 'road' &&
+          (entry.from === place.id || entry.to === place.id) &&
+          isHighwayOrRegional(entry)
+      )
+      if (!route) continue
+      const points = route.from === place.id ? route.points : [...route.points].reverse()
+      let remaining = 2.3
+      for (let index = 1; index < points.length; index++) {
+        const a = points[index - 1]
+        const b = points[index]
+        const dx = b[0] - a[0]
+        const dy = b[1] - a[1]
+        const length = Math.hypot(dx, dy)
+        if (length <= 0) continue
+        if (remaining > length) {
+          remaining -= length
+          continue
+        }
+        const t = remaining / length
+        const px = a[0] + dx * t
+        const py = a[1] + dy * t
+        const nx = -dy / length
+        const ny = dx / length
+        const x = px + nx * 1.1
+        const y = py + ny * 1.1
+        if (roadsideSpotFree(x, y, 0.28)) {
+          usedRoadside.push([x, y])
+          buckets.checkpoint.push({
+            x,
+            y,
+            rotation: Math.atan2(-dx, -dy),
+            scale: 0.88 + rng() * 0.16,
+            shade: rng(),
+          })
+        }
+        break
+      }
+    }
+
     // Burned-out vehicles along the road network.
     let nextWreck = 12 + rng() * 10
     let wreckDistance = 0
@@ -2258,6 +2549,10 @@ float terrainFbm(vec2 p) {
       stash: buildStashGeometry(),
       deadTree: buildDeadTreeGeometry(),
       fence: buildFenceGeometry(),
+      serviceStation: buildServiceStationGeometry(),
+      highwaySign: buildHighwaySignGeometry(),
+      pylon: buildPylonGeometry(),
+      checkpoint: buildCheckpointGeometry(),
     }
     const white = new THREE.Color(0xffffff)
     for (const kind of DETAIL_KINDS) {
@@ -2381,6 +2676,17 @@ float terrainFbm(vec2 p) {
     const ix = clamp(Math.floor((x / 100) * this.revealSize), 0, this.revealSize - 1)
     const iy = clamp(Math.floor((y / 100) * this.revealSize), 0, this.revealSize - 1)
     return this.revealData[(iy * this.revealSize + ix) * 4] > 22
+  }
+
+  setZoomTier(tier: 'overview' | 'regional' | 'local'): void {
+    for (const [roadClass, group] of this.roadClassGroups) {
+      if (roadClass === 'local' || roadClass === 'trail') {
+        group.visible = tier !== 'overview'
+      }
+    }
+    if (this.regionLineMaterial) {
+      this.regionLineMaterial.opacity = tier === 'local' ? 0.1 : 0.34
+    }
   }
 
   setLayerVisibility(layer: keyof LayerVisibility, visible: boolean): void {

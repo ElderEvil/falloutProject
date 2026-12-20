@@ -65,7 +65,7 @@ describe('markerTypeMeta', () => {
 
   it('keeps the semantic icon for vaults and home vaults', () => {
     const icons = new Map<string, string>()
-    expect(locationMarkerIcon('home_vault', 'vault_tec', icons)).toBe('mdi:safe-square')
-    expect(locationMarkerIcon('vault', null, icons)).toBe('mdi:safe-square')
+    expect(locationMarkerIcon('home_vault', 'vault_tec', icons)).toBe('mdi:cog')
+    expect(locationMarkerIcon('vault', null, icons)).toBe('mdi:cog')
   })
 })

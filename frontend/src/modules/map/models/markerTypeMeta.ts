@@ -17,8 +17,8 @@ export interface MarkerTypeMeta {
   label: string
 }
 
-/** Every real vault, yours or another overseer's: a vault door, never a house or swords. */
-export const VAULT_ICON = 'mdi:safe-square'
+/** Every real vault, yours or another overseer's: the vault-door gear, never a house or swords. */
+export const VAULT_ICON = 'mdi:cog'
 
 // Single shared icon for expedition sites: the map, legend and list panel all
 // render the same star marker regardless of the site's name.

@@ -804,8 +804,8 @@ describe('WorldMap', () => {
     await zoomPastDeclutterThreshold(wrapper)
 
     const vault = (name: string) => markerNamed(wrapper, name)
-    expect(vault('Vault 88').props('icon')).toBe('mdi:safe-square')
-    expect(vault('Vault 89').props('icon')).toBe('mdi:safe-square')
+    expect(vault('Vault 88').props('icon')).toBe('mdi:cog')
+    expect(vault('Vault 89').props('icon')).toBe('mdi:cog')
     expect(vault('Vault 88').props('raidable')).toBe(true)
     expect(vault('Vault 89').props('raidable')).toBe(false)
   })

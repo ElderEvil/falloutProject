@@ -62,6 +62,9 @@ export interface TerrainPopulation {
   inhabitedConnected: number
   generatedPlaces: number
   relaxedPlacements: number
+  earlyDiscoveries: number
+  rivalCount: number
+  nearestRivalDistance: number
 }
 
 export interface TerrainRoute {

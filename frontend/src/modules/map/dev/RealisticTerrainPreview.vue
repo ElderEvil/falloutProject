@@ -1084,6 +1084,17 @@ onBeforeUnmount(() => {
                   {{ terrainAtlas.population.spacingViolations }} spacing
                 </dd>
               </div>
+              <div>
+                <dt>Starting finds</dt>
+                <dd>{{ terrainAtlas.population.earlyDiscoveries }} within 15 travel units</dd>
+              </div>
+              <div>
+                <dt>Rival vaults</dt>
+                <dd>
+                  {{ terrainAtlas.population.rivalCount }} · nearest
+                  {{ Math.round(terrainAtlas.population.nearestRivalDistance) }} units
+                </dd>
+              </div>
             </dl>
           </section>
         </aside>

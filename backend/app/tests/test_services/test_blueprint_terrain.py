@@ -258,6 +258,9 @@ def test_population_fills_regional_quotas_and_validates_placement() -> None:
     assert population["inhabited_connected"] == 25
     assert population["generated_places"] == 37
     assert population["relaxed_placements"] == 0
+    assert population["early_discoveries"] >= 3
+    assert population["rival_count"] == 2
+    assert population["nearest_rival_distance"] > 15.0
     assert world.placement_checksum
     network = world.stats["network"]
     assert network["logical_links"] == 30
@@ -295,3 +298,27 @@ def test_road_network_splits_shared_corridors_into_graph_segments() -> None:
     assert all(route.to_id in node_ids for route in world.roads)
     assert all(route.from_id in place_ids for route in world.rails)
     assert {place.blueprint.id for place in world.places} >= set(network["major_towns"])
+
+
+def test_multi_seed_validation_keeps_world_invariants() -> None:
+    for seed in (
+        "wasteland-blueprint-v1",
+        "wasteland-blueprint-v2",
+        "wasteland-blueprint-v3",
+    ):
+        world = generator.generate_terrain(_small_blueprint(width=96, height=96, seed=seed))
+        population = world.stats["population"]
+        network = world.stats["network"]
+        assert population["quotas_met"], (seed, population["deficits"])
+        assert population["total"] == 48
+        assert population["spacing_violations"] == 0
+        assert population["invalid_placements"] == 0
+        assert population["inhabited_connected"] == population["inhabited_total"]
+        assert population["early_discoveries"] >= 3
+        assert population["rival_count"] >= 2
+        assert population["nearest_rival_distance"] > 15.0
+        assert 24 <= network["logical_links"] <= 32
+        assert network["backbone_links"] >= 2
+        assert 2 <= network["loop_links"] <= 4
+        assert network["trail_links"] >= 1
+        assert network["junctions"] > 0

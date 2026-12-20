@@ -64,6 +64,10 @@ Files:
   `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~632 KiB for 384×384, including base64
   elevation/water/biome layers, rivers, route segments/junctions, bridge/tunnel spans, placement
   and network validation and metadata).
+- `scripts/validate_terrain_prototype.py` — multi-seed validation runner: checks quotas,
+  spacing/buildability, connectivity, network shape, starting discoveries and rival-distance
+  heuristics for each seed; exits non-zero on failure. Defaults to 96² validation grids for fast
+  sweeps (`--size 0` runs the full blueprint grid).
 - `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
   roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
   marker projection).
@@ -83,11 +87,12 @@ Files:
   Saltmarsh Coast = marsh; Ashen Flats = badlands/scrub/shore; The Divide = grassland/forest/marsh;
   The Stackyards = scrub/grassland/forest.
 - Pure-Python generation takes ~15 s at 384². Deterministic checksum covers elevation, water and
-  biome layers. Tests (`backend/app/tests/test_services/test_blueprint_terrain.py`) cover
-  determinism, seed sensitivity, blueprint relief shaping, hydrology, dry place/route endpoints,
-  missing-region failure, erosion bounds, bridge/tunnel span extraction and merging, inland-lake
-  capping, road switchbacks and rail straightening/grade/water constraints; frontend fixture
-  helpers have a unit suite.
+  biome layers; placement/route checksum covers the populated places and route geometry. Tests
+  (`backend/app/tests/test_services/test_blueprint_terrain.py`) cover determinism, seed sensitivity,
+  blueprint relief shaping, hydrology, dry place/route endpoints, missing-region failure, erosion
+  bounds, bridge/tunnel span extraction and merging, inland-lake capping, road switchbacks,
+  rail straightening/grade/water constraints, population quotas, spacing/validity, playtest
+  balance and multi-seed invariants; frontend fixture helpers have a unit suite.
 - Visual/interaction pass after Codex review: corrected terrain slope units (biome colours were
   being washed into rock), completed river mask before head detection and landed tributaries on
   trunks/lakes, raised resolution to 384² with resolution-independent noise, low-frequency ridge
@@ -162,6 +167,15 @@ Files:
   service huts; ruins get broken foundations/walls plus burnt vehicles; caches get crate/barrel
   stashes. Wasteland scatter adds dead trees across biomes and burned-out wrecks along roads,
   layered under the same fog reveal mask and Details toggle.
+- M5 prove pass: added a multi-seed validation runner and playtest validation fields to the
+  population report (`earlyDiscoveries` = 7 places within 15 travel units using road distance or
+  straight-line fallback, `rivalCount` = 2 rival vaults, `nearestRivalDistance` = 17.62). Three
+  reference seeds pass at 96² in ~0.9 s each (30 logical links, 2 backbone, 3 loops, 2 trails,
+  quotas met, 0 spacing/invalid violations, 25/25 inhabited connected; nearest rival >15 units).
+  The **Partly charted** scenario covers all six regions (24/48 known); **Early survey** has at
+  least three discoveries inside 15 units. Reference 384² generation remains ≈15 s with instanced
+  detail kits, baked shadows, fog-culled detail updates and baked reveal masks; the validation
+  script exits non-zero on any invariant failure.
 
 ### Prototype controls shown
 
@@ -171,6 +185,9 @@ Files:
 - Semantic zoom: Country overview / Regional view / Local view label in the camera controls; pins
   appear in priority tiers and nearby hidden sites collapse into clickable count clusters that zoom
   into their area. Protected home, selected place, party and active raid markers stay visible.
+- Inspector validation also reports starting finds within 15 travel units and rival vaults
+  (count + nearest distance) alongside quotas, connectivity, spacing, invalid placements and
+  network shape.
 - Layer toggles: Fog, Regions, Rivers, Roads, Rails, Details, Contours; camera Reset view / Top view.
 - Details layer shows role-specific settlement/industry/vault/ruin kits plus dead trees, roadside
   wrecks and existing vegetation/rock scatter.

@@ -62,6 +62,9 @@ describe('blueprint terrain fixture', () => {
       divide: 10,
       stackyards: 10,
     })
+    expect(terrainAtlas.population.earlyDiscoveries).toBeGreaterThanOrEqual(3)
+    expect(terrainAtlas.population.rivalCount).toBeGreaterThanOrEqual(2)
+    expect(terrainAtlas.population.nearestRivalDistance).toBeGreaterThan(15)
   })
 
   it('keeps every place in its declared region and every route endpoint on a graph node', () => {
@@ -119,6 +122,24 @@ describe('blueprint terrain fixture', () => {
     const knownIds = new Set(terrainAtlas.places.map((place) => place.id))
     for (const scenario of TERRAIN_SCENARIOS) {
       for (const id of scenario.knownPlaceIds) expect(knownIds.has(id)).toBe(true)
+    }
+    const home = placeById('home')!
+    const distances = routeDistancesFrom(terrainAtlas.roads, 'home')
+    const earlyNearby = scenarioById('early').knownPlaceIds.filter((id) => {
+      if (id === 'home') return false
+      const place = placeById(id)
+      if (!place) return false
+      const distance = distances.get(id) ?? Math.hypot(place.x - home.x, place.y - home.y)
+      return distance <= 15
+    })
+    expect(earlyNearby.length).toBeGreaterThanOrEqual(3)
+    const progressKnown = new Set(scenarioById('progress').knownPlaceIds)
+    for (const region of terrainAtlas.regions) {
+      expect(
+        terrainAtlas.places.some(
+          (place) => place.regionId === region.id && progressKnown.has(place.id)
+        )
+      ).toBe(true)
     }
   })
 

@@ -34,7 +34,10 @@
     "inhabitedTotal": 25,
     "inhabitedConnected": 25,
     "generatedPlaces": 37,
-    "relaxedPlacements": 0
+    "relaxedPlacements": 0,
+    "earlyDiscoveries": 7,
+    "rivalCount": 2,
+    "nearestRivalDistance": 17.62
   },
   "network": {
     "logicalLinks": 30,

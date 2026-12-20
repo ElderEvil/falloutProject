@@ -1891,13 +1891,19 @@ def _validate_population(
         if bad:
             invalid += 1
     adjacency: dict[str, set[str]] = {}
+    weighted: dict[str, list[tuple[str, float]]] = {}
     for route in routes:
+        if route.kind not in ("road", "trail"):
+            continue
+        weighted.setdefault(route.from_id, []).append((route.to_id, route.length))
+        weighted.setdefault(route.to_id, []).append((route.from_id, route.length))
         if route.kind != "road":
             continue
         adjacency.setdefault(route.from_id, set()).add(route.to_id)
         adjacency.setdefault(route.to_id, set()).add(route.from_id)
     reachable: set[str] = set()
-    if any(place.blueprint.id == "home" for place in places):
+    home_place = next((place for place in places if place.blueprint.id == "home"), None)
+    if home_place is not None:
         stack = ["home"]
         reachable.add("home")
         while stack:
@@ -1906,8 +1912,38 @@ def _validate_population(
                 if neighbor not in reachable:
                     reachable.add(neighbor)
                     stack.append(neighbor)
+    route_distances: dict[str, float] = {}
+    if home_place is not None:
+        route_distances["home"] = 0.0
+        heap: list[tuple[float, str]] = [(0.0, "home")]
+        while heap:
+            distance, node = heapq.heappop(heap)
+            if distance > route_distances.get(node, math.inf):
+                continue
+            for neighbor, weight in weighted.get(node, ()):
+                candidate = distance + weight
+                if candidate < route_distances.get(neighbor, math.inf):
+                    route_distances[neighbor] = candidate
+                    heapq.heappush(heap, (candidate, neighbor))
     inhabited = [place for place in places if _is_inhabited(place.blueprint)]
     connected_inhabited = sum(1 for place in inhabited if place.blueprint.id in reachable)
+    early_discoveries = 0
+    for place in places:
+        if place.blueprint.id == "home" or home_place is None:
+            continue
+        distance = route_distances.get(place.blueprint.id)
+        if distance is None:
+            distance = math.hypot(place.x - home_place.x, place.y - home_place.y)
+        if distance <= 15.0:
+            early_discoveries += 1
+    rivals = [place for place in places if place.blueprint.raidable and not place.blueprint.home]
+    nearest_rival = math.inf
+    for place in rivals:
+        distance = route_distances.get(place.blueprint.id)
+        if distance is None and home_place is not None:
+            distance = math.hypot(place.x - home_place.x, place.y - home_place.y)
+        if distance is not None:
+            nearest_rival = min(nearest_rival, distance)
     return {
         "total": len(places),
         "by_role": {role: count for role, count in role_counts.items() if count > 0},
@@ -1919,6 +1955,9 @@ def _validate_population(
         "invalid_placements": invalid,
         "inhabited_total": len(inhabited),
         "inhabited_connected": connected_inhabited,
+        "early_discoveries": early_discoveries,
+        "rival_count": len(rivals),
+        "nearest_rival_distance": (0.0 if not math.isfinite(nearest_rival) else round(nearest_rival, 2)),
     }
 
 

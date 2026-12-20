@@ -137,6 +137,9 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
             "inhabitedConnected": population["inhabited_connected"],
             "generatedPlaces": population["generated_places"],
             "relaxedPlacements": population["relaxed_placements"],
+            "earlyDiscoveries": population["early_discoveries"],
+            "rivalCount": population["rival_count"],
+            "nearestRivalDistance": population["nearest_rival_distance"],
         },
         "network": {
             "logicalLinks": network["logical_links"],

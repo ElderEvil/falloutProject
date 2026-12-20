@@ -60,24 +60,32 @@ Files:
 - `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven places and
   road/rail links for the prototype world.
 - `scripts/export_terrain_prototype.py` — exports the generated fixture to
-  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~161 KiB base64 arrays for 192×192).
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~290 KiB base64 arrays for 256×256).
 - `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
   roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
   marker projection).
 - `frontend/src/modules/map/dev/RealisticTerrainPreview.vue` + `terrainFixture.ts` — dev view and
   decoded fixture/helpers; route registered in `router/devRoutes.ts`.
 
-### Current prototype output (seed `wasteland-blueprint-v1`, 192×192)
+### Current prototype output (seed `wasteland-blueprint-v1`, 256×256)
 
 - 6 regions / 11 places (all 11 on dry ground, 10 road-linked; cache placeholder exempt), 9 roads,
-  1 rail line, 43 rivers, 31,423 land cells / 5,441 water cells, elevation range 0.20–0.81.
-- Biomes by region: Juniper Highlands = forest/alpine; Rust Valley = forest/grassland; Saltmarsh
-  Coast = marsh/coast; Ashen Flats = scrub/badlands; The Divide = forest/grassland; The Stackyards
-  = grassland/forest/scrub.
-- Pure-Python generation takes ~4 s at 192². Deterministic checksum covers elevation, water and
+  1 rail line, 53 rivers (907 points), 50,583 land cells / 14,953 water cells, elevation range
+  0.196–0.817; checksum `11c83bc210703d2f`.
+- Biomes by region: Juniper Highlands = forest/alpine/grassland; Rust Valley = forest/grassland;
+  Saltmarsh Coast = marsh; Ashen Flats = scrub/badlands/shore; The Divide = grassland/forest/marsh;
+  The Stackyards = grassland/scrub/forest.
+- Pure-Python generation takes ~6.5 s at 256². Deterministic checksum covers elevation, water and
   biome layers. Tests (`backend/app/tests/test_services/test_blueprint_terrain.py`) cover
   determinism, seed sensitivity, blueprint relief shaping, hydrology, dry place/route endpoints,
   missing-region failure and erosion bounds; frontend fixture helpers have a unit suite.
+- Visual/interaction pass after Codex review: corrected terrain slope units (biome colours were
+  being washed into rock), completed river mask before head detection and landed tributaries on
+  trunks/lakes, raised resolution to 256² with resolution-independent noise, low-frequency ridge
+  warp and quieter plains; shared-vertex water mesh with depth colour; directional shadows + vertex
+  ambient occlusion + wet shore band; blue-gray cloud fog with hover suppressed over unrevealed
+  cells; label collision culling and raised selected/home anchors; compact inspector layout with
+  fog/camera controls moved onto the map so the terrain fits the 1280×800 first frame.
 
 ### Prototype controls shown
 
@@ -106,7 +114,7 @@ per-vault known-state or combat/expedition gameplay integration.
 {
   "version": 1,
   "seed": "wasteland-blueprint-v1",
-  "width": 192, "height": 192,
+  "width": 256, "height": 256,
   "sea_level": 0.3,
   "erosion": { "droplets_per_cell": 1.25, "steps": 26, "radius": 2 },
   "biomes": ["alpine", "rock", "marsh", "shore", "forest", "grassland", "scrub", "badlands"],
@@ -164,7 +172,7 @@ per-vault known-state or combat/expedition gameplay integration.
    roads, rails, bridges, place anchors, region polygons/summaries, validation and checksum.
 
 Production execution belongs in the backend build/CLI/worker path (one snapshot per world
-version), not per request. Pure-Python 192² takes ~4 s; a production grid (target 384²–512²)
+version), not per request. Pure-Python 256² takes ~6.5 s; a production grid (target 384²–512²)
 should either run offline build once or move core noise/erosion to numpy/compiled acceleration if
 build time matters — dependency choice is an open decision. Frontend never generates; it imports
 typed fixture only for the dev prototype.
@@ -201,7 +209,7 @@ typed fixture only for the dev prototype.
   split/higher detail when zoomed), transferable binary arrays/tiles instead of base64 JSON,
   lazy-loaded renderer chunk, DPR cap, render-on-change instead of continuous full loop when
   camera is idle, WebGL2 feature check and a fallback (top-down shaded relief canvas or current
-  SVG map behind the flag). Prototype fixture is 161 KiB for 192²; 512² should be chunked/fetched
+  SVG map behind the flag). Prototype fixture is ~290 KiB for 256²; 512² should be chunked/fetched
   rather than embedded.
 
 ## Travel, fog, filters and retained behaviours
@@ -274,7 +282,7 @@ and archive superseded docs.
 
 ## Open decisions (need sign-off)
 
-1. **Production grid/relief:** resolution and height exaggeration/LOD target (prototype 192²,
+1. **Production grid/relief:** resolution and height exaggeration/LOD target (prototype 256²,
    3D scale 18); whether erosion runs pure Python offline or adds numpy/compiled acceleration.
 2. **Renderer stack:** plain Three.js scene module (prototype direction) vs TresJS declarative
    scene before production; required WebGL fallback/tier for low-end/mobile/Tauri.

@@ -226,6 +226,15 @@ const collectiblePlace = computed(() => terrainAtlas.places.find((place) => plac
 const collectibleKnown = computed(
   () => collectiblePlace.value !== undefined && knownPlaceIds.value.has(collectiblePlace.value.id)
 )
+const collectibleHint = computed(() => {
+  if (scenarioEntry.value.id === 'unveiled') {
+    return 'Cache 03 sits on the Divide. The full survey is charted; two caches remain unlogged.'
+  }
+  if (collectibleKnown.value) {
+    return 'Cache 03 sits on the Divide. The rest are still beyond the fog.'
+  }
+  return 'Cache 03 is not charted yet. Follow the river valley north from Vault 42.'
+})
 
 const biomeTotal = computed(() => Object.values(biomeCounts).reduce((sum, count) => sum + count, 0))
 const biomeRows = computed(() =>
@@ -259,11 +268,27 @@ function overlayRef(key: string) {
   return (el: Element | ComponentPublicInstance | null) => setOverlayEl(key, el)
 }
 
+const projectedMarkers = new Map<string, { x: number; y: number }>()
+
 function projectAnchor(id: string, x: number, y: number, visible: boolean): void {
+  if (id === '__frame__') {
+    projectedMarkers.clear()
+    return
+  }
+  if (id.startsWith('marker-') && visible) projectedMarkers.set(id, { x, y })
   const el = overlayEls.get(id)
   if (!el) return
+  let finalVisible = visible
+  if (id.startsWith('label-region-') && visible) {
+    for (const position of projectedMarkers.values()) {
+      if (Math.abs(position.x - x) < 62 && Math.abs(position.y - y) < 26) {
+        finalVisible = false
+        break
+      }
+    }
+  }
   el.style.transform = `translate3d(${x}px, ${y}px, 0)`
-  el.style.visibility = visible ? 'visible' : 'hidden'
+  el.style.visibility = finalVisible ? 'visible' : 'hidden'
 }
 
 function syncOverlay(): void {
@@ -384,20 +409,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="terrain-preview">
-    <div class="preview-controls">
-      <DevScenarioBar v-model="scenario" label="Fog scenario" :options="SCENARIO_OPTIONS" />
-      <p class="preview-note">
-        Dev prototype only. Blueprint-generated fixture · 3D Three.js view · no server state.
-      </p>
-    </div>
-
     <section class="atlas-sheet" aria-label="Blueprint terrain atlas prototype">
       <header class="atlas-masthead">
         <div class="masthead-copy">
           <h2 class="masthead-title">Blueprint Terrain Atlas</h2>
           <p class="masthead-sub">
-            Six authored region blueprints guide a continuous heightfield: erosion, rivers, climate
-            and A* roads.
+            Six region blueprints guide a continuous heightfield: erosion, rivers, climate and A*
+            roads. Dev prototype, fixtures only.
           </p>
         </div>
         <dl class="sheet-stamp">
@@ -461,32 +479,35 @@ onBeforeUnmount(() => {
             </Button>
           </div>
         </div>
-        <div class="toolbar-group toolbar-group--end" role="group" aria-label="Camera">
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            class="filter-chip"
-            @click="resetCamera(false)"
-          >
-            Reset view
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            class="filter-chip"
-            @click="resetCamera(true)"
-          >
-            Top view
-          </Button>
-        </div>
       </div>
 
       <div class="atlas-workspace">
         <div class="map-column">
           <div ref="containerRef" class="terrain-frame">
             <div class="terrain-overlay">
+              <div class="scenario-controls">
+                <DevScenarioBar v-model="scenario" label="Fog" :options="SCENARIO_OPTIONS" />
+              </div>
+              <div class="camera-controls" role="group" aria-label="Camera">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  class="filter-chip camera-button"
+                  @click="resetCamera(false)"
+                >
+                  Reset view
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  class="filter-chip camera-button"
+                  @click="resetCamera(true)"
+                >
+                  Top view
+                </Button>
+              </div>
               <div
                 v-for="region in terrainAtlas.regions"
                 v-show="showRegions"
@@ -513,6 +534,10 @@ onBeforeUnmount(() => {
                 :key="`marker-${marker.id}`"
                 :ref="overlayRef(`marker-${marker.id}`)"
                 class="overlay-anchor marker-anchor"
+                :class="{
+                  'is-raised': focus === marker.id,
+                  'is-home-anchor': Boolean(marker.home),
+                }"
               >
                 <Button
                   type="button"
@@ -797,13 +822,7 @@ onBeforeUnmount(() => {
                 }"
               />
             </div>
-            <p class="collectible-hint">
-              {{
-                collectibleKnown
-                  ? 'Cache 03 sits on the Divide. The rest are still beyond the fog.'
-                  : 'Cache 03 is not charted yet. Follow the river valley north from Vault 42.'
-              }}
-            </p>
+            <p class="collectible-hint">{{ collectibleHint }}</p>
           </section>
 
           <section class="notes-section" aria-label="Terrain counts">
@@ -867,21 +886,7 @@ onBeforeUnmount(() => {
 .terrain-preview {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.preview-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 18px;
-}
-
-.preview-note {
-  margin: 0;
-  font-size: 11px;
-  color: color-mix(in srgb, var(--color-theme-primary) 52%, transparent);
+  gap: 10px;
 }
 
 .atlas-sheet {
@@ -897,8 +902,8 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px 32px;
-  padding: 20px 22px 16px;
+  gap: 8px 20px;
+  padding: 9px 18px 8px;
   background:
     radial-gradient(
       circle at 14% 0%,
@@ -917,7 +922,7 @@ onBeforeUnmount(() => {
 .masthead-title {
   margin: 0;
   font-family: var(--font-family-mono);
-  font-size: 28px;
+  font-size: 20px;
   font-weight: 800;
   letter-spacing: 0.06em;
   line-height: 1.05;
@@ -929,17 +934,19 @@ onBeforeUnmount(() => {
 }
 
 .masthead-sub {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
+  margin: 3px 0 0;
+  font-size: 10px;
+  line-height: 1.45;
   color: color-mix(in srgb, var(--color-theme-primary) 68%, transparent);
 }
 
 .sheet-stamp {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(2, minmax(150px, auto));
+  column-gap: 18px;
+  row-gap: 3px;
   margin: 0;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border: 1px solid color-mix(in srgb, var(--color-theme-primary) 35%, transparent);
   border-radius: 2px;
   font-family: var(--font-family-mono);
@@ -969,8 +976,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 10px 20px;
-  padding: 10px 22px;
+  gap: 6px 14px;
+  padding: 6px 18px;
   border-bottom: 1px solid color-mix(in srgb, var(--color-theme-primary) 16%, transparent);
   background: var(--color-surface);
 }
@@ -981,10 +988,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-
-.toolbar-group--end {
-  margin-left: auto;
 }
 
 .toolbar-label,
@@ -1005,7 +1008,7 @@ onBeforeUnmount(() => {
 }
 
 .filter-chip {
-  height: 26px;
+  height: 24px;
   gap: 5px;
   border-radius: 2px;
   padding: 0 8px;
@@ -1033,20 +1036,23 @@ onBeforeUnmount(() => {
 
 .atlas-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr) 318px;
   align-items: start;
 }
 
 .map-column {
   min-width: 0;
-  padding: 16px 16px 12px;
+  padding: 12px 14px 10px;
   background: var(--color-surface-sunken);
 }
 
 .terrain-frame {
   position: relative;
   overflow: hidden;
+  width: 100%;
   aspect-ratio: 16 / 10;
+  max-height: calc(100vh - 380px);
+  min-height: 240px;
   border: 1px solid color-mix(in srgb, var(--color-theme-primary) 34%, transparent);
   border-radius: 2px;
   background: var(--color-surface-canvas);
@@ -1082,8 +1088,60 @@ onBeforeUnmount(() => {
   will-change: transform;
 }
 
+.scenario-controls {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 8;
+  max-width: calc(100% - 190px);
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--color-theme-primary) 24%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-surface-sunken) 84%, transparent);
+  pointer-events: auto;
+}
+
+.scenario-controls :deep(nav) {
+  gap: 4px;
+}
+
+.scenario-controls :deep(nav > span) {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.scenario-controls :deep(button) {
+  height: 23px;
+  border-radius: 2px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+
+.camera-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 8;
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.camera-button {
+  background: color-mix(in srgb, var(--color-surface-sunken) 86%, transparent);
+}
+
 .marker-anchor {
   z-index: 4;
+}
+
+.marker-anchor.is-home-anchor {
+  z-index: 5;
+}
+
+.marker-anchor.is-raised {
+  z-index: 6;
 }
 
 .region-anchor {
@@ -1129,15 +1187,16 @@ onBeforeUnmount(() => {
 }
 
 .region-label__name {
-  font-size: 11px;
+  font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+  opacity: 0.82;
 }
 
 .region-label__sub {
   font-size: 8px;
   letter-spacing: 0.06em;
-  opacity: 0.55;
+  opacity: 0.44;
 }
 
 .terrain-pin {
@@ -1939,10 +1998,6 @@ onBeforeUnmount(() => {
     border-top: 1px solid color-mix(in srgb, var(--color-theme-primary) 14%, transparent);
     border-left: 0;
   }
-
-  .toolbar-group--end {
-    margin-left: 0;
-  }
 }
 
 @media (max-width: 720px) {
@@ -1986,6 +2041,17 @@ onBeforeUnmount(() => {
 
   .scene-hint {
     display: none;
+  }
+
+  .scenario-controls {
+    top: 6px;
+    left: 6px;
+    max-width: calc(100% - 12px);
+  }
+
+  .camera-controls {
+    top: 40px;
+    right: 6px;
   }
 
   .note-sheet,

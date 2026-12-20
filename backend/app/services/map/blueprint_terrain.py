@@ -384,19 +384,34 @@ def _base_height_field(blueprint: TerrainBlueprint) -> tuple[list[float], dict[s
     fields = _blend_fields(blueprint, masks, primary)
     noise = ValueNoise(blueprint.seed)
     elevation = [0.0] * (width * height)
+    # Noise is evaluated in a resolution-independent reference space (192 span), so a
+    # finer grid adds detail rather than shifting the whole continent or its climate.
+    reference = 192.0
     for iy in range(height):
         row = iy * width
+        sy = iy * reference / height
         for ix in range(width):
             i = row + ix
-            wx = ix + 15.0 * (noise.fbm(ix * 0.014 + 13.1, iy * 0.014 + 2.2, 2) - 0.5)
-            wy = iy + 15.0 * (noise.fbm(ix * 0.014 + 7.4, iy * 0.014 + 19.8, 2) - 0.5)
+            sx = ix * reference / width
+            wx = sx + 15.0 * (noise.fbm(sx * 0.014 + 13.1, sy * 0.014 + 2.2, 2) - 0.5)
+            wy = sy + 15.0 * (noise.fbm(sx * 0.014 + 7.4, sy * 0.014 + 19.8, 2) - 0.5)
             macro = noise.fbm(wx * 0.012, wy * 0.012, 4)
             detail = noise.fbm(wx * 0.045, wy * 0.045, 3)
-            ridges = noise.ridged(wx * 0.02, wy * 0.02, 5)
+            # Bend mountain ridges with a slower warp so ranges read as folds, not noise.
+            ridge_wx = wx + 28.0 * (noise.fbm(wx * 0.006 + 31.7, wy * 0.006 + 11.2, 2) - 0.5)
+            ridge_wy = wy + 28.0 * (noise.fbm(wx * 0.006 + 7.3, wy * 0.006 + 23.9, 2) - 0.5)
+            ridges = noise.ridged(ridge_wx * 0.021, ridge_wy * 0.021, 5)
             base = fields["base_height"][i]
             relief = fields["relief"][i]
             ridge = fields["ridge"][i]
-            value = base + relief * (macro - 0.5) * 1.9 + ridge * (ridges**1.5 - 0.36) * 1.35 + (detail - 0.5) * 0.1
+            # Keep plains smooth; let broken detail concentrate on the ridges.
+            detail_weight = 0.052 + ridge * 0.15
+            value = (
+                base
+                + relief * (macro - 0.5) * 1.9
+                + ridge * (ridges**1.5 - 0.36) * 1.35
+                + (detail - 0.5) * detail_weight
+            )
             elevation[i] = max(0.01, value)
     return elevation, fields, primary
 
@@ -631,14 +646,18 @@ def _hydrology(
 
     river_threshold = max(8, int(n * RIVER_THRESHOLD_FRACTION))
     river_cells = bytearray(n)
+    for i in range(n):
+        if not water_mask[i] and flow[i] >= river_threshold:
+            river_cells[i] = 1
+    # Complete the mask before finding heads: checking upstream while painting made
+    # head detection depend on row-major scan order.
     river_heads: list[int] = []
     for iy in range(height):
         row = iy * width
         for ix in range(width):
             i = row + ix
-            if water_mask[i] or flow[i] < river_threshold:
+            if not river_cells[i]:
                 continue
-            river_cells[i] = 1
             upstream_river = False
             for dx, dy in neighbors:
                 nx = ix + dx
@@ -669,6 +688,10 @@ def _hydrology(
             path.append(cursor)
             peak = max(peak, flow[cursor])
             cursor = receiver[cursor]
+        # Land the tributary on the trunk or water cell it drains into so confluences
+        # stay visually connected instead of stopping one cell short.
+        if cursor >= 0 and (river_cells[cursor] or water_mask[cursor]):
+            path.append(cursor)
         if len(path) < MIN_RIVER_POINTS:
             continue
         points = tuple(

@@ -15,36 +15,38 @@ const HEIGHT_SCALE = 18
 const BASE_Y = -2.5
 
 const BIOME_HEX: Record<string, number> = {
-  alpine: 0xbdb8aa,
-  rock: 0x776e63,
-  marsh: 0x52674a,
-  shore: 0xa49172,
-  forest: 0x3c5235,
-  grassland: 0x77814f,
-  scrub: 0x91815b,
-  badlands: 0x9c694e,
+  alpine: 0xcbc4b3,
+  rock: 0x71685d,
+  marsh: 0x4b6345,
+  shore: 0xb19c79,
+  forest: 0x31492c,
+  grassland: 0x6f8048,
+  scrub: 0x8a7552,
+  badlands: 0xa36245,
 }
 
 const COLORS = {
-  snow: 0xe8e4d8,
-  rock: 0x7b7165,
-  underwater: 0x37443e,
-  waterShallow: 0x4f8c90,
-  waterDeep: 0x183b46,
+  snow: 0xebe8dc,
+  rock: 0x756b5f,
+  wetEarth: 0x74694f,
+  underwater: 0x2e3c38,
+  waterShallow: 0x4d8587,
+  waterDeep: 0x143744,
   roadCasing: 0x443a2c,
-  roadTop: 0xcbb78c,
+  roadTop: 0xceb98c,
   railBed: 0x4b4238,
-  railSteel: 0xa8a59c,
-  river: 0x3d7b85,
-  regionLine: 0xead7a8,
+  railSteel: 0xb9b5a9,
+  river: 0x2e6b78,
+  regionLine: 0xe7d8b2,
   preview: 0xffd166,
   raid: 0xff7043,
-  slab: 0x1c1e18,
-  background: 0x090c0a,
-  fog: 0x070a08,
-  sun: 0xfff0d4,
-  sky: 0x9bb7b0,
-  ground: 0x2a241b,
+  slab: 0x1b1e19,
+  background: 0x0a1113,
+  fog: 0x17262a,
+  sun: 0xffe9c8,
+  sky: 0xa9c8d2,
+  ground: 0x241e15,
+  fill: 0x8fb6c9,
 }
 
 export interface TerrainSceneCallbacks {
@@ -115,6 +117,8 @@ class TerrainScene {
   private readonly raycaster = new THREE.Raycaster()
   private readonly pointer = new THREE.Vector2()
   private revealTexture: THREE.Texture | null = null
+  private revealData: Uint8ClampedArray | null = null
+  private revealSize = 0
   private previewMesh: THREE.Mesh | null = null
   private raidGroup: THREE.Group | null = null
   private animationFrame = 0
@@ -131,7 +135,7 @@ class TerrainScene {
       polygon: region.polygon,
     }))
     this.scene.background = new THREE.Color(COLORS.background)
-    this.scene.fog = new THREE.Fog(COLORS.background, 155, 260)
+    this.scene.fog = new THREE.Fog(COLORS.background, 175, 300)
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -140,7 +144,9 @@ class TerrainScene {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.02
+    this.renderer.toneMappingExposure = 1.0
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.domElement.className = 'terrain-canvas'
     container.appendChild(this.renderer.domElement)
 
@@ -198,13 +204,23 @@ class TerrainScene {
   }
 
   private setupLights(): void {
-    const hemisphere = new THREE.HemisphereLight(COLORS.sky, COLORS.ground, 0.8)
+    const hemisphere = new THREE.HemisphereLight(COLORS.sky, COLORS.ground, 0.68)
     this.scene.add(hemisphere)
-    const sun = new THREE.DirectionalLight(COLORS.sun, 3.1)
-    sun.position.set(-58, 82, 38)
+    const sun = new THREE.DirectionalLight(COLORS.sun, 3.35)
+    sun.position.set(-74, 58, 48)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(2048, 2048)
+    sun.shadow.camera.left = -76
+    sun.shadow.camera.right = 76
+    sun.shadow.camera.top = 76
+    sun.shadow.camera.bottom = -76
+    sun.shadow.camera.near = 5
+    sun.shadow.camera.far = 230
+    sun.shadow.bias = -0.0007
+    sun.shadow.normalBias = 0.09
     this.scene.add(sun)
-    const fill = new THREE.DirectionalLight(COLORS.sky, 0.28)
-    fill.position.set(55, 28, -48)
+    const fill = new THREE.DirectionalLight(COLORS.fill, 0.26)
+    fill.position.set(58, 32, -50)
     this.scene.add(fill)
   }
 
@@ -266,6 +282,7 @@ class TerrainScene {
     const palette = {
       snow: new THREE.Color(COLORS.snow),
       rock: new THREE.Color(COLORS.rock),
+      wet: new THREE.Color(COLORS.wetEarth),
       underwater: new THREE.Color(COLORS.underwater),
       biomes: Object.fromEntries(
         Object.entries(BIOME_HEX).map(([name, value]) => [name, new THREE.Color(value)])
@@ -295,9 +312,54 @@ class TerrainScene {
         const right = elevationBytes[iy * width + Math.min(width - 1, ix + 1)] / 255
         const up = elevationBytes[Math.max(0, iy - 1) * width + ix] / 255
         const down = elevationBytes[Math.min(height - 1, iy + 1) * width + ix] / 255
-        const slope = Math.hypot(right - left, down - up) * width * 0.5
-        color = colorMix(color, palette.rock, smoothstep(0.045, 0.13, slope))
+        // Same slope units as the Python `_slope_at` helper (width/200, not *width/2).
+        const slope = Math.hypot(((right - left) * width) / 200, ((down - up) * height) / 200)
+        color = colorMix(color, palette.rock, smoothstep(0.055, 0.15, slope))
+
+        // Cheap neighborhood ambient occlusion: valleys darken, exposed ridges catch a little light.
+        let surround = 0
+        const samples: readonly [number, number][] = [
+          [-3, 0],
+          [3, 0],
+          [0, -3],
+          [0, 3],
+          [-2, -2],
+          [2, -2],
+          [-2, 2],
+          [2, 2],
+          [-6, 0],
+          [6, 0],
+          [0, -6],
+          [0, 6],
+        ]
+        for (const [ox, oy] of samples) {
+          const sx = clamp(ix + ox, 0, width - 1)
+          const sy = clamp(iy + oy, 0, height - 1)
+          surround += elevationBytes[sy * width + sx] / 255
+        }
+        surround /= samples.length
+        const valley = clamp((surround - elevation) / 0.038, 0, 1)
+        const ridge = clamp((elevation - surround) / 0.038, 0, 1)
+        color.multiplyScalar(1 - 0.3 * valley + 0.055 * ridge)
         color = colorMix(color, palette.snow, smoothstep(0.68, 0.79, elevation))
+
+        let nearWater = false
+        if (waterLevel <= 0) {
+          for (const [ox, oy] of [
+            [-1, 0],
+            [1, 0],
+            [0, -1],
+            [0, 1],
+          ] as const) {
+            const sx = clamp(ix + ox, 0, width - 1)
+            const sy = clamp(iy + oy, 0, height - 1)
+            if (waterBytes[sy * width + sx] > 0) {
+              nearWater = true
+              break
+            }
+          }
+          if (nearWater) color = colorMix(color, palette.wet, 0.3)
+        }
         if (waterLevel > 0) {
           const depth = smoothstep(0, 0.12, waterLevel - elevation)
           color = colorMix(palette.underwater, color, 0.35 + 0.4 * (1 - depth))
@@ -338,7 +400,7 @@ class TerrainScene {
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = 'terrain'
     mesh.receiveShadow = true
-    mesh.castShadow = false
+    mesh.castShadow = true
     return mesh
   }
 
@@ -390,52 +452,63 @@ class TerrainScene {
   private buildWaterMesh(): THREE.Mesh {
     const width = terrainAtlas.width
     const height = terrainAtlas.height
-    const cells: number[] = []
+    const count = width * height
+    const surfaces = new Float32Array(count)
+    const wetCells: number[] = []
     for (let index = 0; index < waterBytes.length; index++) {
-      if (waterBytes[index] > 0) cells.push(index)
+      const level = waterBytes[index] / 255
+      if (level <= 0) continue
+      wetCells.push(index)
+      const ix = index % width
+      const iy = Math.floor(index / width)
+      const corners = [
+        iy * width + ix,
+        iy * width + ix + 1,
+        (iy + 1) * width + ix,
+        (iy + 1) * width + ix + 1,
+      ]
+      for (const corner of corners) {
+        if (level > surfaces[corner]) surfaces[corner] = level
+      }
     }
-    const positions = new Float32Array(cells.length * 4 * 3)
-    const colors = new Float32Array(cells.length * 4 * 3)
-    const indices = new Uint32Array(cells.length * 6)
+    const positions = new Float32Array(count * 3)
+    const colors = new Float32Array(count * 3)
     const shallow = new THREE.Color(COLORS.waterShallow)
     const deep = new THREE.Color(COLORS.waterDeep)
-    let p = 0
-    let c = 0
-    let idx = 0
-    for (let cellIndex = 0; cellIndex < cells.length; cellIndex++) {
-      const cell = cells[cellIndex]
+    for (let iy = 0; iy < height; iy++) {
+      for (let ix = 0; ix < width; ix++) {
+        const index = iy * width + ix
+        const x = (ix / (width - 1) - 0.5) * WORLD_SIZE
+        const z = (iy / (height - 1) - 0.5) * WORLD_SIZE
+        const level = surfaces[index]
+        positions[index * 3] = x
+        positions[index * 3 + 1] = level * HEIGHT_SCALE + 0.015
+        positions[index * 3 + 2] = z
+        const ground = elevationBytes[index] / 255
+        const depth = clamp((level - ground) / 0.17, 0, 1)
+        const color = shallow.clone().lerp(deep, smoothstep(0.05, 1, depth))
+        const shimmer = 0.94 + 0.12 * (Math.sin(ix * 0.71 + iy * 0.37) * 0.5 + 0.5)
+        color.multiplyScalar(shimmer)
+        colors[index * 3] = color.r
+        colors[index * 3 + 1] = color.g
+        colors[index * 3 + 2] = color.b
+      }
+    }
+    const indices = new Uint32Array(wetCells.length * 6)
+    let cursor = 0
+    for (const cell of wetCells) {
       const ix = cell % width
       const iy = Math.floor(cell / width)
-      const x0 = (ix / (width - 1) - 0.5) * WORLD_SIZE
-      const x1 = ((ix + 1) / (width - 1) - 0.5) * WORLD_SIZE
-      const z0 = (iy / (height - 1) - 0.5) * WORLD_SIZE
-      const z1 = ((iy + 1) / (height - 1) - 0.5) * WORLD_SIZE
-      const level = waterBytes[cell] / 255
-      const surfaceY = level * HEIGHT_SCALE + 0.01
-      const ground = elevationBytes[cell] / 255
-      const depth = clamp((level - ground) / 0.16, 0, 1)
-      const color = shallow.clone().lerp(deep, depth)
-      const corners: [number, number][] = [
-        [x0, z0],
-        [x1, z0],
-        [x0, z1],
-        [x1, z1],
-      ]
-      for (const [x, z] of corners) {
-        positions[p++] = x
-        positions[p++] = surfaceY
-        positions[p++] = z
-        colors[c++] = color.r
-        colors[c++] = color.g
-        colors[c++] = color.b
-      }
-      const vertex = cellIndex * 4
-      indices[idx++] = vertex
-      indices[idx++] = vertex + 2
-      indices[idx++] = vertex + 1
-      indices[idx++] = vertex + 1
-      indices[idx++] = vertex + 2
-      indices[idx++] = vertex + 3
+      const a = iy * width + ix
+      const b = a + 1
+      const c = a + width
+      const d = c + 1
+      indices[cursor++] = a
+      indices[cursor++] = c
+      indices[cursor++] = b
+      indices[cursor++] = b
+      indices[cursor++] = c
+      indices[cursor++] = d
     }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -445,14 +518,15 @@ class TerrainScene {
     const material = new THREE.MeshPhongMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.86,
-      shininess: 95,
-      specular: 0xd6e8ec,
+      opacity: 0.82,
+      shininess: 120,
+      specular: 0xd4e5e8,
       depthWrite: false,
       side: THREE.DoubleSide,
     })
     const mesh = new THREE.Mesh(geometry, material)
     mesh.renderOrder = 1
+    mesh.receiveShadow = true
     mesh.name = 'water'
     return mesh
   }
@@ -461,7 +535,7 @@ class TerrainScene {
     const positions: number[] = []
     const indices: number[] = []
     for (const river of terrainAtlas.rivers) {
-      const width = Math.max(0.22, river.width * 1.8)
+      const width = Math.max(0.16, river.width * 1.25)
       appendRibbon(positions, indices, river.points, width, 0.11, (x, y) => this.surfaceAtMap(x, y))
     }
     const geometry = new THREE.BufferGeometry()
@@ -470,14 +544,15 @@ class TerrainScene {
     geometry.computeVertexNormals()
     const material = new THREE.MeshStandardMaterial({
       color: COLORS.river,
-      roughness: 0.2,
-      metalness: 0.08,
+      roughness: 0.25,
+      metalness: 0.06,
       emissive: COLORS.river,
-      emissiveIntensity: 0.18,
+      emissiveIntensity: 0.12,
       side: THREE.DoubleSide,
     })
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = 'rivers'
+    mesh.receiveShadow = true
     return mesh
   }
 
@@ -584,7 +659,7 @@ class TerrainScene {
     const material = new THREE.MeshBasicMaterial({
       color: COLORS.regionLine,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.34,
       depthWrite: false,
       side: THREE.DoubleSide,
     })
@@ -666,12 +741,13 @@ class TerrainScene {
         }
         void main() {
           float reveal = texture2D(uReveal, vUv).r;
-          float cloud = noise(vUv * vec2(68.0, 46.0));
-          float broken = smoothstep(0.03, 0.62, reveal + (cloud - 0.5) * 0.12);
+          float cloud = noise(vUv * vec2(38.0, 26.0)) * 0.72
+            + noise(vUv * vec2(104.0, 72.0)) * 0.28;
+          float broken = smoothstep(0.02, 0.6, reveal + (cloud - 0.5) * 0.16);
           float fog = 1.0 - broken;
-          float alpha = fog * 0.95;
+          float alpha = fog * 0.9;
           if (alpha < 0.01) discard;
-          vec3 color = mix(uFogColor * 0.75, uFogColor * 1.55, cloud);
+          vec3 color = mix(uFogColor * 0.7, uFogColor * 1.45, cloud);
           gl_FragColor = vec4(color, alpha);
           #include <colorspace_fragment>
         }
@@ -701,7 +777,7 @@ class TerrainScene {
       context.strokeStyle = 'rgba(255,255,255,0.92)'
       context.lineCap = 'round'
       context.lineJoin = 'round'
-      context.filter = 'blur(7px)'
+      context.filter = 'blur(8px)'
       for (const route of state.revealedRoads) {
         const points = densify(route.points, 0.8)
         context.beginPath()
@@ -710,13 +786,13 @@ class TerrainScene {
           if (index === 0) context.moveTo(toPixel(x), toPixel(y))
           else context.lineTo(toPixel(x), toPixel(y))
         }
-        context.lineWidth = 24
+        context.lineWidth = 27
         context.stroke()
       }
       for (const place of state.knownPlaces) {
         const cx = toPixel(place.x)
         const cy = toPixel(place.y)
-        const radius = place.home ? 42 : 34
+        const radius = place.home ? 46 : 38
         const gradient = context.createRadialGradient(cx, cy, 0, cx, cy, radius)
         gradient.addColorStop(0, 'rgba(255,255,255,1)')
         gradient.addColorStop(0.58, 'rgba(255,255,255,0.95)')
@@ -738,6 +814,15 @@ class TerrainScene {
     this.revealTexture?.dispose()
     this.revealTexture = texture
     this.fogUniforms.uReveal.value = texture
+    this.revealSize = size
+    this.revealData = context.getImageData(0, 0, size, size).data
+  }
+
+  private isRevealedAt(x: number, y: number): boolean {
+    if (!this.revealData || this.revealSize <= 0) return false
+    const ix = clamp(Math.floor((x / 100) * this.revealSize), 0, this.revealSize - 1)
+    const iy = clamp(Math.floor((y / 100) * this.revealSize), 0, this.revealSize - 1)
+    return this.revealData[(iy * this.revealSize + ix) * 4] > 22
   }
 
   setLayerVisibility(layer: keyof LayerVisibility, visible: boolean): void {
@@ -891,6 +976,10 @@ class TerrainScene {
     const height = terrainAtlas.height
     const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
     const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+    if (!this.isRevealedAt(x, y)) {
+      this.callbacks.onHover?.(null)
+      return
+    }
     const water = waterBytes[iy * width + ix] > 0
     this.callbacks.onHover?.({
       x,
@@ -906,6 +995,7 @@ class TerrainScene {
     const width = this.container.clientWidth
     const height = this.container.clientHeight
     const vector = new THREE.Vector3()
+    this.callbacks.onProject?.('__frame__', 0, 0, false)
     for (const item of this.overlayItems.values()) {
       const [worldX, worldZ] = mapToWorld(item.x, item.y)
       const worldY = this.surfaceAtMap(item.x, item.y) + (item.lift ?? 1.1)

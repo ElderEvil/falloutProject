@@ -19,7 +19,7 @@ import {
 describe('blueprint terrain fixture', () => {
   it('decodes one byte per cell for elevation, water and biome layers', () => {
     const cells = terrainAtlas.width * terrainAtlas.height
-    expect(cells).toBe(192 * 192)
+    expect(cells).toBe(256 * 256)
     expect(elevationBytes).toHaveLength(cells)
     expect(waterBytes).toHaveLength(cells)
     expect(biomeBytes).toHaveLength(cells)

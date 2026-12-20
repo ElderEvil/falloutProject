@@ -2,11 +2,11 @@
   "version": 1,
   "seed": "wasteland-blueprint-v1",
   "title": "The Wasteland \u2014 blueprint atlas",
-  "width": 192,
-  "height": 192,
+  "width": 256,
+  "height": 256,
   "sea_level": 0.3,
   "erosion": {
-    "droplets_per_cell": 1.25,
+    "droplets_per_cell": 1.0,
     "steps": 26,
     "radius": 2,
     "inertia": 0.06,
@@ -33,8 +33,8 @@
       "subtitle": "Highland forests and snowmelt",
       "lore": "Cool, wet high country. Ridges feed the headwaters that cut east through the valley; pine cover holds the slopes below the alpine rock.",
       "label": [
-        24,
-        11
+        7,
+        12
       ],
       "polygon": [
         [
@@ -75,7 +75,7 @@
       "lore": "Rolling, eroded hills between two high shoulders. Iron-stained ground and scattered works follow the old valley grades.",
       "label": [
         52,
-        10
+        7
       ],
       "polygon": [
         [

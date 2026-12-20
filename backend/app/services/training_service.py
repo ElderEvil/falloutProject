@@ -166,6 +166,12 @@ class TrainingService:
         if room.vault_id != dweller.vault_id:
             raise InvalidVaultTransferException(detail="A dweller can only train in a room within their own vault.")
 
+        # A move into a training room already starts the session; a client that follows it with start is retrying, not
+        # asking for a second round. Same room returns the live session; another room still needs the move path.
+        active = await training_crud.training.get_active_by_dweller(db_session, dweller_id)
+        if active is not None and active.room_id == room_id:
+            return active
+
         can_train, reason = await self.can_start_training(db_session, dweller, room)
         if not can_train:
             if "already training" in reason.lower():

@@ -30,7 +30,7 @@ async def start_training(
     Raises:
         HTTPException: 404 if dweller or room not found.
         HTTPException: 400 if training cannot be started.
-        HTTPException: 409 if dweller already training.
+        HTTPException: 409 if dweller is already training in another room.
     """
     dweller = await dweller_service.get_dweller(db_session, dweller_id)
     await get_user_vault_or_403(dweller.vault_id, user, db_session)

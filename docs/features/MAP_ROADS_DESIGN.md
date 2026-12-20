@@ -261,3 +261,13 @@ Planned (v2) worlds only; v1 output is unchanged.
   not travel rules.
 
 Upgrade a live world with Build world v2 → `upgrade_roads`.
+
+### Tunnels (recipe v7)
+
+Planned (v2) worlds only. Between two major places, in order of distance, a highway bores straight through high ground
+when the line between them crosses one short band of it: mountains, or elevation of at least `BORE_GROUND` (170),
+at most `MAX_BORE` (10 registry units) long, with no water. The bore is taken only when approach roads plus the bore
+(costed level, one per cell) save `BORE_GAIN` (35 %) of the route cost around; at most `TUNNELS` (3) per world. The
+bore is its own highway segment with `tunnel: true`, joined at both portals to open road, so routed travel runs
+through it unchanged. The client draws it as a dashed ink line between two pale portal arches, with no casing,
+bridges, shields or decay.

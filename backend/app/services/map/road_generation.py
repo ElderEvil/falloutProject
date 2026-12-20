@@ -23,7 +23,7 @@ from app.schemas.world_snapshot import WorldRoadRead, WorldRoadsRead
 from app.services.map.world_generation import TRAVEL_COST, TerrainType, _largest_traversable_component
 from app.utils.world_terrain import BLOCKED
 
-ROAD_VERSION = 6
+ROAD_VERSION = 7
 MAX_ACCESS_LENGTH = 2.0  # Registry units (1.6 cells on the default 80 x 80 world).
 # Country stroke in registry space (0.68 SVG / 1.6): a shorter spur grafts as a round-cap dot.
 MIN_ACCESS_LENGTH = 0.425
@@ -51,6 +51,12 @@ STOP_LINK_RANGE = 20.0  # registry units
 # and a few tracks run off the edge elsewhere, kept this far (registry units) from every other exit.
 EDGE_TRACKS = 4
 EDGE_SPACING = 20.0
+# v7: a highway between major places bores through one short band of high ground (mountains, or elevation of at
+# least BORE_GROUND; at most MAX_BORE registry units, no water) when that saves BORE_GAIN of its route's cost.
+TUNNELS = 3
+MAX_BORE = 10.0
+BORE_GROUND = 170
+BORE_GAIN = 0.35
 
 
 @dataclass(frozen=True)
@@ -103,6 +109,16 @@ def road_segment_clear(terrain: list[str], width: int, height: int, a: Point, b:
     return True
 
 
+def _step_cost(cell: int, neighbor: int, terrain: list[str], width: int, elevation: list[int] | None) -> float:
+    """One step between neighbouring cells: terrain, then with elevation the climb and the height of the ground."""
+    run = math.hypot(neighbor % width - cell % width, neighbor // width - cell // width)
+    step = run * TRAVEL_COST[cast("TerrainType", terrain[neighbor])]
+    if elevation is not None:
+        step += abs(elevation[neighbor] - elevation[cell]) * SLOPE_COST
+        step += run * max(0, elevation[neighbor] - HIGH_GROUND) * ALTITUDE_COST
+    return step
+
+
 def _route(
     start: int, goal: int, land: set[int], terrain: list[str], width: int, elevation: list[int] | None = None
 ) -> list[int]:
@@ -132,11 +148,7 @@ def _route(
                 continue
             if dx and dy and (y * width + nx not in land or ny * width + x not in land):
                 continue
-            step = math.hypot(dx, dy) * TRAVEL_COST[cast("TerrainType", terrain[neighbor])]
-            if elevation is not None:
-                step += abs(elevation[neighbor] - elevation[cell]) * SLOPE_COST
-                step += math.hypot(dx, dy) * max(0, elevation[neighbor] - HIGH_GROUND) * ALTITUDE_COST
-            next_cost = cost + step
+            next_cost = cost + _step_cost(cell, neighbor, terrain, width, elevation)
             if next_cost < costs.get(neighbor, math.inf):
                 costs[neighbor] = next_cost
                 parents[neighbor] = cell
@@ -343,6 +355,65 @@ def generate_roads(
         network.update(path)
         connected.append(start)
         pending.remove(start)
+
+    def cost(path: list[int]) -> float:
+        return sum(_step_cost(a, b, terrain, width, elevation) for a, b in pairwise(path))
+
+    def portals(a: Point, b: Point) -> tuple[int, int] | None:
+        """The land cells either side of the one mountain run on the line a-b, when that run is a short bore."""
+        steps = max(2, math.ceil(_distance(a, b) / 0.25))
+        cells = list(
+            dict.fromkeys(
+                min(height - 1, int(y * height / 100)) * width + min(width - 1, int(x * width / 100))
+                for x, y in (_mix(a, b, i / steps) for i in range(steps + 1))
+            )
+        )
+
+        def high(cell: int) -> bool:
+            return terrain[cell] == "mountains" or (elevation is not None and elevation[cell] >= BORE_GROUND)
+
+        rock = [i for i, cell in enumerate(cells) if high(cell)]
+        if not rock or rock[-1] - rock[0] + 1 != len(rock) or rock[0] == 0 or rock[-1] == len(cells) - 1:
+            return None
+        entry, exit_ = cells[rock[0] - 1], cells[rock[-1] + 1]
+        if (
+            any(terrain[cell] in BLOCKED and terrain[cell] != "mountains" for cell in cells)
+            or not {entry, exit_} <= land
+        ):
+            return None
+        return (entry, exit_) if _distance(center(entry), center(exit_)) <= MAX_BORE else None
+
+    def approach(portal: int) -> list[int]:
+        """A road from a portal to the nearest network vertex, trimmed where it joins."""
+        goal = min(sorted(network), key=lambda c: _distance(center(c), center(portal)))
+        path = route(portal, goal)
+        return path[: next(i for i, cell in enumerate(path) if cell in network) + 1] if path else []
+
+    bores: set[int] = set()  # indices into raw: straight tunnels, drawn and travelled as they are
+    if plan is not None:
+        for start, goal in sorted(
+            ((a, b) for i, a in enumerate(hubs) for b in hubs[i + 1 :]),
+            key=lambda pair: (_distance(center(pair[0]), center(pair[1])), pair),
+        ):
+            if len(bores) == TUNNELS:
+                break
+            if (cut := portals(center(start), center(goal))) is None:
+                continue
+            around = cost(route(start, goal))
+            sides = [route(start, cut[0]), route(cut[1], goal)]
+            # Underground the road runs level: the bore costs its length in cells.
+            bore = _distance(*map(center, cut)) * width / 100
+            if not all(sides) or cost(sides[0]) + bore + cost(sides[1]) > around * (1 - BORE_GAIN):
+                continue
+            # Both approaches find the network as it stood, so neither portal mistakes the bore for its road.
+            approaches = [approach(portal) for portal in cut]
+            bores.add(len(raw))
+            raw.append(("highway", list(cut)))
+            network.update(cut)
+            for path in approaches:
+                if len(path) > 1:
+                    raw.append(("highway", path))
+                    network.update(path)
 
     def leave(kind: RoadKind, edge: int) -> Point | None:
         """Run a road from an edge cell to the nearest network vertex; the exit point, or None if unreachable."""
@@ -554,6 +625,10 @@ def generate_roads(
     segments: list[WorldRoadRead] = []
     for i, (kind, path) in enumerate(raw):
         if len(path) < 2:
+            continue
+        if i in bores:
+            points = [(round(x, 4), round(y, 4)) for x, y in map(center, path)]
+            segments.append(WorldRoadRead(id=f"road-{i}", kind=kind, points=points, tunnel=True))
             continue
         points = _geometry(
             [center(c) for c in path],

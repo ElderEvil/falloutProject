@@ -224,6 +224,25 @@ def test_a_planned_world_runs_roads_off_every_edge():
     assert sides("country"), "no track leaves the map"
 
 
+def test_a_highway_bores_through_a_thin_range_instead_of_going_around():
+    size = 40
+    # A one-cell mountain wall down the middle, open only near the top and bottom edges.
+    terrain = ["mountains" if x == 20 and 3 <= y <= 36 else "wasteland" for y in range(size) for x in range(size)]
+    plan = RoadPlan(elevation=[20] * size * size, hubs=[(30.0, 50.0), (70.0, 50.0)], stops=[])
+    roads = generate_roads(terrain=terrain, width=size, height=size, seed=SEED, base_checksum="bore", plan=plan)
+
+    tunnels = [road for road in roads.segments if road.tunnel]
+    assert len(tunnels) == 1
+    (ax, ay), (bx, by) = tunnels[0].points
+    assert tunnels[0].kind == "highway"
+    assert ax < 50 < bx  # straight across the wall, not around it
+    assert abs(ay - 50) < 3
+    assert abs(by - 50) < 3
+    # Open road meets the bore at both portals, so the network (and travel over it) runs through.
+    open_points = {point for road in roads.segments if not road.tunnel for point in road.points}
+    assert {(ax, ay), (bx, by)} <= open_points
+
+
 def _access_road_for(origin):
     # One country backbone (0-100 units, all land) that a spur may join.
     return _spur(origin)

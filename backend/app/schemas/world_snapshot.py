@@ -18,6 +18,7 @@ class WorldRoadRead(SQLModel):
     location_id: UUID | None = None
     kind: Literal["highway", "country", "railroad"]
     points: Annotated[list[tuple[RoadCoordinate, RoadCoordinate]], Field(min_length=2)]
+    tunnel: bool | None = Field(default=None, description="A straight bore through rock; omitted for open road")
 
 
 class WorldRoadsRead(SQLModel):

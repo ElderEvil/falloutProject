@@ -398,3 +398,36 @@ test('running swings the near fist from behind the hip to beyond the chest', asy
     }
   }
 })
+
+test('review aids, one dweller and keyboard stepping stay in the link and change the stage', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?art=original')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  const studio = page.getByRole('region', { name: 'Dweller studio' })
+  const button = (name: string) => studio.getByRole('button', { name, exact: true })
+  const canvas = studio.locator('canvas[aria-label="Male and female dwellers"]')
+  const pixels = () => canvas.evaluate((stage) => (stage as HTMLCanvasElement).toDataURL())
+
+  const plain = await pixels()
+  await button('Guides').click()
+  await expect(button('Guides')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/guides=on/)
+  expect(await pixels()).not.toBe(plain)
+
+  await button('Guides').click()
+  await button('Female').click()
+  await expect(page).toHaveURL(/dwellers=female/)
+  const alone = await pixels()
+  expect(alone).not.toBe(plain)
+
+  // Keyboard stepping once the stage, not a control, has the pointer: one frame forward, then back.
+  const frame = studio.getByRole('slider', { name: 'Frame' })
+  const start = Number(await frame.getAttribute('aria-valuenow'))
+  await canvas.click()
+  await page.keyboard.press('ArrowRight')
+  await expect(frame).toHaveAttribute('aria-valuenow', String((start + 1) % 32))
+  await page.keyboard.press('ArrowLeft')
+  await expect(frame).toHaveAttribute('aria-valuenow', String(start))
+})

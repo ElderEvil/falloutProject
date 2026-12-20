@@ -245,3 +245,19 @@ country network; straightened stretches can no longer cut over a ridge their rou
 `WORLD_GENERATION_V2.md`. The renderer now draws each pass (casing, rail ties, core) as its own opacity group:
 weathered-ink casings and ties `multiply` into the painted plate, while dusty cores stay normal so they read over
 forest. Each pass carries the fog clip itself, because a clipped parent would isolate the blend.
+
+### Wider country, valleys and bridges (recipe v6)
+
+Planned (v2) worlds only; v1 output is unchanged.
+
+- **Off the edge:** the atlas is a window on a wider country. A highway leaves toward each side from the major place
+  nearest it, running straight out to the side's land cell level with that place. Up to `EDGE_TRACKS` (4) country
+  tracks leave at random rim cells, each `EDGE_SPACING` (20 registry units) from every other exit.
+- **Valleys:** besides the climb cost (`SLOPE_COST`, now 1/3), every step on ground above `HIGH_GROUND` (140) costs
+  `ALTITUDE_COST` (1/15) per elevation byte, so roads skirt the hill bands around a range; only places up there pull a
+  road in. Straightened stretches keep within `GRADE_TOLERANCE` 5.
+- **Density:** `HUB_LOOPS` 24, `STOP_LINKS` 28 within `STOP_LINK_RANGE` 20.
+- **Bridges** are drawn by the client where a road crosses a river course (`riverCrossings`); they are cartography,
+  not travel rules.
+
+Upgrade a live world with Build world v2 → `upgrade_roads`.

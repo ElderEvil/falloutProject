@@ -188,11 +188,40 @@ def test_neighbouring_places_link_into_loops(monkeypatch):
     monkeypatch.setattr(road_generation, "STOP_LINKS", 0)
     spurs = country("spurs-only")
 
-    added = [road for road in linked if road not in spurs]
-    assert added, "neighbouring places gained no road between them"
-    network = {point for road in spurs for point in road}
-    # Each link closes a loop: it starts and ends on the existing network rather than dangling.
-    assert all(road[0] in network and road[-1] in network for road in added)
+    assert len(linked) > len(spurs), "neighbouring places gained no road between them"
+
+    def closed(road, roads):  # both ends meet another road: a loop rather than a dangling spur
+        others = {point for other in roads if other is not road for point in other}
+        return road[0] in others and road[-1] in others
+
+    # Junctions shift with the extra links, so compare loop counts within each network, not road shapes.
+    assert sum(closed(road, linked) for road in linked) > sum(closed(road, spurs) for road in spurs)
+
+
+def test_a_planned_world_runs_roads_off_every_edge():
+    size = 60
+    plan = RoadPlan(elevation=[20] * size * size, hubs=[(35.0, 40.0), (65.0, 60.0)], stops=[(50.0, 30.0)])
+    roads = generate_roads(
+        terrain=["wasteland"] * size * size, width=size, height=size, seed=SEED, base_checksum="edges", plan=plan
+    )
+    rim = 100 / size  # the outermost cell row, in registry units
+
+    def side(point):
+        x, y = point
+        return {"west": x < rim, "east": x > 100 - rim, "north": y < rim, "south": y > 100 - rim}
+
+    def sides(kind):
+        return {
+            name
+            for road in roads.segments
+            if road.kind == kind
+            for end in (road.points[0], road.points[-1])
+            for name, on in side(end).items()
+            if on
+        }
+
+    assert sides("highway") == {"west", "east", "north", "south"}
+    assert sides("country"), "no track leaves the map"
 
 
 def _access_road_for(origin):

@@ -2,6 +2,7 @@ export type Point = [number, number]
 export const actions = {
   reach: 'Reach',
   crouch: 'Crouch',
+  kneel: 'Kneel',
   bend: 'Bend',
   turn: 'Turn',
   lookAt: 'Look at',
@@ -25,6 +26,7 @@ export type Sequence = {
 
 export const presets: Record<Action | 'sequence', Sequence> = {
   reach: { target: [67, 190], cues: [['reach', 0, 1]] },
+  kneel: { target: [1, 0], cues: [['kneel', 0, 1]] },
   crouch: { target: [1, 0], cues: [['crouch', 0, 1]] },
   bend: { target: [1, 0], cues: [['bend', 0, 1]] },
   turn: { target: [1, 0], cues: [['turn', 0.25, 0.75]] },
@@ -70,8 +72,9 @@ export function sample(sequence: Sequence, phase: number) {
   const lean = low ? 0.6 : target[1] < 150 ? 0.46 : 0.15
   // Settle into position before the hand makes contact.
   const approach = Math.min(1, reach * 1.6)
-  const tilt = Math.max(bend * weight('bend'), lean * approach)
-  const drop = Math.max(depth * weight('crouch'), low ? 43 * approach : 0)
+  const kneel = weight('kneel')
+  const tilt = Math.max(0.19 * kneel, bend * weight('bend'), lean * approach)
+  const drop = Math.max(54 * kneel, depth * weight('crouch'), low ? 43 * approach : 0)
   const swing = tool ? ((low ? 0.7 : 0) + intensity * Math.sin(phase * 8 * Math.PI)) * tool : 0
   const x = Math.abs(target[0])
   const y = target[1]
@@ -86,7 +89,8 @@ export function sample(sequence: Sequence, phase: number) {
     pivot: 4 * turn * (1 - turn),
     tilt,
     drop,
-    brace: drop / 43,
+    kneel,
+    brace: Math.min(1, drop / 43),
     prop,
     swing,
     grip,

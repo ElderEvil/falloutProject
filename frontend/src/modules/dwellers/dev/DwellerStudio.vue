@@ -34,7 +34,7 @@ const expression = option<Expression>(
   { smile: 'Smile', focus: 'Focused', worry: 'Worried', surprise: 'Surprised', talk: 'Talking' },
   'smile'
 )
-const outfit = option('Outfit', { blue: 'Blue & yellow', teal: 'Mechanic' }, 'blue')
+const outfit = option('Outfit', { teal: 'Mechanic', blue: 'Blue & yellow' }, 'teal')
 const camera = option('Camera', { full: 'Full body', face: 'Close-up' }, 'full')
 const action = option('Action', { none: 'None', ...actions, sequence: 'Sequence' }, 'none')
 const side = option('Target', { right: 'Right', left: 'Left' }, 'right')

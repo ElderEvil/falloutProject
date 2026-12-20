@@ -219,8 +219,8 @@ export function render(
     }
   }
 
-  const armWidth = slim ? 21 : 33
-  const armHeight = slim ? 106 : 119
+  const armWidth = slim ? 24 : 31
+  const armHeight = slim ? 110 : 113
   const skin =
     art === 'mixed' ? (slim ? palette.skin.mixedSlim : palette.skin.mixedBroad) : model.skin
   const { gloves } = palette.outfits[outfit]
@@ -283,7 +283,7 @@ export function render(
   function workingArm(side: number, work: Pose) {
     const near = side === 1
     const active = near === (work.hand === 'near')
-    const width = slim ? 16 : 22
+    const width = slim ? 18 : 22
     const x = -side * (slim ? 19 : 25) * (1 - work.pivot * 0.23)
     const y = -65
     // Move the shoulder with the jacket, keeping the interaction target in stage space.
@@ -342,7 +342,7 @@ export function render(
   function arm(side: number) {
     if (pose) return workingArm(side, pose)
     ctx.save()
-    ctx.translate(center - side * (slim ? 21 : 27), hip - 65)
+    ctx.translate(center - side * (slim ? 22 : 28), hip - 65)
     const swing = idle
       ? 0.1 + 0.02 * sin(angle)
       : (slim ? 0.35 : 0.3) * cos(angle - (run ? 0 : 0.48))
@@ -362,6 +362,15 @@ export function render(
     ctx.restore()
   }
 
+  const trousers = blue
+    ? palette.jumpsuit.blue
+    : slim
+      ? palette.jumpsuit.mechanicSlim
+      : palette.jumpsuit.mechanicBroad
+  const seat = slim ? 24 : 28
+  const seam = slim ? 1.9 : 2.3
+  const kneel = pose?.kneel ?? 0
+
   function leg(side: number) {
     const p = (phase + (side === 1 ? 0 : 0.5)) % 1
     const stance = run ? 0.38 : 0.54
@@ -372,50 +381,64 @@ export function render(
     const dx = step * gait - side * 0.25 * (1 - gait)
     const x = center - side * spread
     const reach = run ? -2 : slim ? 15 : side === 1 ? 0 : 11
-    const footX =
+    const stepX =
       (slim ? center - side * 5 : x) + dx * stride - reach * lift ** 2 * (1 + cos(PI * swing))
-    const bootHeight = slim ? 22 : 33
-    const footY = floor - bootHeight * 0.68 - lift * ((run ? 30 : 22) + 13 * cos(PI * swing))
-    const pitch = lift * (0.72 + 0.87 * cos(PI * swing))
+    const bootHeight = slim ? 25 : 30
+    const bootWidth = slim ? 41 : 46
+    const heel = slim ? 11 : 14
+    const down = side === 1 ? kneel : 0
+    const raised = side === -1 ? kneel : 0
+    const footX = stepX + kneel * (center + (side === 1 ? -41 : 38) - stepX)
+    const sole = bootHeight * 0.68
+    // Roll the rear boot onto its toe as the knee descends.
+    const roll = (down * PI) / 2
+    const footY =
+      floor -
+      sole * cos(roll) -
+      (bootWidth - heel) * sin(roll) -
+      lift * ((run ? 30 : 22) + 13 * cos(PI * swing))
+    const pitch = roll + lift * (0.72 + 0.87 * cos(PI * swing))
     // Solve the knee toward the direction of travel using the hip and ankle.
     const distance = hypot(footX - x, footY - hip)
     const bend = acos(Math.min(1, distance / (slim ? 89 : 86)))
-    const thighAngle = atan2(footX - x, footY - hip) + bend
+    const tangent = atan2(footX - x, footY - hip)
+    const thighAngle = tangent + bend
     const length = distance / (2 * cos(bend))
-    const kneeX = x + length * sin(thighAngle)
-    const kneeY = hip + length * cos(thighAngle)
-    // The belt stays fixed. The two edges of each trouser leg follow the knee and ankle.
-    const radius = slim ? (side === 1 ? 11 : 9.5) : 15
-    const shinAngle = thighAngle - 2 * bend
-    const outside = center - (slim ? 22 : 32)
-    const inside = center + (slim ? 22 : 33)
-    const left = side === 1 ? outside : center - 9
-    const right = side === 1 ? center + 13 : inside
-    const waist = hip - 12
+    const radius = slim ? (side === 1 ? 10 : 9) : 13
+    // Ease the near knee onto the floor and the raised knee over its planted boot.
+    const kneeX = x + length * sin(thighAngle) * (1 - kneel) + down * 11 + raised * 39
+    const kneeY =
+      (hip + length * cos(thighAngle)) * (1 - kneel) + down * (floor - radius) + raised * (hip + 3)
+    const shinAngle = atan2(footX - kneeX, footY - kneeY)
+    const left = side === 1 ? center - seat : center - 6
+    const right = side === 1 ? center + 10 : center + seat
+    const waist = hip - 7
     const ankle = footY + 3
     const dxShin = radius * cos(shinAngle)
+    const calfWidth = dxShin * (slim ? 1.55 : 1.22)
     const dyShin = radius * sin(shinAngle)
 
     // Use a common tangent through the knee for both outlines and the stripe.
-    const tx = 9 * sin(thighAngle - bend)
-    const ty = 9 * cos(thighAngle - bend)
+    const tx = 9 * sin(tangent)
+    const ty = 9 * cos(tangent)
+    const kneeOffset = radius * 0.72 * (down - raised)
     const calfX = footX - 16 * sin(shinAngle)
     const calfY = ankle - 16 * cos(shinAngle)
     function downward(start: number, offset: number) {
       const knee = kneeX + radius * offset
       ctx.moveTo(start, waist)
       ctx.bezierCurveTo(
-        start - (slim ? 11 : 6),
-        hip + (slim ? 6 : 12),
+        start - (slim ? 10 : 6),
+        hip + (slim ? 6 : 12) + raised * 27,
         knee - tx,
-        kneeY - ty,
+        kneeY - ty + kneeOffset * offset,
         knee,
-        kneeY
+        kneeY + kneeOffset * offset
       )
       ctx.bezierCurveTo(
         knee + tx,
-        kneeY + ty,
-        calfX + dxShin * offset,
+        kneeY + ty + kneeOffset * offset,
+        calfX + calfWidth * offset,
         calfY - dyShin * offset,
         footX + dxShin * offset * 0.77,
         ankle - dyShin * offset * 0.77
@@ -426,32 +449,33 @@ export function render(
     downward(left, -1)
     ctx.lineTo(footX + dxShin * 0.77, ankle - dyShin * 0.77)
     ctx.bezierCurveTo(
-      calfX + dxShin,
+      calfX + calfWidth,
       calfY - dyShin,
       kneeX + radius + tx,
-      kneeY + ty,
+      kneeY + ty + kneeOffset,
       kneeX + radius,
-      kneeY
+      kneeY + kneeOffset
     )
     ctx.bezierCurveTo(
       kneeX + radius - tx,
-      kneeY - ty,
+      kneeY - ty + kneeOffset,
       right + (slim ? 8 : 4),
-      hip + 10,
+      hip + 10 - raised * 30,
       right,
       waist
     )
     ctx.closePath()
-    ctx.fillStyle = blue
-      ? palette.jumpsuit.blue
-      : slim
-        ? palette.jumpsuit.mechanicSlim
-        : palette.jumpsuit.mechanicBroad
-    ctx.fill()
+    if (side === 1) {
+      // Match the near thigh's winding to fill both shapes as one continuous seat.
+      ctx.moveTo(center + seat, waist)
+      ctx.ellipse(center, waist, seat, 14, 0, 0, -2 * PI, true)
+    }
+    ctx.fillStyle = trousers
     ctx.strokeStyle = palette.seam
-    ctx.lineWidth = slim ? 2.1 : 2.6
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = seam * 2
     ctx.stroke()
-
+    ctx.fill()
     ctx.save()
     ctx.clip()
     ctx.beginPath()
@@ -463,7 +487,7 @@ export function render(
     ctx.save()
     ctx.translate(footX, footY)
     ctx.rotate(pitch)
-    part('boot', slim ? -10 : -15, -bootHeight * 0.32, slim ? 39 : 49, bootHeight)
+    part('boot', -heel, -bootHeight * 0.32, bootWidth, bootHeight)
     ctx.restore()
   }
 
@@ -485,6 +509,7 @@ export function render(
   // Keep the utility pouch and buckle, trimming away the baked-in seat below them.
   ctx.save()
   ctx.translate(center, hip)
+  ctx.scale(slim ? 1.045 : 0.92, 1)
   if (slim && blue) {
     // Continue the arm piping around the collar and curve the belt over the hips.
     ctx.strokeStyle = palette.seam

@@ -293,7 +293,7 @@ test('scrubs work actions on both rigs with planted boots and mirrored targets',
 
 test('the case grip uses each dweller’s skin or the mechanic gloves', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/dev/dweller-studio?action=hold')
+  await page.goto('/dev/dweller-studio?action=hold&outfit=blue')
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
   await scrub(page, 16)
   const grips = () =>
@@ -313,4 +313,50 @@ test('the case grip uses each dweller’s skin or the mechanic gloves', async ({
   await page.getByRole('button', { name: 'Mechanic', exact: true }).click()
   const glove = palette.outfits.teal.gloves.slice(1)
   expect(await grips()).toEqual([glove, glove])
+})
+
+test('the low tool pose has a continuous contour from belt to thigh', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?action=sequence&outfit=teal')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  await scrub(page, 16)
+  const ledges = await page.locator('canvas').evaluate((stage) => {
+    const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+    // Follow the back of the pelvis just below the tilted belt, at 3x studio scale.
+    return [0, 450].map((left, i) => {
+      const { data } = ctx.getImageData(left, i ? 680 : 689, 180, 10)
+      const edge = Array.from({ length: 10 }, (_, y) => {
+        let x = 0
+        while (x < 180 && data[(y * 180 + x) * 4 + 3]! < 128) x++
+        return x
+      })
+      return Math.max(...edge.slice(1).map((x, y) => edge[y]! - x))
+    })
+  })
+  for (const jump of ledges) expect(jump).toBeLessThan(5)
+})
+
+test('kneeling grounds one knee between the rear toe and the forward boot', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-studio?action=kneel')
+  await expect(page.getByRole('button', { name: 'Kneel', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  await scrub(page, 16)
+  const contacts = await page.locator('canvas').evaluate((stage) => {
+    const ctx = (stage as HTMLCanvasElement).getContext('2d')!
+    return [0, 450].map((left, i) => {
+      const floor = i ? 861 : 873
+      // Sample just above the floor and below the expected antialiasing fringe.
+      return [floor - 5, floor + 5].map((y) =>
+        [105, 240, 340].map((x) => ctx.getImageData(left + x, y, 1, 1).data[3]! > 127)
+      )
+    })
+  })
+  for (const [grounded, below] of contacts) {
+    expect(grounded).toEqual([true, true, true])
+    expect(below).toEqual([false, false, false])
+  }
 })

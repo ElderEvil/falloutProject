@@ -1189,9 +1189,14 @@ float terrainFbm(vec2 p) {
     const surface = (x: number, y: number) => this.surfaceAtMap(x, y)
     for (const road of terrainAtlas.roads) {
       const dense = densify(road.points, 0.28)
+      const trail = road.kind === 'trail'
+      const casingWidth = trail ? 0.46 : 0.86
+      const topWidth = trail ? 0.28 : 0.54
+      const casingLift = trail ? 0.045 : 0.055
+      const topLift = trail ? 0.075 : 0.105
       for (const piece of this.routePieces(dense, road)) {
         if (piece.kind === 'tunnel') {
-          this.collectTunnelPortals(piece.points, portals)
+          if (!trail) this.collectTunnelPortals(piece.points, portals)
           continue
         }
         if (piece.kind === 'land') {
@@ -1199,27 +1204,27 @@ float terrainFbm(vec2 p) {
             casingPositions,
             casingIndices,
             piece.points,
-            0.86,
-            0.055,
+            casingWidth,
+            casingLift,
             surface,
             false,
             0,
             undefined,
             true,
-            0.86
+            casingWidth
           )
           appendRibbon(
             roadsPositions,
             roadsIndices,
             piece.points,
-            0.54,
-            0.105,
+            topWidth,
+            topLift,
             surface,
             false,
             0,
             undefined,
             true,
-            0.86
+            casingWidth
           )
           continue
         }

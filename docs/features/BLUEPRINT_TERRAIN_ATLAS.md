@@ -61,8 +61,9 @@ Files:
 - `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven authored places
   (with roles), per-region role quotas/name pools and road/rail links for the prototype world.
 - `scripts/export_terrain_prototype.py` — exports the generated fixture to
-  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~626 KiB for 384×384, including base64
-  elevation/water/biome layers, rivers, routes, bridge/tunnel spans, placement validation and metadata).
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~632 KiB for 384×384, including base64
+  elevation/water/biome layers, rivers, route segments/junctions, bridge/tunnel spans, placement
+  and network validation and metadata).
 - `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
   roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
   marker projection).
@@ -73,9 +74,11 @@ Files:
 
 - 6 regions / 48 places: 11 authored anchors plus 37 generated destinations (6 vaults, 3 major
   towns, 9 minor settlements, 5 industrial sites, 4 signals, 13 ruins, 8 caches), all on dry ground;
-  25 inhabited places all road-connected; 27 roads, 1 rail line, 70 rivers (1,623 points),
-  138,306 land cells / 9,150 water cells (6.2% water), elevation range 0.196–0.835. Terrain checksum
-  `a46b7db6a7bfd2e7d1db1191`, placement/route checksum `069ce7c42c2316f0b0468dbc`.
+  25 inhabited places all road-connected. Route network: 30 logical road links (9 authored, 2
+  major-town MST backbone, 3 loops, 16 connectors) plus 2 vault trails, split into 51 rendered
+  segments across 16 junctions, and 1 rail line; 70 rivers (1,623 points), 138,306 land cells /
+  9,150 water cells (6.2% water), elevation range 0.196–0.835. Terrain checksum
+  `a46b7db6a7bfd2e7d1db1191`, placement/route checksum `6c4fb1ab278f2e1b3af53efd`.
 - Biomes by region: Juniper Highlands = forest/alpine/grassland; Rust Valley = grassland/forest;
   Saltmarsh Coast = marsh; Ashen Flats = badlands/scrub/shore; The Divide = grassland/forest/marsh;
   The Stackyards = scrub/grassland/forest.
@@ -128,11 +131,19 @@ Files:
   water/route/rock/centrality/prominence scoring, weighted per role — then validated against peer
   spacing, vault isolation, dry non-river non-tunnel cells, region membership and slope caps.
   Vaults are home, two rivals, one neutral and two abandoned; generated caches are placed after
-  routes within 0.5–14 units of a road. Minimal connector roads attach all 25 inhabited sites to
-  the network (27 roads total; ruins/caches/abandoned vaults stay off-road), and the fixture ships
-  a population validation report (quotas met, 0 spacing violations, 0 invalid, 25/25 connected).
-  Early/progress fog scenarios now include the nearest generated discoveries around Vault 42; the
-  inspector surfaces population, quota, connectivity and constraint checks.
+  routes within 0.5–14 units of a road. The fixture ships a population validation report (quotas
+  met, 0 spacing violations, 0 invalid, 25/25 connected). Early/progress fog scenarios include the
+  nearest generated discoveries around Vault 42; the inspector surfaces population, quota,
+  connectivity and constraint checks.
+- M2 network pass: road planning builds mandatory authored links first, then a terrain-cost MST
+  over the three major towns (Bazaar, Rivet Junction, Chalkwater), alternative loop links for
+  remaining major-town pairs and regional hubs (Clinic, Tidewater), and connector links from
+  generated inhabited sites to the cheapest of their nearest weighted hubs. A* discounts existing
+  road-corridor cells so later routes share trunks; two concealed trails serve the abandoned
+  vaults. Planned paths are decomposed at shared cells and place cells into a real graph of 16
+  junctions + place nodes, exported as 51 route segments with corridor-shared geometry drawn once.
+  The preview uses the same graph, so intersections and shared trunks route correctly; logical link
+  count stays at 30 (target 24–32) with 3 loops and 2 trails.
 
 ### Prototype controls shown
 
@@ -216,18 +227,19 @@ per-vault known-state or combat/expedition gameplay integration.
    classify alpine → rock → marsh → shore → forest → grassland → scrub → badlands.
 6. **Places & routes** — snap/validate authored anchors; generate secondary places per region role
    quotas from suitability/weighted spacing selection (with a relaxed-spacing retry and reported
-   deficits, never relaxing dry/buildability rules); A\* over elevation slope + water-crossing cost
-   and mountain-tunnel boring cost for each authored road link, connector links for generated
-   inhabited places, and rails on gentler grades; rail line-of-sight straightening within a grade
-   cap; road switchbacks on steep climbs; RDP simplification; bridge/tunnel span extraction;
+   deficits, never relaxing dry/buildability rules); plan the road network: authored links → major-
+   town MST → loops (remaining town pair + hub alternatives) → weighted nearest-hub connectors →
+   abandoned-vault trails; A\* uses elevation slope + water-crossing cost, tunnel boring cost and
+   an existing-road corridor discount; split shared paths at junctions/places into graph segments
+   with RDP simplification, bridge/tunnel span extraction, switchbacks and rail straightening;
    post-route cache placement; route length/travel metadata.
 7. **Validation** — every cell covered by one region, all places on dry buildable ground, route
    endpoints land-safe, route network coverage, quota/spacing/connectivity population report,
    water/mountain share bounds, biome/relief sanity, deterministic terrain + placement/route
    checksums. Report surfaced in dev inspector (as in the reference prototype).
 8. **Export / persistence** — snapshot stores elevation, water surface, biome arrays, rivers,
-   roads, rails, bridges/tunnels, places with roles, population validation, region
-   polygons/summaries and checksums.
+   road segments/junctions/trails, rails, bridges/tunnels, places with roles, population and
+   network validation, region polygons/summaries and checksums.
 
 Production execution belongs in the backend build/CLI/worker path (one snapshot per world
 version), not per request. Pure-Python 384² takes ~15 s; a production grid (target 384²–512²)
@@ -245,7 +257,7 @@ typed fixture only for the dev prototype.
 - **Layers (bottom → top):** terrain mesh (vertex-colour biomes + snow/rock/underwater blends,
   computed normals, lit by hemisphere + directional sun; skirted slab) → water mesh (wet cells at
   filled surface, shallow/deep vertex colour, transparent specular) → river ribbons → road casing
-  + road ribbon → rail bed + twin steel ribbons → region boundary ribbons → route preview ribbon
+  + road ribbon (trails drawn narrower in the same layer) → rail bed + twin steel ribbons → region boundary ribbons → route preview ribbon
   and raid arc tube → fog ShaderMaterial (reveal texture × procedural cloud noise, discard when
   clear) → DOM marker pins, region labels, hover readout, sidebar/modal surfaces.
 - **Fog reveal:** a 256² Canvas mask draws soft circles around known places and strokes along

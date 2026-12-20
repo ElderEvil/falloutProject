@@ -62,17 +62,28 @@ describe('blueprint terrain fixture', () => {
     })
   })
 
-  it('keeps every place in its declared region and every route endpoint on a place', () => {
+  it('keeps every place in its declared region and every route endpoint on a graph node', () => {
     const regionIds = new Set(terrainAtlas.regions.map((region) => region.id))
     const placeIds = new Set(terrainAtlas.places.map((place) => place.id))
+    const junctionIds = new Set(terrainAtlas.junctions.map((junction) => junction.id))
+    const nodeIds = new Set([...placeIds, ...junctionIds])
+    expect(terrainAtlas.network.segments).toBe(terrainAtlas.roads.length)
+    expect(terrainAtlas.network.junctions).toBe(terrainAtlas.junctions.length)
+    expect(terrainAtlas.network.logicalLinks).toBeGreaterThanOrEqual(24)
+    expect(terrainAtlas.network.logicalLinks).toBeLessThanOrEqual(32)
+    expect(terrainAtlas.network.backboneLinks).toBe(2)
+    expect(terrainAtlas.network.loopLinks).toBeGreaterThanOrEqual(2)
+    expect(terrainAtlas.network.loopLinks).toBeLessThanOrEqual(4)
+    expect(terrainAtlas.network.segments).toBeGreaterThan(terrainAtlas.network.logicalLinks)
+    expect(terrainAtlas.junctions.length).toBeGreaterThan(0)
     for (const place of terrainAtlas.places) {
       expect(regionIds.has(place.regionId)).toBe(true)
       expect(place.role.length).toBeGreaterThan(0)
       expect(place.elevation).toBeGreaterThan(terrainAtlas.seaLevel)
     }
     for (const route of [...terrainAtlas.roads, ...terrainAtlas.rails]) {
-      expect(placeIds.has(route.from)).toBe(true)
-      expect(placeIds.has(route.to)).toBe(true)
+      expect(nodeIds.has(route.from)).toBe(true)
+      expect(nodeIds.has(route.to)).toBe(true)
       expect(route.points.length).toBeGreaterThanOrEqual(2)
       expect(Array.isArray(route.bridges)).toBe(true)
       expect(Array.isArray(route.tunnels)).toBe(true)
@@ -81,6 +92,8 @@ describe('blueprint terrain fixture', () => {
     }
     expect(terrainAtlas.roads.some((route) => route.bridges.length > 0)).toBe(true)
     expect(terrainAtlas.roads.some((route) => route.tunnels.length > 0)).toBe(true)
+    expect(terrainAtlas.roads.some((route) => route.kind === 'trail')).toBe(true)
+    expect(terrainAtlas.network.trailLinks).toBeGreaterThan(0)
   })
 
   it('connects every inhabited place to home by road', () => {

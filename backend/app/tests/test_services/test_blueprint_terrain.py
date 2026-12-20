@@ -83,12 +83,16 @@ def test_places_snap_to_dry_ground_and_routes_use_their_endpoints() -> None:
         index = cell_y * blueprint.width + cell_x
         assert world.water_level[index] == 0.0
 
+    nodes = {place_id: (place.x, place.y) for place_id, place in places.items()}
+    nodes.update(world.junctions)
     assert len(world.roads) >= len(blueprint.road_links)
     for route in world.roads:
-        start = places[route.from_id]
-        end = places[route.to_id]
-        assert route.points[0] == (start.x, start.y)
-        assert route.points[-1] == (end.x, end.y)
+        assert route.from_id in nodes
+        assert route.to_id in nodes
+        start = nodes[route.from_id]
+        end = nodes[route.to_id]
+        assert route.points[0] == start
+        assert route.points[-1] == end
         assert route.length > 0
     for route in world.rails:
         assert len(route.points) >= 2
@@ -255,7 +259,15 @@ def test_population_fills_regional_quotas_and_validates_placement() -> None:
     assert population["generated_places"] == 37
     assert population["relaxed_placements"] == 0
     assert world.placement_checksum
-    assert len(world.roads) >= len(blueprint.road_links) + 18
+    network = world.stats["network"]
+    assert network["logical_links"] == 30
+    assert network["backbone_links"] == 2
+    assert 2 <= network["loop_links"] <= 4
+    assert network["trail_links"] == 2
+    assert network["segments"] >= network["logical_links"]
+    assert network["junctions"] > 0
+    assert len(world.roads) == network["segments"]
+    assert sum(1 for route in world.roads if route.kind == "trail") == 2
 
     generated = [place for place in world.places if place.blueprint.id not in {p.id for p in blueprint.places}]
     assert len(generated) == 37
@@ -264,3 +276,22 @@ def test_population_fills_regional_quotas_and_validates_placement() -> None:
     assert "Vault · abandoned" in vault_statuses
     assert "Vault · sealed" in vault_statuses
     assert "Raid inbound · 24 min" in vault_statuses
+
+
+def test_road_network_splits_shared_corridors_into_graph_segments() -> None:
+    blueprint = _small_blueprint(width=96, height=96)
+    world = generator.generate_terrain(blueprint)
+    network = world.stats["network"]
+    place_ids = {place.blueprint.id for place in world.places}
+    junction_ids = {junction_id for junction_id, _ in world.junctions}
+    node_ids = place_ids | junction_ids
+
+    assert network["authored_links"] == len(blueprint.road_links)
+    assert 24 <= network["logical_links"] <= 32
+    assert network["segments"] > network["logical_links"]
+    assert network["trail_links"] > 0
+    assert network["junctions"] > 0
+    assert all(route.from_id in node_ids for route in world.roads)
+    assert all(route.to_id in node_ids for route in world.roads)
+    assert all(route.from_id in place_ids for route in world.rails)
+    assert {place.blueprint.id for place in world.places} >= set(network["major_towns"])

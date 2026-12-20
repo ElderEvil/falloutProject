@@ -30,6 +30,25 @@ export interface TerrainPlace {
   role: string
 }
 
+export interface TerrainJunction {
+  id: string
+  x: number
+  y: number
+}
+
+export interface TerrainNetwork {
+  logicalLinks: number
+  authoredLinks: number
+  backboneLinks: number
+  loopLinks: number
+  connectorLinks: number
+  trailLinks: number
+  majorTowns: string[]
+  loopPairs: string[]
+  segments: number
+  junctions: number
+}
+
 export interface TerrainPopulation {
   totalPlaces: number
   byRole: Record<string, number>
@@ -47,6 +66,7 @@ export interface TerrainPopulation {
 
 export interface TerrainRoute {
   id: string
+  kind?: string
   from: string
   to: string
   length: number
@@ -70,12 +90,14 @@ export interface TerrainAtlas {
   checksum: string
   placementChecksum: string
   population: TerrainPopulation
+  network: TerrainNetwork
   biomes: string[]
   elevation: string
   water: string
   biome: string
   regions: TerrainRegion[]
   places: TerrainPlace[]
+  junctions: TerrainJunction[]
   rivers: TerrainRiver[]
   roads: TerrainRoute[]
   rails: TerrainRoute[]
@@ -319,9 +341,7 @@ export function roadRouteBetween(
 
 export function partyPosition(knownPlaceIds: readonly string[]): [number, number] | null {
   if (!knownPlaceIds.includes('home') || !knownPlaceIds.includes('coyote-wash')) return null
-  const route = terrainAtlas.roads.find(
-    (entry) => entry.from === 'home' && entry.to === 'coyote-wash'
-  )
-  if (!route) return null
+  const route = roadRouteBetween(terrainAtlas.roads, 'home', 'coyote-wash')
+  if (!route || route.points.length < 2) return null
   return pointAlongPolyline(route.points, 0.58)
 }

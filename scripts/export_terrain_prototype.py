@@ -90,6 +90,7 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
         )
 
     population = world.stats["population"]
+    network = world.stats["network"]
     places = []
     for generated in places_by_id.values():
         place = generated.blueprint
@@ -137,12 +138,28 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
             "generatedPlaces": population["generated_places"],
             "relaxedPlacements": population["relaxed_placements"],
         },
+        "network": {
+            "logicalLinks": network["logical_links"],
+            "authoredLinks": network["authored_links"],
+            "backboneLinks": network["backbone_links"],
+            "loopLinks": network["loop_links"],
+            "connectorLinks": network["connector_links"],
+            "trailLinks": network["trail_links"],
+            "majorTowns": network["major_towns"],
+            "loopPairs": network["loop_pairs"],
+            "segments": network["segments"],
+            "junctions": network["junctions"],
+        },
         "biomes": list(blueprint.biomes),
         "elevation": _b64_bytes(elevation_bytes),
         "water": _b64_bytes(water_bytes),
         "biome": _b64_bytes(biome_bytes),
         "regions": regions,
         "places": places,
+        "junctions": [
+            {"id": junction_id, "x": round(x, 2), "y": round(y, 2)}
+            for junction_id, (x, y) in world.junctions
+        ],
         "rivers": [
             {"width": round(river.width, 3), "points": _points(river.points)}
             for river in world.rivers
@@ -150,6 +167,7 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
         "roads": [
             {
                 "id": road.id,
+                "kind": road.kind,
                 "from": road.from_id,
                 "to": road.to_id,
                 "length": round(road.length, 2),
@@ -162,6 +180,7 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
         "rails": [
             {
                 "id": rail.id,
+                "kind": rail.kind,
                 "from": rail.from_id,
                 "to": rail.to_id,
                 "length": round(rail.length, 2),

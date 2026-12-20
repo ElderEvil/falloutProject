@@ -667,7 +667,7 @@ onBeforeUnmount(() => {
                 <dd>{{ Math.round(selectedPlace.elevation * 100) }} index</dd>
               </div>
               <div v-if="previewLength !== null">
-                <dt>Road from Vault 42</dt>
+                <dt>Route from Vault 42</dt>
                 <dd>{{ formatHours(previewLength) }} on the road</dd>
               </div>
             </dl>
@@ -881,9 +881,19 @@ onBeforeUnmount(() => {
                 </dd>
               </div>
               <div>
-                <dt>Generated routes</dt>
+                <dt>Route network</dt>
                 <dd>
-                  {{ terrainAtlas.roads.length }} roads · {{ terrainAtlas.rails.length }} rail
+                  {{ terrainAtlas.network.logicalLinks }} links ·
+                  {{ terrainAtlas.network.loopLinks }} loops ·
+                  {{ terrainAtlas.network.trailLinks }} trails ·
+                  {{ terrainAtlas.network.segments }} segments
+                </dd>
+              </div>
+              <div>
+                <dt>Junctions</dt>
+                <dd>
+                  {{ terrainAtlas.network.junctions }} road junctions ·
+                  {{ terrainAtlas.rails.length }} rail
                 </dd>
               </div>
               <div>

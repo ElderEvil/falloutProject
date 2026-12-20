@@ -18,6 +18,7 @@ import heapq
 import itertools
 import json
 import math
+import operator
 import random
 from collections import deque
 from dataclasses import dataclass, field
@@ -154,6 +155,7 @@ class GeneratedTerrain:
     region_summaries: dict[str, RegionSummary]
     checksum: str
     placement_checksum: str = ""
+    junctions: list[tuple[str, Point]] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
 
 
@@ -1421,52 +1423,415 @@ def _populate_caches(
     return generated, relaxed_count
 
 
-def _connector_links(
+@dataclass(frozen=True)
+class _RoutePath:
+    from_id: str
+    to_id: str
+    cells: tuple[int, ...]
+    kind: str = "road"
+
+
+def _mark_road_corridor(corridor: bytearray, cells: tuple[int, ...] | list[int]) -> None:
+    for cell in cells:
+        corridor[cell] = 1
+
+
+def _cell_path_length(cells: tuple[int, ...] | list[int], width: int, height: int) -> float:
+    total = 0.0
+    for a, b in itertools.pairwise(cells):
+        dx = ((b % width) - (a % width)) * 100.0 / width
+        dy = ((b // width) - (a // width)) * 100.0 / height
+        total += math.hypot(dx, dy)
+    return total
+
+
+def _cell_path_cost(
+    cells: tuple[int, ...] | list[int],
+    elevation: list[float],
+    crossing_mask: bytearray | list[bool],
+    tunnel_mask: bytearray,
+    width: int,
+) -> float:
+    total = 0.0
+    for a, b in itertools.pairwise(cells):
+        dx = (b % width) - (a % width)
+        dy = (b // width) - (a // width)
+        step = 1.41421356237 if dx != 0 and dy != 0 else 1.0
+        dh = abs(elevation[b] - elevation[a])
+        if tunnel_mask[b]:
+            total += step * 1.26
+        else:
+            water_cost = 13.0 if crossing_mask[b] else 0.0
+            total += step * (1.0 + 900.0 * dh * dh + water_cost)
+    return total
+
+
+def _shortest_path_in_links(
+    links: list[_RoutePath],
+    start_id: str,
+    target_id: str,
+    width: int,
+    height: int,
+) -> float | None:
+    if start_id == target_id:
+        return 0.0
+    adjacency: dict[str, list[tuple[str, float]]] = {}
+    for link in links:
+        weight = _cell_path_length(link.cells, width, height)
+        adjacency.setdefault(link.from_id, []).append((link.to_id, weight))
+        adjacency.setdefault(link.to_id, []).append((link.from_id, weight))
+    distances: dict[str, float] = {start_id: 0.0}
+    heap: list[tuple[float, str]] = [(0.0, start_id)]
+    while heap:
+        distance, node = heapq.heappop(heap)
+        if distance > distances.get(node, math.inf):
+            continue
+        if node == target_id:
+            return distance
+        for neighbor, weight in adjacency.get(node, ()):
+            candidate = distance + weight
+            if candidate < distances.get(neighbor, math.inf):
+                distances[neighbor] = candidate
+                heapq.heappush(heap, (candidate, neighbor))
+    return None
+
+
+def _plan_road_network(
     blueprint: TerrainBlueprint,
     places: list[GeneratedPlace],
+    authored_places: list[GeneratedPlace],
     generated_initial: list[GeneratedPlace],
-) -> list[tuple[str, str]]:
-    connected: set[str] = set()
-    for start, end in blueprint.road_links:
-        connected.update((start, end))
+    elevation: list[float],
+    crossing_mask: bytearray | list[bool],
+    tunnel_mask: bytearray,
+) -> tuple[list[_RoutePath], dict[str, Any]]:
+    width = blueprint.width
+    height = blueprint.height
     by_id = {place.blueprint.id: place for place in places}
-    generated_ids = {place.blueprint.id for place in generated_initial}
-    links: list[tuple[str, str]] = []
-    for role in CONNECTOR_ROLE_ORDER:
-        for place in generated_initial:
-            if place.blueprint.id not in generated_ids:
+    corridor = bytearray(width * height)
+    planned: list[_RoutePath] = []
+
+    def plan(start_id: str, end_id: str) -> _RoutePath | None:
+        start = by_id.get(start_id)
+        end = by_id.get(end_id)
+        if start is None or end is None or start_id == end_id:
+            return None
+        cells = _astar(
+            cells_start=_cell_for_point(start.x, start.y, width, height),
+            cells_end=_cell_for_point(end.x, end.y, width, height),
+            elevation=elevation,
+            water_mask=crossing_mask,
+            tunnel_mask=tunnel_mask,
+            width=width,
+            height=height,
+            rail=False,
+            road_corridor=corridor,
+        )
+        if cells is None:
+            return None
+        return _RoutePath(start_id, end_id, tuple(cells))
+
+    def add(path: _RoutePath) -> None:
+        planned.append(path)
+        _mark_road_corridor(corridor, path.cells)
+
+    existing_pairs = {tuple(sorted((start, end))) for start, end in blueprint.road_links}
+    for start_id, end_id in blueprint.road_links:
+        path = plan(start_id, end_id)
+        if path is not None:
+            add(path)
+    authored_count = len(planned)
+
+    major_towns = [
+        place for place in places if _place_role(place.blueprint) == "major-town" and _is_inhabited(place.blueprint)
+    ]
+    major_ids = [place.blueprint.id for place in major_towns]
+    pair_candidates: list[tuple[float, _RoutePath]] = []
+    for left_index, left in enumerate(major_towns):
+        for right in major_towns[left_index + 1 :]:
+            pair = tuple(sorted((left.blueprint.id, right.blueprint.id)))
+            if pair in existing_pairs:
                 continue
+            path = plan(left.blueprint.id, right.blueprint.id)
+            if path is None:
+                continue
+            cost = _cell_path_cost(path.cells, elevation, crossing_mask, tunnel_mask, width)
+            pair_candidates.append((cost, path))
+    pair_candidates.sort(key=lambda item: (item[0], item[1].from_id, item[1].to_id))
+    parent: dict[str, str] = {}
+
+    def find(node: str) -> str:
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    def union(left: str, right: str) -> bool:
+        root_left = find(left)
+        root_right = find(right)
+        if root_left == root_right:
+            return False
+        parent[root_right] = root_left
+        return True
+
+    backbone_paths: list[_RoutePath] = []
+    loop_paths: list[_RoutePath] = []
+    loop_pairs: list[str] = []
+    for _cost, path in pair_candidates:
+        if union(path.from_id, path.to_id):
+            backbone_paths.append(path)
+        else:
+            loop_paths.append(path)
+            loop_pairs.append(f"{path.from_id}->{path.to_id}")
+    for path in backbone_paths:
+        add(path)
+    for path in loop_paths:
+        add(path)
+
+    authored_hubs = [place for place in authored_places if _place_role(place.blueprint) == "minor-settlement"]
+    for hub in authored_hubs:
+        candidates: list[tuple[float, _RoutePath]] = []
+        for town in major_towns:
+            path = plan(hub.blueprint.id, town.blueprint.id)
+            if path is None:
+                continue
+            path_length = _cell_path_length(path.cells, width, height)
+            candidates.append((path_length, path))
+        if not candidates:
+            continue
+        candidates.sort(key=lambda item: (item[0], item[1].to_id))
+        best_length, best_path = candidates[0]
+        current = _shortest_path_in_links(planned, hub.blueprint.id, best_path.to_id, width, height)
+        if current is not None and best_length >= current * 0.85:
+            continue
+        add(best_path)
+        loop_paths.append(best_path)
+        loop_pairs.append(f"{hub.blueprint.id}->{best_path.to_id}")
+
+    connected: set[str] = set()
+    for start_id, end_id in blueprint.road_links:
+        connected.update((start_id, end_id))
+    for path in (*backbone_paths, *loop_paths):
+        connected.update((path.from_id, path.to_id))
+
+    role_weights = {
+        "major-town": 0.75,
+        "minor-settlement": 1.0,
+        "industry": 1.1,
+        "signal": 1.25,
+        "vault": 1.35,
+    }
+    connector_count = 0
+    for role in ("minor-settlement", "industry", "signal", "vault"):
+        for place in generated_initial:
             if _place_role(place.blueprint) != role or not _is_inhabited(place.blueprint):
                 continue
             if place.blueprint.id in connected:
                 continue
-            candidates = [
+            hubs = [
                 other
                 for other in places
                 if other.blueprint.id in connected
                 and other.blueprint.id != place.blueprint.id
                 and _is_inhabited(other.blueprint)
             ]
-            if not candidates:
-                candidates = [
+            if not hubs:
+                hubs = [
                     other
                     for other in places
                     if other.blueprint.id in connected and other.blueprint.id != place.blueprint.id
                 ]
-            if not candidates:
+            if not hubs:
                 continue
-            target = min(
-                candidates,
+            hubs.sort(
                 key=lambda other: (
-                    math.hypot(place.x - other.x, place.y - other.y),
+                    math.hypot(other.x - place.x, other.y - place.y)
+                    * role_weights.get(_place_role(other.blueprint), 1.2),
                     other.blueprint.id,
-                ),
+                )
             )
-            if by_id.get(target.blueprint.id) is None:
+            options: list[tuple[float, float, str, _RoutePath]] = []
+            for hub in hubs[:2]:
+                path = plan(place.blueprint.id, hub.blueprint.id)
+                if path is None:
+                    continue
+                options.append(
+                    (
+                        _cell_path_length(path.cells, width, height),
+                        _cell_path_cost(path.cells, elevation, crossing_mask, tunnel_mask, width),
+                        hub.blueprint.id,
+                        path,
+                    )
+                )
+            if not options:
                 continue
-            links.append((place.blueprint.id, target.blueprint.id))
+            options.sort(key=operator.itemgetter(0, 1, 2))
+            chosen = options[0][3]
+            add(chosen)
             connected.add(place.blueprint.id)
-    return links
+            connector_count += 1
+
+    trail_count = 0
+    connected_places = [place for place in places if place.blueprint.id in connected and _is_inhabited(place.blueprint)]
+    for place in generated_initial:
+        if _place_role(place.blueprint) != "vault" or _is_inhabited(place.blueprint):
+            continue
+        if not connected_places:
+            continue
+        target = min(
+            connected_places,
+            key=lambda other: (
+                math.hypot(other.x - place.x, other.y - place.y),
+                other.blueprint.id,
+            ),
+        )
+        start = by_id[place.blueprint.id]
+        cells = _astar(
+            cells_start=_cell_for_point(start.x, start.y, width, height),
+            cells_end=_cell_for_point(target.x, target.y, width, height),
+            elevation=elevation,
+            water_mask=crossing_mask,
+            tunnel_mask=tunnel_mask,
+            width=width,
+            height=height,
+            rail=False,
+        )
+        if cells is None:
+            continue
+        planned.append(_RoutePath(place.blueprint.id, target.blueprint.id, tuple(cells), "trail"))
+        trail_count += 1
+
+    network = {
+        "logical_links": len(planned) - trail_count,
+        "authored_links": authored_count,
+        "backbone_links": len(backbone_paths),
+        "loop_links": len(loop_paths),
+        "connector_links": connector_count,
+        "trail_links": trail_count,
+        "major_towns": major_ids,
+        "loop_pairs": loop_pairs,
+    }
+    return planned, network
+
+
+def _road_graph_segments(
+    planned: list[_RoutePath],
+    places: list[GeneratedPlace],
+    crossing_mask: bytearray | list[bool],
+    tunnel_mask: bytearray,
+    width: int,
+    height: int,
+) -> tuple[list[RouteLine], list[tuple[str, Point]]]:
+    place_by_cell: dict[int, GeneratedPlace] = {}
+    for place in places:
+        place_by_cell[_cell_for_point(place.x, place.y, width, height)] = place
+    adjacency: dict[int, set[int]] = {}
+    used_cells: set[int] = set()
+    for path in planned:
+        cells = list(path.cells)
+        used_cells.update(cells)
+        for a, b in itertools.pairwise(cells):
+            adjacency.setdefault(a, set()).add(b)
+            adjacency.setdefault(b, set()).add(a)
+    node_cells: set[int] = set()
+    for path in planned:
+        if path.cells:
+            node_cells.add(path.cells[0])
+            node_cells.add(path.cells[-1])
+    for cell in used_cells:
+        if len(adjacency.get(cell, ())) != 2 or cell in place_by_cell:
+            node_cells.add(cell)
+    node_ids: dict[int, str] = {}
+    junctions: list[tuple[str, Point]] = []
+    for cell in sorted(node_cells):
+        if cell in place_by_cell:
+            node_ids[cell] = place_by_cell[cell].blueprint.id
+        else:
+            ix = cell % width
+            iy = cell // width
+            node_id = f"junction-{ix:03d}-{iy:03d}"
+            node_ids[cell] = node_id
+            junctions.append((node_id, (round((ix + 0.5) / width * 100.0, 3), round((iy + 0.5) / height * 100.0, 3))))
+
+    def point_for(cell: int) -> Point:
+        if cell in place_by_cell:
+            place = place_by_cell[cell]
+            return (place.x, place.y)
+        return (
+            round((cell % width + 0.5) / width * 100.0, 3),
+            round((cell // width + 0.5) / height * 100.0, 3),
+        )
+
+    unique_segments: dict[tuple[int, ...], tuple[list[int], str]] = {}
+    for path in planned:
+        cells = list(path.cells)
+        start = 0
+        for index in range(1, len(cells)):
+            if cells[index] in node_cells:
+                segment = cells[start : index + 1]
+                if len(segment) >= 2:
+                    forward = tuple(segment)
+                    backward = tuple(reversed(segment))
+                    key = min(forward, backward)
+                    existing = unique_segments.get(key)
+                    if existing is None or (existing[1] == "trail" and path.kind == "road"):
+                        unique_segments[key] = (list(key), path.kind)
+                start = index
+    routes: list[RouteLine] = []
+    used_ids: set[str] = set()
+    ordered = sorted(
+        unique_segments.items(),
+        key=lambda item: (
+            node_ids.get(item[1][0][0], ""),
+            node_ids.get(item[1][0][-1], ""),
+            item[0],
+        ),
+    )
+    for _key, (cells, route_kind) in ordered:
+        from_cell = cells[0]
+        to_cell = cells[-1]
+        from_id = node_ids[from_cell]
+        to_id = node_ids[to_cell]
+        raw = [
+            (
+                (cell % width + 0.5) / width * 100.0,
+                (cell // width + 0.5) / height * 100.0,
+            )
+            for cell in cells
+        ]
+        raw[0] = point_for(from_cell)
+        raw[-1] = point_for(to_cell)
+        simplified = _rdp(raw, ROAD_TOLERANCE)
+        if len(simplified) < 2:
+            simplified = [raw[0], raw[-1]]
+        else:
+            simplified[0] = raw[0]
+            simplified[-1] = raw[-1]
+        points = tuple(simplified)
+        prefix = "trail" if route_kind == "trail" else "road"
+        route_id = f"{prefix}-{from_id}-{to_id}"
+        suffix = 2
+        while route_id in used_ids:
+            route_id = f"{prefix}-{from_id}-{to_id}-{suffix}"
+            suffix += 1
+        used_ids.add(route_id)
+        bridges = _trace_route_spans(simplified, crossing_mask, width, height)
+        tunnels = _merge_close_spans(_trace_route_spans(simplified, tunnel_mask, width, height), max_gap=1.5)
+        routes.append(
+            RouteLine(
+                route_id,
+                route_kind,
+                from_id,
+                to_id,
+                points,
+                _path_length(points),
+                bridges,
+                tunnels,
+            )
+        )
+    junctions.sort(key=operator.itemgetter(0))
+    return routes, junctions
 
 
 def _validate_population(
@@ -1680,25 +2045,18 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
     for place in generated_initial:
         place_by_id[place.blueprint.id] = place
 
-    connector_links = _connector_links(blueprint, places, generated_initial)
-    road_links = [*blueprint.road_links, *connector_links]
-    road_routes: list[RouteLine] = []
-    for start, end in road_links:
-        route = _build_route(
-            f"road-{start}-{end}",
-            "road",
-            start,
-            end,
-            place_by_id,
-            elevation,
-            crossing_mask,
-            tunnel_mask,
-            blueprint,
-            rail=False,
-            tolerance=ROAD_TOLERANCE,
-        )
-        if route is not None:
-            road_routes.append(route)
+    planned_paths, network_stats = _plan_road_network(
+        blueprint,
+        places,
+        authored_places,
+        generated_initial,
+        elevation,
+        crossing_mask,
+        tunnel_mask,
+    )
+    road_routes, junctions = _road_graph_segments(planned_paths, places, crossing_mask, tunnel_mask, width, height)
+    network_stats["segments"] = len(road_routes)
+    network_stats["junctions"] = len(junctions)
     rail_routes: list[RouteLine] = []
     for start, end in blueprint.rail_links:
         route = _build_route(
@@ -1765,6 +2123,7 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         "moisture_range": (min(moist_field), max(moist_field)),
         "accumulation_max": max(accumulation),
         "population": population_validation,
+        "network": network_stats,
         "placement_checksum": placement_checksum,
     }
     return GeneratedTerrain(
@@ -1779,6 +2138,7 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         region_summaries=summaries,
         checksum=checksum,
         placement_checksum=placement_checksum,
+        junctions=junctions,
         stats=stats,
     )
 
@@ -1927,6 +2287,7 @@ def _astar(
     width: int,
     height: int,
     rail: bool,
+    road_corridor: bytearray | None = None,
 ) -> list[int] | None:
     if cells_start == cells_end:
         return [cells_start]
@@ -1978,6 +2339,8 @@ def _astar(
             else:
                 water_cost = water_factor if water_mask[j] else 0.0
                 move_cost = step * (1.0 + slope_factor * dh * dh + water_cost)
+            if road_corridor is not None and not rail and road_corridor[j]:
+                move_cost *= 0.68
             new_cost = cost + move_cost
             if new_cost < g[j]:
                 g[j] = new_cost

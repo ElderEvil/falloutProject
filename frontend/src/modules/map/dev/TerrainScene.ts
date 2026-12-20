@@ -208,6 +208,179 @@ function buildBunkerGeometry(): THREE.BufferGeometry {
   ])
 }
 
+function buildShackGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.46, 0.3, 0.38).translate(0, 0.15, 0), 0x9b896c),
+    paintGeometry(new THREE.BoxGeometry(0.56, 0.07, 0.48).translate(0, 0.33, 0), 0x574a3c),
+    paintGeometry(new THREE.BoxGeometry(0.12, 0.18, 0.03).translate(0, 0.09, 0.2), 0x3f3329),
+    paintGeometry(new THREE.BoxGeometry(0.08, 0.06, 0.02).translate(0.14, 0.2, 0.2), 0xd0aa6a),
+  ])
+}
+
+function buildWaterTowerGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.55, 0.05).translate(-0.18, 0.275, -0.18), 0x62584c),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.55, 0.05).translate(0.18, 0.275, -0.18), 0x62584c),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.55, 0.05).translate(-0.18, 0.275, 0.18), 0x62584c),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.55, 0.05).translate(0.18, 0.275, 0.18), 0x62584c),
+    paintGeometry(new THREE.BoxGeometry(0.38, 0.04, 0.04).translate(0, 0.28, -0.18), 0x554c41),
+    paintGeometry(new THREE.BoxGeometry(0.38, 0.04, 0.04).translate(0, 0.28, 0.18), 0x554c41),
+    paintGeometry(new THREE.CylinderGeometry(0.28, 0.28, 0.42, 8).translate(0, 0.76, 0), 0x8a8174),
+    paintGeometry(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 8).translate(0, 0.6, 0), 0x5c5449),
+    paintGeometry(new THREE.ConeGeometry(0.33, 0.18, 8).translate(0, 1.06, 0), 0x55493d),
+  ])
+}
+
+function buildWarehouseGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(1.1, 0.48, 0.62).translate(0, 0.24, 0), 0x8d8170),
+    paintGeometry(new THREE.BoxGeometry(1.16, 0.08, 0.68).translate(0, 0.52, 0), 0x5c5044),
+    paintGeometry(new THREE.BoxGeometry(0.34, 0.28, 0.03).translate(0.26, 0.14, 0.32), 0x433a30),
+    paintGeometry(new THREE.BoxGeometry(0.16, 0.1, 0.03).translate(-0.24, 0.32, 0.32), 0xd0b377),
+    paintGeometry(new THREE.BoxGeometry(0.16, 0.1, 0.03).translate(-0.04, 0.32, 0.32), 0xd0b377),
+    paintGeometry(new THREE.BoxGeometry(0.46, 0.04, 0.12).translate(0.22, 0.02, 0.4), 0x6e6559),
+  ])
+}
+
+function buildChimneyGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.CylinderGeometry(0.13, 0.18, 1.15, 7).translate(0, 0.58, 0), 0x7f6f61),
+    paintGeometry(new THREE.CylinderGeometry(0.16, 0.16, 0.07, 7).translate(0, 0.95, 0), 0x5c5044),
+    paintGeometry(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 7).translate(0, 1.16, 0), 0x3e3832),
+  ])
+}
+
+function buildTankGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.CylinderGeometry(0.26, 0.26, 0.5, 8).translate(0, 0.28, 0), 0x8a6f58),
+    paintGeometry(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 8).translate(0, 0.55, 0), 0x5a4b3e),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.04, 0.04, 0.16, 5).rotateZ(0.6).translate(0.31, 0.48, 0),
+      0x4d443a
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.06, 0.06, 0.44, 6).translate(-0.24, 0.25, 0.18),
+      0x6f5a46
+    ),
+  ])
+}
+
+function buildMastGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(
+      new THREE.BoxGeometry(0.045, 0.98, 0.045).translate(-0.14, 0.49, -0.14),
+      0x6d675d
+    ),
+    paintGeometry(new THREE.BoxGeometry(0.045, 0.98, 0.045).translate(0.14, 0.49, -0.14), 0x6d675d),
+    paintGeometry(new THREE.BoxGeometry(0.045, 0.98, 0.045).translate(-0.14, 0.49, 0.14), 0x6d675d),
+    paintGeometry(new THREE.BoxGeometry(0.045, 0.98, 0.045).translate(0.14, 0.49, 0.14), 0x6d675d),
+    paintGeometry(new THREE.BoxGeometry(0.34, 0.035, 0.035).translate(0, 0.34, 0), 0x5f5a51),
+    paintGeometry(new THREE.BoxGeometry(0.24, 0.035, 0.035).translate(0, 0.64, 0), 0x5f5a51),
+    paintGeometry(new THREE.BoxGeometry(0.13, 0.035, 0.035).translate(0, 0.88, 0), 0x5f5a51),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.42, 4).translate(0, 1.18, 0),
+      0x8c877c
+    ),
+    paintGeometry(new THREE.BoxGeometry(0.09, 0.09, 0.09).translate(0, 1.42, 0), 0x8a3f31),
+    paintGeometry(new THREE.BoxGeometry(0.24, 0.17, 0.22).translate(0.27, 0.085, 0), 0x8b8172),
+    paintGeometry(new THREE.BoxGeometry(0.1, 0.1, 0.02).translate(0.27, 0.1, 0.12), 0xd0aa6a),
+  ])
+}
+
+function buildRuinGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.9, 0.08, 0.72).translate(0, 0.04, 0), 0x777268),
+    paintGeometry(new THREE.BoxGeometry(0.78, 0.36, 0.09).translate(0, 0.22, -0.3), 0x8f8678),
+    paintGeometry(new THREE.BoxGeometry(0.09, 0.28, 0.5).translate(-0.37, 0.18, 0), 0x81786c),
+    paintGeometry(new THREE.BoxGeometry(0.09, 0.18, 0.34).translate(0.37, 0.13, 0.12), 0x8a8175),
+    paintGeometry(
+      new THREE.IcosahedronGeometry(0.18, 0).scale(1, 0.6, 1).translate(0.15, 0.08, 0.18),
+      0x6c665d
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.025, 0.025, 0.5, 4).rotateZ(1.2).translate(-0.1, 0.2, 0.15),
+      0x5a4d40
+    ),
+  ])
+}
+
+function buildWreckGeometry(): THREE.BufferGeometry {
+  const wheel = () => new THREE.CylinderGeometry(0.08, 0.08, 0.06, 8).rotateX(Math.PI / 2)
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.68, 0.16, 0.34).translate(0, 0.14, 0), 0x6a5040),
+    paintGeometry(new THREE.BoxGeometry(0.3, 0.16, 0.3).translate(-0.06, 0.29, 0), 0x57483d),
+    paintGeometry(new THREE.BoxGeometry(0.16, 0.08, 0.36).translate(0.28, 0.1, 0), 0x4f4036),
+    paintGeometry(wheel().translate(-0.22, 0.08, 0.17), 0x242220),
+    paintGeometry(wheel().translate(0.22, 0.08, 0.17), 0x242220),
+    paintGeometry(wheel().translate(-0.22, 0.08, -0.17), 0x242220),
+    paintGeometry(wheel().translate(0.22, 0.08, -0.17), 0x242220),
+  ])
+}
+
+function buildVaultDoorGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.34, 0.72, 0.32).translate(-0.55, 0.36, 0), 0x9a9488),
+    paintGeometry(new THREE.BoxGeometry(0.34, 0.72, 0.32).translate(0.55, 0.36, 0), 0x9a9488),
+    paintGeometry(new THREE.BoxGeometry(1.44, 0.26, 0.38).translate(0, 0.78, 0), 0xa8a194),
+    paintGeometry(new THREE.BoxGeometry(1.56, 0.1, 0.46).translate(0, 0.96, 0), 0x8b857a),
+    paintGeometry(new THREE.BoxGeometry(0.76, 0.68, 0.08).translate(0, 0.38, -0.06), 0x4e4b46),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.28, 0.28, 0.1, 12).rotateX(Math.PI / 2).translate(0, 0.38, 0.03),
+      0x6f6b62
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.1, 0.1, 0.13, 8).rotateX(Math.PI / 2).translate(0, 0.38, 0.08),
+      0x8a857a
+    ),
+    paintGeometry(new THREE.BoxGeometry(0.46, 0.045, 0.05).translate(0, 0.38, 0.09), 0x4a4741),
+    paintGeometry(new THREE.BoxGeometry(0.045, 0.46, 0.05).translate(0, 0.38, 0.09), 0x4a4741),
+    paintGeometry(new THREE.BoxGeometry(0.62, 0.06, 0.62).translate(0, 0.03, 0.36), 0x8e887d),
+    paintGeometry(new THREE.BoxGeometry(0.16, 0.2, 0.03).translate(0, 0.67, 0.4), 0xc9a43c),
+  ])
+}
+
+function buildStashGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.28, 0.2, 0.22).translate(0, 0.1, 0), 0x6f5a40),
+    paintGeometry(new THREE.BoxGeometry(0.3, 0.04, 0.24).translate(0, 0.22, 0), 0x504233),
+    paintGeometry(new THREE.BoxGeometry(0.04, 0.21, 0.23).translate(-0.06, 0.11, 0), 0x3c3228),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.06, 0.06, 0.2, 6).translate(0.2, 0.1, 0.08),
+      0x5b5348
+    ),
+  ])
+}
+
+function buildDeadTreeGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.CylinderGeometry(0.04, 0.085, 0.72, 5).translate(0, 0.36, 0), 0x5b4f42),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.02, 0.035, 0.42, 4).rotateZ(-0.7).translate(-0.16, 0.62, 0),
+      0x51463b
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.02, 0.035, 0.36, 4).rotateZ(0.8).translate(0.14, 0.78, 0.02),
+      0x4c4137
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.015, 0.03, 0.3, 4)
+        .rotateX(0.7)
+        .rotateZ(0.2)
+        .translate(0.03, 0.62, -0.12),
+      0x4c4137
+    ),
+  ])
+}
+
+function buildFenceGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.07, 0.42, 0.07).translate(-0.26, 0.21, 0), 0x5a4b3a),
+    paintGeometry(new THREE.BoxGeometry(0.07, 0.42, 0.07).translate(0.26, 0.21, 0), 0x5a4b3a),
+    paintGeometry(new THREE.BoxGeometry(0.52, 0.045, 0.035).translate(0, 0.3, 0), 0x665442),
+    paintGeometry(new THREE.BoxGeometry(0.52, 0.045, 0.035).translate(0, 0.17, 0), 0x665442),
+  ])
+}
+
 interface DetailItem {
   x: number
   y: number
@@ -216,7 +389,28 @@ interface DetailItem {
   shade: number
 }
 
-type DetailKind = 'tree' | 'bush' | 'rock' | 'house' | 'tower' | 'bunker'
+const DETAIL_KINDS = [
+  'tree',
+  'bush',
+  'rock',
+  'house',
+  'tower',
+  'bunker',
+  'shack',
+  'watertower',
+  'warehouse',
+  'chimney',
+  'tank',
+  'mast',
+  'ruin',
+  'wreck',
+  'vaultdoor',
+  'stash',
+  'deadTree',
+  'fence',
+] as const
+
+type DetailKind = (typeof DETAIL_KINDS)[number]
 
 interface DetailSpec {
   kind: DetailKind
@@ -1650,6 +1844,18 @@ float terrainFbm(vec2 p) {
       house: [],
       tower: [],
       bunker: [],
+      shack: [],
+      watertower: [],
+      warehouse: [],
+      chimney: [],
+      tank: [],
+      mast: [],
+      ruin: [],
+      wreck: [],
+      vaultdoor: [],
+      stash: [],
+      deadTree: [],
+      fence: [],
     }
     const roadMask = new Uint8Array(count)
     const placeMask = new Uint8Array(count)
@@ -1685,7 +1891,15 @@ float terrainFbm(vec2 p) {
     }
     for (const road of terrainAtlas.roads) markRoute(road, 1.05)
     for (const rail of terrainAtlas.rails) markRoute(rail, 1.15)
-    for (const place of terrainAtlas.places) markDisk(placeMask, place.x, place.y, 1.35)
+    for (const place of terrainAtlas.places) markDisk(placeMask, place.x, place.y, 1.55)
+    const terrainValid = (x: number, y: number, maxSlope: number, avoidRoads = true): boolean => {
+      const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
+      const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      const index = iy * width + ix
+      if (waterBytes[index] > 0) return false
+      if (avoidRoads && roadMask[index]) return false
+      return this.cellSlope(ix, iy, width, height) <= maxSlope
+    }
 
     const biomes = terrainAtlas.biomes
     for (let iy = 0; iy < height; iy++) {
@@ -1699,29 +1913,37 @@ float terrainFbm(vec2 p) {
         if (biome === 'forest') {
           if (roll < 0.052) kind = 'tree'
           else if (roll < 0.06) kind = 'bush'
+          else if (roll < 0.066) kind = 'deadTree'
         } else if (biome === 'marsh') {
           if (roll < 0.026) kind = 'bush'
           else if (roll < 0.029) kind = 'tree'
+          else if (roll < 0.034) kind = 'deadTree'
         } else if (biome === 'grassland') {
           if (roll < 0.007) kind = 'tree'
           else if (roll < 0.019) kind = 'bush'
+          else if (roll < 0.022) kind = 'deadTree'
         } else if (biome === 'scrub') {
           if (roll < 0.013) kind = 'bush'
           else if (roll < 0.023) kind = 'rock'
+          else if (roll < 0.029) kind = 'deadTree'
         } else if (biome === 'badlands') {
           if (roll < 0.016) kind = 'rock'
           else if (roll < 0.02) kind = 'bush'
+          else if (roll < 0.028) kind = 'deadTree'
         } else if (biome === 'rock') {
           if (roll < 0.042) kind = 'rock'
+          else if (roll < 0.048) kind = 'deadTree'
         } else if (biome === 'alpine') {
           if (roll < 0.012) kind = 'rock'
+          else if (roll < 0.016) kind = 'deadTree'
         } else if (biome === 'shore') {
           if (roll < 0.006) kind = 'bush'
+          else if (roll < 0.009) kind = 'deadTree'
         }
         if (!kind) continue
         if (placeMask[index] && kind !== 'rock') continue
         const slope = this.cellSlope(ix, iy, width, height)
-        if (slope > (kind === 'tree' ? 0.16 : 0.24)) continue
+        if (slope > (kind === 'tree' || kind === 'deadTree' ? 0.18 : 0.24)) continue
         const jitterX = (rng() - 0.5) * 0.46
         const jitterY = (rng() - 0.5) * 0.46
         const x = ((ix + 0.5 + jitterX) / width) * 100
@@ -1733,45 +1955,156 @@ float terrainFbm(vec2 p) {
               ? 0.7 + rng() * 0.65
               : kind === 'rock'
                 ? 0.65 + rng() * 0.9
-                : 0.8 + rng() * 0.3
+                : kind === 'deadTree'
+                  ? 0.72 + rng() * 0.62
+                  : 0.8 + rng() * 0.3
         if (waterBytes[index] > 0) continue
         buckets[kind].push({ x, y, rotation: rng() * tau, scale: baseScale, shade: rng() })
       }
     }
 
-    // Small authored clusters around settlements, industrial works and vaults.
     for (const place of terrainAtlas.places) {
-      let countBuildings = 0
-      if (place.category === 'settlements') countBuildings = 5 + Math.floor(rng() * 4)
-      else if (place.category === 'industry') countBuildings = 4 + Math.floor(rng() * 3)
-      else if (place.category === 'vaults') countBuildings = 2 + Math.floor(rng() * 2)
-      else if (place.category === 'signals') countBuildings = 1
-      else continue
-      for (let index = 0; index < countBuildings; index++) {
-        const angle = rng() * tau
-        const radius = 0.95 + rng() * 1.35
-        const x = clamp(place.x + Math.cos(angle) * radius, 1, 99)
-        const y = clamp(place.y + Math.sin(angle) * radius, 1, 99)
-        const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-        const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
-        if (waterBytes[iy * width + ix] > 0) continue
-        if (roadMask[iy * width + ix]) continue
-        if (this.cellSlope(ix, iy, width, height) > 0.26) continue
-        let kind: DetailKind = 'house'
-        if (place.category === 'industry') kind = index < 2 || rng() < 0.5 ? 'tower' : 'house'
-        else if (place.category === 'signals') kind = 'tower'
-        else if (place.category === 'vaults' && index === 0) kind = 'bunker'
-        const scale =
-          kind === 'house'
-            ? 0.86 + rng() * 0.44
-            : kind === 'tower'
-              ? 0.9 + rng() * 0.36
-              : 1.05 + rng() * 0.24
-        buckets[kind].push({
+      const used: [number, number][] = []
+      const tryPlace = (
+        kind: DetailKind,
+        minRadius: number,
+        maxRadius: number,
+        scaleMin: number,
+        scaleMax: number,
+        maxSlope = 0.24,
+        minSeparation = 0.42
+      ): boolean => {
+        for (let attempt = 0; attempt < 18; attempt++) {
+          const angle = rng() * tau
+          const radius = minRadius + Math.sqrt(rng()) * (maxRadius - minRadius)
+          const x = place.x + Math.cos(angle) * radius
+          const y = place.y + Math.sin(angle) * radius
+          if (x < 1 || x > 99 || y < 1 || y > 99) continue
+          if (!terrainValid(x, y, maxSlope)) continue
+          if (used.some(([ux, uy]) => Math.hypot(x - ux, y - uy) < minSeparation)) continue
+          used.push([x, y])
+          buckets[kind].push({
+            x,
+            y,
+            rotation: rng() * tau,
+            scale: scaleMin + rng() * (scaleMax - scaleMin),
+            shade: rng(),
+          })
+          return true
+        }
+        return false
+      }
+      const addRing = (
+        kind: DetailKind,
+        segments: number,
+        radius: number,
+        scaleMin: number,
+        scaleMax: number
+      ) => {
+        const offset = rng() * tau
+        for (let index = 0; index < segments; index++) {
+          const angle = offset + (index / segments) * tau
+          const x = place.x + Math.cos(angle) * radius
+          const y = place.y + Math.sin(angle) * radius
+          if (x < 1 || x > 99 || y < 1 || y > 99) continue
+          if (!terrainValid(x, y, 0.3)) continue
+          if (used.some(([ux, uy]) => Math.hypot(x - ux, y - uy) < 0.3)) continue
+          used.push([x, y])
+          buckets[kind].push({
+            x,
+            y,
+            rotation: -angle - Math.PI / 2,
+            scale: scaleMin + rng() * (scaleMax - scaleMin),
+            shade: rng(),
+          })
+        }
+      }
+      if (place.role === 'vault') {
+        if (terrainValid(place.x, place.y, 0.4, false)) {
+          buckets.vaultdoor.push({
+            x: place.x,
+            y: place.y,
+            rotation: rng() * tau,
+            scale: place.home ? 1.18 : 0.95 + rng() * 0.16,
+            shade: rng(),
+          })
+        }
+      } else if (place.role === 'major-town') {
+        for (let index = 0; index < 8; index++) {
+          tryPlace('house', 0.35, 1.45, 0.8, 1.15, 0.2, 0.48)
+        }
+        for (let index = 0; index < 2; index++) {
+          tryPlace('shack', 0.3, 1.2, 0.9, 1.2, 0.22, 0.44)
+        }
+        tryPlace('watertower', 0.5, 1.15, 0.9, 1.05, 0.16, 0.6)
+        tryPlace('mast', 0.6, 1.3, 0.9, 1.05, 0.24, 0.5)
+        tryPlace('warehouse', 0.5, 1.25, 0.85, 1.0, 0.16, 0.65)
+        addRing('fence', 6, 1.55, 0.95, 1.05)
+      } else if (place.role === 'minor-settlement') {
+        for (let index = 0; index < 4; index++) {
+          tryPlace('shack', 0.3, 1.15, 0.85, 1.15, 0.22, 0.42)
+        }
+        tryPlace('house', 0.35, 1.1, 0.8, 1.0, 0.2, 0.48)
+        tryPlace('watertower', 0.5, 1.15, 0.7, 0.85, 0.18, 0.55)
+        tryPlace('tank', 0.3, 1.1, 0.7, 0.9, 0.24, 0.42)
+        addRing('fence', 4, 1.25, 0.85, 1.0)
+      } else if (place.role === 'industry') {
+        for (let index = 0; index < 2; index++) {
+          tryPlace('warehouse', 0.4, 1.25, 0.9, 1.1, 0.18, 0.62)
+        }
+        for (let index = 0; index < 2; index++) {
+          tryPlace('chimney', 0.4, 1.25, 0.85, 1.15, 0.2, 0.5)
+        }
+        for (let index = 0; index < 2; index++) {
+          tryPlace('tank', 0.3, 1.15, 0.85, 1.1, 0.22, 0.45)
+        }
+        tryPlace('tower', 0.4, 1.15, 0.75, 0.9, 0.2, 0.5)
+        tryPlace('wreck', 0.5, 1.35, 0.8, 1.0, 0.26, 0.4)
+      } else if (place.role === 'signal') {
+        tryPlace('mast', 0.1, 0.55, 1.05, 1.25, 0.28, 0.4)
+        tryPlace('house', 0.45, 1.05, 0.7, 0.85, 0.22, 0.45)
+        addRing('fence', 3, 1.05, 0.8, 0.95)
+      } else if (place.role === 'ruin') {
+        for (let index = 0; index < 3; index++) {
+          tryPlace('ruin', 0.35, 1.35, 0.85, 1.25, 0.28, 0.5)
+        }
+        tryPlace('wreck', 0.4, 1.3, 0.8, 1.05, 0.25, 0.45)
+      } else if (place.role === 'cache') {
+        tryPlace('stash', 0.2, 0.45, 0.9, 1.1, 0.3, 0.35)
+      }
+    }
+
+    // Burned-out vehicles along the road network.
+    let nextWreck = 12 + rng() * 10
+    let wreckDistance = 0
+    let side = 1
+    for (const route of terrainAtlas.roads) {
+      if (route.kind === 'trail') continue
+      for (let index = 1; index < route.points.length; index++) {
+        const a = route.points[index - 1]
+        const b = route.points[index]
+        const dx = b[0] - a[0]
+        const dy = b[1] - a[1]
+        const segmentLength = Math.hypot(dx, dy)
+        if (segmentLength <= 0) continue
+        wreckDistance += segmentLength
+        if (wreckDistance < nextWreck) continue
+        wreckDistance = 0
+        nextWreck = 15 + rng() * 12
+        const t = 0.25 + rng() * 0.5
+        const nx = -dy / segmentLength
+        const ny = dx / segmentLength
+        const offset = 0.5 + rng() * 0.35
+        side = -side
+        const x = a[0] + dx * t + nx * offset * side
+        const y = a[1] + dy * t + ny * offset * side
+        if (x < 1 || x > 99 || y < 1 || y > 99) continue
+        if (!terrainValid(x, y, 0.3, false)) continue
+        buckets.wreck.push({
           x,
           y,
-          rotation: kind === 'house' ? rng() * tau : rng() * 0.4,
-          scale,
+          rotation: rng() * tau,
+          scale: 0.72 + rng() * 0.35,
           shade: rng(),
         })
       }
@@ -1784,20 +2117,32 @@ float terrainFbm(vec2 p) {
       house: buildHouseGeometry(),
       tower: buildTowerGeometry(),
       bunker: buildBunkerGeometry(),
+      shack: buildShackGeometry(),
+      watertower: buildWaterTowerGeometry(),
+      warehouse: buildWarehouseGeometry(),
+      chimney: buildChimneyGeometry(),
+      tank: buildTankGeometry(),
+      mast: buildMastGeometry(),
+      ruin: buildRuinGeometry(),
+      wreck: buildWreckGeometry(),
+      vaultdoor: buildVaultDoorGeometry(),
+      stash: buildStashGeometry(),
+      deadTree: buildDeadTreeGeometry(),
+      fence: buildFenceGeometry(),
     }
     const white = new THREE.Color(0xffffff)
-    for (const kind of Object.keys(buckets) as DetailKind[]) {
+    for (const kind of DETAIL_KINDS) {
       const items = buckets[kind]
       if (items.length === 0) continue
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: kind === 'rock' ? 0.98 : 0.9,
+        roughness: kind === 'rock' || kind === 'ruin' ? 0.98 : 0.9,
         metalness: 0.02,
       })
       const mesh = new THREE.InstancedMesh(geometries[kind], material, items.length)
       mesh.name = `detail-${kind}`
       mesh.frustumCulled = false
-      mesh.castShadow = kind === 'tree' || kind === 'house' || kind === 'tower' || kind === 'bunker'
+      mesh.castShadow = kind !== 'bush' && kind !== 'rock' && kind !== 'stash'
       mesh.receiveShadow = true
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       mesh.setColorAt(0, white)
@@ -1828,6 +2173,10 @@ float terrainFbm(vec2 p) {
           color.setRGB(0.82 + 0.28 * shade, 0.8 + 0.26 * shade, 0.76 + 0.26 * shade)
         else if (spec.kind === 'tree' || spec.kind === 'bush')
           color.setRGB(0.8 + 0.34 * shade, 0.86 + 0.28 * shade, 0.78 + 0.28 * shade)
+        else if (spec.kind === 'deadTree')
+          color.setRGB(0.78 + 0.28 * shade, 0.74 + 0.24 * shade, 0.68 + 0.22 * shade)
+        else if (spec.kind === 'wreck' || spec.kind === 'ruin')
+          color.setRGB(0.84 + 0.26 * shade, 0.8 + 0.22 * shade, 0.72 + 0.2 * shade)
         else color.setRGB(0.86 + 0.22 * shade, 0.84 + 0.2 * shade, 0.8 + 0.2 * shade)
         spec.mesh.setColorAt(visibleCount, color)
         visibleCount++

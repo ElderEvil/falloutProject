@@ -154,6 +154,14 @@ Files:
   (near-home network ≤60 travel units plus at least one site per region = 24/48 known), and fog
   corridor reveal traverses the place/junction graph between known places instead of filtering by
   raw segment endpoints.
+- M4 inhabit pass: details now come from a reusable instanced structure kit keyed by place role,
+  with cleared footprints around every site. Vaults get concrete portal frames, blast doors and
+  approach slabs; major towns get houses, shacks, water tower, radio mast, warehouse and fence
+  segments around the perimeter; minor settlements get shacks, farmhouse, water tower, storage tank
+  and fences; industry gets warehouses, smokestacks, tanks and wrecks; signals get lattice masts and
+  service huts; ruins get broken foundations/walls plus burnt vehicles; caches get crate/barrel
+  stashes. Wasteland scatter adds dead trees across biomes and burned-out wrecks along roads,
+  layered under the same fog reveal mask and Details toggle.
 
 ### Prototype controls shown
 
@@ -163,7 +171,9 @@ Files:
 - Semantic zoom: Country overview / Regional view / Local view label in the camera controls; pins
   appear in priority tiers and nearby hidden sites collapse into clickable count clusters that zoom
   into their area. Protected home, selected place, party and active raid markers stay visible.
-- Layer toggles: Fog, Regions, Rivers, Roads, Rails; camera Reset view / Top view.
+- Layer toggles: Fog, Regions, Rivers, Roads, Rails, Details, Contours; camera Reset view / Top view.
+- Details layer shows role-specific settlement/industry/vault/ruin kits plus dead trees, roadside
+  wrecks and existing vegetation/rock scatter.
 - Site filters with counts; selecting a place draws its A\* road-network preview in gold and
   shows region, terrain, elevation, travel hours, collectible meter or raid callout.
 - DOM pins projected from 3D; party marker on the home→Coyote Wash road; incoming raid arc from

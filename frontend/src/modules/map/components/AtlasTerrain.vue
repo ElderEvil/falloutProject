@@ -55,12 +55,16 @@ function noise(x: number, y: number, seed = 0): number {
 }
 
 // The recipe fingerprint includes the world seed and is independent of the road layer.
+const plateSeed = computed(() =>
+  Number.parseInt(store.worldSnapshot?.recipe_fingerprint.slice(0, 8) ?? '0', 16)
+)
+
 // Smooth two coarse noise grids once, keeping the wash anchored to the plate during zoom.
 // Soft light treats mid-grey as neutral. Vary brightness and rust/ochre bias independently.
 const patches = computed(() => {
   const world = store.worldSnapshot
   if (!plateUrl.value || !world) return ''
-  const seed = Number.parseInt(world.recipe_fingerprint.slice(0, 8), 16)
+  const seed = plateSeed.value
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
   const ctx = canvas.getContext('2d')
@@ -95,6 +99,69 @@ const patches = computed(() => {
   ctx.drawImage(grid, 0, 0, canvas.width, canvas.height)
   return canvas.toDataURL()
 })
+
+const EDGE_RADIUS = 0.65 // terrain cells on either side of a boundary
+const EDGE_BIOMES = new Set(['wasteland', 'forest', 'hills', 'ruins'])
+const edgeUrl = ref('')
+
+// Sample the painted colours once per cell. Interpolation carries those tones across
+// the boundary without blurring the original ink or the separate road layer.
+function blendEdges(event: Event) {
+  const world = store.worldSnapshot
+  if (!world || !plateUrl.value) return
+  const { width, height, terrain } = world
+  const seed = plateSeed.value
+  const grid = document.createElement('canvas')
+  grid.width = width
+  grid.height = height
+  const brush = grid.getContext('2d')
+  if (!brush) return
+  brush.imageSmoothingQuality = 'high'
+  brush.drawImage(event.currentTarget as SVGImageElement, 0, 0, width, height)
+
+  const scale = 8
+  const canvas = document.createElement('canvas')
+  canvas.width = width * scale
+  canvas.height = height * scale
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  // Trace each shared side once, in terrain cells.
+  ctx.scale(scale, scale)
+  ctx.beginPath()
+  // Shared corners use identical offsets, even when three biomes meet.
+  const side = (x: number, y: number, dx: number, dy: number) => {
+    for (const t of [0, 0.5, 1]) {
+      const u = x + dx * t
+      const v = y + dy * t
+      const px = u + 0.16 * noise(2 * u, 2 * v, seed)
+      const py = v + 0.16 * noise(2 * u, 2 * v, ~seed)
+      if (t === 0) ctx.moveTo(px, py)
+      else ctx.lineTo(px, py)
+    }
+  }
+  const land = terrain.map((biome) => (EDGE_BIOMES.has(biome) ? biome : null))
+  land.forEach((biome, i) => {
+    if (!biome) return
+    const x = i % width
+    const y = Math.floor(i / width)
+    if (x > 0 && land[i - 1] && land[i - 1] !== biome) side(x, y, 0, 1)
+    if (land[i - width] && land[i - width] !== biome) side(x, y, 1, 0)
+  })
+  // Nested translucent strokes feather both sides and round off junctions.
+  ctx.lineCap = 'round'
+  ctx.globalAlpha = 0.12
+  for (let step = scale; step > 0; step--) {
+    ctx.lineWidth = (2 * EDGE_RADIUS * step) / scale
+    ctx.stroke()
+  }
+  land.forEach((biome, i) => {
+    if (!biome) ctx.clearRect(i % width, Math.floor(i / width), 1, 1)
+  })
+  ctx.globalAlpha = 1
+  ctx.globalCompositeOperation = 'source-in'
+  ctx.drawImage(grid, 0, 0)
+  edgeUrl.value = canvas.toDataURL()
+}
 
 function resolveTerrainColors(): Record<TerrainType, string> {
   const styles = getComputedStyle(document.documentElement)
@@ -158,6 +225,9 @@ function renderTerrain(): void {
   imageUrl.value = canvas.toDataURL()
 }
 
+watch(plateUrl, () => {
+  edgeUrl.value = ''
+})
 watch([() => store.worldSnapshot, plateUrl], renderTerrain, { immediate: true })
 
 /** World v2's rivers: fordable ribbons over the land, widening downstream. A plate paints its own. */
@@ -178,6 +248,7 @@ onBeforeUnmount(() => {
   <g class="atlas-terrain isolate" aria-hidden="true">
     <image
       v-if="plateUrl"
+      :key="plateUrl"
       :href="plateUrl"
       x="0"
       y="0"
@@ -185,6 +256,7 @@ onBeforeUnmount(() => {
       :height="MAP_UNITS"
       preserveAspectRatio="none"
       class="atlas-image atlas-plate"
+      @load="blendEdges"
       @error="plateFailed = true"
     />
     <image
@@ -196,6 +268,13 @@ onBeforeUnmount(() => {
       :height="MAP_UNITS"
       preserveAspectRatio="none"
       class="atlas-image"
+    />
+    <image
+      v-if="plateUrl && edgeUrl"
+      :href="edgeUrl"
+      :width="MAP_UNITS"
+      :height="MAP_UNITS"
+      class="atlas-edges"
     />
     <image
       v-if="patches"

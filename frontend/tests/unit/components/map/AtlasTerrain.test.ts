@@ -19,6 +19,12 @@ describe('AtlasTerrain', () => {
       imageSmoothingEnabled: false,
       imageSmoothingQuality: 'low',
       fillRect: vi.fn(),
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      clearRect: vi.fn(),
       drawImage: vi.fn(),
       getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => ({
         data: new Uint8ClampedArray(w * h * 4),
@@ -127,6 +133,39 @@ describe('AtlasTerrain', () => {
       const first = render('b0b0d325')
       expect(render('b0b0d325')).toEqual(first)
       expect(render('0f913fe3')).not.toEqual(first)
+    })
+
+    it('feathers only shared land edges with stable, recipe-specific jitter', async () => {
+      async function trace(recipe: string) {
+        const store = useMapStore()
+        store.worldSnapshot = {
+          ...liveSnapshot(),
+          recipe_fingerprint: recipe,
+          width: 3,
+          height: 2,
+          terrain: ['forest', 'forest', 'water', 'hills', 'ruins', 'mountains'],
+        }
+        const ctx = stubCanvas()
+        const wrapper = mount(AtlasTerrain)
+        const plate = wrapper.get('.atlas-plate')
+        await plate.trigger('load')
+        expect(wrapper.find('.atlas-edges').exists()).toBe(true)
+        expect(ctx.drawImage).toHaveBeenCalledWith(plate.element, 0, 0, 3, 2)
+        expect(ctx.moveTo).toHaveBeenCalledTimes(3)
+        expect(ctx.clearRect).toHaveBeenCalledWith(2, 0, 1, 1)
+        expect(ctx.clearRect).toHaveBeenCalledWith(2, 1, 1, 1)
+        store.worldSnapshot = {
+          ...liveSnapshot(),
+          snapshot_checksum: '8b81cf90a8ecf89c24b65e069a08ae90',
+        }
+        await flushPromises()
+        expect(wrapper.find('.atlas-edges').exists()).toBe(false)
+        wrapper.unmount()
+        return ctx.lineTo.mock.calls
+      }
+      const first = await trace('b0b0d325')
+      expect(await trace('b0b0d325')).toEqual(first)
+      expect(await trace('0f913fe3')).not.toEqual(first)
     })
 
     it('leaves the rivers to the plate, which paints its own', async () => {

@@ -100,7 +100,7 @@ const patches = computed(() => {
   return canvas.toDataURL()
 })
 
-const EDGE_RADIUS = 0.65 // terrain cells on either side of a boundary
+const EDGE_RADIUS = 0.32 // terrain cells on either side of a boundary
 const EDGE_BIOMES = new Set(['wasteland', 'forest', 'hills', 'ruins'])
 const edgeUrl = ref('')
 

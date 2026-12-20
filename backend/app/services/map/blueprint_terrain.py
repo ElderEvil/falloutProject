@@ -1461,6 +1461,15 @@ class _RoutePath:
     corridors: tuple[str, ...] = ()
 
 
+@dataclass
+class _RoadIntent:
+    from_id: str
+    to_id: str
+    road_class: str
+    corridors: set[str] = field(default_factory=set)
+    required: list[tuple[str, str, str]] = field(default_factory=list)
+
+
 def _best_road_class(left: str, right: str) -> str:
     return left if ROAD_CLASS_PRIORITY.get(left, 0) >= ROAD_CLASS_PRIORITY.get(right, 0) else right
 
@@ -1598,7 +1607,7 @@ def _plan_road_network(
         *,
         road_class: str = "regional",
         kind: str = "road",
-        corridor_id: str | None = None,
+        corridor_ids: tuple[str, ...] = (),
     ) -> _RoutePath | None:
         start = by_id.get(start_id)
         end = by_id.get(end_id)
@@ -1620,33 +1629,26 @@ def _plan_road_network(
             water_factor=params["water_factor"],
             corridor_factor=params["corridor_factor"],
             avoid_mask=avoid_home if use_avoid else None,
+            allow_tunnels=road_class != "trail",
         )
         if cells is None:
             return None
-        corridors = (corridor_id,) if corridor_id else ()
-        return _RoutePath(start_id, end_id, tuple(cells), kind, road_class, corridors)
+        return _RoutePath(start_id, end_id, tuple(cells), kind, road_class, corridor_ids)
 
     def add(
         path: _RoutePath,
         *,
-        corridor_id: str | None = None,
         road_class: str | None = None,
+        corridor_ids: tuple[str, ...] = (),
     ) -> tuple[_RoutePath, bool]:
         pair = _unordered_pair(path.from_id, path.to_id)
         index = planned_index.get(pair)
         if index is not None:
             existing = planned[index]
             merged_class = _best_road_class(existing.road_class, road_class or path.road_class)
-            corridors = set(existing.corridors) | set(path.corridors)
-            if corridor_id:
-                corridors.add(corridor_id)
+            corridors = set(existing.corridors) | set(path.corridors) | set(corridor_ids)
             merged_corridors = tuple(sorted(corridors))
-            explicit_class = road_class or path.road_class
-            if (
-                merged_class != existing.road_class
-                or merged_corridors != existing.corridors
-                or explicit_class != existing.road_class
-            ):
+            if merged_class != existing.road_class or merged_corridors != existing.corridors:
                 updated = _RoutePath(
                     existing.from_id,
                     existing.to_id,
@@ -1659,30 +1661,78 @@ def _plan_road_network(
                 _mark_road_corridor(corridor, updated.cells)
                 return updated, False
             return existing, False
-        planned.append(path)
+        merged_corridors = tuple(sorted(set(path.corridors) | set(corridor_ids)))
+        new_path = (
+            path
+            if merged_corridors == path.corridors
+            else _RoutePath(
+                path.from_id,
+                path.to_id,
+                path.cells,
+                path.kind,
+                path.road_class,
+                merged_corridors,
+            )
+        )
+        planned.append(new_path)
         planned_index[pair] = len(planned) - 1
-        _mark_road_corridor(corridor, path.cells)
-        return path, True
+        _mark_road_corridor(corridor, new_path.cells)
+        return new_path, True
+
+    # Resolve all fixed road intents (authored + named corridors) before A* so a
+    # duplicate endpoint pair is planned once with the strongest class/corridor set.
+    intents: dict[tuple[str, str], _RoadIntent] = {}
+
+    def queue_intent(
+        start_id: str,
+        end_id: str,
+        road_class: str,
+        corridor_id: str | None = None,
+        required: tuple[str, str, str] | None = None,
+    ) -> None:
+        pair = _unordered_pair(start_id, end_id)
+        intent = intents.get(pair)
+        if intent is None:
+            intent = _RoadIntent(start_id, end_id, road_class)
+            intents[pair] = intent
+        elif ROAD_CLASS_PRIORITY.get(road_class, 0) > ROAD_CLASS_PRIORITY.get(intent.road_class, 0):
+            intent.from_id = start_id
+            intent.to_id = end_id
+            intent.road_class = road_class
+        if corridor_id:
+            intent.corridors.add(corridor_id)
+        if required is not None:
+            intent.required.append(required)
 
     for start_id, end_id in blueprint.road_links:
         legacy_class = _legacy_road_class(by_id, start_id, end_id)
-        path = plan(start_id, end_id, road_class=legacy_class)
-        if path is not None:
-            add(path)
-    authored_count = len(blueprint.road_links)
-
+        queue_intent(start_id, end_id, legacy_class)
     for spec in blueprint.road_corridors:
         for start_id, end_id in itertools.pairwise(spec.via):
-            path = plan(
+            queue_intent(
                 start_id,
                 end_id,
-                road_class=spec.road_class,
+                spec.road_class,
                 corridor_id=spec.id,
+                required=(spec.id, start_id, end_id) if spec.required else None,
             )
-            if path is None:
-                continue
-            add(path, corridor_id=spec.id, road_class=spec.road_class)
-            corridor_pair_set.add(_unordered_pair(start_id, end_id))
+
+    for pair, intent in intents.items():
+        path = plan(
+            intent.from_id,
+            intent.to_id,
+            road_class=intent.road_class,
+            corridor_ids=tuple(sorted(intent.corridors)),
+        )
+        if path is None:
+            if intent.required:
+                corridor_id, start_id, end_id = intent.required[0]
+                raise ValueError(f"Required corridor {corridor_id} could not route {start_id} -> {end_id}")
+            continue
+        add(path, road_class=intent.road_class, corridor_ids=tuple(sorted(intent.corridors)))
+        if intent.corridors:
+            corridor_pair_set.add(pair)
+    authored_count = len(blueprint.road_links)
 
     major_towns = [
         place for place in places if _place_role(place.blueprint) == "major-town" and _is_inhabited(place.blueprint)
@@ -1780,7 +1830,7 @@ def _plan_road_network(
     }
     connector_count = 0
     for role in ("minor-settlement", "industry", "signal", "vault"):
-        connector_class = "regional" if role in ("minor-settlement", "industry") else "local"
+        connector_class = "regional" if role == "industry" else "local"
         params = ROAD_CLASS_ROUTING[connector_class]
         for place in generated_initial:
             if _place_role(place.blueprint) != role or not _is_inhabited(place.blueprint):
@@ -1809,8 +1859,14 @@ def _plan_road_network(
                     other.blueprint.id,
                 )
             )
-            options: list[tuple[float, float, str, _RoutePath]] = []
+            options: list[tuple[float, float, str, _RoutePath, str]] = []
             for hub in hubs[:2]:
+                hub_role = _place_role(hub.blueprint)
+                if role == "minor-settlement" and hub_role == "minor-settlement":
+                    connector_class = "local"
+                else:
+                    connector_class = "regional" if role in ("minor-settlement", "industry") else "local"
+                params = ROAD_CLASS_ROUTING[connector_class]
                 path = plan(
                     place.blueprint.id,
                     hub.blueprint.id,
@@ -1832,15 +1888,119 @@ def _plan_road_network(
                         ),
                         hub.blueprint.id,
                         path,
+                        connector_class,
                     )
                 )
             if not options:
                 continue
             options.sort(key=operator.itemgetter(0, 1, 2))
             chosen = options[0][3]
-            add(chosen, road_class=connector_class)
+            add(chosen, road_class=options[0][4])
             connected.add(place.blueprint.id)
             connector_count += 1
+
+    secondary_count = 0
+    settlement_roles = ("major-town", "minor-settlement", "industry", "signal")
+    settlement_places = [
+        place for place in places if _place_role(place.blueprint) in settlement_roles and _is_inhabited(place.blueprint)
+    ]
+
+    def split_graph_distances() -> dict[str, dict[str, float]]:
+        temp_routes, _temp_junctions = _road_graph_segments(planned, places, crossing_mask, tunnel_mask, width, height)
+        adjacency: dict[str, list[tuple[str, float]]] = {}
+        for route in temp_routes:
+            if route.kind != "road":
+                continue
+            adjacency.setdefault(route.from_id, []).append((route.to_id, route.length))
+            adjacency.setdefault(route.to_id, []).append((route.from_id, route.length))
+        all_distances: dict[str, dict[str, float]] = {}
+        for source in settlement_places:
+            start_id = source.blueprint.id
+            distances: dict[str, float] = {start_id: 0.0}
+            heap: list[tuple[float, str]] = [(0.0, start_id)]
+            while heap:
+                distance, node = heapq.heappop(heap)
+                if distance > distances.get(node, math.inf):
+                    continue
+                for neighbor, weight in adjacency.get(node, ()):
+                    candidate = distance + weight
+                    if candidate < distances.get(neighbor, math.inf):
+                        distances[neighbor] = candidate
+                        heapq.heappush(heap, (candidate, neighbor))
+            all_distances[start_id] = distances
+        return all_distances
+
+    secondary_candidates: list[dict[str, Any]] = []
+    seen_secondary_pairs: set[tuple[str, str]] = set()
+    for source in settlement_places:
+        nearby = [
+            other
+            for other in settlement_places
+            if other.blueprint.id != source.blueprint.id
+            and math.hypot(other.x - source.x, other.y - source.y) <= 15.0
+            and _unordered_pair(source.blueprint.id, other.blueprint.id) not in planned_index
+            and _unordered_pair(source.blueprint.id, other.blueprint.id) not in seen_secondary_pairs
+        ]
+        nearby.sort(
+            key=lambda other: (
+                math.hypot(other.x - source.x, other.y - source.y),
+                other.blueprint.id,
+            )
+        )
+        for target in nearby[:3]:
+            pair = _unordered_pair(source.blueprint.id, target.blueprint.id)
+            if pair in planned_index or pair in seen_secondary_pairs:
+                continue
+            seen_secondary_pairs.add(pair)
+            straight = math.hypot(target.x - source.x, target.y - source.y)
+            if straight < 2.0:
+                continue
+            roles = {_place_role(source.blueprint), _place_role(target.blueprint)}
+            road_class = "regional" if roles & {"major-town", "industry"} else "local"
+            secondary_candidates.append(
+                {
+                    "from_id": source.blueprint.id,
+                    "to_id": target.blueprint.id,
+                    "straight": straight,
+                    "road_class": road_class,
+                }
+            )
+    rejected_secondary: set[tuple[str, str]] = set()
+    while secondary_count < 5:
+        distances = split_graph_distances()
+        ranked: list[tuple[float, str, str, dict[str, Any]]] = []
+        for candidate in secondary_candidates:
+            pair = _unordered_pair(candidate["from_id"], candidate["to_id"])
+            if pair in planned_index or pair in rejected_secondary:
+                continue
+            existing = distances.get(candidate["from_id"], {}).get(candidate["to_id"])
+            if existing is None or candidate["straight"] <= 0:
+                continue
+            ratio = existing / candidate["straight"]
+            if ratio < 1.4:
+                continue
+            ranked.append((-ratio, pair[0], pair[1], candidate))
+        if not ranked:
+            break
+        ranked.sort(key=operator.itemgetter(0, 1, 2))
+        candidate = ranked[0][3]
+        pair = _unordered_pair(candidate["from_id"], candidate["to_id"])
+        existing = distances[candidate["from_id"]][candidate["to_id"]]
+        path = plan(
+            candidate["from_id"],
+            candidate["to_id"],
+            road_class=candidate["road_class"],
+        )
+        if path is None:
+            rejected_secondary.add(pair)
+            continue
+        new_length = _cell_path_length(path.cells, width, height)
+        overlap = sum(1 for cell in path.cells if corridor[cell]) / max(1, len(path.cells))
+        if new_length > existing * 0.75 or overlap > 0.85:
+            rejected_secondary.add(pair)
+            continue
+        add(path, road_class=candidate["road_class"])
+        secondary_count += 1
 
     trail_count = 0
     connected_places = [place for place in places if place.blueprint.id in connected and _is_inhabited(place.blueprint)]
@@ -1879,6 +2039,7 @@ def _plan_road_network(
         "backbone_links": len(highway_paths),
         "loop_links": len(loop_paths),
         "connector_links": connector_count,
+        "secondary_connector_count": secondary_count,
         "trail_links": trail_count,
         "major_towns": major_ids,
         "loop_pairs": loop_pairs,
@@ -2027,6 +2188,284 @@ def _road_graph_segments(
     return routes, junctions
 
 
+def _cleanup_junction_clusters(
+    routes: list[RouteLine],
+    junctions: list[tuple[str, Point]],
+    crossing_mask: bytearray | list[bool],
+    tunnel_mask: bytearray,
+    width: int,
+    height: int,
+) -> tuple[list[RouteLine], list[tuple[str, Point]]]:
+    """Conservatively merge nearby ordinary junctions joined by tiny edges."""
+    junction_points = dict(junctions)
+    node_classes: dict[str, set[str]] = {}
+    protected: set[str] = set()
+    for route in routes:
+        if route.kind != "road":
+            continue
+        node_classes.setdefault(route.from_id, set()).add(route.road_class)
+        node_classes.setdefault(route.to_id, set()).add(route.road_class)
+        if route.bridges or route.tunnels:
+            protected.add(route.from_id)
+            protected.add(route.to_id)
+
+    parent: dict[str, str] = {}
+
+    def find(node: str) -> str:
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    def union(left: str, right: str) -> None:
+        root_left = find(left)
+        root_right = find(right)
+        if root_left != root_right:
+            parent[root_right] = root_left
+
+    for route in routes:
+        if route.kind != "road" or route.length >= 0.75 or route.bridges or route.tunnels:
+            continue
+        if not (route.from_id.startswith("junction-") and route.to_id.startswith("junction-")):
+            continue
+        if route.from_id in protected or route.to_id in protected:
+            continue
+        if node_classes.get(route.from_id) != {route.road_class}:
+            continue
+        if node_classes.get(route.to_id) != {route.road_class}:
+            continue
+        union(route.from_id, route.to_id)
+
+    clusters: dict[str, list[str]] = {}
+    for node in list(parent):
+        clusters.setdefault(find(node), []).append(node)
+    replacement: dict[str, str] = {}
+    cleaned_points = dict(junction_points)
+    for members in clusters.values():
+        if len(members) < 2:
+            continue
+        ordered_members = sorted(members)
+        representative = ordered_members[0]
+        coords = [junction_points[member] for member in ordered_members if member in junction_points]
+        if coords:
+            cleaned_points[representative] = (
+                round(sum(point[0] for point in coords) / len(coords), 3),
+                round(sum(point[1] for point in coords) / len(coords), 3),
+            )
+        for member in ordered_members:
+            replacement[member] = representative
+
+    def mapped(node: str) -> str:
+        return replacement.get(node, node)
+
+    cleaned: list[RouteLine] = []
+    for route in routes:
+        from_id = mapped(route.from_id)
+        to_id = mapped(route.to_id)
+        if from_id == to_id:
+            continue
+        points = list(route.points)
+        changed = False
+        if from_id != route.from_id:
+            points[0] = cleaned_points[from_id]
+            changed = True
+        if to_id != route.to_id:
+            points[-1] = cleaned_points[to_id]
+            changed = True
+        point_tuple = tuple(points)
+        if changed:
+            length = _path_length(point_tuple)
+            bridges = _trace_route_spans(points, crossing_mask, width, height)
+            tunnels = _merge_close_spans(_trace_route_spans(points, tunnel_mask, width, height), max_gap=1.5)
+        else:
+            length = route.length
+            bridges = route.bridges
+            tunnels = route.tunnels
+        cleaned.append(
+            RouteLine(
+                route.id,
+                route.kind,
+                from_id,
+                to_id,
+                point_tuple,
+                length,
+                bridges,
+                tunnels,
+                road_class=route.road_class,
+                corridors=route.corridors,
+            )
+        )
+
+    dedup: dict[tuple[str, str], RouteLine] = {}
+    for route in cleaned:
+        pair = _unordered_pair(route.from_id, route.to_id)
+        existing = dedup.get(pair)
+        if existing is None:
+            dedup[pair] = route
+            continue
+        new_rank = (
+            ROAD_CLASS_PRIORITY.get(route.road_class, 0),
+            -route.length,
+        )
+        old_rank = (
+            ROAD_CLASS_PRIORITY.get(existing.road_class, 0),
+            -existing.length,
+        )
+        base = route if new_rank > old_rank else existing
+        merged_class = _best_road_class(existing.road_class, route.road_class)
+        merged_corridors = tuple(sorted(set(existing.corridors) | set(route.corridors)))
+        merged_kind = "road" if "road" in (existing.kind, route.kind) else route.kind
+        dedup[pair] = RouteLine(
+            base.id,
+            merged_kind,
+            base.from_id,
+            base.to_id,
+            base.points,
+            base.length,
+            base.bridges,
+            base.tunnels,
+            road_class=merged_class,
+            corridors=merged_corridors,
+        )
+
+    ordered = sorted(
+        dedup.values(),
+        key=lambda route: (route.from_id, route.to_id, route.kind),
+    )
+    result: list[RouteLine] = []
+    used_ids: set[str] = set()
+    for route in ordered:
+        prefix = "trail" if route.kind == "trail" else "road"
+        route_id = f"{prefix}-{route.from_id}-{route.to_id}"
+        suffix = 2
+        while route_id in used_ids:
+            route_id = f"{prefix}-{route.from_id}-{route.to_id}-{suffix}"
+            suffix += 1
+        used_ids.add(route_id)
+        result.append(
+            RouteLine(
+                route_id,
+                route.kind,
+                route.from_id,
+                route.to_id,
+                route.points,
+                route.length,
+                route.bridges,
+                route.tunnels,
+                road_class=route.road_class,
+                corridors=route.corridors,
+            )
+        )
+    used_junctions = {node for route in result for node in (route.from_id, route.to_id) if node.startswith("junction-")}
+    cleaned_junctions = sorted(
+        (
+            node,
+            cleaned_points.get(node, junction_points.get(node, (0.0, 0.0))),
+        )
+        for node in used_junctions
+    )
+    return result, cleaned_junctions
+
+
+def _network_physical_stats(
+    blueprint: TerrainBlueprint,
+    places: list[GeneratedPlace],
+    routes: list[RouteLine],
+) -> dict[str, Any]:
+    road_routes = [route for route in routes if route.kind == "road"]
+    road_length_by_class = {
+        road_class: round(
+            sum(route.length for route in routes if route.road_class == road_class),
+            2,
+        )
+        for road_class in ROAD_CLASSES
+    }
+    short_segments = [route for route in road_routes if route.length < 1.0]
+    short_junction_edges = [
+        route
+        for route in short_segments
+        if route.from_id.startswith("junction-") and route.to_id.startswith("junction-")
+    ]
+
+    def adjacency_from(route_list: list[RouteLine]) -> dict[str, list[tuple[str, float]]]:
+        adjacency: dict[str, list[tuple[str, float]]] = {}
+        for route in route_list:
+            adjacency.setdefault(route.from_id, []).append((route.to_id, route.length))
+            adjacency.setdefault(route.to_id, []).append((route.from_id, route.length))
+        return adjacency
+
+    def dijkstra(
+        adjacency: dict[str, list[tuple[str, float]]],
+        start_id: str,
+    ) -> dict[str, float]:
+        distances: dict[str, float] = {start_id: 0.0}
+        heap: list[tuple[float, str]] = [(0.0, start_id)]
+        while heap:
+            distance, node = heapq.heappop(heap)
+            if distance > distances.get(node, math.inf):
+                continue
+            for neighbor, weight in adjacency.get(node, ()):
+                candidate = distance + weight
+                if candidate < distances.get(neighbor, math.inf):
+                    distances[neighbor] = candidate
+                    heapq.heappush(heap, (candidate, neighbor))
+        return distances
+
+    road_adjacency = adjacency_from(road_routes)
+    required_corridors_connected = True
+    corridor_distances: dict[str, float] = {}
+    for spec in blueprint.road_corridors:
+        corridor_routes = [route for route in road_routes if spec.id in route.corridors]
+        corridor_adjacency = adjacency_from(corridor_routes)
+        nodes = spec.via
+        connected = True
+        if nodes:
+            seen = {nodes[0]}
+            stack = [nodes[0]]
+            while stack:
+                node = stack.pop()
+                for neighbor, _weight in corridor_adjacency.get(node, ()):
+                    if neighbor not in seen:
+                        seen.add(neighbor)
+                        stack.append(neighbor)
+            connected = all(node in seen for node in nodes)
+        if spec.required and not connected:
+            required_corridors_connected = False
+        if len(nodes) >= 2 and connected:
+            corridor_dist = dijkstra(corridor_adjacency, nodes[0]).get(nodes[-1])
+            corridor_distances[spec.id] = round(corridor_dist, 2) if corridor_dist is not None else 9999.0
+        else:
+            corridor_distances[spec.id] = 9999.0 if spec.required else 0.0
+
+    settlement_places = [
+        place for place in places if _place_role(place.blueprint) in ("major-town", "minor-settlement")
+    ]
+    maximum_detour = 0.0
+    for source in settlement_places:
+        distances = dijkstra(road_adjacency, source.blueprint.id)
+        for target in settlement_places:
+            if target.blueprint.id <= source.blueprint.id:
+                continue
+            straight = math.hypot(target.x - source.x, target.y - source.y)
+            if straight < 5.0:
+                continue
+            road_distance = distances.get(target.blueprint.id)
+            if road_distance is None:
+                continue
+            maximum_detour = max(maximum_detour, road_distance / straight)
+
+    return {
+        "road_length_by_class": road_length_by_class,
+        "unique_road_length": round(sum(route.length for route in road_routes), 2),
+        "short_segment_count": len(short_segments),
+        "short_junction_edge_count": len(short_junction_edges),
+        "required_corridors_connected": required_corridors_connected,
+        "corridor_distances": corridor_distances,
+        "maximum_settlement_detour": round(maximum_detour, 2),
+    }
+
+
 def _validate_population(
     blueprint: TerrainBlueprint,
     places: list[GeneratedPlace],
@@ -2127,7 +2566,7 @@ def _validate_population(
     tidewater_to_bazaar = eastern_distances.get("bazaar")
     without_home_adjacency: dict[str, set[str]] = {}
     for route in routes:
-        if route.kind not in ("road", "trail"):
+        if route.kind != "road":
             continue
         if route.from_id == "home" or route.to_id == "home":
             continue
@@ -2319,6 +2758,9 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         tunnel_mask,
     )
     road_routes, junctions = _road_graph_segments(planned_paths, places, crossing_mask, tunnel_mask, width, height)
+    road_routes, junctions = _cleanup_junction_clusters(
+        road_routes, junctions, crossing_mask, tunnel_mask, width, height
+    )
     network_stats["segments"] = len(road_routes)
     network_stats["junctions"] = len(junctions)
     rail_routes: list[RouteLine] = []
@@ -2361,6 +2803,7 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
     population_validation["relaxed_placements"] = relaxed_initial + relaxed_caches
     placement_checksum = _placement_checksum(places, road_routes, rail_routes)
     population_validation["placement_checksum"] = placement_checksum
+    network_stats.update(_network_physical_stats(blueprint, places, [*road_routes, *rail_routes]))
 
     # Region summaries by primary blueprint cell membership.
     summaries: dict[str, RegionSummary] = {}
@@ -2566,6 +3009,7 @@ def _astar(
     corridor_factor: float = 0.68,
     avoid_mask: bytearray | None = None,
     avoid_penalty: float = 4.0,
+    allow_tunnels: bool = True,
 ) -> list[int] | None:
     if cells_start == cells_end:
         return [cells_start]
@@ -2608,6 +3052,8 @@ def _astar(
                 continue
             j = ny * width + nx
             if closed[j]:
+                continue
+            if not allow_tunnels and tunnel_mask[j]:
                 continue
             step = 1.41421356237 if dx != 0 and dy != 0 else 1.0
             dh = abs(elevation[j] - elevation[i])

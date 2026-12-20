@@ -61,7 +61,7 @@ Files:
 - `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven authored places
   (with roles), per-region role quotas/name pools and road/rail links for the prototype world.
 - `scripts/export_terrain_prototype.py` — exports the generated fixture to
-  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~637 KiB for 384×384, including base64
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~639 KiB for 384×384, including base64
   elevation/water/biome layers, rivers, route segments/junctions/classes/corridors, bridge/tunnel
   spans, placement and network validation and metadata).
 - `scripts/validate_terrain_prototype.py` — multi-seed validation runner: checks quotas,
@@ -78,13 +78,15 @@ Files:
 
 - 6 regions / 48 places: 11 authored anchors plus 37 generated destinations (6 vaults, 3 major
   towns, 9 minor settlements, 5 industrial sites, 4 signals, 13 ruins, 8 caches), all on dry ground;
-  25 inhabited places all road-connected. Route network: 31 logical road links (9 authored legacy
-  roads, 6 corridor links from H-1/H-3 highways, 2 loops, 14 connectors) with class split
-  highway 7 / regional 13 / local 11, plus 2 vault trails; split into 63 rendered segments across
-  23 junctions, and 1 rail line; 70 rivers (1,623 points), 138,306 land cells / 9,150 water cells
-  (6.2% water), elevation range 0.196–0.835. Tidewater → Bazaar is 54.57 units; major towns
-  connect without Vault 42. Terrain checksum `a46b7db6a7bfd2e7d1db1191`, placement/route checksum
-  `2c1b9eeb8646772c1dfadeb5`.
+  25 inhabited places all road-connected. Route network: 35 logical road links (9 authored legacy
+  roads, 9 corridor links from H-1/H-3/R-5, 2 loops, 12 connectors, 3 secondary connectors) with
+  class split highway 7 / regional 14 / local 14, plus 2 vault trails; split into 67 rendered
+  segments across 24 junctions, and 1 rail line; unique non-trail road length 479.63 units with 4
+  short junction edges and 13 sub-unit segments. Required corridors are continuous; Tidewater →
+  Bazaar is 54.57 units, Clinic → Ashen 43.0, Divide settlements 7.6, southern Divide → Coyote
+  Wash 13.4; major towns connect without Vault 42. 70 rivers (1,623 points), 138,306 land cells /
+  9,150 water cells (6.2% water), elevation range 0.196–0.835. Terrain checksum
+  `a46b7db6a7bfd2e7d1db1191`, placement/route checksum `80768b723a12e618aab8d2cc`.
 - Biomes by region: Juniper Highlands = forest/alpine/grassland; Rust Valley = grassland/forest;
   Saltmarsh Coast = marsh; Ashen Flats = badlands/scrub/shore; The Divide = grassland/forest/marsh;
   The Stackyards = scrub/grassland/forest.
@@ -185,9 +187,21 @@ Files:
   corridor multiplier, and non-home routes pay an avoidance penalty around Vault 42. Shared graph
   segments take the highest class precedence and merge corridor IDs. Rendering uses class-specific
   widths/surfaces: highways are dark charcoal asphalt with a faded yellow centerline, regional
-  roads grey asphalt, local roads packed ochre dirt, trails narrow dashed tracks; the legend and
+  roads grey asphalt, local roads packed ochre dirt, trails narrow muted tracks; the legend and
   inspector show all four classes. Tests cover the eastern corridor distance, major-town
   connectivity with Vault 42 removed and shared-segment highway precedence.
+- M7a western/southern roads pass: added required regional corridor R-5 (Clinic → Ashen settlement
+  → Divide settlement 01 → Coyote Wash); fixed duplicate/fixed-intent resolution before A* and
+  made required corridor failures raise with corridor ID + waypoint pair. Added a bounded
+  secondary connector pass on the split graph (nearby settlement/industry/signal pairs, detour
+  ratio ≥1.4, ≥25% route improvement, ≤85% corridor overlap, max 5 accepted; 3 accepted on the
+  reference seed), target-aware local/regional connector classes, and trail tunnel avoidance.
+  Conservative junction cleanup merges nearby same-class junction-only edges (<0.75 units) while
+  protecting named places/class transitions/bridge and tunnel touches, dedupes and recomputes
+  spans/lengths. Network statistics now report road length by class, unique road length, short
+  segments/junction edges, required corridor connectivity/distances and maximum settlement detour
+  (1.98 reference). Validation enforces corridor-tagged continuity and uses road-only major-town
+  connectivity.
 
 ### Prototype controls shown
 
@@ -202,7 +216,8 @@ Files:
   network shape.
 - Layer toggles: Fog, Regions, Rivers, Roads, Rails, Details, Contours; camera Reset view / Top view.
 - Route legend distinguishes Highway, Regional, Local and Trail; the inspector reports road class
-  totals, corridor links, junctions and the Tidewater → Bazaar eastern corridor length.
+  totals, corridor links, junctions, unique road length, short junction links, secondary connector
+  count and the Tidewater → Bazaar eastern corridor length.
 - Details layer shows role-specific settlement/industry/vault/ruin kits plus dead trees, roadside
   wrecks and existing vegetation/rock scatter.
 - Site filters with counts; selecting a place draws its A\* road-network preview in gold and

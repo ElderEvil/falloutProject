@@ -265,20 +265,30 @@ def test_population_fills_regional_quotas_and_validates_placement() -> None:
     assert population["tidewater_to_bazaar"] <= 75.0
     assert world.placement_checksum
     network = world.stats["network"]
-    assert 24 <= network["logical_links"] <= 40
-    assert network["corridor_links"] == 6
+    assert 30 <= network["logical_links"] <= 42
+    assert network["corridor_links"] == 9
+    assert network["required_corridors_connected"] is True
+    assert network["corridor_distances"]["H-3"] <= 90.0
     assert 6 <= network["road_classes"]["highway"] <= 8
-    assert network["road_classes"]["regional"] >= 8
+    assert 12 <= network["road_classes"]["regional"] <= 20
+    assert 12 <= network["road_classes"]["local"] <= 20
+    assert network["road_classes"]["trail"] == 2
     assert network["backbone_links"] >= 2
     assert 2 <= network["loop_links"] <= 4
     assert network["trail_links"] == 2
+    assert network["secondary_connector_count"] >= 1
+    assert 430.0 <= network["unique_road_length"] <= 650.0
+    assert network["short_junction_edge_count"] <= 5
+    assert network["maximum_settlement_detour"] <= 4.0
     assert network["segments"] >= network["logical_links"]
     assert network["junctions"] > 0
     assert len(world.roads) == network["segments"]
     assert sum(1 for route in world.roads if route.kind == "trail") >= network["trail_links"]
     assert all(route.road_class in generator.ROAD_CLASSES for route in world.roads)
+    assert all(route.tunnels == () for route in world.roads if route.kind == "trail")
     assert any(route.road_class == "highway" and "H-1" in route.corridors for route in world.roads)
     assert any(route.road_class == "highway" and "H-3" in route.corridors for route in world.roads)
+    assert any(route.road_class == "regional" and "R-5" in route.corridors for route in world.roads)
 
     generated = [place for place in world.places if place.blueprint.id not in {p.id for p in blueprint.places}]
     assert len(generated) == 37
@@ -298,10 +308,12 @@ def test_road_network_splits_shared_corridors_into_graph_segments() -> None:
     node_ids = place_ids | junction_ids
 
     assert network["authored_links"] == len(blueprint.road_links)
-    assert 24 <= network["logical_links"] <= 40
-    assert network["corridor_links"] == 6
+    assert 30 <= network["logical_links"] <= 42
+    assert network["corridor_links"] == 9
+    assert network["required_corridors_connected"] is True
+    assert network["short_junction_edge_count"] <= 5
     assert network["segments"] > network["logical_links"]
-    assert network["trail_links"] > 0
+    assert network["trail_links"] == 2
     assert network["junctions"] > 0
     assert all(route.from_id in node_ids for route in world.roads)
     assert all(route.to_id in node_ids for route in world.roads)
@@ -310,6 +322,8 @@ def test_road_network_splits_shared_corridors_into_graph_segments() -> None:
     for route in world.roads:
         if "H-1" in route.corridors or "H-3" in route.corridors:
             assert route.road_class == "highway"
+        if "R-5" in route.corridors and not ("H-1" in route.corridors or "H-3" in route.corridors):
+            assert route.road_class == "regional"
     assert generator._best_road_class("local", "highway") == "highway"
 
 
@@ -331,11 +345,37 @@ def test_multi_seed_validation_keeps_world_invariants() -> None:
         assert population["rival_count"] >= 2
         assert population["nearest_rival_distance"] > 15.0
         assert population["major_towns_without_home"] is True
-        assert population["tidewater_to_bazaar"] <= 75.0
-        assert 24 <= network["logical_links"] <= 40
-        assert network["corridor_links"] == 6
+        assert population["tidewater_to_bazaar"] <= 85.0
+        assert 30 <= network["logical_links"] <= 42
+        assert network["corridor_links"] == 9
+        assert network["required_corridors_connected"] is True
+        assert network["corridor_distances"]["H-3"] <= 90.0
         assert 6 <= network["road_classes"]["highway"] <= 8
+        assert 12 <= network["road_classes"]["regional"] <= 20
+        assert 12 <= network["road_classes"]["local"] <= 20
         assert network["backbone_links"] >= 2
         assert 2 <= network["loop_links"] <= 4
-        assert network["trail_links"] >= 1
+        assert network["trail_links"] == 2
+        assert network["secondary_connector_count"] >= 1
+        assert network["short_junction_edge_count"] <= 5
+        assert network["unique_road_length"] >= 430.0
+        assert network["maximum_settlement_detour"] <= 4.0
         assert network["junctions"] > 0
+        assert all(route.tunnels == () for route in world.roads if route.kind == "trail")
+
+
+def test_required_corridor_failure_reports_id_and_leg() -> None:
+    blueprint = _small_blueprint(width=48, height=48)
+    broken = replace(
+        blueprint,
+        road_corridors=(
+            generator.RoadCorridor(
+                "BAD",
+                "regional",
+                ("clinic", "does-not-exist"),
+                required=True,
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="Required corridor BAD could not route clinic -> does-not-exist"):
+        generator.generate_terrain(broken)

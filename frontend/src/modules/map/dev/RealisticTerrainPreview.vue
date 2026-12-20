@@ -1076,6 +1076,14 @@ onBeforeUnmount(() => {
                 </dd>
               </div>
               <div>
+                <dt>Road length</dt>
+                <dd>
+                  {{ Math.round(terrainAtlas.network.uniqueRoadLength) }} units ·
+                  {{ terrainAtlas.network.shortJunctionEdgeCount }} short links ·
+                  {{ terrainAtlas.network.secondaryConnectorCount }} secondary
+                </dd>
+              </div>
+              <div>
                 <dt>Eastern corridor</dt>
                 <dd>
                   Tidewater → Bazaar
@@ -1819,7 +1827,7 @@ onBeforeUnmount(() => {
 
 .legend-line--trail {
   color: color-mix(in srgb, var(--color-caps) 38%, var(--color-terrain-road-paint));
-  border-top-style: dashed;
+  border-top-width: 1px;
 }
 
 .legend-line--rail {

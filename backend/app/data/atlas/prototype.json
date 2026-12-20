@@ -687,6 +687,17 @@
         "bazaar"
       ],
       "required": true
+    },
+    {
+      "id": "R-5",
+      "road_class": "regional",
+      "via": [
+        "clinic",
+        "ashen-minor-settlement-01",
+        "divide-minor-settlement-01",
+        "coyote-wash"
+      ],
+      "required": true
     }
   ]
 }

@@ -74,13 +74,23 @@ describe('blueprint terrain fixture', () => {
     const nodeIds = new Set([...placeIds, ...junctionIds])
     expect(terrainAtlas.network.segments).toBe(terrainAtlas.roads.length)
     expect(terrainAtlas.network.junctions).toBe(terrainAtlas.junctions.length)
-    expect(terrainAtlas.network.logicalLinks).toBeGreaterThanOrEqual(24)
-    expect(terrainAtlas.network.logicalLinks).toBeLessThanOrEqual(32)
-    expect(terrainAtlas.network.corridorLinks).toBe(6)
+    expect(terrainAtlas.network.logicalLinks).toBeGreaterThanOrEqual(35)
+    expect(terrainAtlas.network.logicalLinks).toBeLessThanOrEqual(39)
+    expect(terrainAtlas.network.corridorLinks).toBe(9)
+    expect(terrainAtlas.network.requiredCorridorsConnected).toBe(true)
+    expect(terrainAtlas.network.corridorDistances['H-3']).toBeLessThanOrEqual(65)
     expect(terrainAtlas.network.roadClasses.highway).toBeGreaterThanOrEqual(6)
     expect(terrainAtlas.network.roadClasses.highway).toBeLessThanOrEqual(8)
-    expect(terrainAtlas.network.roadClasses.regional).toBeGreaterThanOrEqual(8)
-    expect(terrainAtlas.network.roadClasses.local).toBeGreaterThanOrEqual(5)
+    expect(terrainAtlas.network.roadClasses.regional).toBeGreaterThanOrEqual(14)
+    expect(terrainAtlas.network.roadClasses.regional).toBeLessThanOrEqual(17)
+    expect(terrainAtlas.network.roadClasses.local).toBeGreaterThanOrEqual(14)
+    expect(terrainAtlas.network.roadClasses.local).toBeLessThanOrEqual(18)
+    expect(terrainAtlas.network.secondaryConnectorCount).toBeGreaterThanOrEqual(3)
+    expect(terrainAtlas.network.secondaryConnectorCount).toBeLessThanOrEqual(5)
+    expect(terrainAtlas.network.uniqueRoadLength).toBeGreaterThanOrEqual(465)
+    expect(terrainAtlas.network.uniqueRoadLength).toBeLessThanOrEqual(510)
+    expect(terrainAtlas.network.shortJunctionEdgeCount).toBeLessThanOrEqual(5)
+    expect(terrainAtlas.network.maximumSettlementDetour).toBeLessThanOrEqual(2.5)
     expect(terrainAtlas.network.backboneLinks).toBeGreaterThanOrEqual(2)
     expect(terrainAtlas.network.loopLinks).toBeGreaterThanOrEqual(2)
     expect(terrainAtlas.network.loopLinks).toBeLessThanOrEqual(4)
@@ -111,14 +121,27 @@ describe('blueprint terrain fixture', () => {
     for (const route of terrainAtlas.roads) {
       expect(['highway', 'regional', 'local', 'trail']).toContain(route.roadClass)
     }
-    for (const route of corridorRoutes) {
-      expect(route.roadClass).toBe('highway')
-    }
+    const highwayCorridorRoutes = corridorRoutes.filter((route) =>
+      route.corridorIds?.some((id) => id === 'H-1' || id === 'H-3')
+    )
+    expect(highwayCorridorRoutes.length).toBeGreaterThan(0)
+    expect(highwayCorridorRoutes.every((route) => route.roadClass === 'highway')).toBe(true)
+    const regionalCorridorRoutes = corridorRoutes.filter(
+      (route) =>
+        route.corridorIds?.includes('R-5') &&
+        !route.corridorIds.includes('H-1') &&
+        !route.corridorIds.includes('H-3')
+    )
+    expect(regionalCorridorRoutes.length).toBeGreaterThan(0)
+    expect(regionalCorridorRoutes.every((route) => route.roadClass === 'regional')).toBe(true)
+    const trailRoutes = terrainAtlas.roads.filter((route) => route.kind === 'trail')
+    expect(trailRoutes.length).toBeGreaterThan(0)
+    for (const route of trailRoutes) expect(route.tunnels).toHaveLength(0)
   })
 
   it('connects major towns without Vault 42 and keeps the eastern corridor short', () => {
     const routesWithoutHome = terrainAtlas.roads.filter(
-      (route) => route.from !== 'home' && route.to !== 'home'
+      (route) => route.kind === 'road' && route.from !== 'home' && route.to !== 'home'
     )
     const majors = terrainAtlas.places
       .filter((place) => place.role === 'major-town')
@@ -130,12 +153,23 @@ describe('blueprint terrain fixture', () => {
       }
     }
     expect(roadRouteBetween(terrainAtlas.roads, 'tidewater', 'bazaar')!.length).toBeLessThanOrEqual(
-      75
+      65
     )
     expect(terrainAtlas.population.majorTownsWithoutHome).toBe(true)
-    expect(terrainAtlas.population.tidewaterToBazaar).toBeLessThanOrEqual(75)
+    expect(terrainAtlas.population.tidewaterToBazaar).toBeLessThanOrEqual(65)
     expect(terrainAtlas.roads.some((route) => route.corridorIds?.includes('H-1'))).toBe(true)
     expect(terrainAtlas.roads.some((route) => route.corridorIds?.includes('H-3'))).toBe(true)
+    expect(terrainAtlas.roads.some((route) => route.corridorIds?.includes('R-5'))).toBe(true)
+  })
+
+  it('keeps the western and southern regional journeys within the M7a targets', () => {
+    const journey = (from: string, to: string) =>
+      roadRouteBetween(terrainAtlas.roads, from, to)?.length ?? Number.POSITIVE_INFINITY
+    expect(journey('clinic', 'ashen-minor-settlement-01')).toBeLessThanOrEqual(55)
+    expect(journey('divide-minor-settlement-01', 'coyote-wash')).toBeLessThanOrEqual(20)
+    expect(journey('divide-minor-settlement-01', 'divide-minor-settlement-02')).toBeLessThanOrEqual(
+      15
+    )
   })
 
   it('connects every inhabited place to home by road', () => {

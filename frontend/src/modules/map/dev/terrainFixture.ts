@@ -43,8 +43,16 @@ export interface TerrainNetwork {
   loopLinks: number
   connectorLinks: number
   corridorLinks: number
+  secondaryConnectorCount: number
   trailLinks: number
   roadClasses: Record<string, number>
+  roadLengthByClass: Record<string, number>
+  uniqueRoadLength: number
+  shortSegmentCount: number
+  shortJunctionEdgeCount: number
+  requiredCorridorsConnected: boolean
+  corridorDistances: Record<string, number>
+  maximumSettlementDetour: number
   majorTowns: string[]
   loopPairs: string[]
   segments: number

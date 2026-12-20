@@ -20,6 +20,7 @@ import {
   biomeCounts,
   partyPosition,
   placeById,
+  placeThreat,
   pointAlongPolyline,
   regionFocusId,
   revealedRoutes,
@@ -28,9 +29,11 @@ import {
   terrainAtlas,
   type FilterId,
   type FocusId,
+  type PlaceThreat,
   type RoutePlan,
   type ScenarioId,
   type TerrainPlace,
+  type TravelPlaytestScenario,
 } from './terrainFixture'
 
 const SCENARIO_IDS = TERRAIN_SCENARIOS.map((entry) => entry.id) as readonly ScenarioId[]
@@ -48,6 +51,8 @@ const showRoads = ref(true)
 const showRails = ref(true)
 const showDetails = ref(true)
 const showContours = ref(false)
+const activePlaytestId = ref<TravelPlaytestScenario['id'] | null>(null)
+const routeChoice = ref<'fastest' | 'safer'>('fastest')
 
 const LAYER_TOGGLES: readonly { id: keyof LayerVisibility; label: string }[] = [
   { id: 'fog', label: 'Fog' },
@@ -80,6 +85,7 @@ interface OverlayMarker {
   raidable?: boolean
   collectible?: boolean
   explorer?: boolean
+  waypoint?: boolean
 }
 
 interface ClusterMarker {
@@ -114,7 +120,19 @@ function placeTier(place: TerrainPlace): number {
 }
 
 const scenarioEntry = computed(() => scenarioById(scenario.value))
-const knownPlaceIds = computed(() => new Set(scenarioEntry.value.knownPlaceIds))
+const activePlaytest = computed(
+  () => TRAVEL_PLAYTEST_SCENARIOS.find((entry) => entry.id === activePlaytestId.value) ?? null
+)
+const knownPlaceIds = computed(() => {
+  const ids = new Set(scenarioEntry.value.knownPlaceIds)
+  const playtest = activePlaytest.value
+  if (playtest) {
+    ids.add(playtest.from)
+    ids.add(playtest.to)
+    if (playtest.waypoint) ids.add(playtest.waypoint)
+  }
+  return ids
+})
 const knownPlaces = computed(() =>
   terrainAtlas.places.filter((place) => knownPlaceIds.value.has(place.id))
 )
@@ -138,7 +156,7 @@ const visiblePlaces = computed(() =>
   )
 )
 
-const partyPos = computed(() => partyPosition(scenarioEntry.value.knownPlaceIds))
+const partyPos = computed(() => partyPosition([...knownPlaceIds.value]))
 const partyMarker = computed(() => {
   const position = partyPos.value
   if (!position) return null
@@ -155,6 +173,7 @@ const partyMarker = computed(() => {
 })
 
 const overlayMarkers = computed<OverlayMarker[]>(() => {
+  const waypointId = activePlaytest.value?.waypoint
   const markers: OverlayMarker[] = visiblePlaces.value.map((place) => ({
     id: place.id,
     name: place.name,
@@ -163,10 +182,11 @@ const overlayMarkers = computed<OverlayMarker[]>(() => {
     icon: place.icon,
     family: place.family,
     status: place.status,
-    tier: placeTier(place),
+    tier: place.id === waypointId ? 0 : placeTier(place),
     home: place.home,
     raidable: place.raidable,
     collectible: Boolean(place.collectible) || place.category === 'caches',
+    waypoint: place.id === waypointId,
   }))
   if (partyMarker.value) {
     markers.push({
@@ -228,21 +248,50 @@ const previewSaferPlan = computed(() => {
   return safer
 })
 
-const previewRoute = computed(() => previewPlan.value?.points ?? null)
-const activePlaytest = computed(
-  () => TRAVEL_PLAYTEST_SCENARIOS.find((entry) => entry.to === selectedPlace.value?.id) ?? null
+const activePreviewPlan = computed(() => {
+  if (routeChoice.value === 'safer' && previewSaferPlan.value) return previewSaferPlan.value
+  return previewPlan.value
+})
+
+const previewRoute = computed(() => activePreviewPlan.value?.points ?? null)
+const playtestWaypoint = computed(() => {
+  const waypointId = activePlaytest.value?.waypoint
+  return waypointId ? placeById(waypointId) : undefined
+})
+const playtestWaypointOffset = computed(() => {
+  const playtest = activePlaytest.value
+  const waypoint = playtestWaypoint.value
+  if (!playtest || !waypoint) return null
+  const destination = placeById(playtest.to)
+  if (!destination) return null
+  return Math.hypot(waypoint.x - destination.x, waypoint.y - destination.y)
+})
+const playtestReturnPlan = computed(() => {
+  const playtest = activePlaytest.value
+  const place = selectedPlace.value
+  if (!playtest || !place || place.id !== playtest.to) return null
+  return roadRouteBetween(terrainAtlas.roads, playtest.to, playtest.from)
+})
+const selectedPlaceThreat = computed<PlaceThreat | null>(() =>
+  selectedPlace.value ? placeThreat(selectedPlace.value) : null
 )
 
 const raidVisible = computed(
   () => knownPlaceIds.value.has('vault-12') && knownPlaceIds.value.has('home')
 )
 
+const revealedRoads = computed(() => revealedRoutes(terrainAtlas.roads, [...knownPlaceIds.value]))
+
 const corridorShields = computed(() => {
+  if (!showRoads.value) return []
+  const fogMasking = showFog.value && !scenarioEntry.value.clearAll
+  const visibleRouteIds = fogMasking ? new Set(revealedRoads.value.map((route) => route.id)) : null
   const groups = new Map<
     string,
     { length: number; roadClass: string; points: [number, number][] }
   >()
   for (const route of terrainAtlas.roads) {
+    if (visibleRouteIds && !visibleRouteIds.has(route.id)) continue
     for (const corridorId of route.corridorIds ?? []) {
       const existing = groups.get(corridorId)
       if (!existing || route.length > existing.length) {
@@ -289,10 +338,6 @@ const overlayItems = computed<OverlayAnchor[]>(() => {
   }
   return items
 })
-
-const revealedRoads = computed(() =>
-  revealedRoutes(terrainAtlas.roads, scenarioEntry.value.knownPlaceIds)
-)
 
 const regionRowData = computed(() =>
   terrainAtlas.regions.map((region) => {
@@ -375,7 +420,10 @@ function projectAnchor(id: string, x: number, y: number, visible: boolean): void
 
 function layoutOverlays(): void {
   const isProtected = (marker: OverlayMarker) =>
-    Boolean(marker.home) || Boolean(marker.explorer) || marker.id === focus.value
+    Boolean(marker.home) ||
+    Boolean(marker.explorer) ||
+    Boolean(marker.waypoint) ||
+    marker.id === focus.value
   const maxTier = zoomTier.value === 'overview' ? 1 : zoomTier.value === 'regional' ? 2 : 3
   const clusterRadius = zoomTier.value === 'overview' ? 38 : zoomTier.value === 'regional' ? 32 : 24
   const candidates: { marker: OverlayMarker; x: number; y: number }[] = []
@@ -455,6 +503,17 @@ function layoutOverlays(): void {
     ...visibleMarkers.values(),
     ...nextClusters.map((cluster) => ({ x: cluster.screenX, y: cluster.screenY })),
   ]
+  const selectedProjection = projectedAnchors.get(`marker-${focus.value}`)
+  const waypointId = activePlaytest.value?.waypoint
+  const waypointProjection = waypointId ? projectedAnchors.get(`marker-${waypointId}`) : undefined
+  const blocksRegion = (
+    projection: { x: number; y: number; visible: boolean } | undefined,
+    x: number,
+    y: number
+  ) =>
+    Boolean(
+      projection?.visible && Math.abs(projection.x - x) < 130 && Math.abs(projection.y - y) < 76
+    )
   for (const region of terrainAtlas.regions) {
     const key = `label-region-${region.id}`
     const element = overlayEls.get(key)
@@ -464,11 +523,16 @@ function layoutOverlays(): void {
       element.style.visibility = 'hidden'
       continue
     }
-    let finalVisible = true
-    for (const position of obstacles) {
-      if (Math.abs(position.x - projection.x) < 62 && Math.abs(position.y - projection.y) < 26) {
-        finalVisible = false
-        break
+    let finalVisible = !(
+      blocksRegion(selectedProjection, projection.x, projection.y) ||
+      blocksRegion(waypointProjection, projection.x, projection.y)
+    )
+    if (finalVisible) {
+      for (const position of obstacles) {
+        if (Math.abs(position.x - projection.x) < 62 && Math.abs(position.y - projection.y) < 26) {
+          finalVisible = false
+          break
+        }
       }
     }
     element.style.transform = `translate3d(${projection.x}px, ${projection.y}px, 0)`
@@ -529,7 +593,17 @@ function selectFilter(id: FilterId): void {
 }
 
 function selectPlace(id: string): void {
+  const playtest = activePlaytest.value
+  if (playtest && id !== playtest.from && id !== playtest.to && id !== playtest.waypoint) {
+    activePlaytestId.value = null
+  }
   focus.value = id
+}
+
+function launchPlaytest(playtest: TravelPlaytestScenario): void {
+  activePlaytestId.value = playtest.id
+  routeChoice.value = 'fastest'
+  focus.value = playtest.to
 }
 
 function selectRegion(regionId: string): void {
@@ -583,6 +657,10 @@ function dangerText(label: string): string {
   return `${label.charAt(0).toUpperCase()}${label.slice(1)} danger`
 }
 
+function threatText(threat: PlaceThreat): string {
+  return `${threat.label.charAt(0).toUpperCase()}${threat.label.slice(1)} · ${threat.note}`
+}
+
 function roadMix(plan: RoutePlan): string {
   return Object.entries(plan.roadClassLengths)
     .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
@@ -596,9 +674,15 @@ function biomeLabel(biome: string): string {
 }
 
 watch(scenario, () => {
+  activePlaytestId.value = null
+  routeChoice.value = 'fastest'
   ensureFocus()
   syncScene()
 })
+watch(focus, () => {
+  routeChoice.value = 'fastest'
+})
+watch(knownPlaceIds, syncScene)
 watch(overlayItems, syncOverlay)
 watch(zoomTier, (tier) => scene?.setZoomTier(tier))
 watch(previewRoute, (points) => scene?.setPreviewRoute(points))
@@ -798,6 +882,7 @@ onBeforeUnmount(() => {
                       'is-home': marker.home,
                       'is-raid': marker.raidable,
                       'is-explorer': marker.explorer,
+                      'is-waypoint': marker.waypoint,
                     },
                   ]"
                   :aria-label="`${marker.name}: ${marker.status}`"
@@ -906,6 +991,35 @@ onBeforeUnmount(() => {
               </div>
             </header>
             <p class="note-copy">{{ selectedPlace.description }}</p>
+            <div
+              v-if="previewSaferPlan"
+              class="route-choice"
+              role="group"
+              aria-label="Route alternative"
+            >
+              <Button
+                type="button"
+                size="xs"
+                :variant="routeChoice === 'fastest' ? 'default' : 'outline'"
+                class="filter-chip"
+                :class="{ 'is-active': routeChoice === 'fastest' }"
+                :aria-pressed="routeChoice === 'fastest'"
+                @click="routeChoice = 'fastest'"
+              >
+                Fastest
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                :variant="routeChoice === 'safer' ? 'default' : 'outline'"
+                class="filter-chip"
+                :class="{ 'is-active': routeChoice === 'safer' }"
+                :aria-pressed="routeChoice === 'safer'"
+                @click="routeChoice = 'safer'"
+              >
+                Safer
+              </Button>
+            </div>
             <dl class="note-facts">
               <div>
                 <dt>Region</dt>
@@ -932,7 +1046,7 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="!selectedPlace.home && previewPlan">
                 <dt>Route from Vault 42</dt>
-                <dd>
+                <dd :class="{ 'route-summary--active': routeChoice === 'fastest' }">
                   {{ formatDistance(previewPlan.length) }} ·
                   {{ formatHours(previewPlan.etaHours) }} ·
                   {{ dangerText(previewPlan.dangerLabel) }}
@@ -940,7 +1054,7 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="previewSaferPlan">
                 <dt>Safer alternative</dt>
-                <dd>
+                <dd :class="{ 'route-summary--active': routeChoice === 'safer' }">
                   {{ formatDistance(previewSaferPlan.length) }} ·
                   {{ formatHours(previewSaferPlan.etaHours) }} ·
                   {{ dangerText(previewSaferPlan.dangerLabel) }}
@@ -948,17 +1062,68 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="!selectedPlace.home && !previewPlan">
                 <dt>Route from Vault 42</dt>
-                <dd>Off-road approach</dd>
+                <dd>
+                  Off-road approach
+                  <template v-if="selectedPlace.id === activePlaytest?.waypoint">
+                    · {{ formatDistance(playtestWaypointOffset ?? 0) }} from
+                    {{ placeById(activePlaytest.to)?.name }}
+                  </template>
+                </dd>
               </div>
-              <div v-if="previewPlan && previewPlan.segments.length">
+              <div v-if="activePreviewPlan && activePreviewPlan.segments.length">
                 <dt>Road mix</dt>
-                <dd>{{ roadMix(previewPlan) }}</dd>
+                <dd>{{ roadMix(activePreviewPlan) }}</dd>
               </div>
-              <div v-if="previewPlan && (previewPlan.bridgeCount || previewPlan.tunnelCount)">
+              <div
+                v-if="
+                  activePreviewPlan &&
+                  (activePreviewPlan.bridgeCount || activePreviewPlan.tunnelCount)
+                "
+              >
                 <dt>Crossings</dt>
                 <dd>
-                  {{ previewPlan.bridgeCount }} bridges · {{ previewPlan.tunnelCount }} tunnels
+                  {{ activePreviewPlan.bridgeCount }} bridges ·
+                  {{ activePreviewPlan.tunnelCount }} tunnels
                 </dd>
+              </div>
+              <div
+                v-if="
+                  activePlaytest?.waypoint &&
+                  playtestWaypoint &&
+                  selectedPlace.id === activePlaytest.to
+                "
+              >
+                <dt>Waypoint</dt>
+                <dd>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    class="note-link"
+                    @click="selectPlace(playtestWaypoint.id)"
+                  >
+                    <Icon icon="mdi:map-marker" aria-hidden="true" />
+                    {{ playtestWaypoint.name }}
+                  </Button>
+                  · {{ formatDistance(playtestWaypointOffset ?? 0) }} off-road
+                </dd>
+              </div>
+              <div v-if="activePlaytest?.id === 'first-expedition' && playtestReturnPlan">
+                <dt>Return leg</dt>
+                <dd>
+                  {{ formatDistance(playtestReturnPlan.length) }} ·
+                  {{ formatHours(playtestReturnPlan.etaHours) }} back to Vault 42
+                </dd>
+              </div>
+              <div
+                v-if="
+                  selectedPlaceThreat &&
+                  selectedPlaceThreat.label !== 'friendly' &&
+                  selectedPlaceThreat.label !== 'home'
+                "
+              >
+                <dt>Destination threat</dt>
+                <dd>{{ threatText(selectedPlaceThreat) }}</dd>
               </div>
             </dl>
             <div v-if="selectedPlace.collectible" class="note-meter">
@@ -1113,7 +1278,7 @@ onBeforeUnmount(() => {
                 class="filter-chip"
                 :class="{ 'is-active': activePlaytest?.id === playtest.id }"
                 :aria-pressed="activePlaytest?.id === playtest.id"
-                @click="selectPlace(playtest.to)"
+                @click="launchPlaytest(playtest)"
               >
                 {{ playtest.label }}
               </Button>
@@ -1569,6 +1734,7 @@ onBeforeUnmount(() => {
   letter-spacing: 0.08em;
   line-height: 1;
   transform: translate(-50%, -50%);
+  white-space: nowrap;
 }
 
 .corridor-shield--highway {
@@ -1698,6 +1864,18 @@ onBeforeUnmount(() => {
   height: 33px;
   border-radius: 8px;
   background: var(--color-surface);
+}
+
+.terrain-pin.is-waypoint {
+  --pin-color: var(--color-caps);
+  border-width: 2px;
+}
+
+.terrain-pin.is-waypoint .terrain-pin__label {
+  top: calc(100% + 8px);
+  bottom: auto;
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 .terrain-pin.is-explorer::before {
@@ -2107,6 +2285,12 @@ onBeforeUnmount(() => {
   color: color-mix(in srgb, var(--color-theme-primary) 78%, transparent);
 }
 
+.route-choice {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+
 .note-facts {
   display: grid;
   gap: 8px;
@@ -2120,25 +2304,35 @@ onBeforeUnmount(() => {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
 }
 
 .note-facts dt {
+  flex: none;
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--color-theme-primary) 50%, transparent);
 }
 
+.note-facts dd.route-summary--active {
+  color: var(--color-theme-primary);
+  font-weight: 700;
+}
+
 .note-facts dd {
+  min-width: 0;
   margin: 0;
   font-size: 11px;
   color: var(--color-theme-primary);
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .note-link {
   height: auto;
   min-height: 0;
+  max-width: 100%;
   padding: 0;
   gap: 4px;
   border: 0;
@@ -2148,6 +2342,7 @@ onBeforeUnmount(() => {
   font-family: var(--font-family-mono);
   font-size: 11px;
   font-weight: 400;
+  white-space: normal;
 }
 
 .note-link:hover {

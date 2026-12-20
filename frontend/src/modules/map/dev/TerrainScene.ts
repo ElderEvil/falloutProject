@@ -1513,6 +1513,15 @@ float terrainFbm(vec2 p) {
       topIndices: number[]
       centerPositions: number[]
       centerIndices: number[]
+      bridgeCasingPositions: number[]
+      bridgeCasingIndices: number[]
+      bridgeDeckPositions: number[]
+      bridgeDeckIndices: number[]
+      bridgeRailPositions: number[]
+      bridgeRailIndices: number[]
+      pierTransforms: THREE.Matrix4[]
+      abutmentTransforms: THREE.Matrix4[]
+      portals: TunnelPortal[]
     }
     const buffersByClass = new Map<string, RoadBuffers>()
     const buffersFor = (roadClass: string): RoadBuffers => {
@@ -1525,20 +1534,20 @@ float terrainFbm(vec2 p) {
           topIndices: [],
           centerPositions: [],
           centerIndices: [],
+          bridgeCasingPositions: [],
+          bridgeCasingIndices: [],
+          bridgeDeckPositions: [],
+          bridgeDeckIndices: [],
+          bridgeRailPositions: [],
+          bridgeRailIndices: [],
+          pierTransforms: [],
+          abutmentTransforms: [],
+          portals: [],
         }
         buffersByClass.set(roadClass, buffers)
       }
       return buffers
     }
-    const bridgeCasingPositions: number[] = []
-    const bridgeCasingIndices: number[] = []
-    const bridgeDeckPositions: number[] = []
-    const bridgeDeckIndices: number[] = []
-    const bridgeRailPositions: number[] = []
-    const bridgeRailIndices: number[] = []
-    const pierTransforms: THREE.Matrix4[] = []
-    const abutmentTransforms: THREE.Matrix4[] = []
-    const portals: TunnelPortal[] = []
     const classGroups = new Map<string, THREE.Group>()
     const getClassGroup = (roadClass: string): THREE.Group => {
       let classGroup = classGroups.get(roadClass)
@@ -1559,7 +1568,7 @@ float terrainFbm(vec2 p) {
       const dense = densify(road.points, 0.28)
       for (const piece of this.routePieces(dense, road)) {
         if (piece.kind === 'tunnel') {
-          if (!trail) this.collectTunnelPortals(piece.points, portals)
+          if (!trail) this.collectTunnelPortals(piece.points, buffers.portals)
           continue
         }
         if (piece.kind === 'land') {
@@ -1610,8 +1619,8 @@ float terrainFbm(vec2 p) {
         const bridgeCasingWidth = style.casingWidth + 0.2
         const bridgeDeckWidth = style.casingWidth + 0.08
         appendRibbon(
-          bridgeCasingPositions,
-          bridgeCasingIndices,
+          buffers.bridgeCasingPositions,
+          buffers.bridgeCasingIndices,
           piece.points,
           bridgeCasingWidth,
           -0.07,
@@ -1621,8 +1630,8 @@ float terrainFbm(vec2 p) {
           heights
         )
         appendRibbon(
-          bridgeDeckPositions,
-          bridgeDeckIndices,
+          buffers.bridgeDeckPositions,
+          buffers.bridgeDeckIndices,
           piece.points,
           bridgeDeckWidth,
           0,
@@ -1658,8 +1667,8 @@ float terrainFbm(vec2 p) {
         const railOffset = style.casingWidth / 2 + 0.02
         for (const offset of [-railOffset, railOffset]) {
           appendRibbon(
-            bridgeRailPositions,
-            bridgeRailIndices,
+            buffers.bridgeRailPositions,
+            buffers.bridgeRailIndices,
             piece.points,
             0.11,
             0.16,
@@ -1669,37 +1678,84 @@ float terrainFbm(vec2 p) {
             heights
           )
         }
-        this.addPierTransforms(piece.points, heights, pierTransforms)
+        this.addPierTransforms(piece.points, heights, buffers.pierTransforms)
         this.addAbutmentTransforms(
           piece.points,
           heights,
-          abutmentTransforms,
+          buffers.abutmentTransforms,
           bridgeCasingWidth + 0.12,
           0.58
         )
       }
     }
-    this.addTunnelPortals(group, portals, 1.18)
     for (const roadClass of ['trail', 'local', 'regional', 'highway']) {
       const buffers = buffersByClass.get(roadClass)
       const style = ROAD_CLASS_STYLES[roadClass]
-      if (!buffers || !style || buffers.topPositions.length === 0) continue
+      if (!buffers || !style) continue
+      const hasLand = buffers.topPositions.length > 0
+      const hasBridge = buffers.bridgeDeckPositions.length > 0
+      if (!hasLand && !hasBridge && buffers.portals.length === 0) continue
       const classGroup = getClassGroup(roadClass)
-      classGroup.add(
-        meshFromRibbons(buffers.casingPositions, buffers.casingIndices, style.casingColor, 0.96)
-      )
-      classGroup.add(meshFromRibbons(buffers.topPositions, buffers.topIndices, style.topColor, 0.9))
-      if (buffers.centerPositions.length > 0 && style.centerColor !== undefined) {
-        const centerline = meshFromRibbons(
-          buffers.centerPositions,
-          buffers.centerIndices,
-          style.centerColor,
-          0.85,
-          0.66
+      if (hasLand) {
+        classGroup.add(
+          meshFromRibbons(buffers.casingPositions, buffers.casingIndices, style.casingColor, 0.96)
         )
-        centerline.renderOrder = 1
-        classGroup.add(centerline)
+        classGroup.add(
+          meshFromRibbons(buffers.topPositions, buffers.topIndices, style.topColor, 0.9)
+        )
+        if (buffers.centerPositions.length > 0 && style.centerColor !== undefined) {
+          const centerline = meshFromRibbons(
+            buffers.centerPositions,
+            buffers.centerIndices,
+            style.centerColor,
+            0.85,
+            0.66
+          )
+          centerline.renderOrder = 1
+          classGroup.add(centerline)
+        }
       }
+      if (hasBridge) {
+        classGroup.add(
+          meshFromRibbons(
+            buffers.bridgeCasingPositions,
+            buffers.bridgeCasingIndices,
+            0x5c5345,
+            0.95
+          )
+        )
+        classGroup.add(
+          meshFromRibbons(buffers.bridgeDeckPositions, buffers.bridgeDeckIndices, 0xb7a889, 0.9)
+        )
+        classGroup.add(
+          meshFromRibbons(buffers.bridgeRailPositions, buffers.bridgeRailIndices, 0x8d8271, 0.92)
+        )
+      }
+      if (buffers.pierTransforms.length > 0) {
+        const piers = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(0.28, 1, 0.36),
+          new THREE.MeshStandardMaterial({ color: 0x6c6457, roughness: 0.96 }),
+          buffers.pierTransforms.length
+        )
+        buffers.pierTransforms.forEach((matrix, index) => piers.setMatrixAt(index, matrix))
+        piers.instanceMatrix.needsUpdate = true
+        piers.castShadow = true
+        piers.receiveShadow = true
+        classGroup.add(piers)
+      }
+      if (buffers.abutmentTransforms.length > 0) {
+        const abutments = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(1, 1, 1),
+          new THREE.MeshStandardMaterial({ color: 0x7b7264, roughness: 0.96 }),
+          buffers.abutmentTransforms.length
+        )
+        buffers.abutmentTransforms.forEach((matrix, index) => abutments.setMatrixAt(index, matrix))
+        abutments.instanceMatrix.needsUpdate = true
+        abutments.castShadow = true
+        abutments.receiveShadow = true
+        classGroup.add(abutments)
+      }
+      this.addTunnelPortals(classGroup, buffers.portals, 1.18)
     }
     const junctionClasses = new Map<string, string>()
     for (const road of terrainAtlas.roads) {
@@ -1762,35 +1818,6 @@ float terrainFbm(vec2 p) {
     }
     for (const [roadClass, classGroup] of classGroups) {
       this.roadClassGroups.set(roadClass, classGroup)
-    }
-    if (bridgeDeckPositions.length > 0) {
-      group.add(meshFromRibbons(bridgeCasingPositions, bridgeCasingIndices, 0x5c5345, 0.95))
-      group.add(meshFromRibbons(bridgeDeckPositions, bridgeDeckIndices, 0xb7a889, 0.9))
-      group.add(meshFromRibbons(bridgeRailPositions, bridgeRailIndices, 0x8d8271, 0.92))
-    }
-    if (pierTransforms.length > 0) {
-      const piers = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.28, 1, 0.36),
-        new THREE.MeshStandardMaterial({ color: 0x6c6457, roughness: 0.96 }),
-        pierTransforms.length
-      )
-      pierTransforms.forEach((matrix, index) => piers.setMatrixAt(index, matrix))
-      piers.instanceMatrix.needsUpdate = true
-      piers.castShadow = true
-      piers.receiveShadow = true
-      group.add(piers)
-    }
-    if (abutmentTransforms.length > 0) {
-      const abutments = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshStandardMaterial({ color: 0x7b7264, roughness: 0.96 }),
-        abutmentTransforms.length
-      )
-      abutmentTransforms.forEach((matrix, index) => abutments.setMatrixAt(index, matrix))
-      abutments.instanceMatrix.needsUpdate = true
-      abutments.castShadow = true
-      abutments.receiveShadow = true
-      group.add(abutments)
     }
     return group
   }

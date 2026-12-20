@@ -212,14 +212,24 @@ Files:
   along highways, and checkpoint booths/barriers near major-town approaches.
 - M8 travel semantics pass: route planning now returns a full route plan with class-weighted
   travel cost (highway ×0.75, regional ×1.0, local ×1.25, trail ×1.65), ETA, distance, ordered
-  segments, road-class length mix, bridge/tunnel counts, danger score and label. Danger combines
-  class exposure with deterministic fixture-only hazard fields around Glasslight Crater,
-  industrial sites, rival vaults and badlands/marsh biomes; an optional danger weight produces a
-  safer alternative path when it reduces risk within 1.6× travel cost. Selected-place notes show
-  fastest route, safer alternative, road mix and crossings; the sidebar adds three playtest
-  presets (First expedition, Dangerous crossing, Rival territory). `revealedRoutes` now reveals
-  only edges that separate two distinct known places when unknown place nodes are blocked,
-  preventing junction-only fog leaks.
+  traversal-aware segments, road-class length mix, bridge/tunnel counts, cumulative hazard
+  exposure, travel-time-weighted average danger and danger label. Danger combines class exposure
+  with deterministic fixture-only hazard fields around Glasslight Crater, industrial sites, rival
+  vaults and badlands/marsh biomes; an optional danger weight minimizes travel cost plus cumulative
+  exposure, producing a safer alternative path when it reduces risk within 1.6× travel cost.
+  Selected-place notes show fastest route, safer alternative, road mix and crossings; the sidebar
+  adds three playtest presets (First expedition, Dangerous crossing, Rival territory).
+- M8.1 correctness pass: `revealedRoutes` now decomposes the eligible graph into biconnected
+  blocks and reveals a block only when at least two distinct access vertices reach known places
+  (unknown place nodes blocked), so junction-only loops never leak fog; reverse traversal metadata
+  reports swapped `from`/`to` endpoints and adjacent segments chain cleanly. Corridor shields gate
+  on the Roads layer and on fog reveal, and local/trail bridge decks, piers, abutments, rails and
+  tunnel portals live under their road-class groups so overview zoom hides them with their roads.
+  Route danger is consistently time-weighted average hazard rate with cumulative exposure kept
+  separate. Travel playtests establish a valid discovery state, protect and label the off-road
+  Survey Cache 08 waypoint (plus its offset and return leg), offer a Fastest/Safer route toggle
+  that swaps the preview geometry, road mix and crossings, and show destination threat separately
+  from road exposure. Selected marker labels outrank overlapping region labels.
 
 ### Prototype controls shown
 
@@ -234,10 +244,12 @@ Files:
 - Inspector validation also reports starting finds within 15 travel units and rival vaults
   (count + nearest distance) alongside quotas, connectivity, spacing, invalid placements and
   network shape.
-- Selected-place route summaries show distance, class-weighted ETA, danger rating, road mix,
-  bridge/tunnel crossings and a safer alternative when one exists. Travel playtest buttons switch
-  between First expedition (Vault 42 → Chalkwater + nearby cache), Dangerous crossing
-  (Vault 42 → Clinic) and Rival territory (Vault 42 → Vault 12).
+- Selected-place route summaries show distance, class-weighted ETA, travel-time-weighted danger,
+  road mix, bridge/tunnel crossings, destination threat and a safer alternative with a
+  Fastest/Safer toggle that updates the highlighted route. Travel playtest buttons establish the
+  required known set and switch between First expedition (Vault 42 → Chalkwater, off-road Survey
+  Cache 08 waypoint, return leg), Dangerous crossing (Vault 42 → Clinic) and Rival territory
+  (Vault 42 → Vault 12).
 - Layer toggles: Fog, Regions, Rivers, Roads, Rails, Details, Contours; camera Reset view / Top view.
 - Route legend distinguishes Highway, Regional, Local and Trail; the inspector reports road class
   totals, corridor links, junctions, unique road length, short junction links, secondary connector

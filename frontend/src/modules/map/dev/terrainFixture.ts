@@ -182,12 +182,42 @@ export interface RoutePlan {
   length: number
   travelCost: number
   etaHours: number
+  /** Cumulative hazard rate × travel cost across every segment. */
+  exposure: number
+  /** Travel-time-weighted average hazard rate across the whole journey. */
   danger: number
   dangerLabel: RouteDangerLabel
   segments: RoutePlanSegment[]
   roadClassLengths: Partial<Record<RoadClass, number>>
   bridgeCount: number
   tunnelCount: number
+}
+
+export type DestinationThreat = 'home' | 'friendly' | 'contested' | 'hostile'
+
+export interface PlaceThreat {
+  label: DestinationThreat
+  note: string
+}
+
+/** Road danger stays separate from destination difficulty so a safe approach never implies an easy raid. */
+export function placeThreat(place: TerrainPlace): PlaceThreat {
+  if (place.home) {
+    return { label: 'home', note: 'Vault 42 home; no hostile holdout.' }
+  }
+  if (place.raidable) {
+    return {
+      label: 'hostile',
+      note: 'road danger is separate from raid defense.',
+    }
+  }
+  if (place.status.toLowerCase().includes('abandoned')) {
+    return {
+      label: 'contested',
+      note: 'Unclaimed site; expect scavengers regardless of the road approach.',
+    }
+  }
+  return { label: 'friendly', note: 'No known hostile holdout.' }
 }
 
 function isRoadClass(value: string): value is RoadClass {
@@ -291,6 +321,7 @@ function routeEdgeWeight(route: TerrainRoute, options: RouteOptions): number {
   const base = routeTravelCost(route)
   const weight = options.dangerWeight ?? 0
   if (weight <= 0) return base
+  // Minimize travelCost + dangerWeight × exposure, where exposure = danger rate × travelCost.
   return base * (1 + weight * routeDanger(route))
 }
 
@@ -430,7 +461,8 @@ export const TRAVEL_PLAYTEST_SCENARIOS: readonly TravelPlaytestScenario[] = [
     from: 'home',
     to: 'divide-major-town-01',
     waypoint: 'divide-cache-01',
-    objective: 'Leave Vault 42, reach Chalkwater, recover Survey Cache 08 nearby, and return.',
+    objective:
+      'Outbound: Vault 42 → Chalkwater, then an off-road detour to Survey Cache 08 before returning.',
   },
   {
     id: 'dangerous-crossing',
@@ -444,7 +476,8 @@ export const TRAVEL_PLAYTEST_SCENARIOS: readonly TravelPlaytestScenario[] = [
     label: 'Rival territory',
     from: 'home',
     to: 'vault-12',
-    objective: 'Scout Vault 12 approach and preview raid travel from Vault 42.',
+    objective:
+      "Scout Vault 12's highway approach; road danger is separate from the hostile vault's raid difficulty.",
   },
 ]
 
@@ -551,6 +584,7 @@ export function roadRouteBetween(
       length: 0,
       travelCost: 0,
       etaHours: 0,
+      exposure: 0,
       danger: 0,
       dangerLabel: 'low',
       segments: [],
@@ -572,7 +606,7 @@ export function roadRouteBetween(
   const points: [number, number][] = []
   let length = 0
   let travelCost = 0
-  let dangerWeighted = 0
+  let exposure = 0
   let bridgeCount = 0
   let tunnelCount = 0
   const roadClassLengths: Partial<Record<RoadClass, number>> = {}
@@ -587,14 +621,14 @@ export function roadRouteBetween(
     const cost = routeTravelCost(route)
     length += route.length
     travelCost += cost
-    dangerWeighted += routeDanger(route) * route.length
+    exposure += routeDanger(route) * cost
     bridgeCount += route.bridges.length
     tunnelCount += route.tunnels.length
     roadClassLengths[roadClass] = (roadClassLengths[roadClass] ?? 0) + route.length
     segments.push({
       routeId: route.id,
-      from: route.from,
-      to: route.to,
+      from: step.reverse ? route.to : route.from,
+      to: step.reverse ? route.from : route.to,
       kind: route.kind ?? 'road',
       roadClass,
       length: route.length,
@@ -603,12 +637,13 @@ export function roadRouteBetween(
       tunnels: route.tunnels.length,
     })
   }
-  const danger = length > 0 ? dangerWeighted / length : 0
+  const danger = travelCost > 0 ? exposure / travelCost : 0
   return {
     points,
     length,
     travelCost,
     etaHours: travelCost / TRAVEL_UNITS_PER_HOUR,
+    exposure,
     danger,
     dangerLabel: routeDangerLabel(danger),
     segments,
@@ -619,9 +654,10 @@ export function roadRouteBetween(
 }
 
 /**
- * Reveal corridors between known places. An edge is revealed only when both
- * sides of it (with unknown place nodes blocked) contain a known place, so
- * junction-only branches can never leak fog toward undiscovered destinations.
+ * Reveal corridors belonging to simple paths between distinct known places,
+ * with unknown place nodes blocked. Biconnected blocks are revealed only when
+ * they connect at least two vertices that reach distinct known places, so an
+ * attached junction-only loop never leaks fog.
  */
 export function revealedRoutes(
   routes: readonly TerrainRoute[],
@@ -636,42 +672,110 @@ export function revealedRoutes(
     if (list) list.push({ next, index })
     else adjacency.set(node, [{ next, index }])
   }
-  const eligible: { route: TerrainRoute; index: number }[] = []
+  const eligible: number[] = []
   routes.forEach((route, index) => {
+    if (route.from === route.to) return
     if (!allowed(route.from) || !allowed(route.to)) return
-    eligible.push({ route, index })
+    eligible.push(index)
     connect(route.from, route.to, index)
     connect(route.to, route.from, index)
   })
-  const knownSide = (start: string, blockedIndex: number): Set<string> => {
-    const stack = [start]
-    const seen = new Set([start])
-    const found = new Set<string>()
+  if (eligible.length === 0) return []
+
+  const disc = new Map<string, number>()
+  const low = new Map<string, number>()
+  const edgeStack: number[] = []
+  const components: number[][] = []
+  let clock = 0
+  const visit = (node: string, parentEdge: number | null) => {
+    disc.set(node, clock)
+    low.set(node, clock)
+    clock += 1
+    for (const edge of adjacency.get(node) ?? []) {
+      if (edge.index === parentEdge) continue
+      const next = edge.next
+      if (!disc.has(next)) {
+        edgeStack.push(edge.index)
+        visit(next, edge.index)
+        low.set(node, Math.min(low.get(node)!, low.get(next)!))
+        if (low.get(next)! >= disc.get(node)!) {
+          const component: number[] = []
+          while (edgeStack.length > 0) {
+            const edgeIndex = edgeStack.pop()!
+            component.push(edgeIndex)
+            if (edgeIndex === edge.index) break
+          }
+          components.push(component)
+        }
+      } else if ((disc.get(next) ?? 0) < (disc.get(node) ?? 0)) {
+        edgeStack.push(edge.index)
+        low.set(node, Math.min(low.get(node)!, disc.get(next)!))
+      }
+    }
+  }
+  for (const node of adjacency.keys()) {
+    if (!disc.has(node)) visit(node, null)
+  }
+
+  const blockVertices = components.map((edges) => {
+    const vertices = new Set<string>()
+    for (const edgeIndex of edges) {
+      const route = routes[edgeIndex]
+      if (!route) continue
+      vertices.add(route.from)
+      vertices.add(route.to)
+    }
+    return [...vertices]
+  })
+  const vertexBlocks = new Map<string, number[]>()
+  blockVertices.forEach((vertices, blockIndex) => {
+    for (const vertex of vertices) {
+      const list = vertexBlocks.get(vertex)
+      if (list) list.push(blockIndex)
+      else vertexBlocks.set(vertex, [blockIndex])
+    }
+  })
+
+  const sideHasKnown = (blockIndex: number, startVertex: string): boolean => {
+    const stack: ({ kind: 'block'; block: number } | { kind: 'vertex'; vertex: string })[] = [
+      { kind: 'vertex', vertex: startVertex },
+    ]
+    const seenBlocks = new Set<number>()
+    const seenVertices = new Set<string>()
     while (stack.length > 0) {
-      const node = stack.pop()!
-      if (known.has(node)) found.add(node)
-      for (const edge of adjacency.get(node) ?? []) {
-        if (edge.index === blockedIndex || seen.has(edge.next)) continue
-        seen.add(edge.next)
-        stack.push(edge.next)
+      const current = stack.pop()!
+      if (current.kind === 'block') {
+        const block = current.block
+        if (block === blockIndex || seenBlocks.has(block)) continue
+        seenBlocks.add(block)
+        for (const vertex of blockVertices[block] ?? []) {
+          if (!seenVertices.has(vertex)) stack.push({ kind: 'vertex', vertex })
+        }
+        continue
+      }
+      const vertex = current.vertex
+      if (seenVertices.has(vertex)) continue
+      seenVertices.add(vertex)
+      if (known.has(vertex)) return true
+      for (const block of vertexBlocks.get(vertex) ?? []) {
+        if (block !== blockIndex && !seenBlocks.has(block)) {
+          stack.push({ kind: 'block', block })
+        }
       }
     }
-    return found
+    return false
   }
+
   const revealed = new Set<number>()
-  for (const edge of eligible) {
-    const left = knownSide(edge.route.from, edge.index)
-    if (left.size === 0) continue
-    const right = knownSide(edge.route.to, edge.index)
-    if (right.size === 0) continue
-    let bridgesDistinctPlaces = false
-    for (const leftPlace of left) {
-      for (const rightPlace of right) {
-        if (leftPlace !== rightPlace) bridgesDistinctPlaces = true
-      }
+  blockVertices.forEach((vertices, blockIndex) => {
+    let accessCount = 0
+    for (const vertex of vertices) {
+      if (sideHasKnown(blockIndex, vertex)) accessCount += 1
+      if (accessCount >= 2) break
     }
-    if (bridgesDistinctPlaces) revealed.add(edge.index)
-  }
+    if (accessCount < 2) return
+    for (const edgeIndex of components[blockIndex] ?? []) revealed.add(edgeIndex)
+  })
   return routes.filter((_route, index) => revealed.has(index))
 }
 

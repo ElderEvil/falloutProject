@@ -10,6 +10,7 @@ import {
   elevationBytes,
   partyPosition,
   placeById,
+  placeThreat,
   pointAlongPolyline,
   revealedRoutes,
   roadClassOf,
@@ -20,7 +21,24 @@ import {
   scenarioById,
   terrainAtlas,
   waterBytes,
+  type TerrainRoute,
 } from '@/modules/map/dev/terrainFixture'
+
+function syntheticRoute(id: string, from: string, to: string): TerrainRoute {
+  return {
+    id,
+    kind: 'road',
+    from,
+    to,
+    length: 1,
+    points: [
+      [0, 0],
+      [1, 0],
+    ],
+    bridges: [],
+    tunnels: [],
+  }
+}
 
 describe('blueprint terrain fixture', () => {
   it('decodes one byte per cell for elevation, water and biome layers', () => {
@@ -240,6 +258,42 @@ describe('blueprint terrain fixture', () => {
     expect(placeEndpoints.every((id) => id === 'home' || id === 'clinic')).toBe(true)
   })
 
+  it('keeps junction-only loops hidden when revealing corridors between known places', () => {
+    const routes = [
+      syntheticRoute('home-j', 'home', 'j'),
+      syntheticRoute('j-clinic', 'j', 'clinic'),
+      syntheticRoute('j-k', 'j', 'k'),
+      syntheticRoute('k-l', 'k', 'l'),
+      syntheticRoute('l-j', 'l', 'j'),
+    ]
+    expect(revealedRoutes(routes, ['home'])).toHaveLength(0)
+    expect(
+      revealedRoutes(routes, ['home', 'clinic'])
+        .map((route) => route.id)
+        .sort()
+    ).toEqual(['home-j', 'j-clinic'])
+  })
+
+  it('reveals independent routes between known places and blocks unknown settlements', () => {
+    const independent = [
+      syntheticRoute('h-a', 'home', 'j1'),
+      syntheticRoute('a-c', 'j1', 'clinic'),
+      syntheticRoute('h-b', 'home', 'j2'),
+      syntheticRoute('b-c', 'j2', 'clinic'),
+    ]
+    expect(
+      revealedRoutes(independent, ['home', 'clinic'])
+        .map((route) => route.id)
+        .sort()
+    ).toEqual(['a-c', 'b-c', 'h-a', 'h-b'])
+
+    const viaUnknownSettlement = [
+      syntheticRoute('h-s', 'home', 'sawmill'),
+      syntheticRoute('s-c', 'sawmill', 'clinic'),
+    ]
+    expect(revealedRoutes(viaUnknownSettlement, ['home', 'clinic'])).toHaveLength(0)
+  })
+
   it('weights travel cost by road class and summarizes route danger and infrastructure', () => {
     const highway = terrainAtlas.roads.find((route) => route.roadClass === 'highway')!
     const local = terrainAtlas.roads.find((route) => route.roadClass === 'local')!
@@ -256,8 +310,21 @@ describe('blueprint terrain fixture', () => {
       5
     )
     expect(plan.etaHours).toBeCloseTo(plan.travelCost / 13, 5)
+    expect(plan.exposure).toBeGreaterThan(0)
+    expect(plan.danger).toBeCloseTo(plan.exposure / plan.travelCost, 5)
     expect(['low', 'moderate', 'high']).toContain(plan.dangerLabel)
     expect(plan.length).toBeGreaterThan(0)
+    expect(plan.segments[0]!.from).toBe('home')
+    expect(plan.segments.at(-1)!.to).toBe('vault-12')
+    for (let index = 1; index < plan.segments.length; index++) {
+      expect(plan.segments[index]!.from).toBe(plan.segments[index - 1]!.to)
+    }
+    const reverse = roadRouteBetween(terrainAtlas.roads, 'vault-12', 'home')!
+    expect(reverse.segments[0]!.from).toBe('vault-12')
+    expect(reverse.segments.at(-1)!.to).toBe('home')
+    for (let index = 1; index < reverse.segments.length; index++) {
+      expect(reverse.segments[index]!.from).toBe(reverse.segments[index - 1]!.to)
+    }
     const sawmill = roadRouteBetween(terrainAtlas.roads, 'home', 'sawmill')!
     expect(sawmill.tunnelCount).toBeGreaterThan(0)
   })
@@ -286,6 +353,7 @@ describe('blueprint terrain fixture', () => {
     )
     expect(safer.length).toBeGreaterThan(fastest.length)
     expect(safer.danger).toBeLessThan(fastest.danger - 0.05)
+    expect(safer.exposure).toBeLessThan(fastest.exposure)
     expect(fastest.dangerLabel).toBe('high')
     expect(safer.dangerLabel).not.toBe('high')
     expect(safer.travelCost).toBeLessThanOrEqual(fastest.travelCost * 1.6)
@@ -294,6 +362,8 @@ describe('blueprint terrain fixture', () => {
     const rivalPlan = roadRouteBetween(terrainAtlas.roads, rival.from, rival.to)!
     expect(rivalPlan.length).toBeGreaterThan(0)
     expect(placeById(rival.to)?.raidable).toBe(true)
+    expect(placeThreat(placeById(rival.to)!)).toMatchObject({ label: 'hostile' })
+    expect(placeThreat(placeById(dangerous.to)!)).toMatchObject({ label: 'friendly' })
   })
 
   it('finds the road route from home to Vault 12 through the Bazaar', () => {

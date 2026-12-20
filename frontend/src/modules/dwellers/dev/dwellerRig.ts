@@ -370,14 +370,19 @@ export function render(
       // Oppose the same-side stride. Shoulder rotation narrows the projected
       // shoulder span when the near fist comes forward in three-quarter view.
       const drive = -cos(angle + 0.3)
+      const pump = side * drive
+      const back = Math.max(0, -pump)
       const span = 10 * (1 - drive)
-      const shoulder: Point = [center - 4 - 2 * drive - side * span, hip - 65]
-      const swing = side * drive - 0.46
+      const x = center - 4 - 2 * drive - side * span
+      const shoulder: Point = [x - (side === -1 ? 20 * back : 0), hip - 65]
+      const swing = pump - 0.46 + 0.67 * back
       const length = (slim ? 33 : 37) + 5 * drive
       const dx = length * sin(swing)
       const dy = length * cos(swing)
       const elbow: Point = [shoulder[0] + dx, shoulder[1] + dy]
-      return bentArm(shoulder, elbow, [elbow[0] + dy, elbow[1] - dx], 'fist')
+      // Foreshorten the returning forearm as it turns toward the hip.
+      const fist: Point = [elbow[0] + dy * (1 - 0.59 * back), elbow[1] - dx]
+      return bentArm(shoulder, elbow, fist, 'fist')
     }
     ctx.save()
     ctx.translate(center - side * (slim ? 22 : 28), hip - 65)

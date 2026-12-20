@@ -67,6 +67,15 @@ const DEV_PAGES: DevPage[] = [
     component: () => import('@/modules/exploration/views/WastelandScenesPreview.vue'),
   },
   {
+    path: 'illustrated-map',
+    name: 'illustrated-atlas-preview',
+    title: 'Illustrated atlas',
+    description:
+      'Explore the region-first map proposal: illustrated regions, chart states and trails.',
+    group: 'Screen fixtures',
+    component: () => import('@/modules/map/dev/IllustratedAtlasPreview.vue'),
+  },
+  {
     path: 'map-marker-card',
     name: 'map-marker-card-preview',
     title: 'Map marker card',

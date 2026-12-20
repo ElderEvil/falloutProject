@@ -4,6 +4,11 @@ The wasteland map is the game's multiplayer surface: one deterministic world tha
 their own fog of war. It supports the Wasteland Journal today and can later host asynchronous raiding,
 cross-vault encounters, visits, and leaderboards.
 
+> **Proposed geography redesign:** [Illustrated Wasteland Atlas](ILLUSTRATED_ATLAS.md) proposes
+> replacing the simulated terrain/road generator with authored illustrated regions and region-level
+> chart states while keeping the shared-world invariants and multiplayer surface below. The
+> invariants here remain the contract either way; the atlas proposal is design + dev prototype only.
+
 > Related feature: [The Wasteland Journal](WASTELAND_JOURNAL.md). Delivery sequencing, status, and phase
 > implementation contracts live in the [World Map delivery plan](../WORLD_MAP_PLAN.md).
 

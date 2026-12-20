@@ -53,6 +53,7 @@ it('lists every preview once, grouped, and says the backend is down', async () =
     'Living vault',
     'Asset gallery',
     'Wasteland scenes',
+    'Illustrated atlas',
     'Map marker card',
     'Caravan shop',
   ])

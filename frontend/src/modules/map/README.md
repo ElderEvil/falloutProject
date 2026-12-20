@@ -5,6 +5,8 @@ Wasteland map module. Displays a schematic SVG map of the wasteland with locatio
 ## Routes
 
 - `/vault/:id/map` — MapView
+- `/dev/illustrated-map` — dev-only illustrated-atlas prototype; see
+  [`docs/features/ILLUSTRATED_ATLAS.md`](../../../../docs/features/ILLUSTRATED_ATLAS.md)
 
 ## Key Files
 

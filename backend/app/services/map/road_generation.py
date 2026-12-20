@@ -23,7 +23,7 @@ from app.schemas.world_snapshot import WorldRoadRead, WorldRoadsRead
 from app.services.map.world_generation import TRAVEL_COST, TerrainType, _largest_traversable_component
 from app.utils.world_terrain import BLOCKED
 
-ROAD_VERSION = 5
+ROAD_VERSION = 6
 MAX_ACCESS_LENGTH = 2.0  # Registry units (1.6 cells on the default 80 x 80 world).
 # Country stroke in registry space (0.68 SVG / 1.6): a shorter spur grafts as a round-cap dot.
 MIN_ACCESS_LENGTH = 0.425
@@ -35,14 +35,22 @@ RoadKind = Literal["highway", "country", "railroad"]
 Clear = Callable[[Point, Point], bool]
 # v2 routing: each elevation byte climbed or descended between cells costs this much extra per step,
 # so highways follow valleys and passes instead of going straight over ridges.
-SLOPE_COST = 1 / 6
+SLOPE_COST = 1 / 3
+# v6: high ground costs extra by itself, per elevation byte above HIGH_GROUND, so roads keep to valleys and skirt
+# the hill bands around a range instead of threading its crest; only places up there pull a road in.
+HIGH_GROUND = 140
+ALTITUDE_COST = 1 / 15
 # v5: a straightened stretch may not leave its ground by more than this many elevation bytes, so the simplifier
 # cannot pull a valley route into a straight line over the ridge it went around.
-GRADE_TOLERANCE = 10
+GRADE_TOLERANCE = 5
 # v5 network density on a planned world: loops between major places, and direct links between neighbouring places.
-HUB_LOOPS = 14
-STOP_LINKS = 14
-STOP_LINK_RANGE = 16.0  # registry units
+HUB_LOOPS = 24
+STOP_LINKS = 28
+STOP_LINK_RANGE = 20.0  # registry units
+# v6: the atlas is a window on a wider country. Highways leave it toward each side from the nearest major place,
+# and a few tracks run off the edge elsewhere, kept this far (registry units) from every other exit.
+EDGE_TRACKS = 4
+EDGE_SPACING = 20.0
 
 
 @dataclass(frozen=True)
@@ -127,6 +135,7 @@ def _route(
             step = math.hypot(dx, dy) * TRAVEL_COST[cast("TerrainType", terrain[neighbor])]
             if elevation is not None:
                 step += abs(elevation[neighbor] - elevation[cell]) * SLOPE_COST
+                step += math.hypot(dx, dy) * max(0, elevation[neighbor] - HIGH_GROUND) * ALTITUDE_COST
             next_cost = cost + step
             if next_cost < costs.get(neighbor, math.inf):
                 costs[neighbor] = next_cost
@@ -334,6 +343,44 @@ def generate_roads(
         network.update(path)
         connected.append(start)
         pending.remove(start)
+
+    def leave(kind: RoadKind, edge: int) -> Point | None:
+        """Run a road from an edge cell to the nearest network vertex; the exit point, or None if unreachable."""
+        goal = min(sorted(network), key=lambda c: _distance(center(c), center(edge)))
+        path = route(edge, goal)
+        if len(path) < 2:
+            return None
+        join = next(i for i, cell in enumerate(path) if cell in network)
+        raw.append((kind, path[: join + 1]))
+        network.update(path[: join + 1])
+        return center(edge)
+
+    if plan is not None and network:
+        rim = [c for c in sorted(land) if c % width in (0, width - 1) or c // width in (0, height - 1)]
+        sides = {
+            "north": [c for c in rim if c // width == 0],
+            "south": [c for c in rim if c // width == height - 1],
+            "west": [c for c in rim if c % width == 0],
+            "east": [c for c in rim if c % width == width - 1],
+        }
+        exits: list[Point] = []
+        for side, cells in sides.items():
+            if not cells:
+                continue
+            along = 0 if side in ("north", "south") else 1  # the axis the side runs along
+            hub = min(hubs, key=lambda h: min(_distance(center(h), center(c)) for c in cells))
+            # Straight out from the hub: the side's cell level with it.
+            edge = min(cells, key=lambda c: (abs(center(c)[along] - center(hub)[along]), c))
+            if (point := leave("highway", edge)) is not None:
+                exits.append(point)
+        tracks = 0
+        for edge in rng.sample(rim, len(rim)):
+            if tracks == EDGE_TRACKS:
+                break
+            spaced = all(_distance(center(edge), point) >= EDGE_SPACING for point in exits)
+            if spaced and (point := leave("country", edge)) is not None:
+                exits.append(point)
+                tracks += 1
 
     def link(start: int, goal: int, *, min_fresh: int, share: float) -> bool:
         """Add a country road between two network points when most of its route is a genuinely new corridor.

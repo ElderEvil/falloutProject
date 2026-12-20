@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.148.0 (2026-12-20)
+
+### Features
+
+* **map:** bridges where roads cross rivers ([#1966](https://github.com/ElderEvil/falloutProject/issues/1966)) d432b5e
+* **raids:** a weaker guard still gets raided, for a smaller cut ([#1964](https://github.com/ElderEvil/falloutProject/issues/1964)) f0b2a14
+
 ## 3.147.2 (2026-12-20)
 
 ### Bug Fixes

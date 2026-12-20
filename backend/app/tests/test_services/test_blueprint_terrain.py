@@ -103,3 +103,13 @@ def test_erosion_changes_relief_but_stays_in_bounds() -> None:
     uneroded = generator.generate_terrain(replace(blueprint, erosion=replace(blueprint.erosion, droplets_per_cell=0.0)))
     assert eroded.elevation != uneroded.elevation
     assert all(0.0 <= value <= 0.99 for value in eroded.elevation)
+
+
+def test_bridge_spans_wrap_contiguous_crossings_with_abutments() -> None:
+    # 5x1 row: cells 0 and 4 dry, cells 1-3 crossing; a bridge must include the
+    # adjacent land cells as abutments and then stop at the next dry cell.
+    crossing = bytearray([0, 0, 1, 1, 0])
+    spans = generator._bridge_spans([0, 1, 2, 3, 4], 5, 1, crossing)
+    assert len(spans) == 1
+    assert spans[0] == ((30.0, 50.0), (50.0, 50.0), (70.0, 50.0), (90.0, 50.0))
+    assert generator._bridge_spans([0, 1, 2], 5, 1, bytearray([0, 0, 0])) == ()

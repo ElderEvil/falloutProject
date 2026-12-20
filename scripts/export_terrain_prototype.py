@@ -137,6 +137,7 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
                 "to": road.to_id,
                 "length": round(road.length, 2),
                 "points": _points(road.points),
+                "bridges": [_points(bridge) for bridge in road.bridges],
             }
             for road in world.roads
         ],
@@ -147,6 +148,7 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
                 "to": rail.to_id,
                 "length": round(rail.length, 2),
                 "points": _points(rail.points),
+                "bridges": [_points(bridge) for bridge in rail.bridges],
             }
             for rail in world.rails
         ],

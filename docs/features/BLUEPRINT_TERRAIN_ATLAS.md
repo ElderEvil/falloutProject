@@ -91,6 +91,13 @@ Files:
   bridge decks + parapets where roads cross water; rail sleepers under twin steel rails; animated
   water shader (ripples, fresnel, specular glints, shoreline foam); terrain fragment shader with
   micro-grain, slope rock strata and an optional contour layer; Details and Contours layer toggles.
+- Road grounding pass: road and rail routes are densified to 0.28 map units and drape both ribbon
+  edges onto terrain (no vertical smoothing), so they follow ground instead of spanning air;
+  crossing detection covers lake/sea cells *and* river polylines, and every crossing becomes a
+  bridged piece (generator records bridge spans; frontend also verifies against rendered water and
+  river geometry). Bridge pieces use an arched deck, casing, parapets, abutments/piers down to
+  terrain, with road/rail continuing across the deck. The prototype route `relay → tidewater`
+  carries one long coastal bridge span; rail pieces follow the same ground/bridge split.
 
 ### Prototype controls shown
 

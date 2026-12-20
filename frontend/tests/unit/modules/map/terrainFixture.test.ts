@@ -43,7 +43,10 @@ describe('blueprint terrain fixture', () => {
       expect(placeIds.has(route.from)).toBe(true)
       expect(placeIds.has(route.to)).toBe(true)
       expect(route.points.length).toBeGreaterThanOrEqual(2)
+      expect(Array.isArray(route.bridges)).toBe(true)
+      for (const bridge of route.bridges) expect(bridge.length).toBeGreaterThanOrEqual(2)
     }
+    expect(terrainAtlas.roads.some((route) => route.bridges.length > 0)).toBe(true)
   })
 
   it('escalates known places from early survey to fully charted', () => {

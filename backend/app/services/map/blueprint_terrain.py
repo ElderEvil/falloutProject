@@ -110,6 +110,7 @@ class RouteLine:
     to_id: str
     points: tuple[Point, ...]
     length: float
+    bridges: tuple[tuple[Point, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -605,7 +606,7 @@ def _fill_depressions(
 
 def _hydrology(
     elevation: list[float], blueprint: TerrainBlueprint
-) -> tuple[list[float], list[RiverLine], list[int], list[float]]:
+) -> tuple[list[float], list[RiverLine], list[int], list[float], bytearray]:
     width = blueprint.width
     height = blueprint.height
     n = width * height
@@ -729,6 +730,7 @@ def _hydrology(
         rivers,
         [max(value, 0) for value in distance],
         [float(value) for value in flow],
+        river_cells,
     )
 
 
@@ -741,8 +743,12 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
     _hydraulic_erosion(elevation, blueprint)
     _flatten_anchors(elevation, blueprint, radius=3.2, core=1.6)
 
-    water_level, rivers, water_distance, accumulation = _hydrology(elevation, blueprint)
+    water_level, rivers, water_distance, accumulation, river_cells = _hydrology(elevation, blueprint)
     water_mask = [level > 0.0 for level in water_level]
+    crossing_mask = bytearray(n)
+    for index in range(n):
+        if water_mask[index] or river_cells[index]:
+            crossing_mask[index] = 1
     river_proximity = _river_proximity(rivers, width, height)
     noise = ValueNoise(blueprint.seed + ":climate")
     biome = [0] * n
@@ -821,7 +827,7 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
             end,
             place_by_id,
             elevation,
-            water_mask,
+            crossing_mask,
             blueprint,
             rail=False,
             tolerance=ROAD_TOLERANCE,
@@ -837,7 +843,7 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
             end,
             place_by_id,
             elevation,
-            water_mask,
+            crossing_mask,
             blueprint,
             rail=True,
             tolerance=RAIL_TOLERANCE,
@@ -950,7 +956,7 @@ def _build_route(
     end_id: str,
     places: dict[str, GeneratedPlace],
     elevation: list[float],
-    water_mask: list[bool],
+    water_mask: list[bool] | bytearray,
     blueprint: TerrainBlueprint,
     *,
     rail: bool,
@@ -976,6 +982,7 @@ def _build_route(
     if cells is None:
         points = ((start_place.x, start_place.y), (end_place.x, end_place.y))
         return RouteLine(route_id, kind, start_id, end_id, points, _path_length(points))
+    bridges = _bridge_spans(cells, width, height, water_mask)
     raw_points = [
         (
             ((cell % width) + 0.5) / width * 100.0,
@@ -996,6 +1003,7 @@ def _build_route(
         end_id,
         tuple(simplified),
         _path_length(simplified),
+        bridges,
     )
 
 
@@ -1010,7 +1018,7 @@ def _astar(
     cells_start: int,
     cells_end: int,
     elevation: list[float],
-    water_mask: list[bool],
+    water_mask: list[bool] | bytearray,
     width: int,
     height: int,
     rail: bool,
@@ -1066,6 +1074,39 @@ def _astar(
                 came[j] = i
                 heapq.heappush(heap, (new_cost + heuristic(j), new_cost, j))
     return None
+
+
+def _bridge_spans(
+    cells: list[int],
+    width: int,
+    height: int,
+    crossing_mask: list[bool] | bytearray,
+) -> tuple[tuple[Point, ...], ...]:
+    """Contiguous obstacle runs along a routed cell path, including their land abutments."""
+    spans: list[tuple[Point, ...]] = []
+    index = 0
+    while index < len(cells):
+        if not crossing_mask[cells[index]]:
+            index += 1
+            continue
+        start = max(0, index - 1)
+        last = index
+        while last + 1 < len(cells) and crossing_mask[cells[last + 1]]:
+            last += 1
+        end = min(len(cells) - 1, last + 1)
+        span_cells = cells[start : end + 1]
+        if len(span_cells) >= 2:
+            spans.append(
+                tuple(
+                    (
+                        ((cell % width) + 0.5) / width * 100.0,
+                        ((cell // width) + 0.5) / height * 100.0,
+                    )
+                    for cell in span_cells
+                )
+            )
+        index = last + 1
+    return tuple(spans)
 
 
 def _rdp(points: list[Point], tolerance: float) -> list[Point]:

@@ -222,6 +222,33 @@ interface DetailSpec {
   items: DetailItem[]
 }
 
+interface RiverSegment {
+  ax: number
+  ay: number
+  bx: number
+  by: number
+  half: number
+}
+
+interface RoutePiece {
+  bridge: boolean
+  points: [number, number][]
+  heights?: number[]
+}
+
+function buildRiverSegments(): RiverSegment[] {
+  const segments: RiverSegment[] = []
+  for (const river of terrainAtlas.rivers) {
+    const half = Math.max(0.16, river.width * 1.25) / 2 + 0.08
+    for (let index = 1; index < river.points.length; index++) {
+      const a = river.points[index - 1]
+      const b = river.points[index]
+      segments.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], half })
+    }
+  }
+  return segments
+}
+
 class TerrainScene {
   private readonly container: HTMLElement
   private readonly callbacks: TerrainSceneCallbacks
@@ -255,6 +282,7 @@ class TerrainScene {
   private hoverDirty = false
   private disposed = false
   private readonly regionPolygons: TerrainAtlasRegionPolygon[]
+  private readonly riverSegments = buildRiverSegments()
 
   constructor(container: HTMLElement, callbacks: TerrainSceneCallbacks = {}) {
     this.container = container
@@ -819,6 +847,169 @@ float terrainFbm(vec2 p) {
     return group
   }
 
+  private isCrossingAt(x: number, y: number): boolean {
+    const width = terrainAtlas.width
+    const height = terrainAtlas.height
+    const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
+    const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+    if (waterBytes[iy * width + ix] > 0) return true
+    for (const segment of this.riverSegments) {
+      const dx = segment.bx - segment.ax
+      const dy = segment.by - segment.ay
+      const lengthSquared = dx * dx + dy * dy
+      if (lengthSquared <= 0) continue
+      const t = clamp(((x - segment.ax) * dx + (y - segment.ay) * dy) / lengthSquared, 0, 1)
+      const px = segment.ax + dx * t
+      const py = segment.ay + dy * t
+      const r = segment.half
+      if ((x - px) * (x - px) + (y - py) * (y - py) <= r * r) return true
+    }
+    return false
+  }
+
+  private bridgeHeights(points: readonly [number, number][]): number[] {
+    const count = points.length
+    const startSurface = this.surfaceAtMap(points[0][0], points[0][1])
+    const endSurface = this.surfaceAtMap(points[count - 1][0], points[count - 1][1])
+    return points.map(([x, y], index) => {
+      const t = count > 1 ? index / (count - 1) : 0
+      const bank = startSurface + (endSurface - startSurface) * t
+      const arch = bank + 0.14 + Math.sin(Math.PI * t) * 0.14
+      const clearance = this.surfaceAtMap(x, y) + 0.17
+      return Math.max(arch, clearance)
+    })
+  }
+
+  private routePieces(dense: [number, number][], route: TerrainRoute): RoutePiece[] {
+    const flags = dense.map(([x, y]) => this.isCrossingAt(x, y))
+    if (route.bridges) {
+      for (const bridge of route.bridges) {
+        if (bridge.length < 2) continue
+        let first = Infinity
+        let last = -1
+        for (const [bx, by] of bridge) {
+          let bestIndex = -1
+          let bestDistance = Infinity
+          for (let index = 0; index < dense.length; index++) {
+            const dx = dense[index][0] - bx
+            const dy = dense[index][1] - by
+            const distance = dx * dx + dy * dy
+            if (distance < bestDistance) {
+              bestDistance = distance
+              bestIndex = index
+            }
+          }
+          if (bestDistance <= 2.25) {
+            first = Math.min(first, bestIndex)
+            last = Math.max(last, bestIndex)
+          }
+        }
+        if (last >= 0 && first < last) {
+          for (let index = first; index <= last; index++) flags[index] = true
+        }
+      }
+    }
+    const intervals: [number, number][] = []
+    let index = 0
+    while (index < dense.length) {
+      if (!flags[index]) {
+        index++
+        continue
+      }
+      let last = index
+      while (last + 1 < dense.length && flags[last + 1]) last++
+      const start = Math.max(0, index - 1)
+      const end = Math.min(dense.length - 1, last + 1)
+      const previous = intervals[intervals.length - 1]
+      if (previous && start <= previous[1] + 1) previous[1] = Math.max(previous[1], end)
+      else intervals.push([start, end])
+      index = last + 1
+    }
+    const pieces: RoutePiece[] = []
+    let cursor = 0
+    for (const [start, end] of intervals) {
+      if (start > cursor) {
+        const land = dense.slice(cursor, start + 1)
+        if (land.length >= 2) pieces.push({ bridge: false, points: land })
+      }
+      const bridge = dense.slice(start, end + 1)
+      if (bridge.length >= 2) {
+        pieces.push({ bridge: true, points: bridge, heights: this.bridgeHeights(bridge) })
+      }
+      cursor = end
+    }
+    if (cursor < dense.length - 1) {
+      const land = dense.slice(cursor)
+      if (land.length >= 2) pieces.push({ bridge: false, points: land })
+    }
+    return pieces
+  }
+
+  private addPierTransforms(
+    points: readonly [number, number][],
+    heights: readonly number[],
+    target: THREE.Matrix4[],
+    spacing = 1.45
+  ): void {
+    let travelled = spacing
+    for (let index = 0; index < points.length; index++) {
+      if (index > 0) {
+        travelled += Math.hypot(
+          points[index][0] - points[index - 1][0],
+          points[index][1] - points[index - 1][1]
+        )
+      }
+      const endpoint = index === 0 || index === points.length - 1
+      if (!endpoint && travelled < spacing) continue
+      if (!endpoint) travelled = 0
+      const [x, y] = points[index]
+      const deckBottom = heights[index] - 0.07
+      const ground = this.heightAtMap(x, y) - 0.04
+      const height = deckBottom - ground
+      if (height < 0.05) continue
+      const previous = points[Math.max(0, index - 1)]
+      const next = points[Math.min(points.length - 1, index + 1)]
+      const tx = next[0] - previous[0]
+      const ty = next[1] - previous[1]
+      const [worldX, worldZ] = mapToWorld(x, y)
+      const position = new THREE.Vector3(worldX, ground + height / 2, worldZ)
+      const rotation = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        Math.atan2(tx, ty)
+      )
+      const scale = new THREE.Vector3(1, height, 1)
+      target.push(new THREE.Matrix4().compose(position, rotation, scale))
+    }
+  }
+
+  private addSleeperTransforms(
+    points: readonly [number, number][],
+    heights: readonly number[] | null,
+    target: THREE.Matrix4[],
+    spacing = 0.48,
+    yOffset = 0.135
+  ): void {
+    const up = new THREE.Vector3(0, 1, 0)
+    let travelled = spacing
+    for (let index = 1; index < points.length; index++) {
+      travelled += Math.hypot(
+        points[index][0] - points[index - 1][0],
+        points[index][1] - points[index - 1][1]
+      )
+      if (travelled < spacing) continue
+      travelled = 0
+      const [x, y] = points[index]
+      const [worldX, worldZ] = mapToWorld(x, y)
+      const prev = points[Math.max(0, index - 1)]
+      const next = points[Math.min(points.length - 1, index + 1)]
+      const yaw = Math.atan2(next[0] - prev[0], next[1] - prev[1])
+      const surface = heights ? heights[index] : this.surfaceAtMap(x, y)
+      const position = new THREE.Vector3(worldX, surface + yOffset, worldZ)
+      const rotation = new THREE.Quaternion().setFromAxisAngle(up, yaw)
+      target.push(new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(1, 1, 1)))
+    }
+  }
+
   private buildRoadsGroup(): THREE.Group {
     const group = new THREE.Group()
     group.name = 'roads'
@@ -826,80 +1017,112 @@ float terrainFbm(vec2 p) {
     const casingIndices: number[] = []
     const roadsPositions: number[] = []
     const roadsIndices: number[] = []
-    const bridgeDeckPositions: number[] = []
-    const bridgeDeckIndices: number[] = []
     const bridgeCasingPositions: number[] = []
     const bridgeCasingIndices: number[] = []
+    const bridgeDeckPositions: number[] = []
+    const bridgeDeckIndices: number[] = []
     const bridgeRailPositions: number[] = []
     const bridgeRailIndices: number[] = []
+    const pierTransforms: THREE.Matrix4[] = []
+    const surface = (x: number, y: number) => this.surfaceAtMap(x, y)
     for (const road of terrainAtlas.roads) {
-      const points = densify(road.points, 0.9)
-      appendRibbon(
-        casingPositions,
-        casingIndices,
-        points,
-        0.86,
-        0.08,
-        (x, y) => this.surfaceAtMap(x, y),
-        true
-      )
-      appendRibbon(
-        roadsPositions,
-        roadsIndices,
-        points,
-        0.54,
-        0.14,
-        (x, y) => this.surfaceAtMap(x, y),
-        true
-      )
-      const wet = points.map(([x, y]) => this.waterAtMap(x, y) > 0)
-      for (let index = 0; index < points.length; index++) {
-        if (!wet[index]) continue
-        let last = index
-        while (last + 1 < points.length && wet[last + 1]) last++
-        const from = Math.max(0, index - 1)
-        const to = Math.min(points.length - 1, last + 1)
-        const span = points.slice(from, to + 1)
+      const dense = densify(road.points, 0.28)
+      for (const piece of this.routePieces(dense, road)) {
+        if (!piece.bridge) {
+          appendRibbon(
+            casingPositions,
+            casingIndices,
+            piece.points,
+            0.86,
+            0.055,
+            surface,
+            false,
+            0,
+            undefined,
+            true
+          )
+          appendRibbon(
+            roadsPositions,
+            roadsIndices,
+            piece.points,
+            0.54,
+            0.105,
+            surface,
+            false,
+            0,
+            undefined,
+            true
+          )
+          continue
+        }
+        const heights = piece.heights ?? this.bridgeHeights(piece.points)
         appendRibbon(
           bridgeCasingPositions,
           bridgeCasingIndices,
-          span,
+          piece.points,
           1.06,
-          0.29,
-          (x, y) => this.surfaceAtMap(x, y),
-          true
+          -0.07,
+          surface,
+          false,
+          0,
+          heights
         )
         appendRibbon(
           bridgeDeckPositions,
           bridgeDeckIndices,
-          span,
-          0.9,
-          0.35,
-          (x, y) => this.surfaceAtMap(x, y),
-          true
+          piece.points,
+          0.94,
+          0,
+          surface,
+          false,
+          0,
+          heights
+        )
+        appendRibbon(
+          roadsPositions,
+          roadsIndices,
+          piece.points,
+          0.58,
+          0.025,
+          surface,
+          false,
+          0,
+          heights
         )
         for (const offset of [-0.5, 0.5]) {
           appendRibbon(
             bridgeRailPositions,
             bridgeRailIndices,
-            span,
+            piece.points,
             0.11,
-            0.45,
-            (x, y) => this.surfaceAtMap(x, y),
-            true,
-            offset
+            0.16,
+            surface,
+            false,
+            offset,
+            heights
           )
         }
-        index = last
+        this.addPierTransforms(piece.points, heights, pierTransforms)
       }
     }
     group.add(meshFromRibbons(casingPositions, casingIndices, COLORS.roadCasing, 0.95))
-    const top = meshFromRibbons(roadsPositions, roadsIndices, COLORS.roadTop, 0.9)
-    group.add(top)
+    group.add(meshFromRibbons(roadsPositions, roadsIndices, COLORS.roadTop, 0.9))
     if (bridgeDeckPositions.length > 0) {
       group.add(meshFromRibbons(bridgeCasingPositions, bridgeCasingIndices, 0x5c5345, 0.95))
       group.add(meshFromRibbons(bridgeDeckPositions, bridgeDeckIndices, 0xb7a889, 0.9))
       group.add(meshFromRibbons(bridgeRailPositions, bridgeRailIndices, 0x8d8271, 0.92))
+    }
+    if (pierTransforms.length > 0) {
+      const piers = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.28, 1, 0.36),
+        new THREE.MeshStandardMaterial({ color: 0x6c6457, roughness: 0.96 }),
+        pierTransforms.length
+      )
+      pierTransforms.forEach((matrix, index) => piers.setMatrixAt(index, matrix))
+      piers.instanceMatrix.needsUpdate = true
+      piers.castShadow = true
+      piers.receiveShadow = true
+      group.add(piers)
     }
     return group
   }
@@ -911,50 +1134,127 @@ float terrainFbm(vec2 p) {
     const bedIndices: number[] = []
     const railPositions: number[] = []
     const railIndices: number[] = []
+    const bridgeCasingPositions: number[] = []
+    const bridgeCasingIndices: number[] = []
+    const bridgeDeckPositions: number[] = []
+    const bridgeDeckIndices: number[] = []
+    const bridgeParapetPositions: number[] = []
+    const bridgeParapetIndices: number[] = []
+    const bridgeBedPositions: number[] = []
+    const bridgeBedIndices: number[] = []
+    const bridgeRailPositions: number[] = []
+    const bridgeRailIndices: number[] = []
     const sleeperTransforms: THREE.Matrix4[] = []
-    const position = new THREE.Vector3()
-    const rotation = new THREE.Quaternion()
-    const scale = new THREE.Vector3(1, 1, 1)
-    const up = new THREE.Vector3(0, 1, 0)
+    const pierTransforms: THREE.Matrix4[] = []
+    const surface = (x: number, y: number) => this.surfaceAtMap(x, y)
     for (const rail of terrainAtlas.rails) {
-      const points = densify(rail.points, 1.0)
-      appendRibbon(
-        bedPositions,
-        bedIndices,
-        points,
-        0.82,
-        0.1,
-        (x, y) => this.surfaceAtMap(x, y),
-        true
-      )
-      for (const offset of [-0.22, 0.22]) {
+      const dense = densify(rail.points, 0.28)
+      for (const piece of this.routePieces(dense, rail)) {
+        if (!piece.bridge) {
+          appendRibbon(
+            bedPositions,
+            bedIndices,
+            piece.points,
+            0.82,
+            0.06,
+            surface,
+            false,
+            0,
+            undefined,
+            true
+          )
+          for (const offset of [-0.22, 0.22]) {
+            appendRibbon(
+              railPositions,
+              railIndices,
+              piece.points,
+              0.1,
+              0.155,
+              surface,
+              false,
+              offset,
+              undefined,
+              true
+            )
+          }
+          this.addSleeperTransforms(piece.points, null, sleeperTransforms, 0.48, 0.105)
+          continue
+        }
+        const heights = piece.heights ?? this.bridgeHeights(piece.points)
         appendRibbon(
-          railPositions,
-          railIndices,
-          points,
-          0.1,
-          0.19,
-          (x, y) => this.surfaceAtMap(x, y),
-          true,
-          offset
+          bridgeCasingPositions,
+          bridgeCasingIndices,
+          piece.points,
+          1.02,
+          -0.07,
+          surface,
+          false,
+          0,
+          heights
         )
-      }
-      const ties = densify(rail.points, 0.44)
-      for (let index = 1; index < ties.length - 1; index++) {
-        const [x, y] = ties[index]
-        const next = ties[index + 1]
-        const dx = next[0] - x
-        const dy = next[1] - y
-        const [worldX, worldZ] = mapToWorld(x, y)
-        position.set(worldX, this.surfaceAtMap(x, y) + 0.135, worldZ)
-        rotation.setFromAxisAngle(up, Math.atan2(dx, dy))
-        const matrix = new THREE.Matrix4().compose(position, rotation, scale)
-        sleeperTransforms.push(matrix)
+        appendRibbon(
+          bridgeDeckPositions,
+          bridgeDeckIndices,
+          piece.points,
+          0.9,
+          0,
+          surface,
+          false,
+          0,
+          heights
+        )
+        for (const offset of [-0.48, 0.48]) {
+          appendRibbon(
+            bridgeParapetPositions,
+            bridgeParapetIndices,
+            piece.points,
+            0.11,
+            0.15,
+            surface,
+            false,
+            offset,
+            heights
+          )
+        }
+        appendRibbon(
+          bridgeBedPositions,
+          bridgeBedIndices,
+          piece.points,
+          0.54,
+          0.02,
+          surface,
+          false,
+          0,
+          heights
+        )
+        for (const offset of [-0.22, 0.22]) {
+          appendRibbon(
+            bridgeRailPositions,
+            bridgeRailIndices,
+            piece.points,
+            0.1,
+            0.07,
+            surface,
+            false,
+            offset,
+            heights
+          )
+        }
+        this.addSleeperTransforms(piece.points, heights, sleeperTransforms, 0.48, 0.045)
+        this.addPierTransforms(piece.points, heights, pierTransforms)
       }
     }
     group.add(meshFromRibbons(bedPositions, bedIndices, COLORS.railBed, 0.98))
-    const rails = meshFromRibbons(railPositions, railIndices, COLORS.railSteel, 0.35, 0.85)
-    group.add(rails)
+    group.add(meshFromRibbons(railPositions, railIndices, COLORS.railSteel, 0.35, 0.85))
+    if (bridgeDeckPositions.length > 0) {
+      group.add(meshFromRibbons(bridgeCasingPositions, bridgeCasingIndices, 0x5c5345, 0.95))
+      group.add(meshFromRibbons(bridgeDeckPositions, bridgeDeckIndices, 0xb1a286, 0.9))
+      group.add(meshFromRibbons(bridgeParapetPositions, bridgeParapetIndices, 0x897e6e, 0.92))
+      group.add(meshFromRibbons(bridgeBedPositions, bridgeBedIndices, COLORS.railBed, 0.98))
+      group.add(
+        meshFromRibbons(bridgeRailPositions, bridgeRailIndices, COLORS.railSteel, 0.35, 0.85)
+      )
+    }
     if (sleeperTransforms.length > 0) {
       const sleepers = new THREE.InstancedMesh(
         new THREE.BoxGeometry(0.68, 0.05, 0.12),
@@ -965,6 +1265,18 @@ float terrainFbm(vec2 p) {
       sleepers.instanceMatrix.needsUpdate = true
       sleepers.receiveShadow = true
       group.add(sleepers)
+    }
+    if (pierTransforms.length > 0) {
+      const piers = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.27, 1, 0.36),
+        new THREE.MeshStandardMaterial({ color: 0x6c6457, roughness: 0.96 }),
+        pierTransforms.length
+      )
+      pierTransforms.forEach((matrix, index) => piers.setMatrixAt(index, matrix))
+      piers.instanceMatrix.needsUpdate = true
+      piers.castShadow = true
+      piers.receiveShadow = true
+      group.add(piers)
     }
     return group
   }
@@ -1648,11 +1960,13 @@ function appendRibbon(
   lift: number,
   surface: (x: number, y: number) => number,
   smooth = false,
-  lateralOffset = 0
+  lateralOffset = 0,
+  overrideHeights?: readonly number[],
+  drapeEdges = false
 ): void {
   if (points.length < 2) return
-  const heights = points.map(([x, y]) => surface(x, y))
-  if (smooth) {
+  const heights = overrideHeights ? [...overrideHeights] : points.map(([x, y]) => surface(x, y))
+  if (smooth && !overrideHeights) {
     for (let pass = 0; pass < 2; pass++) {
       const copy = [...heights]
       for (let index = 1; index < heights.length - 1; index++) {
@@ -1661,6 +1975,7 @@ function appendRibbon(
     }
   }
   const base = positions.length / 3
+  const half = width / 2
   for (let index = 0; index < points.length; index++) {
     const [x, y] = points[index]
     const prev = points[Math.max(0, index - 1)]
@@ -1672,19 +1987,21 @@ function appendRibbon(
     ty /= length
     const nx = -ty
     const ny = tx
+    const leftOffset = lateralOffset - half
+    const rightOffset = lateralOffset + half
     const [worldX, worldZ] = mapToWorld(x, y)
-    const centerY = heights[index] + lift
-    const half = width / 2
-    positions.push(
-      worldX + nx * (lateralOffset - half),
-      centerY,
-      worldZ + ny * (lateralOffset - half)
-    )
-    positions.push(
-      worldX + nx * (lateralOffset + half),
-      centerY,
-      worldZ + ny * (lateralOffset + half)
-    )
+    let leftY: number
+    let rightY: number
+    if (drapeEdges && !overrideHeights) {
+      leftY = surface(x + nx * leftOffset, y + ny * leftOffset) + lift
+      rightY = surface(x + nx * rightOffset, y + ny * rightOffset) + lift
+    } else {
+      const centerY = (heights[index] ?? surface(x, y)) + lift
+      leftY = centerY
+      rightY = centerY
+    }
+    positions.push(worldX + nx * leftOffset, leftY, worldZ + ny * leftOffset)
+    positions.push(worldX + nx * rightOffset, rightY, worldZ + ny * rightOffset)
   }
   for (let index = 0; index < points.length - 1; index++) {
     const a = base + index * 2

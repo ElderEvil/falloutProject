@@ -35,6 +35,7 @@ export interface TerrainRoute {
   to: string
   length: number
   points: [number, number][]
+  bridges: [number, number][][]
 }
 
 export interface TerrainRiver {

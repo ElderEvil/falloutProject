@@ -144,11 +144,25 @@ Files:
   junctions + place nodes, exported as 51 route segments with corridor-shared geometry drawn once.
   The preview uses the same graph, so intersections and shared trunks route correctly; logical link
   count stays at 30 (target 24–32) with 3 loops and 2 trails.
+- M3 read pass: marker hierarchy follows camera distance (country overview ≥125, regional 75–124,
+  local <75) with an on-map tier label. Overview shows home, major towns, non-abandoned vaults,
+  landmark ruins and the selected/party pins; regional adds minor settlements, industry, signals,
+  ruins and abandoned vaults; local adds caches. Nearby pins collapse into count cluster badges
+  (greedy screen-space grouping, protected home/selected/party stay individual); clicking a
+  cluster focuses the camera on its centroid via `focusOn` and reveals the local tier. Region labels
+  cull against visible pins and clusters. The partially-charted scenario is route-distance based
+  (near-home network ≤60 travel units plus at least one site per region = 24/48 known), and fog
+  corridor reveal traverses the place/junction graph between known places instead of filtering by
+  raw segment endpoints.
 
 ### Prototype controls shown
 
 - Fog scenario bar (Early survey / Partly charted / Fully charted) updates local reveal texture,
-  known markers, road-corridor reveal and party/raid visibility.
+  known markers, road-corridor reveal and party/raid visibility. Partly charted shows 24 of 48
+  known places connected by the road graph; Early survey shows 5 around Vault 42.
+- Semantic zoom: Country overview / Regional view / Local view label in the camera controls; pins
+  appear in priority tiers and nearby hidden sites collapse into clickable count clusters that zoom
+  into their area. Protected home, selected place, party and active raid markers stay visible.
 - Layer toggles: Fog, Regions, Rivers, Roads, Rails; camera Reset view / Top view.
 - Site filters with counts; selecting a place draws its A\* road-network preview in gold and
   shows region, terrain, elevation, travel hours, collectible meter or raid callout.

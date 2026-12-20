@@ -10,7 +10,9 @@ import {
   partyPosition,
   placeById,
   pointAlongPolyline,
+  revealedRoutes,
   roadRouteBetween,
+  routeDistancesFrom,
   scenarioById,
   terrainAtlas,
   waterBytes,
@@ -109,9 +111,30 @@ describe('blueprint terrain fixture', () => {
 
   it('escalates known places from early survey to fully charted', () => {
     const counts = TERRAIN_SCENARIOS.map((scenario) => scenario.knownPlaceIds.length)
+    expect(counts[0]).toBeGreaterThanOrEqual(5)
+    expect(counts[1]).toBeGreaterThan(12)
     expect(counts[0]).toBeLessThan(counts[1]!)
     expect(counts[1]).toBeLessThan(counts[2]!)
     expect(scenarioById('unveiled').clearAll).toBe(true)
+    const knownIds = new Set(terrainAtlas.places.map((place) => place.id))
+    for (const scenario of TERRAIN_SCENARIOS) {
+      for (const id of scenario.knownPlaceIds) expect(knownIds.has(id)).toBe(true)
+    }
+  })
+
+  it('computes graph route distances and reveals only corridors between known places', () => {
+    const distances = routeDistancesFrom(terrainAtlas.roads, 'home')
+    expect(distances.get('home')).toBe(0)
+    expect(distances.get('vault-12')).toBeGreaterThan(0)
+    expect(distances.get('cache-03')).toBeUndefined()
+    const allRoutes = revealedRoutes(
+      terrainAtlas.roads,
+      terrainAtlas.places.map((place) => place.id)
+    )
+    expect(allRoutes).toHaveLength(terrainAtlas.roads.length)
+    const homeRoutes = revealedRoutes(terrainAtlas.roads, ['home'])
+    expect(homeRoutes.length).toBeGreaterThan(0)
+    expect(homeRoutes.length).toBeLessThan(terrainAtlas.roads.length)
   })
 
   it('finds the road route from home to Vault 12 through the Bazaar', () => {

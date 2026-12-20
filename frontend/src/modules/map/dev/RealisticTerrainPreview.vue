@@ -20,12 +20,14 @@ import {
   partyPosition,
   placeById,
   regionFocusId,
+  revealedRoutes,
   roadRouteBetween,
   scenarioById,
   terrainAtlas,
   type FilterId,
   type FocusId,
   type ScenarioId,
+  type TerrainPlace,
 } from './terrainFixture'
 
 const SCENARIO_IDS = TERRAIN_SCENARIOS.map((entry) => entry.id) as readonly ScenarioId[]
@@ -59,6 +61,54 @@ const hover = ref<HoverInfo | null>(null)
 const sceneError = ref<string | null>(null)
 let scene: TerrainScene | null = null
 const overlayEls = new Map<string, HTMLElement>()
+
+type ZoomTier = 'overview' | 'regional' | 'local'
+
+interface OverlayMarker {
+  id: string
+  name: string
+  x: number
+  y: number
+  icon: string
+  family: string
+  status: string
+  tier: number
+  home?: boolean
+  raidable?: boolean
+  collectible?: boolean
+  explorer?: boolean
+}
+
+interface ClusterMarker {
+  id: string
+  count: number
+  screenX: number
+  screenY: number
+  mapX: number
+  mapY: number
+}
+
+const cameraDistance = ref(170)
+const zoomTier = computed<ZoomTier>(() => {
+  if (cameraDistance.value >= 125) return 'overview'
+  if (cameraDistance.value >= 75) return 'regional'
+  return 'local'
+})
+const zoomTierLabel = computed(() => {
+  if (zoomTier.value === 'overview') return 'Country overview'
+  if (zoomTier.value === 'regional') return 'Regional view'
+  return 'Local view'
+})
+const clusterMarkers = ref<ClusterMarker[]>([])
+
+function placeTier(place: TerrainPlace): number {
+  if (place.home) return 0
+  if (place.role === 'major-town') return 1
+  if (place.role === 'vault') return place.status.includes('abandoned') ? 2 : 1
+  if (place.role === 'ruin' && place.status.includes('Landmark')) return 1
+  if (place.role === 'cache') return 3
+  return 2
+}
 
 const scenarioEntry = computed(() => scenarioById(scenario.value))
 const knownPlaceIds = computed(() => new Set(scenarioEntry.value.knownPlaceIds))
@@ -101,20 +151,8 @@ const partyMarker = computed(() => {
   }
 })
 
-const overlayMarkers = computed(() => {
-  const markers: {
-    id: string
-    name: string
-    x: number
-    y: number
-    icon: string
-    family: string
-    status: string
-    home?: boolean
-    raidable?: boolean
-    collectible?: boolean
-    explorer?: boolean
-  }[] = visiblePlaces.value.map((place) => ({
+const overlayMarkers = computed<OverlayMarker[]>(() => {
+  const markers: OverlayMarker[] = visiblePlaces.value.map((place) => ({
     id: place.id,
     name: place.name,
     x: place.x,
@@ -122,6 +160,7 @@ const overlayMarkers = computed(() => {
     icon: place.icon,
     family: place.family,
     status: place.status,
+    tier: placeTier(place),
     home: place.home,
     raidable: place.raidable,
     collectible: Boolean(place.collectible) || place.category === 'caches',
@@ -135,6 +174,7 @@ const overlayMarkers = computed(() => {
       icon: partyMarker.value.icon,
       family: partyMarker.value.family,
       status: partyMarker.value.status,
+      tier: 0,
       explorer: true,
     })
   }
@@ -202,9 +242,7 @@ const overlayItems = computed<OverlayAnchor[]>(() => {
 })
 
 const revealedRoads = computed(() =>
-  terrainAtlas.roads.filter(
-    (route) => knownPlaceIds.value.has(route.from) && knownPlaceIds.value.has(route.to)
-  )
+  revealedRoutes(terrainAtlas.roads, scenarioEntry.value.knownPlaceIds)
 )
 
 const regionRowData = computed(() =>
@@ -272,27 +310,125 @@ function overlayRef(key: string) {
   return (el: Element | ComponentPublicInstance | null) => setOverlayEl(key, el)
 }
 
-const projectedMarkers = new Map<string, { x: number; y: number }>()
+const projectedAnchors = new Map<string, { x: number; y: number; visible: boolean }>()
 
 function projectAnchor(id: string, x: number, y: number, visible: boolean): void {
   if (id === '__frame__') {
-    projectedMarkers.clear()
+    projectedAnchors.clear()
     return
   }
-  if (id.startsWith('marker-') && visible) projectedMarkers.set(id, { x, y })
-  const el = overlayEls.get(id)
-  if (!el) return
-  let finalVisible = visible
-  if (id.startsWith('label-region-') && visible) {
-    for (const position of projectedMarkers.values()) {
-      if (Math.abs(position.x - x) < 62 && Math.abs(position.y - y) < 26) {
+  if (id === '__frame_end__') {
+    layoutOverlays()
+    return
+  }
+  projectedAnchors.set(id, { x, y, visible })
+}
+
+function layoutOverlays(): void {
+  const isProtected = (marker: OverlayMarker) =>
+    Boolean(marker.home) || Boolean(marker.explorer) || marker.id === focus.value
+  const maxTier = zoomTier.value === 'overview' ? 1 : zoomTier.value === 'regional' ? 2 : 3
+  const clusterRadius = zoomTier.value === 'overview' ? 38 : zoomTier.value === 'regional' ? 32 : 24
+  const candidates: { marker: OverlayMarker; x: number; y: number }[] = []
+  for (const marker of overlayMarkers.value) {
+    const projection = projectedAnchors.get(`marker-${marker.id}`)
+    if (!projection?.visible) continue
+    if (marker.tier > maxTier && !isProtected(marker)) continue
+    candidates.push({ marker, x: projection.x, y: projection.y })
+  }
+  candidates.sort((left, right) => {
+    const leftKey = isProtected(left.marker) ? -1 : left.marker.tier
+    const rightKey = isProtected(right.marker) ? -1 : right.marker.tier
+    return leftKey - rightKey || left.marker.id.localeCompare(right.marker.id)
+  })
+  interface Bucket {
+    members: { marker: OverlayMarker; x: number; y: number }[]
+    x: number
+    y: number
+  }
+  const buckets: Bucket[] = []
+  for (const item of candidates) {
+    let best: Bucket | null = null
+    let bestDistance = Number.POSITIVE_INFINITY
+    for (const bucket of buckets) {
+      const distance = Math.hypot(item.x - bucket.x, item.y - bucket.y)
+      if (distance <= clusterRadius && distance < bestDistance) {
+        best = bucket
+        bestDistance = distance
+      }
+    }
+    if (best) {
+      best.members.push(item)
+      best.x = best.members.reduce((sum, entry) => sum + entry.x, 0) / best.members.length
+      best.y = best.members.reduce((sum, entry) => sum + entry.y, 0) / best.members.length
+    } else {
+      buckets.push({ members: [item], x: item.x, y: item.y })
+    }
+  }
+  const visibleMarkers = new Map<string, { x: number; y: number }>()
+  const nextClusters: ClusterMarker[] = []
+  for (const bucket of buckets) {
+    const protectedMembers = bucket.members.filter((item) => isProtected(item.marker))
+    if (protectedMembers.length > 0) {
+      for (const item of protectedMembers) {
+        visibleMarkers.set(item.marker.id, { x: item.x, y: item.y })
+      }
+      continue
+    }
+    if (bucket.members.length >= 2) {
+      const ids = bucket.members.map((item) => item.marker.id).sort()
+      nextClusters.push({
+        id: ids.join('+'),
+        count: bucket.members.length,
+        screenX: bucket.x,
+        screenY: bucket.y,
+        mapX: bucket.members.reduce((sum, item) => sum + item.marker.x, 0) / bucket.members.length,
+        mapY: bucket.members.reduce((sum, item) => sum + item.marker.y, 0) / bucket.members.length,
+      })
+    } else {
+      const item = bucket.members[0]
+      visibleMarkers.set(item.marker.id, { x: item.x, y: item.y })
+    }
+  }
+  for (const [key, element] of overlayEls) {
+    if (!key.startsWith('marker-')) continue
+    const markerId = key.slice('marker-'.length)
+    const position = visibleMarkers.get(markerId)
+    if (!position) {
+      element.style.visibility = 'hidden'
+      continue
+    }
+    element.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`
+    element.style.visibility = 'visible'
+  }
+  clusterMarkers.value = nextClusters
+  const obstacles = [
+    ...visibleMarkers.values(),
+    ...nextClusters.map((cluster) => ({ x: cluster.screenX, y: cluster.screenY })),
+  ]
+  for (const region of terrainAtlas.regions) {
+    const key = `label-region-${region.id}`
+    const element = overlayEls.get(key)
+    if (!element) continue
+    const projection = projectedAnchors.get(key)
+    if (!projection?.visible) {
+      element.style.visibility = 'hidden'
+      continue
+    }
+    let finalVisible = true
+    for (const position of obstacles) {
+      if (Math.abs(position.x - projection.x) < 62 && Math.abs(position.y - projection.y) < 26) {
         finalVisible = false
         break
       }
     }
+    element.style.transform = `translate3d(${projection.x}px, ${projection.y}px, 0)`
+    element.style.visibility = finalVisible ? 'visible' : 'hidden'
   }
-  el.style.transform = `translate3d(${x}px, ${y}px, 0)`
-  el.style.visibility = finalVisible ? 'visible' : 'hidden'
+}
+
+function focusCluster(cluster: ClusterMarker): void {
+  scene?.focusOn(cluster.mapX, cluster.mapY)
 }
 
 function syncOverlay(): void {
@@ -399,6 +535,9 @@ onMounted(() => {
   try {
     scene = new TerrainScene(containerRef.value, {
       onProject: projectAnchor,
+      onCameraDistance: (distance) => {
+        cameraDistance.value = distance
+      },
       onHover: (info) => {
         hover.value = info
       },
@@ -501,6 +640,7 @@ onBeforeUnmount(() => {
                 <DevScenarioBar v-model="scenario" label="Fog" :options="SCENARIO_OPTIONS" />
               </div>
               <div class="camera-controls" role="group" aria-label="Camera">
+                <span class="zoom-tier" aria-live="polite">{{ zoomTierLabel }}</span>
                 <Button
                   type="button"
                   size="xs"
@@ -578,6 +718,23 @@ onBeforeUnmount(() => {
                   <span class="terrain-pin__label" aria-hidden="true">{{ marker.name }}</span>
                 </Button>
               </div>
+
+              <Button
+                v-for="cluster in clusterMarkers"
+                :key="`cluster-${cluster.id}`"
+                type="button"
+                size="xs"
+                variant="outline"
+                class="terrain-cluster"
+                :style="{
+                  transform: `translate3d(${cluster.screenX}px, ${cluster.screenY}px, 0) translate(-50%, -50%)`,
+                }"
+                :aria-label="`${cluster.count} nearby sites. Zoom in to inspect.`"
+                :title="`${cluster.count} nearby sites`"
+                @click="focusCluster(cluster)"
+              >
+                <span class="terrain-cluster__count">{{ cluster.count }}</span>
+              </Button>
 
               <p v-if="hover" class="hover-readout" aria-live="off">
                 <span class="hover-coord"
@@ -1185,6 +1342,18 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--color-surface-sunken) 86%, transparent);
 }
 
+.zoom-tier {
+  display: flex;
+  align-items: center;
+  padding: 0 5px;
+  color: color-mix(in srgb, var(--color-theme-primary) 68%, transparent);
+  font-family: var(--font-family-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .marker-anchor {
   z-index: 4;
 }
@@ -1345,6 +1514,37 @@ onBeforeUnmount(() => {
 
 .terrain-pin--exploring {
   --pin-color: var(--color-status-exploring);
+}
+
+.terrain-cluster {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  min-width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0 7px;
+  border: 1.5px solid color-mix(in srgb, var(--color-theme-primary) 72%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface-raised) 92%, transparent);
+  color: var(--color-theme-primary);
+  pointer-events: auto;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-theme-primary) 16%, transparent),
+    0 4px 12px color-mix(in srgb, var(--color-surface-canvas) 78%, transparent);
+  transition: none;
+}
+
+.terrain-cluster:hover {
+  background: color-mix(in srgb, var(--color-surface-raised) 100%, var(--color-theme-primary) 10%);
+}
+
+.terrain-cluster__count {
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .terrain-pin__icon {

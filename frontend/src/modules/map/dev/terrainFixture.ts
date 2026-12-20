@@ -132,6 +132,65 @@ export interface TerrainScenario {
   clearAll?: boolean
 }
 
+interface RouteEdge {
+  next: string
+  route: TerrainRoute
+  reverse: boolean
+}
+
+function buildRouteAdjacency(routes: readonly TerrainRoute[]): Map<string, RouteEdge[]> {
+  const adjacency = new Map<string, RouteEdge[]>()
+  const connect = (node: string, edge: RouteEdge) => {
+    const list = adjacency.get(node)
+    if (list) list.push(edge)
+    else adjacency.set(node, [edge])
+  }
+  for (const route of routes) {
+    connect(route.from, { next: route.to, route, reverse: false })
+    connect(route.to, { next: route.from, route, reverse: true })
+  }
+  return adjacency
+}
+
+function shortestRouteTree(
+  routes: readonly TerrainRoute[],
+  fromId: string
+): {
+  distances: Map<string, number>
+  previous: Map<string, { at: string; route: TerrainRoute; reverse: boolean }>
+} {
+  const adjacency = buildRouteAdjacency(routes)
+  const distances = new Map<string, number>([[fromId, 0]])
+  const previous = new Map<string, { at: string; route: TerrainRoute; reverse: boolean }>()
+  const visited = new Set<string>()
+  while (true) {
+    let current: string | null = null
+    let best = Number.POSITIVE_INFINITY
+    for (const [node, distance] of distances) {
+      if (visited.has(node) || distance >= best) continue
+      current = node
+      best = distance
+    }
+    if (current === null) break
+    visited.add(current)
+    for (const edge of adjacency.get(current) ?? []) {
+      if (visited.has(edge.next)) continue
+      const nextDistance = best + edge.route.length
+      if (nextDistance >= (distances.get(edge.next) ?? Number.POSITIVE_INFINITY)) continue
+      distances.set(edge.next, nextDistance)
+      previous.set(edge.next, { at: current, route: edge.route, reverse: edge.reverse })
+    }
+  }
+  return { distances, previous }
+}
+
+export function routeDistancesFrom(
+  routes: readonly TerrainRoute[],
+  fromId: string
+): Map<string, number> {
+  return shortestRouteTree(routes, fromId).distances
+}
+
 const CORE_KNOWN_IDS = [
   'home',
   'clinic',
@@ -156,6 +215,29 @@ const generatedNearHome = (() => {
     .map((entry) => entry.id)
 })()
 
+const progressKnownIds = (() => {
+  const distances = routeDistancesFrom(terrainAtlas.roads, 'home')
+  const known = new Set<string>(CORE_KNOWN_IDS)
+  for (const place of terrainAtlas.places) {
+    const distance = distances.get(place.id)
+    if (distance !== undefined && distance <= 60) known.add(place.id)
+  }
+  for (const region of terrainAtlas.regions) {
+    if (terrainAtlas.places.some((place) => place.regionId === region.id && known.has(place.id))) {
+      continue
+    }
+    const candidate = terrainAtlas.places
+      .filter((place) => place.regionId === region.id && distances.has(place.id))
+      .sort(
+        (left, right) =>
+          (distances.get(left.id) ?? Number.POSITIVE_INFINITY) -
+            (distances.get(right.id) ?? Number.POSITIVE_INFINITY) || left.id.localeCompare(right.id)
+      )[0]
+    if (candidate) known.add(candidate.id)
+  }
+  return terrainAtlas.places.filter((place) => known.has(place.id)).map((place) => place.id)
+})()
+
 export const TERRAIN_SCENARIOS: readonly TerrainScenario[] = [
   {
     id: 'early',
@@ -165,16 +247,7 @@ export const TERRAIN_SCENARIOS: readonly TerrainScenario[] = [
   {
     id: 'progress',
     label: 'Partly charted',
-    knownPlaceIds: [
-      'home',
-      'clinic',
-      'sawmill',
-      'foundry',
-      'coyote-wash',
-      'cache-03',
-      'vault-12',
-      ...generatedNearHome.slice(0, 10),
-    ],
+    knownPlaceIds: progressKnownIds,
   },
   {
     id: 'unveiled',
@@ -281,43 +354,7 @@ export function roadRouteBetween(
   toId: string
 ): { points: [number, number][]; length: number } | null {
   if (fromId === toId) return { points: [], length: 0 }
-  interface Edge {
-    next: string
-    route: TerrainRoute
-    reverse: boolean
-  }
-  const adjacency = new Map<string, Edge[]>()
-  const connect = (node: string, edge: Edge) => {
-    const list = adjacency.get(node)
-    if (list) list.push(edge)
-    else adjacency.set(node, [edge])
-  }
-  for (const route of routes) {
-    connect(route.from, { next: route.to, route, reverse: false })
-    connect(route.to, { next: route.from, route, reverse: true })
-  }
-  const distances = new Map<string, number>([[fromId, 0]])
-  const previous = new Map<string, { at: string; route: TerrainRoute; reverse: boolean }>()
-  const visited = new Set<string>()
-  while (true) {
-    let current: string | null = null
-    let best = Number.POSITIVE_INFINITY
-    for (const [node, distance] of distances) {
-      if (visited.has(node) || distance >= best) continue
-      current = node
-      best = distance
-    }
-    if (current === null) break
-    if (current === toId) break
-    visited.add(current)
-    for (const edge of adjacency.get(current) ?? []) {
-      if (visited.has(edge.next)) continue
-      const nextDistance = best + edge.route.length
-      if (nextDistance >= (distances.get(edge.next) ?? Number.POSITIVE_INFINITY)) continue
-      distances.set(edge.next, nextDistance)
-      previous.set(edge.next, { at: current, route: edge.route, reverse: edge.reverse })
-    }
-  }
+  const { previous } = shortestRouteTree(routes, fromId)
   const steps: { route: TerrainRoute; reverse: boolean }[] = []
   let cursor = toId
   while (cursor !== fromId) {
@@ -337,6 +374,43 @@ export function roadRouteBetween(
     length += step.route.length
   }
   return { points, length }
+}
+
+/** Reveal corridors between known places without leaking roads into unknown place pins. */
+export function revealedRoutes(
+  routes: readonly TerrainRoute[],
+  knownPlaceIds: readonly string[]
+): TerrainRoute[] {
+  const known = new Set(knownPlaceIds)
+  const placeIds = new Set(terrainAtlas.places.map((place) => place.id))
+  const adjacency = new Map<string, { next: string; index: number }[]>()
+  const connect = (node: string, next: string, index: number) => {
+    const list = adjacency.get(node)
+    if (list) list.push({ next, index })
+    else adjacency.set(node, [{ next, index }])
+  }
+  routes.forEach((route, index) => {
+    connect(route.from, route.to, index)
+    connect(route.to, route.from, index)
+  })
+  const revealed = new Set<number>()
+  for (const start of known) {
+    if (!adjacency.has(start)) continue
+    const stack = [start]
+    const seen = new Set([start])
+    while (stack.length > 0) {
+      const node = stack.pop()!
+      for (const edge of adjacency.get(node) ?? []) {
+        if (placeIds.has(edge.next) && !known.has(edge.next)) continue
+        revealed.add(edge.index)
+        if (!seen.has(edge.next)) {
+          seen.add(edge.next)
+          stack.push(edge.next)
+        }
+      }
+    }
+  }
+  return routes.filter((_route, index) => revealed.has(index))
 }
 
 export function partyPosition(knownPlaceIds: readonly string[]): [number, number] | null {

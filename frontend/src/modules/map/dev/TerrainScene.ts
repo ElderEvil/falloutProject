@@ -54,6 +54,7 @@ const COLORS = {
 export interface TerrainSceneCallbacks {
   onProject?: (id: string, x: number, y: number, visible: boolean) => void
   onHover?: (info: HoverInfo | null) => void
+  onCameraDistance?: (distance: number) => void
 }
 
 export interface HoverInfo {
@@ -317,6 +318,7 @@ class TerrainScene {
   private pointerInside = false
   private hoverDirty = false
   private disposed = false
+  private lastReportedDistance = -1
   private readonly regionPolygons: TerrainAtlasRegionPolygon[]
   private readonly riverSegments = buildRiverSegments()
 
@@ -2020,6 +2022,29 @@ float terrainFbm(vec2 p) {
     }
     this.camera.lookAt(this.controls.target)
     this.controls.update()
+    this.reportCameraDistance()
+  }
+
+  focusOn(x: number, y: number): void {
+    const targetX = clamp(x, 2, 98)
+    const targetY = clamp(y, 2, 98)
+    const [worldX, worldZ] = mapToWorld(targetX, targetY)
+    const target = new THREE.Vector3(worldX, this.surfaceAtMap(targetX, targetY) + 1.2, worldZ)
+    const offset = this.camera.position.clone().sub(this.controls.target)
+    const distance = clamp(offset.length() * 0.5, 40, 66)
+    offset.setLength(distance)
+    this.controls.target.copy(target)
+    this.camera.position.copy(target).add(offset)
+    this.camera.lookAt(target)
+    this.controls.update()
+    this.reportCameraDistance()
+  }
+
+  private reportCameraDistance(): void {
+    const distance = this.camera.position.distanceTo(this.controls.target)
+    if (Math.abs(distance - this.lastReportedDistance) < 0.5) return
+    this.lastReportedDistance = distance
+    this.callbacks.onCameraDistance?.(distance)
   }
 
   dispose(): void {
@@ -2123,6 +2148,7 @@ float terrainFbm(vec2 p) {
       const sy = (-vector.y * 0.5 + 0.5) * height
       this.callbacks.onProject?.(item.id, sx, sy, visible)
     }
+    this.callbacks.onProject?.('__frame_end__', 0, 0, false)
   }
 
   private animate = (): void => {
@@ -2137,6 +2163,7 @@ float terrainFbm(vec2 p) {
     target.y = clamp(target.y, 0, 14)
     target.z = clamp(target.z, -46, 46)
     this.updateHover()
+    this.reportCameraDistance()
     this.projectOverlays()
     this.renderer.render(this.scene, this.camera)
   }

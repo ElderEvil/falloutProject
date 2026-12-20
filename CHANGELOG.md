@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.147.2 (2026-12-20)
+
+### Bug Fixes
+
+* **training:** make a same-room start idempotent ([#1965](https://github.com/ElderEvil/falloutProject/issues/1965)) b090773
+
 ## 3.147.1 (2026-12-19)
 
 ### Bug Fixes

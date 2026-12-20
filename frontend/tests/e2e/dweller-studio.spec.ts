@@ -273,7 +273,10 @@ test('scrubs work actions on both rigs with planted boots and mirrored targets',
   const mirrored = await figures()
   for (const [i, figure] of working.entries()) {
     expect(figure.boots.floor).toBeGreaterThan(846)
-    expect(figure.boots).toEqual(rest[i]!.boots)
+    // The rear heel lifts. The toe box can flex by one rig unit over its planted sole.
+    expect(figure.boots.left).toBeGreaterThan(rest[i]!.boots.left + 4)
+    expect(Math.abs(figure.boots.right - rest[i]!.boots.right)).toBeLessThanOrEqual(3)
+    expect(figure.boots.floor).toBe(rest[i]!.boots.floor)
     expect(figure.left).toBeLessThan(figure.right)
     expect(figure.cy).toBeGreaterThan(figure.boots.floor - 135)
     expect(figure.cy).toBe(rest[i]!.cy)

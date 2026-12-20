@@ -115,6 +115,14 @@ function face(
     ctx.restore()
   }
 
+  // Replace just the rounded nose stroke in the generated three-quarter sheets.
+  ctx.save()
+  ctx.translate(lips ? 392 : 366, lips ? 294 : 296)
+  if (lips) ctx.scale(0.87, 0.86)
+  shape('M-7 -6Q9 -13 28 -6Q45 6 34 31Q25 48 -5 44Z', skin)
+  shape('M0 1Q11 -4 20 6L34 19Q39 25 31 30Q21 37 6 38', null, ink, 9)
+  ctx.restore()
+
   ctx.save()
   ctx.translate(...mouth)
   ctx.scale(lips ? 0.9 : 1, lips ? 0.9 : 1)
@@ -411,15 +419,18 @@ export function render(
     const heel = slim ? 11 : 14
     const down = side === 1 ? kneel : 0
     const raised = side === -1 ? kneel : 0
-    const footX = stepX + kneel * (center + (side === 1 ? -41 : 38) - stepX)
+    // Rotate the ankle around the ball of the planted foot. Release the toe
+    // gradually after push-off, keeping the walking swing unchanged.
+    const ball = bootWidth * 0.65 - heel
     const sole = bootHeight * 0.68
-    // Roll the rear boot onto its toe as the knee descends.
-    const roll = (down * PI) / 2
+    const push = run ? (1 + cos(PI * Math.min(1, Math.abs(p - stance) / 0.21))) / 2 : 0
+    const flex = (pose?.brace ?? 0) * (1 - kneel) * (side === 1 ? 0.4 : 0.2)
+    const roll = down * 1.03 + raised * 0.08 + flex + push * 0.48
+    const plant = stepX + ball
+    const pivot = plant + kneel * (center + (side === 1 ? -55 : 38 + ball) - plant)
+    const footX = pivot - ball * cos(roll) + sole * sin(roll)
     const footY =
-      floor -
-      sole * cos(roll) -
-      (bootWidth - heel) * sin(roll) -
-      lift * ((run ? 30 : 22) + 13 * cos(PI * swing))
+      floor - sole * cos(roll) - ball * sin(roll) - lift * ((run ? 30 : 22) + 13 * cos(PI * swing))
     const pitch = roll + lift * (0.72 + 0.87 * cos(PI * swing))
     // Solve the knee toward the direction of travel using the hip and ankle.
     const distance = hypot(footX - x, footY - hip)
@@ -493,13 +504,13 @@ export function render(
       ctx.moveTo(center + seat, waist)
       ctx.ellipse(center, waist, seat, 14, 0, 0, -2 * PI, true)
     }
+    ctx.save()
     ctx.fillStyle = trousers
     ctx.strokeStyle = palette.seam
     ctx.lineJoin = 'round'
     ctx.lineWidth = seam * 2
     ctx.stroke()
     ctx.fill()
-    ctx.save()
     ctx.clip()
     ctx.beginPath()
     downward(left + 10, -0.52)
@@ -510,7 +521,27 @@ export function render(
     ctx.save()
     ctx.translate(footX, footY)
     ctx.rotate(pitch)
-    part('boot', -heel, -bootHeight * 0.32, bootWidth, bootHeight)
+    ctx.translate(ball, sole)
+    ctx.rotate(-roll)
+    const drawBoot = () => part('boot', -heel - ball, -bootHeight, bootWidth, bootHeight)
+    if (roll) {
+      // Share a slanted cut through the ball so the toe stays on the ground
+      // and the leather folds toward the instep without splitting the sole.
+      const dx = -sin(roll * 0.74)
+      const dy = cos(roll * 0.74)
+      ctx.save()
+      ctx.transform(cos(roll), sin(roll), dx, dy, 0, 0)
+      ctx.beginPath()
+      ctx.rect(-heel - ball, -bootHeight, heel + ball + 0.4, bootHeight)
+      ctx.clip()
+      drawBoot()
+      ctx.restore()
+      ctx.transform(1, 0, dx, dy, 0, 0)
+      ctx.beginPath()
+      ctx.rect(0, -bootHeight, bootWidth, bootHeight)
+      ctx.clip()
+    }
+    drawBoot()
     ctx.restore()
   }
 

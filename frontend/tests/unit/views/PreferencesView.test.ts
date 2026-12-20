@@ -162,6 +162,20 @@ describe('PreferencesView', () => {
     expect(toggle.attributes('aria-checked')).toBe('true')
   })
 
+  it('saves the classic legendary portraits preference from the appearance tab', async () => {
+    useProfileStore().profile = { ...mockProfile, preferences: {} }
+    const wrapper = await mountView()
+    const toggle = switchByLabel(wrapper, 'Use the classic legendary portraits')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(activePanel(wrapper)).toContain('Use the classic legendary portraits')
+
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(useProfileStore().profile?.preferences?.classic_legendary_portraits).toBe(true)
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('passes the persisted selection to the vault sidebar after a refresh', async () => {
     useVaultStore().selectedVaultId = 'vault-123'
     const sidePanel = {

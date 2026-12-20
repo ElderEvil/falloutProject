@@ -104,6 +104,21 @@ async function setPauseOnIncident(enabled: boolean) {
   }
 }
 
+const classicLegendaryPortraits = computed(
+  () => profileStore.profile?.preferences?.classic_legendary_portraits === true
+)
+const savingClassicLegendaryPortraits = ref(false)
+async function setClassicLegendaryPortraits(enabled: boolean) {
+  savingClassicLegendaryPortraits.value = true
+  try {
+    await profileStore.savePreferences({ classic_legendary_portraits: enabled })
+  } catch (error) {
+    handleStoreError(error, 'Failed to save classic legendary portraits preference')
+  } finally {
+    savingClassicLegendaryPortraits.value = false
+  }
+}
+
 const notificationCategories = [
   {
     key: 'exploration_updates',
@@ -516,6 +531,35 @@ const handleGlowSelect = (value: unknown) => {
                         />
                       </div>
                     </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle class="flex items-center gap-2 text-xl font-bold text-theme-primary">
+                      <Icon icon="mdi:image-multiple-outline" class="text-xl" />
+                      Legendary dweller portraits
+                    </CardTitle>
+                    <CardDescription>
+                      Choose which artwork represents the special dwellers you can recruit.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Label class="setting-row cursor-pointer">
+                      <div class="setting-info">
+                        <h4 class="setting-label">Use the classic legendary portraits</h4>
+                        <p class="setting-description">
+                          Off uses the new hand-recreated art (default); on restores the original
+                          artwork.
+                        </p>
+                      </div>
+                      <Switch
+                        :checked="classicLegendaryPortraits"
+                        :disabled="savingClassicLegendaryPortraits || !profileStore.profile"
+                        aria-label="Use the classic legendary portraits"
+                        @update:checked="setClassicLegendaryPortraits"
+                      />
+                    </Label>
                   </CardContent>
                 </Card>
               </TabsContent>

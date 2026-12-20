@@ -41,6 +41,8 @@ const showRegions = ref(true)
 const showRivers = ref(true)
 const showRoads = ref(true)
 const showRails = ref(true)
+const showDetails = ref(true)
+const showContours = ref(false)
 
 const LAYER_TOGGLES: readonly { id: keyof LayerVisibility; label: string }[] = [
   { id: 'fog', label: 'Fog' },
@@ -48,6 +50,8 @@ const LAYER_TOGGLES: readonly { id: keyof LayerVisibility; label: string }[] = [
   { id: 'rivers', label: 'Rivers' },
   { id: 'roads', label: 'Roads' },
   { id: 'rails', label: 'Rails' },
+  { id: 'details', label: 'Details' },
+  { id: 'contours', label: 'Contours' },
 ]
 
 const containerRef = ref<HTMLDivElement | null>(null)
@@ -310,6 +314,8 @@ function syncScene(): void {
   scene.setLayerVisibility('rivers', showRivers.value)
   scene.setLayerVisibility('roads', showRoads.value)
   scene.setLayerVisibility('rails', showRails.value)
+  scene.setLayerVisibility('details', showDetails.value)
+  scene.setLayerVisibility('contours', showContours.value)
 }
 
 function selectFilter(id: FilterId): void {
@@ -333,7 +339,9 @@ function setLayer(layer: keyof LayerVisibility, value: boolean): void {
   else if (layer === 'regions') showRegions.value = value
   else if (layer === 'rivers') showRivers.value = value
   else if (layer === 'roads') showRoads.value = value
-  else showRails.value = value
+  else if (layer === 'rails') showRails.value = value
+  else if (layer === 'details') showDetails.value = value
+  else showContours.value = value
 }
 
 function resetCamera(topDown = false): void {
@@ -345,7 +353,9 @@ function layerActive(layer: keyof LayerVisibility): boolean {
   if (layer === 'regions') return showRegions.value
   if (layer === 'rivers') return showRivers.value
   if (layer === 'roads') return showRoads.value
-  return showRails.value
+  if (layer === 'rails') return showRails.value
+  if (layer === 'details') return showDetails.value
+  return showContours.value
 }
 
 function toggleLayer(layer: keyof LayerVisibility): void {
@@ -381,6 +391,8 @@ watch(showRegions, (value) => {
 watch(showRivers, (value) => scene?.setLayerVisibility('rivers', value))
 watch(showRoads, (value) => scene?.setLayerVisibility('roads', value))
 watch(showRails, (value) => scene?.setLayerVisibility('rails', value))
+watch(showDetails, (value) => scene?.setLayerVisibility('details', value))
+watch(showContours, (value) => scene?.setLayerVisibility('contours', value))
 
 onMounted(() => {
   if (!containerRef.value) return
@@ -1051,7 +1063,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   width: 100%;
   aspect-ratio: 16 / 10;
-  max-height: calc(100vh - 380px);
+  max-height: calc(100vh - 410px);
   min-height: 240px;
   border: 1px solid color-mix(in srgb, var(--color-theme-primary) 34%, transparent);
   border-radius: 2px;

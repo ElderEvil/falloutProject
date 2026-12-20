@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
   biomeBytes,
   elevationBytes,
@@ -82,6 +83,8 @@ export interface LayerVisibility {
   rivers: boolean
   roads: boolean
   rails: boolean
+  details: boolean
+  contours: boolean
 }
 
 function mapToWorld(x: number, y: number): [number, number] {
@@ -99,6 +102,124 @@ function smoothstep(lo: number, hi: number, value: number): number {
 
 function colorMix(a: THREE.Color, b: THREE.Color, t: number): THREE.Color {
   return a.clone().lerp(b, clamp(t, 0, 1))
+}
+
+function seededRandom(seed: string): () => number {
+  let state = 2166136261
+  for (let index = 0; index < seed.length; index++) {
+    state = Math.imul(state ^ seed.charCodeAt(index), 16777619)
+  }
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function paintGeometry(source: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
+  const geometry = source.index ? source.toNonIndexed() : source.clone()
+  const count = geometry.getAttribute('position').count
+  const paint = new THREE.Color(color)
+  const colors = new Float32Array(count * 3)
+  for (let index = 0; index < count; index++) {
+    colors[index * 3] = paint.r
+    colors[index * 3 + 1] = paint.g
+    colors[index * 3 + 2] = paint.b
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  return geometry
+}
+
+function mergePainted(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false)
+  if (!merged) throw new Error('Unable to merge detail geometry')
+  return merged
+}
+
+function buildTreeGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.CylinderGeometry(0.075, 0.11, 0.52, 5).translate(0, 0.26, 0), 0x5a4632),
+    paintGeometry(new THREE.ConeGeometry(0.46, 0.72, 6).translate(0, 0.68, 0), 0x2c472b),
+    paintGeometry(new THREE.ConeGeometry(0.35, 0.62, 6).translate(0, 1.02, 0), 0x365435),
+    paintGeometry(new THREE.ConeGeometry(0.24, 0.5, 6).translate(0, 1.32, 0), 0x456540),
+  ])
+}
+
+function buildBushGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(
+      new THREE.IcosahedronGeometry(0.4, 0).scale(1, 0.68, 1).translate(0, 0.23, 0),
+      0x52623a
+    ),
+    paintGeometry(new THREE.IcosahedronGeometry(0.28, 0).translate(0.3, 0.16, 0.08), 0x445436),
+  ])
+}
+
+function buildRockGeometry(): THREE.BufferGeometry {
+  return paintGeometry(
+    new THREE.DodecahedronGeometry(0.38, 0).scale(1, 0.72, 0.86).rotateY(0.35).translate(0, 0.2, 0),
+    0x786f64
+  )
+}
+
+function buildHouseGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.66, 0.44, 0.54).translate(0, 0.22, 0), 0xa18e73),
+    paintGeometry(
+      new THREE.ConeGeometry(0.52, 0.34, 4).rotateY(Math.PI / 4).translate(0, 0.61, 0),
+      0x53463a
+    ),
+    paintGeometry(new THREE.BoxGeometry(0.14, 0.22, 0.03).translate(0, 0.11, 0.285), 0x3f3329),
+    paintGeometry(new THREE.BoxGeometry(0.12, 0.1, 0.03).translate(-0.2, 0.27, 0.285), 0xd8b87a),
+    paintGeometry(new THREE.BoxGeometry(0.12, 0.1, 0.03).translate(0.2, 0.27, 0.285), 0xd8b87a),
+    paintGeometry(new THREE.BoxGeometry(0.03, 0.1, 0.12).translate(0.345, 0.27, 0), 0xd8b87a),
+    paintGeometry(new THREE.BoxGeometry(0.09, 0.28, 0.09).translate(0.16, 0.68, 0.05), 0x6b5e52),
+  ])
+}
+
+function buildTowerGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(0.62, 0.62, 0.62).translate(0, 0.31, 0), 0x7a7061),
+    paintGeometry(new THREE.BoxGeometry(0.42, 0.36, 0.42).translate(0, 0.8, 0), 0x6d6254),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.09, 0.13, 0.95, 6).translate(0.22, 0.95, -0.12),
+      0x4a443d
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.23, 0.23, 0.45, 8).translate(-0.27, 0.225, 0.18),
+      0x5d584f
+    ),
+    paintGeometry(new THREE.BoxGeometry(0.1, 0.14, 0.02).translate(0, 0.44, 0.315), 0xd8b87a),
+  ])
+}
+
+function buildBunkerGeometry(): THREE.BufferGeometry {
+  return mergePainted([
+    paintGeometry(new THREE.BoxGeometry(1.0, 0.26, 0.74).translate(0, 0.13, 0), 0x8a8a80),
+    paintGeometry(new THREE.BoxGeometry(0.62, 0.24, 0.5).translate(0, 0.38, 0), 0x74756d),
+    paintGeometry(new THREE.BoxGeometry(0.26, 0.2, 0.04).translate(0, 0.25, 0.38), 0x424a48),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.02, 0.02, 0.5, 4).translate(-0.34, 0.5, -0.2),
+      0x5c5c58
+    ),
+  ])
+}
+
+interface DetailItem {
+  x: number
+  y: number
+  rotation: number
+  scale: number
+  shade: number
+}
+
+type DetailKind = 'tree' | 'bush' | 'rock' | 'house' | 'tower' | 'bunker'
+
+interface DetailSpec {
+  kind: DetailKind
+  mesh: THREE.InstancedMesh
+  items: DetailItem[]
 }
 
 class TerrainScene {
@@ -119,6 +240,14 @@ class TerrainScene {
   private revealTexture: THREE.Texture | null = null
   private revealData: Uint8ClampedArray | null = null
   private revealSize = 0
+  private revealClearAll = false
+  private fogVisible = true
+  private terrainMaterial: THREE.MeshStandardMaterial | null = null
+  private contoursEnabled = false
+  private waterTimeUniform: { value: number } | null = null
+  private readonly detailGroup = new THREE.Group()
+  private detailSpecs: DetailSpec[] = []
+  private readonly startTime = performance.now()
   private previewMesh: THREE.Mesh | null = null
   private raidGroup: THREE.Group | null = null
   private animationFrame = 0
@@ -147,6 +276,10 @@ class TerrainScene {
     this.renderer.toneMappingExposure = 1.0
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    // The sun and terrain are static; bake the shadow map once and refresh it only
+    // when detail instances are culled/revealed or a layer toggles.
+    this.renderer.shadowMap.autoUpdate = false
+    this.renderer.shadowMap.needsUpdate = true
     this.renderer.domElement.className = 'terrain-canvas'
     container.appendChild(this.renderer.domElement)
 
@@ -192,6 +325,9 @@ class TerrainScene {
     this.fogUniforms = fog.uniforms
     this.layers.set('fog', this.fogMesh)
     this.scene.add(this.fogMesh)
+
+    this.buildDetailScatter()
+    this.scene.add(this.detailGroup)
     this.updateReveal({ knownPlaces: [], revealedRoads: [] })
 
     this.resizeObserver = new ResizeObserver(() => this.resize())
@@ -397,6 +533,76 @@ class TerrainScene {
       metalness: 0.02,
       flatShading: false,
     })
+    const contoursConstant = this.contoursEnabled ? '1.0' : '0.0'
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vTerrainWorld;
+varying float vTerrainSteep;
+varying float vTerrainElev;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+vTerrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vTerrainElev = position.y;
+vTerrainSteep = 1.0 - clamp(normal.y, 0.0, 1.0);`
+        )
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+const float CONTOURS = ${contoursConstant};
+varying vec3 vTerrainWorld;
+varying float vTerrainSteep;
+varying float vTerrainElev;
+float terrainHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float terrainNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(terrainHash(i), terrainHash(i + vec2(1.0, 0.0)), f.x),
+    mix(terrainHash(i + vec2(0.0, 1.0)), terrainHash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+float terrainFbm(vec2 p) {
+  return terrainNoise(p) * 0.58 + terrainNoise(p * 2.07 + 11.3) * 0.28 + terrainNoise(p * 4.1 + 5.7) * 0.14;
+}`
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+{
+  float grainA = terrainFbm(vTerrainWorld.xz * 0.55);
+  float grainB = terrainFbm(vTerrainWorld.xz * 2.7 + 13.7);
+  float steep = smoothstep(0.16, 0.5, vTerrainSteep);
+  float strata = 0.5 + 0.5 * sin(vTerrainWorld.y * 2.8 + grainA * 6.0);
+  diffuseColor.rgb *= 0.9 + 0.14 * grainA + 0.06 * grainB;
+  diffuseColor.rgb *= mix(
+    vec3(1.0),
+    vec3(0.94, 0.91, 0.85) * (0.84 + 0.22 * strata),
+    steep
+  );
+  float contourCoord = vTerrainElev * 0.8;
+  float contourFract = fract(contourCoord);
+  float edgeDistance = min(contourFract, 1.0 - contourFract);
+  float contourWidth = fwidth(contourCoord) * 2.0 + 0.0015;
+  float contourLine = 1.0 - smoothstep(0.0, contourWidth, edgeDistance);
+  diffuseColor.rgb = mix(
+    diffuseColor.rgb,
+    vec3(0.97, 0.9, 0.7),
+    CONTOURS * contourLine * 0.62
+  );
+}`
+        )
+    }
+    material.customProgramCacheKey = () =>
+      `terrain-detail-v2-${this.contoursEnabled ? 'contours' : 'plain'}`
+    this.terrainMaterial = material
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = 'terrain'
     mesh.receiveShadow = true
@@ -472,9 +678,7 @@ class TerrainScene {
       }
     }
     const positions = new Float32Array(count * 3)
-    const colors = new Float32Array(count * 3)
-    const shallow = new THREE.Color(COLORS.waterShallow)
-    const deep = new THREE.Color(COLORS.waterDeep)
+    const depths = new Float32Array(count)
     for (let iy = 0; iy < height; iy++) {
       for (let ix = 0; ix < width; ix++) {
         const index = iy * width + ix
@@ -485,13 +689,7 @@ class TerrainScene {
         positions[index * 3 + 1] = level * HEIGHT_SCALE + 0.015
         positions[index * 3 + 2] = z
         const ground = elevationBytes[index] / 255
-        const depth = clamp((level - ground) / 0.17, 0, 1)
-        const color = shallow.clone().lerp(deep, smoothstep(0.05, 1, depth))
-        const shimmer = 0.94 + 0.12 * (Math.sin(ix * 0.71 + iy * 0.37) * 0.5 + 0.5)
-        color.multiplyScalar(shimmer)
-        colors[index * 3] = color.r
-        colors[index * 3 + 1] = color.g
-        colors[index * 3 + 2] = color.b
+        depths[index] = clamp((level - ground) / 0.17, 0, 1)
       }
     }
     const indices = new Uint32Array(wetCells.length * 6)
@@ -512,48 +710,113 @@ class TerrainScene {
     }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    geometry.setAttribute('aDepth', new THREE.BufferAttribute(depths, 1))
     geometry.setIndex(new THREE.BufferAttribute(indices, 1))
     geometry.computeVertexNormals()
-    const material = new THREE.MeshPhongMaterial({
-      vertexColors: true,
+    const timeUniform = { value: 0 }
+    this.waterTimeUniform = timeUniform
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: timeUniform,
+        uShallow: { value: new THREE.Color(COLORS.waterShallow) },
+        uDeep: { value: new THREE.Color(COLORS.waterDeep) },
+        uSunDir: { value: new THREE.Vector3(-0.74, 0.58, 0.48).normalize() },
+        uSky: { value: new THREE.Color(COLORS.sky) },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aDepth;
+        varying vec3 vWaterWorld;
+        varying vec3 vWaterNormal;
+        varying float vWaterDepth;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vWaterWorld = world.xyz;
+          vWaterNormal = normalize(mat3(modelMatrix) * normal);
+          vWaterDepth = aDepth;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uShallow;
+        uniform vec3 uDeep;
+        uniform vec3 uSunDir;
+        uniform vec3 uSky;
+        varying vec3 vWaterWorld;
+        varying vec3 vWaterNormal;
+        varying float vWaterDepth;
+        float waterHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float waterNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(waterHash(i), waterHash(i + vec2(1.0, 0.0)), f.x),
+            mix(waterHash(i + vec2(0.0, 1.0)), waterHash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        void main() {
+          vec3 N = normalize(vWaterNormal);
+          vec2 p = vWaterWorld.xz;
+          float t = uTime;
+          float wx = sin(p.x * 1.1 + t * 0.8) * 0.032
+            + sin(p.y * 2.3 - t * 0.6) * 0.018
+            + (waterNoise(p * 2.7 + vec2(t * 0.25, -t * 0.18)) - 0.5) * 0.075;
+          float wz = cos(p.y * 1.3 + t * 0.7) * 0.032
+            + cos(p.x * 2.1 - t * 0.5) * 0.018
+            + (waterNoise(p * 2.3 + vec2(-t * 0.2, t * 0.22)) - 0.5) * 0.075;
+          N = normalize(N + vec3(wx, 0.0, wz));
+          vec3 V = normalize(cameraPosition - vWaterWorld);
+          vec3 L = normalize(uSunDir);
+          float diffuse = max(dot(N, L), 0.0);
+          float spec = pow(max(dot(reflect(-L, N), V), 0.0), 90.0);
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+          vec3 base = mix(uShallow, uDeep, smoothstep(0.06, 0.95, vWaterDepth));
+          vec3 color = base * (0.55 + 0.55 * diffuse)
+            + vec3(1.0, 0.94, 0.82) * spec * 1.7
+            + uSky * fresnel * 0.22;
+          float foam = (1.0 - smoothstep(0.0, 0.09, vWaterDepth))
+            * (0.55 + 0.25 * waterNoise(p * 7.0 + t * 0.15));
+          color = mix(color, vec3(0.82, 0.88, 0.85), clamp(foam, 0.0, 1.0) * 0.28);
+          float alpha = mix(0.72, 0.9, smoothstep(0.0, 0.55, vWaterDepth));
+          gl_FragColor = vec4(color, alpha);
+          #include <colorspace_fragment>
+        }
+      `,
       transparent: true,
-      opacity: 0.82,
-      shininess: 120,
-      specular: 0xd4e5e8,
       depthWrite: false,
       side: THREE.DoubleSide,
     })
     const mesh = new THREE.Mesh(geometry, material)
     mesh.renderOrder = 1
-    mesh.receiveShadow = true
     mesh.name = 'water'
     return mesh
   }
 
-  private buildRiverMesh(): THREE.Mesh {
-    const positions: number[] = []
-    const indices: number[] = []
+  private buildRiverMesh(): THREE.Group {
+    const bankPositions: number[] = []
+    const bankIndices: number[] = []
+    const waterPositions: number[] = []
+    const waterIndices: number[] = []
     for (const river of terrainAtlas.rivers) {
       const width = Math.max(0.16, river.width * 1.25)
-      appendRibbon(positions, indices, river.points, width, 0.11, (x, y) => this.surfaceAtMap(x, y))
+      appendRibbon(bankPositions, bankIndices, river.points, width + 0.32, 0.045, (x, y) =>
+        this.surfaceAtMap(x, y)
+      )
+      appendRibbon(waterPositions, waterIndices, river.points, width, 0.115, (x, y) =>
+        this.surfaceAtMap(x, y)
+      )
     }
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-    geometry.setIndex(indices)
-    geometry.computeVertexNormals()
-    const material = new THREE.MeshStandardMaterial({
-      color: COLORS.river,
-      roughness: 0.25,
-      metalness: 0.06,
-      emissive: COLORS.river,
-      emissiveIntensity: 0.12,
-      side: THREE.DoubleSide,
-    })
-    const mesh = new THREE.Mesh(geometry, material)
-    mesh.name = 'rivers'
-    mesh.receiveShadow = true
-    return mesh
+    const group = new THREE.Group()
+    group.name = 'rivers'
+    const bank = meshFromRibbons(bankPositions, bankIndices, 0x4d4d3a, 0.95)
+    bank.receiveShadow = true
+    group.add(bank)
+    const water = meshFromRibbons(waterPositions, waterIndices, COLORS.river, 0.24)
+    water.receiveShadow = true
+    group.add(water)
+    return group
   }
 
   private buildRoadsGroup(): THREE.Group {
@@ -563,6 +826,12 @@ class TerrainScene {
     const casingIndices: number[] = []
     const roadsPositions: number[] = []
     const roadsIndices: number[] = []
+    const bridgeDeckPositions: number[] = []
+    const bridgeDeckIndices: number[] = []
+    const bridgeCasingPositions: number[] = []
+    const bridgeCasingIndices: number[] = []
+    const bridgeRailPositions: number[] = []
+    const bridgeRailIndices: number[] = []
     for (const road of terrainAtlas.roads) {
       const points = densify(road.points, 0.9)
       appendRibbon(
@@ -583,9 +852,55 @@ class TerrainScene {
         (x, y) => this.surfaceAtMap(x, y),
         true
       )
+      const wet = points.map(([x, y]) => this.waterAtMap(x, y) > 0)
+      for (let index = 0; index < points.length; index++) {
+        if (!wet[index]) continue
+        let last = index
+        while (last + 1 < points.length && wet[last + 1]) last++
+        const from = Math.max(0, index - 1)
+        const to = Math.min(points.length - 1, last + 1)
+        const span = points.slice(from, to + 1)
+        appendRibbon(
+          bridgeCasingPositions,
+          bridgeCasingIndices,
+          span,
+          1.06,
+          0.29,
+          (x, y) => this.surfaceAtMap(x, y),
+          true
+        )
+        appendRibbon(
+          bridgeDeckPositions,
+          bridgeDeckIndices,
+          span,
+          0.9,
+          0.35,
+          (x, y) => this.surfaceAtMap(x, y),
+          true
+        )
+        for (const offset of [-0.5, 0.5]) {
+          appendRibbon(
+            bridgeRailPositions,
+            bridgeRailIndices,
+            span,
+            0.11,
+            0.45,
+            (x, y) => this.surfaceAtMap(x, y),
+            true,
+            offset
+          )
+        }
+        index = last
+      }
     }
     group.add(meshFromRibbons(casingPositions, casingIndices, COLORS.roadCasing, 0.95))
-    group.add(meshFromRibbons(roadsPositions, roadsIndices, COLORS.roadTop, 0.9))
+    const top = meshFromRibbons(roadsPositions, roadsIndices, COLORS.roadTop, 0.9)
+    group.add(top)
+    if (bridgeDeckPositions.length > 0) {
+      group.add(meshFromRibbons(bridgeCasingPositions, bridgeCasingIndices, 0x5c5345, 0.95))
+      group.add(meshFromRibbons(bridgeDeckPositions, bridgeDeckIndices, 0xb7a889, 0.9))
+      group.add(meshFromRibbons(bridgeRailPositions, bridgeRailIndices, 0x8d8271, 0.92))
+    }
     return group
   }
 
@@ -596,6 +911,11 @@ class TerrainScene {
     const bedIndices: number[] = []
     const railPositions: number[] = []
     const railIndices: number[] = []
+    const sleeperTransforms: THREE.Matrix4[] = []
+    const position = new THREE.Vector3()
+    const rotation = new THREE.Quaternion()
+    const scale = new THREE.Vector3(1, 1, 1)
+    const up = new THREE.Vector3(0, 1, 0)
     for (const rail of terrainAtlas.rails) {
       const points = densify(rail.points, 1.0)
       appendRibbon(
@@ -613,15 +933,39 @@ class TerrainScene {
           railIndices,
           points,
           0.1,
-          0.16,
+          0.19,
           (x, y) => this.surfaceAtMap(x, y),
           true,
           offset
         )
       }
+      const ties = densify(rail.points, 0.44)
+      for (let index = 1; index < ties.length - 1; index++) {
+        const [x, y] = ties[index]
+        const next = ties[index + 1]
+        const dx = next[0] - x
+        const dy = next[1] - y
+        const [worldX, worldZ] = mapToWorld(x, y)
+        position.set(worldX, this.surfaceAtMap(x, y) + 0.135, worldZ)
+        rotation.setFromAxisAngle(up, Math.atan2(dx, dy))
+        const matrix = new THREE.Matrix4().compose(position, rotation, scale)
+        sleeperTransforms.push(matrix)
+      }
     }
     group.add(meshFromRibbons(bedPositions, bedIndices, COLORS.railBed, 0.98))
-    group.add(meshFromRibbons(railPositions, railIndices, COLORS.railSteel, 0.4, 0.7))
+    const rails = meshFromRibbons(railPositions, railIndices, COLORS.railSteel, 0.35, 0.85)
+    group.add(rails)
+    if (sleeperTransforms.length > 0) {
+      const sleepers = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.68, 0.05, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x5a4734, roughness: 1 }),
+        sleeperTransforms.length
+      )
+      sleeperTransforms.forEach((matrix, index) => sleepers.setMatrixAt(index, matrix))
+      sleepers.instanceMatrix.needsUpdate = true
+      sleepers.receiveShadow = true
+      group.add(sleepers)
+    }
     return group
   }
 
@@ -762,6 +1106,200 @@ class TerrainScene {
     return { mesh, uniforms }
   }
 
+  private cellSlope(ix: number, iy: number, width: number, height: number): number {
+    const left = elevationBytes[iy * width + Math.max(0, ix - 1)] / 255
+    const right = elevationBytes[iy * width + Math.min(width - 1, ix + 1)] / 255
+    const up = elevationBytes[Math.max(0, iy - 1) * width + ix] / 255
+    const down = elevationBytes[Math.min(height - 1, iy + 1) * width + ix] / 255
+    return Math.hypot(((right - left) * width) / 200, ((down - up) * height) / 200)
+  }
+
+  private buildDetailScatter(): void {
+    const width = terrainAtlas.width
+    const height = terrainAtlas.height
+    const count = width * height
+    const rng = seededRandom(`${terrainAtlas.seed}:detail-v1`)
+    const tau = Math.PI * 2
+    const buckets: Record<DetailKind, DetailItem[]> = {
+      tree: [],
+      bush: [],
+      rock: [],
+      house: [],
+      tower: [],
+      bunker: [],
+    }
+    const roadMask = new Uint8Array(count)
+    const placeMask = new Uint8Array(count)
+    const markDisk = (mask: Uint8Array, x: number, y: number, mapRadius: number) => {
+      const cx = clamp(Math.floor((x / 100) * width), 0, width - 1)
+      const cy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      const cells = Math.max(1, Math.ceil((mapRadius / 100) * width))
+      for (let oy = -cells; oy <= cells; oy++) {
+        const py = cy + oy
+        if (py < 0 || py >= height) continue
+        for (let ox = -cells; ox <= cells; ox++) {
+          const px = cx + ox
+          if (px < 0 || px >= width) continue
+          if (ox * ox + oy * oy <= cells * cells + 1) mask[py * width + px] = 1
+        }
+      }
+    }
+    for (const road of terrainAtlas.roads) {
+      for (const [x, y] of densify(road.points, 0.35)) markDisk(roadMask, x, y, 0.8)
+    }
+    for (const place of terrainAtlas.places) markDisk(placeMask, place.x, place.y, 1.35)
+
+    const biomes = terrainAtlas.biomes
+    for (let iy = 0; iy < height; iy++) {
+      for (let ix = 0; ix < width; ix++) {
+        const index = iy * width + ix
+        if (waterBytes[index] > 0 || roadMask[index]) continue
+        const biome = biomes[biomeBytes[index]]
+        if (!biome) continue
+        const roll = rng()
+        let kind: DetailKind | null = null
+        if (biome === 'forest') {
+          if (roll < 0.052) kind = 'tree'
+          else if (roll < 0.06) kind = 'bush'
+        } else if (biome === 'marsh') {
+          if (roll < 0.026) kind = 'bush'
+          else if (roll < 0.029) kind = 'tree'
+        } else if (biome === 'grassland') {
+          if (roll < 0.007) kind = 'tree'
+          else if (roll < 0.019) kind = 'bush'
+        } else if (biome === 'scrub') {
+          if (roll < 0.013) kind = 'bush'
+          else if (roll < 0.023) kind = 'rock'
+        } else if (biome === 'badlands') {
+          if (roll < 0.016) kind = 'rock'
+          else if (roll < 0.02) kind = 'bush'
+        } else if (biome === 'rock') {
+          if (roll < 0.042) kind = 'rock'
+        } else if (biome === 'alpine') {
+          if (roll < 0.012) kind = 'rock'
+        } else if (biome === 'shore') {
+          if (roll < 0.006) kind = 'bush'
+        }
+        if (!kind) continue
+        if (placeMask[index] && kind !== 'rock') continue
+        const slope = this.cellSlope(ix, iy, width, height)
+        if (slope > (kind === 'tree' ? 0.16 : 0.24)) continue
+        const jitterX = (rng() - 0.5) * 0.46
+        const jitterY = (rng() - 0.5) * 0.46
+        const x = ((ix + 0.5 + jitterX) / width) * 100
+        const y = ((iy + 0.5 + jitterY) / height) * 100
+        const baseScale =
+          kind === 'tree'
+            ? 0.75 + rng() * 0.65
+            : kind === 'bush'
+              ? 0.7 + rng() * 0.65
+              : kind === 'rock'
+                ? 0.65 + rng() * 0.9
+                : 0.8 + rng() * 0.3
+        if (waterBytes[index] > 0) continue
+        buckets[kind].push({ x, y, rotation: rng() * tau, scale: baseScale, shade: rng() })
+      }
+    }
+
+    // Small authored clusters around settlements, industrial works and vaults.
+    for (const place of terrainAtlas.places) {
+      let countBuildings = 0
+      if (place.category === 'settlements') countBuildings = 5 + Math.floor(rng() * 4)
+      else if (place.category === 'industry') countBuildings = 4 + Math.floor(rng() * 3)
+      else if (place.category === 'vaults') countBuildings = 2 + Math.floor(rng() * 2)
+      else if (place.category === 'signals') countBuildings = 1
+      else continue
+      for (let index = 0; index < countBuildings; index++) {
+        const angle = rng() * tau
+        const radius = 0.95 + rng() * 1.35
+        const x = clamp(place.x + Math.cos(angle) * radius, 1, 99)
+        const y = clamp(place.y + Math.sin(angle) * radius, 1, 99)
+        const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
+        const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+        if (waterBytes[iy * width + ix] > 0) continue
+        if (this.cellSlope(ix, iy, width, height) > 0.26) continue
+        let kind: DetailKind = 'house'
+        if (place.category === 'industry') kind = index < 2 || rng() < 0.5 ? 'tower' : 'house'
+        else if (place.category === 'signals') kind = 'tower'
+        else if (place.category === 'vaults' && index === 0) kind = 'bunker'
+        const scale =
+          kind === 'house'
+            ? 0.86 + rng() * 0.44
+            : kind === 'tower'
+              ? 0.9 + rng() * 0.36
+              : 1.05 + rng() * 0.24
+        buckets[kind].push({
+          x,
+          y,
+          rotation: kind === 'house' ? rng() * tau : rng() * 0.4,
+          scale,
+          shade: rng(),
+        })
+      }
+    }
+
+    const geometries: Record<DetailKind, THREE.BufferGeometry> = {
+      tree: buildTreeGeometry(),
+      bush: buildBushGeometry(),
+      rock: buildRockGeometry(),
+      house: buildHouseGeometry(),
+      tower: buildTowerGeometry(),
+      bunker: buildBunkerGeometry(),
+    }
+    const white = new THREE.Color(0xffffff)
+    for (const kind of Object.keys(buckets) as DetailKind[]) {
+      const items = buckets[kind]
+      if (items.length === 0) continue
+      const material = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: kind === 'rock' ? 0.98 : 0.9,
+        metalness: 0.02,
+      })
+      const mesh = new THREE.InstancedMesh(geometries[kind], material, items.length)
+      mesh.name = `detail-${kind}`
+      mesh.frustumCulled = false
+      mesh.castShadow = kind === 'tree' || kind === 'house' || kind === 'tower' || kind === 'bunker'
+      mesh.receiveShadow = true
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      mesh.setColorAt(0, white)
+      this.detailGroup.add(mesh)
+      this.detailSpecs.push({ kind, mesh, items })
+    }
+  }
+
+  private updateDetailVisibility(): void {
+    const matrix = new THREE.Matrix4()
+    const position = new THREE.Vector3()
+    const rotation = new THREE.Quaternion()
+    const scale = new THREE.Vector3()
+    const up = new THREE.Vector3(0, 1, 0)
+    const color = new THREE.Color()
+    for (const spec of this.detailSpecs) {
+      let visibleCount = 0
+      for (const item of spec.items) {
+        if (!this.isRevealedAt(item.x, item.y)) continue
+        const [worldX, worldZ] = mapToWorld(item.x, item.y)
+        position.set(worldX, this.surfaceAtMap(item.x, item.y) - 0.02, worldZ)
+        rotation.setFromAxisAngle(up, item.rotation)
+        scale.setScalar(item.scale)
+        matrix.compose(position, rotation, scale)
+        spec.mesh.setMatrixAt(visibleCount, matrix)
+        const shade = item.shade
+        if (spec.kind === 'rock')
+          color.setRGB(0.82 + 0.28 * shade, 0.8 + 0.26 * shade, 0.76 + 0.26 * shade)
+        else if (spec.kind === 'tree' || spec.kind === 'bush')
+          color.setRGB(0.8 + 0.34 * shade, 0.86 + 0.28 * shade, 0.78 + 0.28 * shade)
+        else color.setRGB(0.86 + 0.22 * shade, 0.84 + 0.2 * shade, 0.8 + 0.2 * shade)
+        spec.mesh.setColorAt(visibleCount, color)
+        visibleCount++
+      }
+      spec.mesh.count = visibleCount
+      spec.mesh.instanceMatrix.needsUpdate = true
+      if (spec.mesh.instanceColor) spec.mesh.instanceColor.needsUpdate = true
+    }
+    this.renderer.shadowMap.needsUpdate = true
+  }
+
   updateReveal(state: RevealState): void {
     const size = 256
     const canvas = document.createElement('canvas')
@@ -816,9 +1354,12 @@ class TerrainScene {
     this.fogUniforms.uReveal.value = texture
     this.revealSize = size
     this.revealData = context.getImageData(0, 0, size, size).data
+    this.revealClearAll = Boolean(state.clearAll)
+    this.updateDetailVisibility()
   }
 
   private isRevealedAt(x: number, y: number): boolean {
+    if (this.revealClearAll || !this.fogVisible) return true
     if (!this.revealData || this.revealSize <= 0) return false
     const ix = clamp(Math.floor((x / 100) * this.revealSize), 0, this.revealSize - 1)
     const iy = clamp(Math.floor((y / 100) * this.revealSize), 0, this.revealSize - 1)
@@ -826,9 +1367,25 @@ class TerrainScene {
   }
 
   setLayerVisibility(layer: keyof LayerVisibility, visible: boolean): void {
+    if (layer === 'fog') {
+      this.fogVisible = visible
+      this.fogMesh.visible = visible
+      this.updateDetailVisibility()
+      return
+    }
+    if (layer === 'contours') {
+      if (this.contoursEnabled === visible) return
+      this.contoursEnabled = visible
+      if (this.terrainMaterial) this.terrainMaterial.needsUpdate = true
+      return
+    }
+    if (layer === 'details') {
+      this.detailGroup.visible = visible
+      this.renderer.shadowMap.needsUpdate = true
+      return
+    }
     const object = this.layers.get(layer)
     if (object) object.visible = visible
-    if (layer === 'fog') this.fogMesh.visible = visible
   }
 
   setOverlayItems(items: readonly OverlayAnchor[]): void {
@@ -922,6 +1479,7 @@ class TerrainScene {
     this.controls.dispose()
     this.revealTexture?.dispose()
     this.scene.traverse((object) => {
+      if (object instanceof THREE.InstancedMesh) object.dispose()
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose()
         const material = object.material
@@ -1016,6 +1574,9 @@ class TerrainScene {
   private animate = (): void => {
     if (this.disposed) return
     this.animationFrame = requestAnimationFrame(this.animate)
+    if (this.waterTimeUniform) {
+      this.waterTimeUniform.value = (performance.now() - this.startTime) / 1000
+    }
     this.controls.update()
     const target = this.controls.target
     target.x = clamp(target.x, -46, 46)

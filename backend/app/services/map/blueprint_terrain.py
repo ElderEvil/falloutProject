@@ -28,7 +28,7 @@ Point = tuple[float, float]
 # Default prototype blueprint lives beside the other catalog data.
 PROTOTYPE_BLUEPRINT = Path(__file__).resolve().parents[2] / "data" / "atlas" / "prototype.json"
 
-WATER_EPS = 0.004
+WATER_EPS = 0.008
 RIVER_THRESHOLD_FRACTION = 0.0024
 MIN_RIVER_POINTS = 6
 ROAD_TOLERANCE = 0.9

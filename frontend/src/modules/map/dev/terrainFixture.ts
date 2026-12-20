@@ -42,7 +42,9 @@ export interface TerrainNetwork {
   backboneLinks: number
   loopLinks: number
   connectorLinks: number
+  corridorLinks: number
   trailLinks: number
+  roadClasses: Record<string, number>
   majorTowns: string[]
   loopPairs: string[]
   segments: number
@@ -65,11 +67,15 @@ export interface TerrainPopulation {
   earlyDiscoveries: number
   rivalCount: number
   nearestRivalDistance: number
+  majorTownsWithoutHome: boolean
+  tidewaterToBazaar: number
 }
 
 export interface TerrainRoute {
   id: string
   kind?: string
+  roadClass?: string
+  corridorIds?: string[]
   from: string
   to: string
   length: number

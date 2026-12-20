@@ -41,6 +41,14 @@ RAIL_GRADE_TOLERANCE = 1.05
 ROAD_SWITCHBACK_GRADE = 0.015
 ROAD_TOLERANCE = 0.9
 RAIL_TOLERANCE = 1.1
+ROAD_CLASSES = ("highway", "regional", "local", "trail")
+ROAD_CLASS_PRIORITY = {"trail": 0, "local": 1, "regional": 2, "highway": 3}
+ROAD_CLASS_ROUTING = {
+    "highway": {"slope_factor": 2200.0, "water_factor": 12.0, "corridor_factor": 0.80},
+    "regional": {"slope_factor": 1100.0, "water_factor": 18.0, "corridor_factor": 0.65},
+    "local": {"slope_factor": 650.0, "water_factor": 30.0, "corridor_factor": 0.55},
+    "trail": {"slope_factor": 300.0, "water_factor": 45.0, "corridor_factor": 0.75},
+}
 
 
 @dataclass(frozen=True)
@@ -58,6 +66,14 @@ class RegionBlueprint:
     temperature: float
     quotas: dict[str, int] = field(default_factory=dict)
     place_names: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class RoadCorridor:
+    id: str
+    road_class: str
+    via: tuple[str, ...]
+    required: bool = True
 
 
 @dataclass(frozen=True)
@@ -105,6 +121,7 @@ class TerrainBlueprint:
     places: tuple[PlaceBlueprint, ...]
     road_links: tuple[tuple[str, str], ...]
     rail_links: tuple[tuple[str, str], ...]
+    road_corridors: tuple[RoadCorridor, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -123,6 +140,8 @@ class RouteLine:
     length: float
     bridges: tuple[tuple[Point, ...], ...] = ()
     tunnels: tuple[tuple[Point, ...], ...] = ()
+    road_class: str = "local"
+    corridors: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -455,6 +474,15 @@ def parse_blueprint(data: dict[str, Any]) -> TerrainBlueprint:
         ),
         road_links=tuple((str(a), str(b)) for a, b in data.get("road_links", [])),
         rail_links=tuple((str(a), str(b)) for a, b in data.get("rail_links", [])),
+        road_corridors=tuple(
+            RoadCorridor(
+                id=str(corridor["id"]),
+                road_class=str(corridor["road_class"]),
+                via=tuple(str(place_id) for place_id in corridor["via"]),
+                required=bool(corridor.get("required", True)),
+            )
+            for corridor in data.get("road_corridors", [])
+        ),
     )
 
 
@@ -1429,6 +1457,31 @@ class _RoutePath:
     to_id: str
     cells: tuple[int, ...]
     kind: str = "road"
+    road_class: str = "local"
+    corridors: tuple[str, ...] = ()
+
+
+def _best_road_class(left: str, right: str) -> str:
+    return left if ROAD_CLASS_PRIORITY.get(left, 0) >= ROAD_CLASS_PRIORITY.get(right, 0) else right
+
+
+def _legacy_road_class(
+    by_id: dict[str, GeneratedPlace],
+    start_id: str,
+    end_id: str,
+) -> str:
+    start = by_id.get(start_id)
+    end = by_id.get(end_id)
+    if start is None or end is None:
+        return "local"
+    start_role = _place_role(start.blueprint)
+    end_role = _place_role(end.blueprint)
+    if "vault" in (start_role, end_role) or "cache" in (start_role, end_role):
+        return "local"
+    if "ruin" in (start_role, end_role):
+        other = end_role if start_role == "ruin" else start_role
+        return "regional" if other in ("major-town", "minor-settlement", "industry", "signal") else "local"
+    return "regional"
 
 
 def _mark_road_corridor(corridor: bytearray, cells: tuple[int, ...] | list[int]) -> None:
@@ -1445,12 +1498,19 @@ def _cell_path_length(cells: tuple[int, ...] | list[int], width: int, height: in
     return total
 
 
+def _unordered_pair(left: str, right: str) -> tuple[str, str]:
+    return (left, right) if left <= right else (right, left)
+
+
 def _cell_path_cost(
     cells: tuple[int, ...] | list[int],
     elevation: list[float],
     crossing_mask: bytearray | list[bool],
     tunnel_mask: bytearray,
     width: int,
+    *,
+    slope_factor: float = 900.0,
+    water_factor: float = 13.0,
 ) -> float:
     total = 0.0
     for a, b in itertools.pairwise(cells):
@@ -1461,8 +1521,8 @@ def _cell_path_cost(
         if tunnel_mask[b]:
             total += step * 1.26
         else:
-            water_cost = 13.0 if crossing_mask[b] else 0.0
-            total += step * (1.0 + 900.0 * dh * dh + water_cost)
+            water_cost = water_factor if crossing_mask[b] else 0.0
+            total += step * (1.0 + slope_factor * dh * dh + water_cost)
     return total
 
 
@@ -1507,15 +1567,45 @@ def _plan_road_network(
 ) -> tuple[list[_RoutePath], dict[str, Any]]:
     width = blueprint.width
     height = blueprint.height
+    n = width * height
     by_id = {place.blueprint.id: place for place in places}
-    corridor = bytearray(width * height)
+    corridor = bytearray(n)
     planned: list[_RoutePath] = []
+    planned_index: dict[tuple[str, str], int] = {}
+    corridor_pair_set: set[tuple[str, str]] = set()
 
-    def plan(start_id: str, end_id: str) -> _RoutePath | None:
+    avoid_home = bytearray(n)
+    home_place = by_id.get("home")
+    if home_place is not None:
+        home_cx = int(home_place.x / 100.0 * width)
+        home_cy = int(home_place.y / 100.0 * height)
+        rx = max(2, int(2.4 * width / 100.0))
+        ry = max(2, int(2.4 * height / 100.0))
+        for oy in range(-ry, ry + 1):
+            py = home_cy + oy
+            if py < 0 or py >= height:
+                continue
+            for ox in range(-rx, rx + 1):
+                px = home_cx + ox
+                if px < 0 or px >= width:
+                    continue
+                if (ox * ox) / (rx * rx) + (oy * oy) / (ry * ry) <= 1.0:
+                    avoid_home[py * width + px] = 1
+
+    def plan(
+        start_id: str,
+        end_id: str,
+        *,
+        road_class: str = "regional",
+        kind: str = "road",
+        corridor_id: str | None = None,
+    ) -> _RoutePath | None:
         start = by_id.get(start_id)
         end = by_id.get(end_id)
         if start is None or end is None or start_id == end_id:
             return None
+        params = ROAD_CLASS_ROUTING.get(road_class, ROAD_CLASS_ROUTING["regional"])
+        use_avoid = home_place is not None and start_id != "home" and end_id != "home"
         cells = _astar(
             cells_start=_cell_for_point(start.x, start.y, width, height),
             cells_end=_cell_for_point(end.x, end.y, width, height),
@@ -1526,38 +1616,79 @@ def _plan_road_network(
             height=height,
             rail=False,
             road_corridor=corridor,
+            slope_factor=params["slope_factor"],
+            water_factor=params["water_factor"],
+            corridor_factor=params["corridor_factor"],
+            avoid_mask=avoid_home if use_avoid else None,
         )
         if cells is None:
             return None
-        return _RoutePath(start_id, end_id, tuple(cells))
+        corridors = (corridor_id,) if corridor_id else ()
+        return _RoutePath(start_id, end_id, tuple(cells), kind, road_class, corridors)
 
-    def add(path: _RoutePath) -> None:
+    def add(
+        path: _RoutePath,
+        *,
+        corridor_id: str | None = None,
+        road_class: str | None = None,
+    ) -> tuple[_RoutePath, bool]:
+        pair = _unordered_pair(path.from_id, path.to_id)
+        index = planned_index.get(pair)
+        if index is not None:
+            existing = planned[index]
+            merged_class = _best_road_class(existing.road_class, road_class or path.road_class)
+            corridors = set(existing.corridors) | set(path.corridors)
+            if corridor_id:
+                corridors.add(corridor_id)
+            merged_corridors = tuple(sorted(corridors))
+            explicit_class = road_class or path.road_class
+            if (
+                merged_class != existing.road_class
+                or merged_corridors != existing.corridors
+                or explicit_class != existing.road_class
+            ):
+                updated = _RoutePath(
+                    existing.from_id,
+                    existing.to_id,
+                    existing.cells,
+                    existing.kind,
+                    merged_class,
+                    merged_corridors,
+                )
+                planned[index] = updated
+                _mark_road_corridor(corridor, updated.cells)
+                return updated, False
+            return existing, False
         planned.append(path)
+        planned_index[pair] = len(planned) - 1
         _mark_road_corridor(corridor, path.cells)
+        return path, True
 
-    existing_pairs = {tuple(sorted((start, end))) for start, end in blueprint.road_links}
     for start_id, end_id in blueprint.road_links:
-        path = plan(start_id, end_id)
+        legacy_class = _legacy_road_class(by_id, start_id, end_id)
+        path = plan(start_id, end_id, road_class=legacy_class)
         if path is not None:
             add(path)
-    authored_count = len(planned)
+    authored_count = len(blueprint.road_links)
+
+    for spec in blueprint.road_corridors:
+        for start_id, end_id in itertools.pairwise(spec.via):
+            path = plan(
+                start_id,
+                end_id,
+                road_class=spec.road_class,
+                corridor_id=spec.id,
+            )
+            if path is None:
+                continue
+            add(path, corridor_id=spec.id, road_class=spec.road_class)
+            corridor_pair_set.add(_unordered_pair(start_id, end_id))
 
     major_towns = [
         place for place in places if _place_role(place.blueprint) == "major-town" and _is_inhabited(place.blueprint)
     ]
     major_ids = [place.blueprint.id for place in major_towns]
-    pair_candidates: list[tuple[float, _RoutePath]] = []
-    for left_index, left in enumerate(major_towns):
-        for right in major_towns[left_index + 1 :]:
-            pair = tuple(sorted((left.blueprint.id, right.blueprint.id)))
-            if pair in existing_pairs:
-                continue
-            path = plan(left.blueprint.id, right.blueprint.id)
-            if path is None:
-                continue
-            cost = _cell_path_cost(path.cells, elevation, crossing_mask, tunnel_mask, width)
-            pair_candidates.append((cost, path))
-    pair_candidates.sort(key=lambda item: (item[0], item[1].from_id, item[1].to_id))
+    major_id_set = set(major_ids)
     parent: dict[str, str] = {}
 
     def find(node: str) -> str:
@@ -1575,6 +1706,31 @@ def _plan_road_network(
         parent[root_right] = root_left
         return True
 
+    for path in planned:
+        if path.from_id in major_id_set and path.to_id in major_id_set:
+            union(path.from_id, path.to_id)
+
+    pair_candidates: list[tuple[float, _RoutePath]] = []
+    for left_index, left in enumerate(major_towns):
+        for right in major_towns[left_index + 1 :]:
+            pair = _unordered_pair(left.blueprint.id, right.blueprint.id)
+            if pair in planned_index:
+                continue
+            path = plan(left.blueprint.id, right.blueprint.id, road_class="highway")
+            if path is None:
+                continue
+            params = ROAD_CLASS_ROUTING["highway"]
+            cost = _cell_path_cost(
+                path.cells,
+                elevation,
+                crossing_mask,
+                tunnel_mask,
+                width,
+                slope_factor=params["slope_factor"],
+                water_factor=params["water_factor"],
+            )
+            pair_candidates.append((cost, path))
+    pair_candidates.sort(key=lambda item: (item[0], item[1].from_id, item[1].to_id))
     backbone_paths: list[_RoutePath] = []
     loop_paths: list[_RoutePath] = []
     loop_pairs: list[str] = []
@@ -1593,7 +1749,7 @@ def _plan_road_network(
     for hub in authored_hubs:
         candidates: list[tuple[float, _RoutePath]] = []
         for town in major_towns:
-            path = plan(hub.blueprint.id, town.blueprint.id)
+            path = plan(hub.blueprint.id, town.blueprint.id, road_class="regional")
             if path is None:
                 continue
             path_length = _cell_path_length(path.cells, width, height)
@@ -1605,15 +1761,15 @@ def _plan_road_network(
         current = _shortest_path_in_links(planned, hub.blueprint.id, best_path.to_id, width, height)
         if current is not None and best_length >= current * 0.85:
             continue
-        add(best_path)
+        add(best_path, road_class="regional")
         loop_paths.append(best_path)
         loop_pairs.append(f"{hub.blueprint.id}->{best_path.to_id}")
 
     connected: set[str] = set()
+    for path in planned:
+        connected.update((path.from_id, path.to_id))
     for start_id, end_id in blueprint.road_links:
         connected.update((start_id, end_id))
-    for path in (*backbone_paths, *loop_paths):
-        connected.update((path.from_id, path.to_id))
 
     role_weights = {
         "major-town": 0.75,
@@ -1624,6 +1780,8 @@ def _plan_road_network(
     }
     connector_count = 0
     for role in ("minor-settlement", "industry", "signal", "vault"):
+        connector_class = "regional" if role in ("minor-settlement", "industry") else "local"
+        params = ROAD_CLASS_ROUTING[connector_class]
         for place in generated_initial:
             if _place_role(place.blueprint) != role or not _is_inhabited(place.blueprint):
                 continue
@@ -1653,13 +1811,25 @@ def _plan_road_network(
             )
             options: list[tuple[float, float, str, _RoutePath]] = []
             for hub in hubs[:2]:
-                path = plan(place.blueprint.id, hub.blueprint.id)
+                path = plan(
+                    place.blueprint.id,
+                    hub.blueprint.id,
+                    road_class=connector_class,
+                )
                 if path is None:
                     continue
                 options.append(
                     (
                         _cell_path_length(path.cells, width, height),
-                        _cell_path_cost(path.cells, elevation, crossing_mask, tunnel_mask, width),
+                        _cell_path_cost(
+                            path.cells,
+                            elevation,
+                            crossing_mask,
+                            tunnel_mask,
+                            width,
+                            slope_factor=params["slope_factor"],
+                            water_factor=params["water_factor"],
+                        ),
                         hub.blueprint.id,
                         path,
                     )
@@ -1668,7 +1838,7 @@ def _plan_road_network(
                 continue
             options.sort(key=operator.itemgetter(0, 1, 2))
             chosen = options[0][3]
-            add(chosen)
+            add(chosen, road_class=connector_class)
             connected.add(place.blueprint.id)
             connector_count += 1
 
@@ -1686,31 +1856,33 @@ def _plan_road_network(
                 other.blueprint.id,
             ),
         )
-        start = by_id[place.blueprint.id]
-        cells = _astar(
-            cells_start=_cell_for_point(start.x, start.y, width, height),
-            cells_end=_cell_for_point(target.x, target.y, width, height),
-            elevation=elevation,
-            water_mask=crossing_mask,
-            tunnel_mask=tunnel_mask,
-            width=width,
-            height=height,
-            rail=False,
+        path = plan(
+            place.blueprint.id,
+            target.blueprint.id,
+            road_class="trail",
+            kind="trail",
         )
-        if cells is None:
+        if path is None:
             continue
-        planned.append(_RoutePath(place.blueprint.id, target.blueprint.id, tuple(cells), "trail"))
+        planned.append(path)
+        _mark_road_corridor(corridor, path.cells)
         trail_count += 1
 
+    highway_paths = [path for path in planned if path.kind == "road" and path.road_class == "highway"]
+    road_class_counts = {
+        road_class: sum(1 for path in planned if path.road_class == road_class) for road_class in ROAD_CLASSES
+    }
     network = {
         "logical_links": len(planned) - trail_count,
         "authored_links": authored_count,
-        "backbone_links": len(backbone_paths),
+        "corridor_links": len(corridor_pair_set),
+        "backbone_links": len(highway_paths),
         "loop_links": len(loop_paths),
         "connector_links": connector_count,
         "trail_links": trail_count,
         "major_towns": major_ids,
         "loop_pairs": loop_pairs,
+        "road_classes": road_class_counts,
     }
     return planned, network
 
@@ -1763,7 +1935,10 @@ def _road_graph_segments(
             round((cell // width + 0.5) / height * 100.0, 3),
         )
 
-    unique_segments: dict[tuple[int, ...], tuple[list[int], str]] = {}
+    unique_segments: dict[
+        tuple[int, ...],
+        tuple[list[int], str, str, tuple[str, ...]],
+    ] = {}
     for path in planned:
         cells = list(path.cells)
         start = 0
@@ -1775,8 +1950,24 @@ def _road_graph_segments(
                     backward = tuple(reversed(segment))
                     key = min(forward, backward)
                     existing = unique_segments.get(key)
-                    if existing is None or (existing[1] == "trail" and path.kind == "road"):
-                        unique_segments[key] = (list(key), path.kind)
+                    if existing is None:
+                        unique_segments[key] = (
+                            list(key),
+                            path.kind,
+                            path.road_class,
+                            path.corridors,
+                        )
+                    else:
+                        existing_cells, existing_kind, existing_class, existing_corridors = existing
+                        merged_kind = "road" if "road" in (existing_kind, path.kind) else "trail"
+                        merged_class = _best_road_class(existing_class, path.road_class)
+                        merged_corridors = tuple(sorted(set(existing_corridors) | set(path.corridors)))
+                        unique_segments[key] = (
+                            existing_cells,
+                            merged_kind,
+                            merged_class,
+                            merged_corridors,
+                        )
                 start = index
     routes: list[RouteLine] = []
     used_ids: set[str] = set()
@@ -1788,7 +1979,7 @@ def _road_graph_segments(
             item[0],
         ),
     )
-    for _key, (cells, route_kind) in ordered:
+    for _key, (cells, route_kind, route_class, corridor_ids) in ordered:
         from_cell = cells[0]
         to_cell = cells[-1]
         from_id = node_ids[from_cell]
@@ -1828,6 +2019,8 @@ def _road_graph_segments(
                 _path_length(points),
                 bridges,
                 tunnels,
+                road_class=route_class,
+                corridors=corridor_ids,
             )
         )
     junctions.sort(key=operator.itemgetter(0))
@@ -1912,19 +2105,46 @@ def _validate_population(
                 if neighbor not in reachable:
                     reachable.add(neighbor)
                     stack.append(neighbor)
-    route_distances: dict[str, float] = {}
-    if home_place is not None:
-        route_distances["home"] = 0.0
-        heap: list[tuple[float, str]] = [(0.0, "home")]
+
+    def distances_from(start_id: str) -> dict[str, float]:
+        if start_id not in weighted:
+            return {}
+        found: dict[str, float] = {start_id: 0.0}
+        heap: list[tuple[float, str]] = [(0.0, start_id)]
         while heap:
             distance, node = heapq.heappop(heap)
-            if distance > route_distances.get(node, math.inf):
+            if distance > found.get(node, math.inf):
                 continue
             for neighbor, weight in weighted.get(node, ()):
                 candidate = distance + weight
-                if candidate < route_distances.get(neighbor, math.inf):
-                    route_distances[neighbor] = candidate
+                if candidate < found.get(neighbor, math.inf):
+                    found[neighbor] = candidate
                     heapq.heappush(heap, (candidate, neighbor))
+        return found
+
+    route_distances = distances_from("home") if home_place is not None else {}
+    eastern_distances = distances_from("tidewater")
+    tidewater_to_bazaar = eastern_distances.get("bazaar")
+    without_home_adjacency: dict[str, set[str]] = {}
+    for route in routes:
+        if route.kind not in ("road", "trail"):
+            continue
+        if route.from_id == "home" or route.to_id == "home":
+            continue
+        without_home_adjacency.setdefault(route.from_id, set()).add(route.to_id)
+        without_home_adjacency.setdefault(route.to_id, set()).add(route.from_id)
+    major_ids = [place.blueprint.id for place in places if _place_role(place.blueprint) == "major-town"]
+    seen_major: set[str] = set()
+    if major_ids:
+        stack = [major_ids[0]]
+        seen_major.add(major_ids[0])
+        while stack:
+            node = stack.pop()
+            for neighbor in without_home_adjacency.get(node, ()):
+                if neighbor not in seen_major:
+                    seen_major.add(neighbor)
+                    stack.append(neighbor)
+    major_towns_without_home = all(major_id in seen_major for major_id in major_ids)
     inhabited = [place for place in places if _is_inhabited(place.blueprint)]
     connected_inhabited = sum(1 for place in inhabited if place.blueprint.id in reachable)
     early_discoveries = 0
@@ -1958,6 +2178,8 @@ def _validate_population(
         "early_discoveries": early_discoveries,
         "rival_count": len(rivals),
         "nearest_rival_distance": (0.0 if not math.isfinite(nearest_rival) else round(nearest_rival, 2)),
+        "major_towns_without_home": major_towns_without_home,
+        "tidewater_to_bazaar": (round(tidewater_to_bazaar, 2) if tidewater_to_bazaar is not None else 9999.0),
     }
 
 
@@ -1971,7 +2193,10 @@ def _placement_checksum(
         item = place.blueprint
         digest.update(f"{item.id}:{item.role}:{place.x:.3f}:{place.y:.3f}:{place.biome}".encode())
     for route in (*roads, *rails):
-        digest.update(f"{route.id}:{route.kind}:{route.from_id}:{route.to_id}:{route.length:.2f}".encode())
+        corridors = ",".join(route.corridors)
+        digest.update(
+            f"{route.id}:{route.kind}:{route.road_class}:{corridors}:{route.from_id}:{route.to_id}:{route.length:.2f}".encode()
+        )
         for x, y in route.points:
             digest.update(f"{x:.2f},{y:.2f};".encode())
     return digest.hexdigest()
@@ -2274,7 +2499,15 @@ def _build_route(
     )
     if cells is None:
         points = ((start_place.x, start_place.y), (end_place.x, end_place.y))
-        return RouteLine(route_id, kind, start_id, end_id, points, _path_length(points))
+        return RouteLine(
+            route_id,
+            kind,
+            start_id,
+            end_id,
+            points,
+            _path_length(points),
+            road_class="rail" if rail else "local",
+        )
     if rail:
         cells = _straighten_rail(cells, elevation, water_mask, tunnel_mask, width, height)
     cell_bridges = _bridge_spans(cells, width, height, water_mask)
@@ -2307,6 +2540,7 @@ def _build_route(
         _path_length(final_points),
         bridges,
         tunnels,
+        road_class="rail" if rail else "local",
     )
 
 
@@ -2327,6 +2561,11 @@ def _astar(
     height: int,
     rail: bool,
     road_corridor: bytearray | None = None,
+    slope_factor: float | None = None,
+    water_factor: float | None = None,
+    corridor_factor: float = 0.68,
+    avoid_mask: bytearray | None = None,
+    avoid_penalty: float = 4.0,
 ) -> list[int] | None:
     if cells_start == cells_end:
         return [cells_start]
@@ -2342,9 +2581,10 @@ def _astar(
     def heuristic(index: int) -> float:
         return math.hypot((index % width) - goal_x, (index // width) - goal_y)
 
-    heap: list[tuple[float, float, int]] = [(heuristic(cells_start), 0.0, cells_start)]
-    slope_factor = 3000.0 if rail else 900.0
-    water_factor = 45.0 if rail else 13.0
+    slope_factor = slope_factor if slope_factor is not None else (3000.0 if rail else 900.0)
+    water_factor = water_factor if water_factor is not None else (45.0 if rail else 13.0)
+    heuristic_scale = min(1.0, corridor_factor) if road_corridor is not None and not rail else 1.0
+    heap: list[tuple[float, float, int]] = [(heuristic(cells_start) * heuristic_scale, 0.0, cells_start)]
     neighbors = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1))
     while heap:
         _f, cost, i = heapq.heappop(heap)
@@ -2379,12 +2619,14 @@ def _astar(
                 water_cost = water_factor if water_mask[j] else 0.0
                 move_cost = step * (1.0 + slope_factor * dh * dh + water_cost)
             if road_corridor is not None and not rail and road_corridor[j]:
-                move_cost *= 0.68
+                move_cost *= corridor_factor
+            if avoid_mask is not None and avoid_mask[j]:
+                move_cost *= avoid_penalty
             new_cost = cost + move_cost
             if new_cost < g[j]:
                 g[j] = new_cost
                 came[j] = i
-                heapq.heappush(heap, (new_cost + heuristic(j), new_cost, j))
+                heapq.heappush(heap, (new_cost + heuristic(j) * heuristic_scale, new_cost, j))
     return None
 
 

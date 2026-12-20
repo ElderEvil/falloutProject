@@ -664,5 +664,29 @@
       "foundry",
       "bazaar"
     ]
+  ],
+  "road_corridors": [
+    {
+      "id": "H-1",
+      "road_class": "highway",
+      "via": [
+        "foundry",
+        "rust-major-town-01",
+        "divide-major-town-01",
+        "bazaar"
+      ],
+      "required": true
+    },
+    {
+      "id": "H-3",
+      "road_class": "highway",
+      "via": [
+        "tidewater",
+        "saltmarsh-industry-01",
+        "stackyards-industry-01",
+        "bazaar"
+      ],
+      "required": true
+    }
   ]
 }

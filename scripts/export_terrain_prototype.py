@@ -140,6 +140,8 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
             "earlyDiscoveries": population["early_discoveries"],
             "rivalCount": population["rival_count"],
             "nearestRivalDistance": population["nearest_rival_distance"],
+            "majorTownsWithoutHome": population["major_towns_without_home"],
+            "tidewaterToBazaar": population["tidewater_to_bazaar"],
         },
         "network": {
             "logicalLinks": network["logical_links"],
@@ -147,7 +149,9 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
             "backboneLinks": network["backbone_links"],
             "loopLinks": network["loop_links"],
             "connectorLinks": network["connector_links"],
+            "corridorLinks": network["corridor_links"],
             "trailLinks": network["trail_links"],
+            "roadClasses": network["road_classes"],
             "majorTowns": network["major_towns"],
             "loopPairs": network["loop_pairs"],
             "segments": network["segments"],
@@ -171,6 +175,8 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
             {
                 "id": road.id,
                 "kind": road.kind,
+                "roadClass": road.road_class,
+                "corridorIds": list(road.corridors),
                 "from": road.from_id,
                 "to": road.to_id,
                 "length": round(road.length, 2),
@@ -184,6 +190,7 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
             {
                 "id": rail.id,
                 "kind": rail.kind,
+                "roadClass": rail.road_class,
                 "from": rail.from_id,
                 "to": rail.to_id,
                 "length": round(rail.length, 2),

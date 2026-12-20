@@ -51,6 +51,56 @@ const COLORS = {
   fill: 0x8fb6c9,
 }
 
+interface RoadClassStyle {
+  casingWidth: number
+  topWidth: number
+  casingLift: number
+  topLift: number
+  casingColor: number
+  topColor: number
+  centerWidth?: number
+  centerLift?: number
+  centerColor?: number
+}
+
+const ROAD_CLASS_STYLES: Record<string, RoadClassStyle> = {
+  highway: {
+    casingWidth: 1.12,
+    topWidth: 0.82,
+    casingLift: 0.05,
+    topLift: 0.105,
+    casingColor: 0x37342f,
+    topColor: 0x57534b,
+    centerWidth: 0.065,
+    centerLift: 0.125,
+    centerColor: 0xa89b63,
+  },
+  regional: {
+    casingWidth: 0.86,
+    topWidth: 0.6,
+    casingLift: 0.05,
+    topLift: 0.1,
+    casingColor: 0x494237,
+    topColor: 0x827866,
+  },
+  local: {
+    casingWidth: 0.58,
+    topWidth: 0.4,
+    casingLift: 0.048,
+    topLift: 0.092,
+    casingColor: 0x6d5d45,
+    topColor: 0xb19a71,
+  },
+  trail: {
+    casingWidth: 0.3,
+    topWidth: 0.2,
+    casingLift: 0.045,
+    topLift: 0.075,
+    casingColor: 0x5e5140,
+    topColor: 0x887657,
+  },
+}
+
 export interface TerrainSceneCallbacks {
   onProject?: (id: string, x: number, y: number, visible: boolean) => void
   onHover?: (info: HoverInfo | null) => void
@@ -1369,10 +1419,30 @@ float terrainFbm(vec2 p) {
   private buildRoadsGroup(): THREE.Group {
     const group = new THREE.Group()
     group.name = 'roads'
-    const casingPositions: number[] = []
-    const casingIndices: number[] = []
-    const roadsPositions: number[] = []
-    const roadsIndices: number[] = []
+    interface RoadBuffers {
+      casingPositions: number[]
+      casingIndices: number[]
+      topPositions: number[]
+      topIndices: number[]
+      centerPositions: number[]
+      centerIndices: number[]
+    }
+    const buffersByClass = new Map<string, RoadBuffers>()
+    const buffersFor = (roadClass: string): RoadBuffers => {
+      let buffers = buffersByClass.get(roadClass)
+      if (!buffers) {
+        buffers = {
+          casingPositions: [],
+          casingIndices: [],
+          topPositions: [],
+          topIndices: [],
+          centerPositions: [],
+          centerIndices: [],
+        }
+        buffersByClass.set(roadClass, buffers)
+      }
+      return buffers
+    }
     const bridgeCasingPositions: number[] = []
     const bridgeCasingIndices: number[] = []
     const bridgeDeckPositions: number[] = []
@@ -1384,12 +1454,16 @@ float terrainFbm(vec2 p) {
     const portals: TunnelPortal[] = []
     const surface = (x: number, y: number) => this.surfaceAtMap(x, y)
     for (const road of terrainAtlas.roads) {
+      const styleKey =
+        road.roadClass && ROAD_CLASS_STYLES[road.roadClass]
+          ? road.roadClass
+          : road.kind === 'trail'
+            ? 'trail'
+            : 'local'
+      const style = ROAD_CLASS_STYLES[styleKey] ?? ROAD_CLASS_STYLES.local
+      const buffers = buffersFor(styleKey)
+      const trail = styleKey === 'trail'
       const dense = densify(road.points, 0.28)
-      const trail = road.kind === 'trail'
-      const casingWidth = trail ? 0.46 : 0.86
-      const topWidth = trail ? 0.28 : 0.54
-      const casingLift = trail ? 0.045 : 0.055
-      const topLift = trail ? 0.075 : 0.105
       for (const piece of this.routePieces(dense, road)) {
         if (piece.kind === 'tunnel') {
           if (!trail) this.collectTunnelPortals(piece.points, portals)
@@ -1397,39 +1471,56 @@ float terrainFbm(vec2 p) {
         }
         if (piece.kind === 'land') {
           appendRibbon(
-            casingPositions,
-            casingIndices,
+            buffers.casingPositions,
+            buffers.casingIndices,
             piece.points,
-            casingWidth,
-            casingLift,
+            style.casingWidth,
+            style.casingLift,
             surface,
             false,
             0,
             undefined,
             true,
-            casingWidth
+            style.casingWidth
           )
           appendRibbon(
-            roadsPositions,
-            roadsIndices,
+            buffers.topPositions,
+            buffers.topIndices,
             piece.points,
-            topWidth,
-            topLift,
+            style.topWidth,
+            style.topLift,
             surface,
             false,
             0,
             undefined,
             true,
-            casingWidth
+            style.casingWidth
           )
+          if (style.centerWidth && style.centerColor !== undefined) {
+            appendRibbon(
+              buffers.centerPositions,
+              buffers.centerIndices,
+              piece.points,
+              style.centerWidth,
+              style.centerLift ?? style.topLift + 0.02,
+              surface,
+              false,
+              0,
+              undefined,
+              true,
+              style.casingWidth
+            )
+          }
           continue
         }
         const heights = piece.heights ?? this.bridgeHeights(piece.points)
+        const bridgeCasingWidth = style.casingWidth + 0.2
+        const bridgeDeckWidth = style.casingWidth + 0.08
         appendRibbon(
           bridgeCasingPositions,
           bridgeCasingIndices,
           piece.points,
-          1.06,
+          bridgeCasingWidth,
           -0.07,
           surface,
           false,
@@ -1440,7 +1531,7 @@ float terrainFbm(vec2 p) {
           bridgeDeckPositions,
           bridgeDeckIndices,
           piece.points,
-          0.94,
+          bridgeDeckWidth,
           0,
           surface,
           false,
@@ -1448,17 +1539,31 @@ float terrainFbm(vec2 p) {
           heights
         )
         appendRibbon(
-          roadsPositions,
-          roadsIndices,
+          buffers.topPositions,
+          buffers.topIndices,
           piece.points,
-          0.58,
+          style.topWidth + 0.04,
           0.025,
           surface,
           false,
           0,
           heights
         )
-        for (const offset of [-0.5, 0.5]) {
+        if (style.centerWidth && style.centerColor !== undefined) {
+          appendRibbon(
+            buffers.centerPositions,
+            buffers.centerIndices,
+            piece.points,
+            style.centerWidth,
+            0.045,
+            surface,
+            false,
+            0,
+            heights
+          )
+        }
+        const railOffset = style.casingWidth / 2 + 0.02
+        for (const offset of [-railOffset, railOffset]) {
           appendRibbon(
             bridgeRailPositions,
             bridgeRailIndices,
@@ -1472,12 +1577,36 @@ float terrainFbm(vec2 p) {
           )
         }
         this.addPierTransforms(piece.points, heights, pierTransforms)
-        this.addAbutmentTransforms(piece.points, heights, abutmentTransforms, 1.18, 0.58)
+        this.addAbutmentTransforms(
+          piece.points,
+          heights,
+          abutmentTransforms,
+          bridgeCasingWidth + 0.12,
+          0.58
+        )
       }
     }
     this.addTunnelPortals(group, portals, 1.18)
-    group.add(meshFromRibbons(casingPositions, casingIndices, COLORS.roadCasing, 0.95))
-    group.add(meshFromRibbons(roadsPositions, roadsIndices, COLORS.roadTop, 0.9))
+    for (const roadClass of ['trail', 'local', 'regional', 'highway']) {
+      const buffers = buffersByClass.get(roadClass)
+      const style = ROAD_CLASS_STYLES[roadClass]
+      if (!buffers || !style || buffers.topPositions.length === 0) continue
+      group.add(
+        meshFromRibbons(buffers.casingPositions, buffers.casingIndices, style.casingColor, 0.96)
+      )
+      group.add(meshFromRibbons(buffers.topPositions, buffers.topIndices, style.topColor, 0.9))
+      if (buffers.centerPositions.length > 0 && style.centerColor !== undefined) {
+        const centerline = meshFromRibbons(
+          buffers.centerPositions,
+          buffers.centerIndices,
+          style.centerColor,
+          0.85,
+          0.66
+        )
+        centerline.renderOrder = 1
+        group.add(centerline)
+      }
+    }
     if (bridgeDeckPositions.length > 0) {
       group.add(meshFromRibbons(bridgeCasingPositions, bridgeCasingIndices, 0x5c5345, 0.95))
       group.add(meshFromRibbons(bridgeDeckPositions, bridgeDeckIndices, 0xb7a889, 0.9))

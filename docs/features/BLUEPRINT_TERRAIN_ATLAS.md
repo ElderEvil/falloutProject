@@ -61,9 +61,9 @@ Files:
 - `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven authored places
   (with roles), per-region role quotas/name pools and road/rail links for the prototype world.
 - `scripts/export_terrain_prototype.py` — exports the generated fixture to
-  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~632 KiB for 384×384, including base64
-  elevation/water/biome layers, rivers, route segments/junctions, bridge/tunnel spans, placement
-  and network validation and metadata).
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~637 KiB for 384×384, including base64
+  elevation/water/biome layers, rivers, route segments/junctions/classes/corridors, bridge/tunnel
+  spans, placement and network validation and metadata).
 - `scripts/validate_terrain_prototype.py` — multi-seed validation runner: checks quotas,
   spacing/buildability, connectivity, network shape, starting discoveries and rival-distance
   heuristics for each seed; exits non-zero on failure. Defaults to 96² validation grids for fast
@@ -78,11 +78,13 @@ Files:
 
 - 6 regions / 48 places: 11 authored anchors plus 37 generated destinations (6 vaults, 3 major
   towns, 9 minor settlements, 5 industrial sites, 4 signals, 13 ruins, 8 caches), all on dry ground;
-  25 inhabited places all road-connected. Route network: 30 logical road links (9 authored, 2
-  major-town MST backbone, 3 loops, 16 connectors) plus 2 vault trails, split into 51 rendered
-  segments across 16 junctions, and 1 rail line; 70 rivers (1,623 points), 138,306 land cells /
-  9,150 water cells (6.2% water), elevation range 0.196–0.835. Terrain checksum
-  `a46b7db6a7bfd2e7d1db1191`, placement/route checksum `6c4fb1ab278f2e1b3af53efd`.
+  25 inhabited places all road-connected. Route network: 31 logical road links (9 authored legacy
+  roads, 6 corridor links from H-1/H-3 highways, 2 loops, 14 connectors) with class split
+  highway 7 / regional 13 / local 11, plus 2 vault trails; split into 63 rendered segments across
+  23 junctions, and 1 rail line; 70 rivers (1,623 points), 138,306 land cells / 9,150 water cells
+  (6.2% water), elevation range 0.196–0.835. Tidewater → Bazaar is 54.57 units; major towns
+  connect without Vault 42. Terrain checksum `a46b7db6a7bfd2e7d1db1191`, placement/route checksum
+  `2c1b9eeb8646772c1dfadeb5`.
 - Biomes by region: Juniper Highlands = forest/alpine/grassland; Rust Valley = grassland/forest;
   Saltmarsh Coast = marsh; Ashen Flats = badlands/scrub/shore; The Divide = grassland/forest/marsh;
   The Stackyards = scrub/grassland/forest.
@@ -169,13 +171,23 @@ Files:
   layered under the same fog reveal mask and Details toggle.
 - M5 prove pass: added a multi-seed validation runner and playtest validation fields to the
   population report (`earlyDiscoveries` = 7 places within 15 travel units using road distance or
-  straight-line fallback, `rivalCount` = 2 rival vaults, `nearestRivalDistance` = 17.62). Three
-  reference seeds pass at 96² in ~0.9 s each (30 logical links, 2 backbone, 3 loops, 2 trails,
-  quotas met, 0 spacing/invalid violations, 25/25 inhabited connected; nearest rival >15 units).
-  The **Partly charted** scenario covers all six regions (24/48 known); **Early survey** has at
-  least three discoveries inside 15 units. Reference 384² generation remains ≈15 s with instanced
-  detail kits, baked shadows, fog-culled detail updates and baked reveal masks; the validation
-  script exits non-zero on any invariant failure.
+  straight-line fallback, `rivalCount` = 2 rival vaults, `nearestRivalDistance` = 17.7). Three
+  reference seeds pass at 96² in ~0.95 s each with quotas met, 0 spacing/invalid violations, 25/25
+  inhabited connected, nearest rival >15 units and eastern corridor ≤75 units. The **Partly
+  charted** scenario covers all six regions (24/48 known); **Early survey** has at least three
+  discoveries inside 15 units. Reference 384² generation remains ≈17 s with instanced detail kits,
+  baked shadows, fog-culled detail updates and baked reveal masks; the validation script exits
+  non-zero on any invariant failure.
+- M6a road hierarchy slice: `prototype.json` gained `road_corridors` H-1 (Slagworks → Rivet
+  Junction → Chalkwater → Bazaar) and H-3 (Tidewater → Shipbreaker Yard → Stackyard Freight Depot →
+  Bazaar). Paths now carry `road_class` (highway/regional/local/trail) and corridor membership;
+  A* uses class slope/water/corridor weights with an admissible heuristic scaled by the minimum
+  corridor multiplier, and non-home routes pay an avoidance penalty around Vault 42. Shared graph
+  segments take the highest class precedence and merge corridor IDs. Rendering uses class-specific
+  widths/surfaces: highways are dark charcoal asphalt with a faded yellow centerline, regional
+  roads grey asphalt, local roads packed ochre dirt, trails narrow dashed tracks; the legend and
+  inspector show all four classes. Tests cover the eastern corridor distance, major-town
+  connectivity with Vault 42 removed and shared-segment highway precedence.
 
 ### Prototype controls shown
 
@@ -189,6 +201,8 @@ Files:
   (count + nearest distance) alongside quotas, connectivity, spacing, invalid placements and
   network shape.
 - Layer toggles: Fog, Regions, Rivers, Roads, Rails, Details, Contours; camera Reset view / Top view.
+- Route legend distinguishes Highway, Regional, Local and Trail; the inspector reports road class
+  totals, corridor links, junctions and the Tidewater → Bazaar eastern corridor length.
 - Details layer shows role-specific settlement/industry/vault/ruin kits plus dead trees, roadside
   wrecks and existing vegetation/rock scatter.
 - Site filters with counts; selecting a place draws its A\* road-network preview in gold and

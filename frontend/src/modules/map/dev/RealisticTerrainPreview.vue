@@ -764,8 +764,20 @@ onBeforeUnmount(() => {
             <div class="legend-block" aria-label="Route legend">
               <span class="legend-title">Overlays</span>
               <span class="legend-item">
-                <span class="legend-line legend-line--road" aria-hidden="true" />
-                Road
+                <span class="legend-line legend-line--highway" aria-hidden="true" />
+                Highway
+              </span>
+              <span class="legend-item">
+                <span class="legend-line legend-line--regional" aria-hidden="true" />
+                Regional
+              </span>
+              <span class="legend-item">
+                <span class="legend-line legend-line--local" aria-hidden="true" />
+                Local
+              </span>
+              <span class="legend-item">
+                <span class="legend-line legend-line--trail" aria-hidden="true" />
+                Trail
               </span>
               <span class="legend-item">
                 <span class="legend-line legend-line--rail" aria-hidden="true" />
@@ -1041,16 +1053,33 @@ onBeforeUnmount(() => {
                 <dt>Route network</dt>
                 <dd>
                   {{ terrainAtlas.network.logicalLinks }} links ·
+                  {{ terrainAtlas.network.corridorLinks }} corridor ·
                   {{ terrainAtlas.network.loopLinks }} loops ·
-                  {{ terrainAtlas.network.trailLinks }} trails ·
-                  {{ terrainAtlas.network.segments }} segments
+                  {{ terrainAtlas.network.trailLinks }} trails
+                </dd>
+              </div>
+              <div>
+                <dt>Road classes</dt>
+                <dd>
+                  {{ terrainAtlas.network.roadClasses.highway ?? 0 }} highway ·
+                  {{ terrainAtlas.network.roadClasses.regional ?? 0 }} regional ·
+                  {{ terrainAtlas.network.roadClasses.local ?? 0 }} local ·
+                  {{ terrainAtlas.network.roadClasses.trail ?? 0 }} trail
                 </dd>
               </div>
               <div>
                 <dt>Junctions</dt>
                 <dd>
-                  {{ terrainAtlas.network.junctions }} road junctions ·
+                  {{ terrainAtlas.network.junctions }} junctions ·
+                  {{ terrainAtlas.network.segments }} segments ·
                   {{ terrainAtlas.rails.length }} rail
+                </dd>
+              </div>
+              <div>
+                <dt>Eastern corridor</dt>
+                <dd>
+                  Tidewater → Bazaar
+                  {{ Math.round(terrainAtlas.population.tidewaterToBazaar) }} units
                 </dd>
               </div>
               <div>
@@ -1773,8 +1802,24 @@ onBeforeUnmount(() => {
   border-top: 2px solid currentColor;
 }
 
-.legend-line--road {
-  color: var(--color-terrain-road-paint);
+.legend-line--highway {
+  height: 3px;
+  border-top: 3px solid var(--color-terrain-road-paint);
+  background: color-mix(in srgb, var(--color-caps) 55%, transparent);
+}
+
+.legend-line--regional {
+  color: color-mix(in srgb, var(--color-terrain-road-paint) 82%, var(--color-surface-canvas));
+  border-top-width: 2px;
+}
+
+.legend-line--local {
+  color: color-mix(in srgb, var(--color-caps) 58%, var(--color-terrain-road-paint));
+}
+
+.legend-line--trail {
+  color: color-mix(in srgb, var(--color-caps) 38%, var(--color-terrain-road-paint));
+  border-top-style: dashed;
 }
 
 .legend-line--rail {

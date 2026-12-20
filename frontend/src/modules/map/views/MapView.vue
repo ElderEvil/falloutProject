@@ -55,7 +55,7 @@ import { buildExplorerTracks } from '../utils/explorerTracks'
 import { registryToWire } from '../utils/atlasProjection'
 import { bearingDegrees, formatHeading } from '../utils/bearing'
 import { sortDepartureCandidates } from '../utils/departureOrder'
-import { isReadyToClear, lootDestinations } from '../utils/visibility'
+import { isKnownLocation, isReadyToClear, lootDestinations } from '../utils/visibility'
 
 const authStore = useAuthStore()
 const mapStore = useMapStore()
@@ -523,10 +523,13 @@ async function handleDispatch(payload: {
 }
 
 // The way a dispatch to the open place would go: drawn on the map (under the fog) and timed in the modal.
-// A place with no dispatch (unknown, or no vault placement) simply has no preview.
+// A place with no dispatch (unknown, or no vault placement) simply has no preview, and is never asked for one.
 const routePreview = ref<RoutePreview | null>(null)
 watch(
-  () => (showModal.value ? selectedLocation.value?.id : undefined),
+  () => {
+    const place = showModal.value ? selectedLocation.value : null
+    return place && isKnownLocation(place) ? place.id : undefined
+  },
   async (locationId, _previous, onCleanup) => {
     routePreview.value = null
     const requestedVaultId = vaultId.value

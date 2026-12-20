@@ -83,6 +83,8 @@ export const explorationApi = {
         location_id: locationId,
         ...(explorationId ? { exploration_id: explorationId } : {}),
       },
+      // Best effort: the map simply draws no preview when the server refuses one.
+      skipErrorNotification: true,
     })
   },
 

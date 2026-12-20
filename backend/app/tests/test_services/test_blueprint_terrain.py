@@ -113,3 +113,59 @@ def test_bridge_spans_wrap_contiguous_crossings_with_abutments() -> None:
     assert len(spans) == 1
     assert spans[0] == ((30.0, 50.0), (50.0, 50.0), (70.0, 50.0), (90.0, 50.0))
     assert generator._bridge_spans([0, 1, 2], 5, 1, bytearray([0, 0, 0])) == ()
+
+
+def test_span_runs_covers_tunnels_including_abutments() -> None:
+    mask = bytearray([0, 0, 1, 1, 0])
+    spans = generator._span_runs([0, 1, 2, 3, 4], mask, 5, 1)
+    assert len(spans) == 1
+    assert spans[0] == ((30.0, 50.0), (50.0, 50.0), (70.0, 50.0), (90.0, 50.0))
+    assert generator._span_runs([0, 1, 2], bytearray([0, 0, 0]), 5, 1) == ()
+
+
+def test_road_switchbacks_add_traverse_only_on_steep_land() -> None:
+    width = height = 48
+    elevation = [0.3] * (width * height)
+    dry = bytearray(width * height)
+    for iy in range(height):
+        for ix in range(width):
+            elevation[iy * width + ix] = 0.3 + ix * 0.04
+    points = [(5.0, 50.0), (25.0, 50.0)]
+    steep = generator._add_road_switchbacks(points, elevation, dry, width, height, [])
+    assert len(steep) > len(points)
+    assert any(abs(y - 50.0) > 0.5 for _, y in steep)
+    assert steep[0] == points[0]
+    assert steep[-1] == points[-1]
+
+    flat = generator._add_road_switchbacks(
+        [(5.0, 50.0), (15.0, 50.0)], [0.4] * (width * height), dry, width, height, []
+    )
+    assert flat == [(5.0, 50.0), (15.0, 50.0)]
+
+
+def test_rail_straightening_shortcuts_a_bend_while_preserving_endpoints() -> None:
+    width, height = 9, 5
+    elevation = [0.5] * (width * height)
+    crossing = bytearray(width * height)
+    tunnels = bytearray(width * height)
+    bent = [0, 1, 2, 11, 20, 21, 22]
+    straightened = generator._straighten_rail(bent, elevation, crossing, tunnels, width, height)
+    assert straightened[0] == bent[0]
+    assert straightened[-1] == bent[-1]
+    assert len(straightened) < len(bent)
+
+
+def test_rail_straightening_does_not_cross_water() -> None:
+    width, height = 9, 7
+    elevation = [0.5] * (width * height)
+    crossing = bytearray(width * height)
+    tunnels = bytearray(width * height)
+    # A curved rail detours south around a flooded cell at (3, 3) = 30.
+    bent = [27, 28, 29, 38, 47, 48, 49, 40, 31, 32, 33]
+    crossing[30] = 1
+    straightened = generator._straighten_rail(bent, elevation, crossing, tunnels, width, height)
+    assert straightened[0] == bent[0]
+    assert straightened[-1] == bent[-1]
+    assert 30 not in straightened
+    assert all(not crossing[cell] for cell in straightened)
+    assert len(straightened) > 2

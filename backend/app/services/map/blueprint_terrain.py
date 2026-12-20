@@ -31,6 +31,10 @@ PROTOTYPE_BLUEPRINT = Path(__file__).resolve().parents[2] / "data" / "atlas" / "
 WATER_EPS = 0.008
 RIVER_THRESHOLD_FRACTION = 0.0024
 MIN_RIVER_POINTS = 6
+TUNNEL_LEVEL = 0.70
+RAIL_MAX_GRADE = 0.04
+RAIL_GRADE_TOLERANCE = 1.05
+ROAD_SWITCHBACK_GRADE = 0.015
 ROAD_TOLERANCE = 0.9
 RAIL_TOLERANCE = 1.1
 
@@ -111,6 +115,7 @@ class RouteLine:
     points: tuple[Point, ...]
     length: float
     bridges: tuple[tuple[Point, ...], ...] = ()
+    tunnels: tuple[tuple[Point, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -798,6 +803,11 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         else:
             biome[i] = 7  # badlands
 
+    tunnel_mask = bytearray(n)
+    for index in range(n):
+        if not crossing_mask[index] and elevation[index] >= TUNNEL_LEVEL:
+            tunnel_mask[index] = 1
+
     # Snap places onto dry gentle cells and report their final terrain.
     places: list[GeneratedPlace] = []
     place_by_id: dict[str, GeneratedPlace] = {}
@@ -828,6 +838,7 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
             place_by_id,
             elevation,
             crossing_mask,
+            tunnel_mask,
             blueprint,
             rail=False,
             tolerance=ROAD_TOLERANCE,
@@ -844,6 +855,7 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
             place_by_id,
             elevation,
             crossing_mask,
+            tunnel_mask,
             blueprint,
             rail=True,
             tolerance=RAIL_TOLERANCE,
@@ -957,6 +969,7 @@ def _build_route(
     places: dict[str, GeneratedPlace],
     elevation: list[float],
     water_mask: list[bool] | bytearray,
+    tunnel_mask: bytearray,
     blueprint: TerrainBlueprint,
     *,
     rail: bool,
@@ -975,6 +988,7 @@ def _build_route(
         cells_end=end,
         elevation=elevation,
         water_mask=water_mask,
+        tunnel_mask=tunnel_mask,
         width=width,
         height=height,
         rail=rail,
@@ -982,7 +996,10 @@ def _build_route(
     if cells is None:
         points = ((start_place.x, start_place.y), (end_place.x, end_place.y))
         return RouteLine(route_id, kind, start_id, end_id, points, _path_length(points))
+    if rail:
+        cells = _straighten_rail(cells, elevation, water_mask, tunnel_mask, width, height)
     bridges = _bridge_spans(cells, width, height, water_mask)
+    tunnels = _span_runs(cells, tunnel_mask, width, height)
     raw_points = [
         (
             ((cell % width) + 0.5) / width * 100.0,
@@ -996,6 +1013,9 @@ def _build_route(
     else:
         simplified[0] = (start_place.x, start_place.y)
         simplified[-1] = (end_place.x, end_place.y)
+    if not rail:
+        special_spans = [point for span in (*bridges, *tunnels) for point in span]
+        simplified = _add_road_switchbacks(simplified, elevation, water_mask, width, height, special_spans)
     return RouteLine(
         route_id,
         kind,
@@ -1004,6 +1024,7 @@ def _build_route(
         tuple(simplified),
         _path_length(simplified),
         bridges,
+        tunnels,
     )
 
 
@@ -1019,6 +1040,7 @@ def _astar(
     cells_end: int,
     elevation: list[float],
     water_mask: list[bool] | bytearray,
+    tunnel_mask: bytearray,
     width: int,
     height: int,
     rail: bool,
@@ -1066,8 +1088,13 @@ def _astar(
                 continue
             step = 1.41421356237 if dx != 0 and dy != 0 else 1.0
             dh = abs(elevation[j] - elevation[i])
-            water_cost = water_factor if water_mask[j] else 0.0
-            move_cost = step * (1.0 + slope_factor * dh * dh + water_cost)
+            if tunnel_mask[j]:
+                # Boring through a mountain is cheaper than a long contour detour or a
+                # near-vertical crawl over the peak; the tunnel span is rendered separately.
+                move_cost = step * (1.08 if rail else 1.26)
+            else:
+                water_cost = water_factor if water_mask[j] else 0.0
+                move_cost = step * (1.0 + slope_factor * dh * dh + water_cost)
             new_cost = cost + move_cost
             if new_cost < g[j]:
                 g[j] = new_cost
@@ -1076,22 +1103,22 @@ def _astar(
     return None
 
 
-def _bridge_spans(
+def _span_runs(
     cells: list[int],
+    mask: bytearray | list[bool],
     width: int,
     height: int,
-    crossing_mask: list[bool] | bytearray,
 ) -> tuple[tuple[Point, ...], ...]:
-    """Contiguous obstacle runs along a routed cell path, including their land abutments."""
+    """Contiguous marked runs along a routed cell path, including their land abutments."""
     spans: list[tuple[Point, ...]] = []
     index = 0
     while index < len(cells):
-        if not crossing_mask[cells[index]]:
+        if not mask[cells[index]]:
             index += 1
             continue
         start = max(0, index - 1)
         last = index
-        while last + 1 < len(cells) and crossing_mask[cells[last + 1]]:
+        while last + 1 < len(cells) and mask[cells[last + 1]]:
             last += 1
         end = min(len(cells) - 1, last + 1)
         span_cells = cells[start : end + 1]
@@ -1107,6 +1134,162 @@ def _bridge_spans(
             )
         index = last + 1
     return tuple(spans)
+
+
+def _bridge_spans(
+    cells: list[int],
+    width: int,
+    height: int,
+    crossing_mask: list[bool] | bytearray,
+) -> tuple[tuple[Point, ...], ...]:
+    return _span_runs(cells, crossing_mask, width, height)
+
+
+def _elevation_at(elevation: list[float], width: int, height: int, x: float, y: float) -> float:
+    ix = min(width - 1, max(0, int(x / 100.0 * width)))
+    iy = min(height - 1, max(0, int(y / 100.0 * height)))
+    return elevation[iy * width + ix]
+
+
+def _segment_is_dry(
+    a: Point,
+    b: Point,
+    crossing_mask: list[bool] | bytearray,
+    width: int,
+    height: int,
+) -> bool:
+    steps = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) * 1.5))
+    for step in range(steps + 1):
+        t = step / steps
+        x = a[0] + (b[0] - a[0]) * t
+        y = a[1] + (b[1] - a[1]) * t
+        ix = min(width - 1, max(0, int(x / 100.0 * width)))
+        iy = min(height - 1, max(0, int(y / 100.0 * height)))
+        if crossing_mask[iy * width + ix]:
+            return False
+    return True
+
+
+def _is_near_special(point: Point, special: list[Point]) -> bool:
+    return any(math.dist(point, other) <= 2.0 for other in special)
+
+
+def _add_road_switchbacks(
+    points: list[Point],
+    elevation: list[float],
+    crossing_mask: list[bool] | bytearray,
+    width: int,
+    height: int,
+    special_spans: list[Point],
+) -> list[Point]:
+    """Replace steep land climbs with a compact Z-shaped set of traverses."""
+    if len(points) < 2:
+        return points
+    result: list[Point] = [points[0]]
+    for index in range(1, len(points)):
+        a = points[index - 1]
+        b = points[index]
+        dx = b[0] - a[0]
+        dy = b[1] - a[1]
+        distance = math.hypot(dx, dy)
+        if distance < 2.0:
+            result.append(b)
+            continue
+        grade = (
+            abs(
+                _elevation_at(elevation, width, height, b[0], b[1])
+                - _elevation_at(elevation, width, height, a[0], a[1])
+            )
+            / distance
+        )
+        if grade <= ROAD_SWITCHBACK_GRADE or _is_near_special(a, special_spans) or _is_near_special(b, special_spans):
+            result.append(b)
+            continue
+        nx = -dy / distance
+        ny = dx / distance
+        amplitude = min(3.2, max(1.1, distance * 0.42))
+        fractions = (0.22, 0.5, 0.78) if distance < 6.5 else (0.16, 0.38, 0.62, 0.84)
+        zigzag: list[Point] = []
+        valid = True
+        previous = a
+        for step_index, fraction in enumerate(fractions):
+            sign = 1.0 if step_index % 2 == 0 else -1.0
+            point = (
+                a[0] + dx * fraction + nx * amplitude * sign,
+                a[1] + dy * fraction + ny * amplitude * sign,
+            )
+            if not (1.0 <= point[0] <= 99.0 and 1.0 <= point[1] <= 99.0):
+                valid = False
+                break
+            if not _segment_is_dry(previous, point, crossing_mask, width, height):
+                valid = False
+                break
+            zigzag.append(point)
+            previous = point
+        if valid and not _segment_is_dry(previous, b, crossing_mask, width, height):
+            valid = False
+        if valid:
+            result.extend(zigzag)
+        result.append(b)
+    return result
+
+
+def _rail_shortcut_ok(
+    a_index: int,
+    b_index: int,
+    elevation: list[float],
+    crossing_mask: bytearray | list[bool],
+    tunnel_mask: bytearray,
+    width: int,
+    height: int,
+) -> bool:
+    ax, ay = a_index % width, a_index // width
+    bx, by = b_index % width, b_index // width
+    steps = max(2, int(math.hypot(bx - ax, by - ay) * 2))
+    previous = a_index
+    for step in range(1, steps + 1):
+        t = step / steps
+        ix = round(ax + (bx - ax) * t)
+        iy = round(ay + (by - ay) * t)
+        ix = min(width - 1, max(0, ix))
+        iy = min(height - 1, max(0, iy))
+        cell = iy * width + ix
+        if crossing_mask[cell]:
+            return False
+        if step > 0 and not (tunnel_mask[cell] and tunnel_mask[previous]):
+            dx = (ix - (previous % width)) * 100.0 / width
+            dy = (iy - (previous // width)) * 100.0 / height
+            distance = math.hypot(dx, dy)
+            if distance > 1e-6:
+                grade = abs(elevation[cell] - elevation[previous]) / distance
+                if grade > RAIL_MAX_GRADE * RAIL_GRADE_TOLERANCE:
+                    return False
+        previous = cell
+    return True
+
+
+def _straighten_rail(
+    cells: list[int],
+    elevation: list[float],
+    crossing_mask: bytearray | list[bool],
+    tunnel_mask: bytearray,
+    width: int,
+    height: int,
+) -> list[int]:
+    """Greedy line-of-sight shortcutting: keep rails straight while holding a grade limit."""
+    if len(cells) <= 2:
+        return cells
+    straightened = [cells[0]]
+    index = 0
+    while index < len(cells) - 1:
+        candidate = len(cells) - 1
+        while candidate > index + 1 and not _rail_shortcut_ok(
+            cells[index], cells[candidate], elevation, crossing_mask, tunnel_mask, width, height
+        ):
+            candidate -= 1
+        straightened.append(cells[candidate])
+        index = candidate
+    return straightened
 
 
 def _rdp(points: list[Point], tolerance: float) -> list[Point]:

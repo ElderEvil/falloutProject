@@ -60,7 +60,8 @@ Files:
 - `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven places and
   road/rail links for the prototype world.
 - `scripts/export_terrain_prototype.py` — exports the generated fixture to
-  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~290 KiB base64 arrays for 384×384).
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~599 KiB for 384×384, including base64
+  elevation/water/biome layers, rivers, routes, bridge/tunnel spans and metadata).
 - `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
   roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
   marker projection).
@@ -70,15 +71,16 @@ Files:
 ### Current prototype output (seed `wasteland-blueprint-v1`, 384×384)
 
 - 6 regions / 11 places (all 11 on dry ground, 10 road-linked; cache placeholder exempt), 9 roads,
-  1 rail line, 44 rivers (913 points), 112,757 land cells / 34,699 water cells, elevation range
-  0.196–0.834; checksum `83a4f11518e4a741`.
+  1 rail line, 46 rivers (930 points), 112,654 land cells / 34,802 water cells, elevation range
+  0.196–0.835; checksum `6839235bc92cfdace90e4ce6`.
 - Biomes by region: Juniper Highlands = forest/alpine/grassland; Rust Valley = grassland/forest;
   Saltmarsh Coast = marsh; Ashen Flats = badlands/scrub/shore; The Divide = grassland/forest/marsh;
   The Stackyards = scrub/grassland/forest.
-- Pure-Python generation takes ~16.5 s at 384². Deterministic checksum covers elevation, water and
+- Pure-Python generation takes ~15 s at 384². Deterministic checksum covers elevation, water and
   biome layers. Tests (`backend/app/tests/test_services/test_blueprint_terrain.py`) cover
   determinism, seed sensitivity, blueprint relief shaping, hydrology, dry place/route endpoints,
-  missing-region failure and erosion bounds; frontend fixture helpers have a unit suite.
+  missing-region failure, erosion bounds, bridge/tunnel span extraction, road switchbacks and rail
+  straightening/grade/water constraints; frontend fixture helpers have a unit suite.
 - Visual/interaction pass after Codex review: corrected terrain slope units (biome colours were
   being washed into rock), completed river mask before head detection and landed tributaries on
   trunks/lakes, raised resolution to 384² with resolution-independent noise, low-frequency ridge
@@ -97,7 +99,18 @@ Files:
   bridged piece (generator records bridge spans; frontend also verifies against rendered water and
   river geometry). Bridge pieces use an arched deck, casing, parapets, abutments/piers down to
   terrain, with road/rail continuing across the deck. The prototype route `relay → tidewater`
-  carries one long coastal bridge span; rail pieces follow the same ground/bridge split.
+  carries one long coastal bridge span; rail pieces follow the same ground/bridge split. Casing and
+  pavement/rail ribbons share one reference cross-section, so narrower top ribbons interpolate from
+  the wider bed edges instead of intersecting it on slopes.
+- Mountain & rail pass: Sawmill Camp sits high in Juniper alpine; terrain at or above elevation
+  0.70 is a tunnel cell. A\* prices tunnel boring, routes export contiguous tunnel spans (with
+  abutments), and the frontend splits every route into land/bridge/tunnel pieces. Tunnel pieces
+  drop the surface ribbon and get concrete portal frames with a recessed dark opening, wing walls
+  and weathered hazard-stripe lintels; route previews skip tunnel spans. Steep road climbs
+  (grade > 0.015) expand into compact Z-shaped switchbacks validated to stay dry; rails use greedy
+  line-of-sight shortcutting with a 4% grade cap and water avoidance, keeping the line visibly
+  straighter. Vegetation scatter excludes roads, rails, bridge banks and portal mouths; reset
+  cameras fit the terrain bounds with margin.
 
 ### Prototype controls shown
 
@@ -156,8 +169,9 @@ per-vault known-state or combat/expedition gameplay integration.
   and place anchor flattening in the recipe.
 - Road/rail topology is authored as required links between place ids (or region hubs), while the
   **route geometry is generated** by terrain-cost A\*; rails use a much higher slope/water penalty
-  than roads. Production adds bridge records where paths cross water and preserves the existing
-  tollbooth/combat-zone anchors as authored waypoint features.
+  than roads, shortcut to stay straight within a grade cap, and roads add switchbacks on steep
+  gradients. Production adds bridge/tunnel records where paths cross water or bore high terrain
+  and preserves the existing tollbooth/combat-zone anchors as authored waypoint features.
 
 ### Pipeline (each step pure/deterministic)
 
@@ -175,8 +189,9 @@ per-vault known-state or combat/expedition gameplay integration.
    from region bias + distance-to-water + river proximity + noise; slope from height gradient;
    classify alpine → rock → marsh → shore → forest → grassland → scrub → badlands.
 6. **Places & routes** — snap/validate dry place cells; A\* over elevation slope + water-crossing
-   cost for each authored road link (and rails on gentler grades); RDP simplification; route
-   length/travel metadata.
+   cost and mountain-tunnel boring cost for each authored road link (and rails on gentler grades);
+   rail line-of-sight straightening within a grade cap; road switchbacks on steep climbs; RDP
+   simplification; bridge/tunnel span extraction; route length/travel metadata.
 7. **Validation** — every cell covered by one region, all places on dry buildable ground, route
    endpoints land-safe, route network coverage, water/mountain share bounds, biome/relief sanity,
    deterministic checksum. Report surfaced in dev inspector (as in the reference prototype).

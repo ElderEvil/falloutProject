@@ -1619,7 +1619,7 @@ class DiplomacyConfig(BaseSettings):
     )
     raid_cooldown_hours: int = Field(default=2, ge=0, description="Hours one vault must wait between launches")
     raid_power_gap_pct: int = Field(
-        default=60,
+        default=90,
         ge=0,
         le=100,
         description="Reject a target whose guard is this much weaker than the raiders; a smaller gap scales loot down",

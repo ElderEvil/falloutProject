@@ -38,7 +38,7 @@ and share the launch, cooldown, loot and countdown logic. Defence timing stays u
 
 1. Atlas → another player's vault → **Raid this vault** (disabled, with the server's reason, when
    the vault has an incoming raid, is shielded, mismatched, too new or a scenario vault).
-   The server also checks the guard ratio once the attacker picks a party: a guard under 40 % is
+   The server also checks the guard ratio once the attacker picks a party: a guard under 10 % is
    refused, a weaker one scales the loot down.
 2. Pick 1–3 adult dwellers in the raid sheet. It says what the raid pays out — caps only, or caps
    and the survival item — and on a survival vault it makes you acknowledge that dwellers can die
@@ -89,8 +89,8 @@ Older raids without a frozen rate award zero XP.
 |---|---|---|
 | **Shield** | One incoming raid at a time, then 6 h of protection from settlement | No farming a vault while it sleeps |
 | **Attacker cooldown** | 1 raid per 2 h per vault | Raiding is an act, not a grind |
-| **Power gap** | A guard under 40 % of the party's power (`raid_power_gap_pct` 60) is refused | No seal-clubbing — raiding up is allowed |
-| **Guard scaling** | A weaker guard between 40 % and 100 % of the party's power cuts the loot by that ratio | A soft target is still worth hitting, just for less |
+| **Power gap** | A guard under 10 % of the party's power (`raid_power_gap_pct` 90) is refused | No seal-clubbing — raiding up is allowed |
+| **Guard scaling** | A weaker guard between 10 % and 100 % of the party's power cuts the loot by that ratio | A soft target is still worth hitting, just for less |
 | **New-vault protection** | No raids on vaults younger than 24 h or under 10 dwellers | A first day is not a loot piñata |
 | **Target eligibility** | Real player vaults on the atlas; scenario and incident-disabled vaults excluded | Test surfaces never become targets |
 | **Abandoned vaults** | Owner last seen more than `game_loop.frozen_after_days` (7) before launch: the fight and its loot run as usual, the guards take no wounds and cannot die. Frozen into `defender_snapshot.abandoned`; the atlas labels the vault | An owner who cannot defend loses nothing they would come back to ([#1904](https://github.com/ElderEvil/falloutProject/issues/1904)) |
@@ -115,7 +115,7 @@ changes, or when the player chooses **Check again**. It never changes a raid in 
 **Rules in `raid_service`**
 - mode pairing check at launch;
 - a vault owned by the same account is never a target: atlas, launch and recon share the refusal;
-- shield, attacker cooldown, guard ratio (refusal at 40 % or under, loot scaled by the ratio) and
+- shield, attacker cooldown, guard ratio (refusal under 10 %, loot scaled by the ratio) and
   new-vault checks at launch, inside the vault lock;
 - settlement sets `shielded_until` on the defender;
 - standard-mode settlement floors wounds at 25 % and never calls `death_service`;

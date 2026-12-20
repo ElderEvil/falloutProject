@@ -27,6 +27,22 @@ export interface TerrainPlace {
   home?: boolean
   raidable?: boolean
   collectible?: { label: string; found: number; total: number }
+  role: string
+}
+
+export interface TerrainPopulation {
+  totalPlaces: number
+  byRole: Record<string, number>
+  byRegion: Record<string, number>
+  quotasMet: boolean
+  deficits: string[]
+  spacingViolations: number
+  minSpacing: number
+  invalidPlacements: number
+  inhabitedTotal: number
+  inhabitedConnected: number
+  generatedPlaces: number
+  relaxedPlacements: number
 }
 
 export interface TerrainRoute {
@@ -52,6 +68,8 @@ export interface TerrainAtlas {
   height: number
   seaLevel: number
   checksum: string
+  placementChecksum: string
+  population: TerrainPopulation
   biomes: string[]
   elevation: string
   water: string
@@ -92,16 +110,49 @@ export interface TerrainScenario {
   clearAll?: boolean
 }
 
+const CORE_KNOWN_IDS = [
+  'home',
+  'clinic',
+  'sawmill',
+  'foundry',
+  'coyote-wash',
+  'cache-03',
+  'vault-12',
+]
+
+const generatedNearHome = (() => {
+  const home = terrainAtlas.places.find((place) => place.home)
+  if (!home) return []
+  const known = new Set(CORE_KNOWN_IDS)
+  return terrainAtlas.places
+    .filter((place) => !known.has(place.id))
+    .map((place) => ({
+      id: place.id,
+      distance: Math.hypot(place.x - home.x, place.y - home.y),
+    }))
+    .sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id))
+    .map((entry) => entry.id)
+})()
+
 export const TERRAIN_SCENARIOS: readonly TerrainScenario[] = [
   {
     id: 'early',
     label: 'Early survey',
-    knownPlaceIds: ['home', 'coyote-wash'],
+    knownPlaceIds: ['home', 'coyote-wash', ...generatedNearHome.slice(0, 3)],
   },
   {
     id: 'progress',
     label: 'Partly charted',
-    knownPlaceIds: ['home', 'clinic', 'sawmill', 'foundry', 'coyote-wash', 'cache-03', 'vault-12'],
+    knownPlaceIds: [
+      'home',
+      'clinic',
+      'sawmill',
+      'foundry',
+      'coyote-wash',
+      'cache-03',
+      'vault-12',
+      ...generatedNearHome.slice(0, 10),
+    ],
   },
   {
     id: 'unveiled',

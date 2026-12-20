@@ -55,6 +55,8 @@ class RegionBlueprint:
     ridge: float
     moisture: float
     temperature: float
+    quotas: dict[str, int] = field(default_factory=dict)
+    place_names: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,7 @@ class PlaceBlueprint:
     home: bool = False
     raidable: bool = False
     collectible: dict[str, Any] | None = None
+    role: str = ""
 
 
 @dataclass(frozen=True)
@@ -150,6 +153,7 @@ class GeneratedTerrain:
     places: list[GeneratedPlace]
     region_summaries: dict[str, RegionSummary]
     checksum: str
+    placement_checksum: str = ""
     stats: dict[str, Any] = field(default_factory=dict)
 
 
@@ -236,6 +240,157 @@ def load_blueprint(path: Path | str = PROTOTYPE_BLUEPRINT) -> TerrainBlueprint:
     return parse_blueprint(data)
 
 
+PLACE_ROLES = (
+    "vault",
+    "major-town",
+    "minor-settlement",
+    "industry",
+    "signal",
+    "ruin",
+    "cache",
+)
+DEFAULT_ROLE_BY_CATEGORY = {
+    "vaults": "vault",
+    "settlements": "minor-settlement",
+    "industry": "industry",
+    "signals": "signal",
+    "ruins": "ruin",
+    "caches": "cache",
+}
+GENERATION_ROLE_ORDER = (
+    "major-town",
+    "vault",
+    "minor-settlement",
+    "industry",
+    "signal",
+    "ruin",
+)
+CONNECTOR_ROLE_ORDER = ("major-town", "minor-settlement", "industry", "signal", "vault")
+GENERAL_MIN_SPACING = 3.0
+VAULT_KINDS = ("abandoned", "neutral", "abandoned", "rival")
+ROLE_RULES = {
+    "major-town": {"peer_spacing": 20.0, "max_slope": 0.012},
+    "vault": {"peer_spacing": 14.0, "max_slope": 0.03},
+    "minor-settlement": {"peer_spacing": 7.0, "max_slope": 0.02},
+    "industry": {"peer_spacing": 7.0, "max_slope": 0.02},
+    "signal": {"peer_spacing": 15.0, "max_slope": 0.045},
+    "ruin": {"peer_spacing": 5.0, "max_slope": 0.045},
+    "cache": {"peer_spacing": 4.0, "max_slope": 0.045},
+}
+ROLE_BIOME_SCORES = {
+    "major-town": (0.05, 0.1, 0.25, 0.45, 0.55, 1.0, 0.85, 0.35),
+    "vault": (0.45, 0.95, 0.25, 0.2, 0.85, 0.5, 0.45, 0.3),
+    "minor-settlement": (0.1, 0.25, 0.55, 0.75, 0.9, 1.0, 0.8, 0.4),
+    "industry": (0.15, 0.95, 0.3, 0.5, 0.65, 0.55, 0.85, 0.85),
+    "signal": (0.65, 0.95, 0.3, 0.4, 0.7, 0.55, 0.7, 0.8),
+    "ruin": (0.45, 0.7, 0.55, 0.65, 0.6, 0.65, 0.8, 0.9),
+    "cache": (0.55, 0.75, 0.5, 0.6, 0.65, 0.65, 0.75, 0.8),
+}
+ROLE_TEMPLATES: dict[str, dict[str, Any]] = {
+    "major-town": {
+        "category": "settlements",
+        "family": "civil",
+        "icons": ("mdi:home-city", "mdi:city", "mdi:castle"),
+        "statuses": ("Town · trade hub", "Town · river market", "Town · fortified"),
+        "descriptions": (
+            "A walled trade town where caravan roads meet the old river crossing.",
+            "A busy market town built around a pre-war bridge and grain stores.",
+            "A fortified settlement guarding the best pass through the region.",
+        ),
+    },
+    "minor-settlement": {
+        "category": "settlements",
+        "family": "civil",
+        "icons": ("mdi:barn", "mdi:storefront", "mdi:cart-outline", "mdi:cabin-a-frame", "mdi:water-well"),
+        "statuses": ("Farmstead · open", "Outpost · fortified", "Caravan stop · busy", "Fishing post · tidal"),
+        "descriptions": (
+            "A small cluster of shacks, fences and hard-won crops.",
+            "A roadside stop with a pump, a few beds and a watchful gate.",
+            "A weathered outpost eking a living from the nearby land.",
+            "A quiet settlement of salvaged roofs and patched water tanks.",
+        ),
+    },
+    "industry": {
+        "category": "industry",
+        "family": "industry",
+        "icons": ("mdi:factory", "mdi:hammer-wrench", "mdi:pickaxe", "mdi:train", "mdi:truck"),
+        "statuses": ("Industry · active", "Salvage yard · hazardous", "Mine works · quiet", "Freight depot · open"),
+        "descriptions": (
+            "A working works with smoking stacks, rusted tanks and a guarded yard.",
+            "A salvage operation stripping pre-war machinery for anything useful.",
+            "A mine and processing camp cut into the rock.",
+            "A freight siding where rail cars are loaded with scrap and ore.",
+        ),
+    },
+    "signal": {
+        "category": "signals",
+        "family": "knowledge",
+        "icons": ("mdi:radio-tower", "mdi:transmission-tower", "mdi:radio"),
+        "statuses": ("Signal · broadcasting", "Relay · silent", "Beacon · damaged"),
+        "descriptions": (
+            "A relay mast watching the valleys with a flickering beacon.",
+            "A ridge station that still repeats old signals into the waste.",
+            "A weather-beaten transmitter with a service shack and antenna farm.",
+        ),
+    },
+    "ruin": {
+        "category": "ruins",
+        "family": "spectacle",
+        "icons": (
+            "mdi:map-marker-star",
+            "mdi:tent",
+            "mdi:church",
+            "mdi:castle",
+            "mdi:bridge",
+            "mdi:skull",
+            "mdi:image-filter-hdr",
+            "mdi:road-variant",
+        ),
+        "statuses": ("Ruins · scavenged", "Landmark · unmapped", "Ruin · unstable", "Site · explored"),
+        "descriptions": (
+            "A collapsed pre-war structure slowly disappearing into the ground.",
+            "A landmark visible for miles and picked over by passing scavengers.",
+            "A weathered ruin with exposed foundations and a dangerous floor.",
+            "An abandoned site where only concrete bones and scrap remain.",
+        ),
+    },
+    "cache": {
+        "category": "caches",
+        "family": "spectacle",
+        "icons": ("mdi:treasure-chest",),
+        "statuses": ("Collectible cache",),
+        "descriptions": ("A sealed pre-war survey cache hidden beside an old route.",),
+    },
+}
+VAULT_TEMPLATES: dict[str, dict[str, Any]] = {
+    "abandoned": {
+        "family": "spectacle",
+        "icon": "mdi:door-open",
+        "status": "Vault · abandoned",
+        "description": "A silent vault entrance left to the wasteland, its blast door stiff with rust.",
+        "raidable": False,
+    },
+    "neutral": {
+        "family": "knowledge",
+        "icon": "mdi:shield-home",
+        "status": "Vault · sealed",
+        "description": "A sealed vault that trades cautiously through a fortified service hatch.",
+        "raidable": False,
+    },
+    "rival": {
+        "family": "threat",
+        "icon": "mdi:cog",
+        "status": "Raid inbound · 24 min",
+        "description": "A rival vault whose raiders watch the surrounding valleys.",
+        "raidable": True,
+    },
+}
+
+
+def _default_place_role(category: str) -> str:
+    return DEFAULT_ROLE_BY_CATEGORY.get(category, "ruin")
+
+
 def parse_blueprint(data: dict[str, Any]) -> TerrainBlueprint:
     erosion_data = data.get("erosion", {})
     return TerrainBlueprint(
@@ -270,6 +425,10 @@ def parse_blueprint(data: dict[str, Any]) -> TerrainBlueprint:
                 ridge=float(region["ridge"]),
                 moisture=float(region["moisture"]),
                 temperature=float(region["temperature"]),
+                quotas={str(role): int(count) for role, count in region.get("quotas", {}).items()},
+                place_names={
+                    str(role): tuple(str(name) for name in pool) for role, pool in region.get("place_names", {}).items()
+                },
             )
             for region in data["regions"]
         ),
@@ -288,6 +447,7 @@ def parse_blueprint(data: dict[str, Any]) -> TerrainBlueprint:
                 home=bool(place.get("home", False)),
                 raidable=bool(place.get("raidable", False)),
                 collectible=place.get("collectible"),
+                role=str(place.get("role", "")) or _default_place_role(str(place["category"])),
             )
             for place in data["places"]
         ),
@@ -802,6 +962,617 @@ def _hydrology(
     )
 
 
+@dataclass
+class _PopulationFields:
+    width: int
+    height: int
+    sea_level: float
+    elevation: list[float]
+    biome: list[int]
+    primary: list[int]
+    water_mask: list[bool]
+    water_distance: list[int]
+    river_cells: bytearray
+    tunnel_mask: bytearray
+    slope: list[float]
+    prominence: list[float]
+    rock_distance: list[int]
+    variation: list[float]
+    region_centroid: list[Point]
+    region_radius: list[float]
+    anchor_distance: list[int]
+    cell_size: float
+    route_distance: list[int] | None = None
+    landmark_distance: list[int] | None = None
+
+
+def _place_role(place: PlaceBlueprint) -> str:
+    return place.role or _default_place_role(place.category)
+
+
+def _is_inhabited(place: PlaceBlueprint) -> bool:
+    role = _place_role(place)
+    if role == "vault":
+        return place.home or place.raidable or "abandoned" not in place.status.lower()
+    return role in {"major-town", "minor-settlement", "industry", "signal"}
+
+
+def _distance_field(sources: list[int], width: int, height: int) -> list[int]:
+    n = width * height
+    distance = [-1] * n
+    queue: deque[int] = deque()
+    for source in sources:
+        if 0 <= source < n and distance[source] == -1:
+            distance[source] = 0
+            queue.append(source)
+    while queue:
+        i = queue.popleft()
+        nd = distance[i] + 1
+        x = i % width
+        y = i // width
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nx = x + dx
+            ny = y + dy
+            if nx < 0 or nx >= width or ny < 0 or ny >= height:
+                continue
+            ni = ny * width + nx
+            if distance[ni] == -1:
+                distance[ni] = nd
+                queue.append(ni)
+    far = max(width, height)
+    return [far if value == -1 else value for value in distance]
+
+
+def _route_distance_field(routes: list[RouteLine], width: int, height: int) -> list[int]:
+    spacing = min(100.0 / width, 100.0 / height) * 0.5
+    sources: set[int] = set()
+    for route in routes:
+        for a, b in itertools.pairwise(route.points):
+            distance = math.hypot(b[0] - a[0], b[1] - a[1])
+            steps = max(1, math.ceil(distance / max(spacing, 1e-6)))
+            for step in range(steps + 1):
+                t = step / steps
+                x = a[0] + (b[0] - a[0]) * t
+                y = a[1] + (b[1] - a[1]) * t
+                sources.add(_cell_for_point(x, y, width, height))
+    return _distance_field(sorted(sources), width, height)
+
+
+def _place_distance_field(places: list[GeneratedPlace], width: int, height: int) -> list[int]:
+    sources = sorted({_cell_for_point(place.x, place.y, width, height) for place in places})
+    return _distance_field(sources, width, height)
+
+
+def _build_population_fields(
+    blueprint: TerrainBlueprint,
+    elevation: list[float],
+    water_mask: list[bool],
+    biome: list[int],
+    primary: list[int],
+    water_distance: list[int],
+    river_cells: bytearray,
+    tunnel_mask: bytearray,
+    initial_places: list[GeneratedPlace],
+) -> _PopulationFields:
+    width = blueprint.width
+    height = blueprint.height
+    n = width * height
+    slope = [0.0] * n
+    for iy in range(height):
+        for ix in range(width):
+            slope[iy * width + ix] = _slope_at(elevation, width, height, ix, iy)
+    local_mean = list(elevation)
+    _box_blur(local_mean, width, height, radius=max(2, width // 64), passes=1)
+    prominence = [elevation[i] - local_mean[i] for i in range(n)]
+    rock_sources = [i for i in range(n) if biome[i] == 1]
+    rock_distance = _distance_field(rock_sources, width, height)
+    noise = ValueNoise(blueprint.seed + ":places")
+    variation = [0.0] * n
+    for iy in range(height):
+        for ix in range(width):
+            variation[iy * width + ix] = noise.sample(ix * 0.23, iy * 0.23)
+    sums = [[0.0, 0.0, 0] for _ in blueprint.regions]
+    for i in range(n):
+        entry = sums[primary[i]]
+        entry[0] += (i % width + 0.5) / width * 100.0
+        entry[1] += (i // width + 0.5) / height * 100.0
+        entry[2] += 1
+    centroids: list[Point] = []
+    for x_sum, y_sum, count in sums:
+        centroids.append((x_sum / max(1, count), y_sum / max(1, count)))
+    radii = [0.0] * len(blueprint.regions)
+    for i in range(n):
+        region_index = primary[i]
+        cx, cy = centroids[region_index]
+        x = (i % width + 0.5) / width * 100.0
+        y = (i // width + 0.5) / height * 100.0
+        radii[region_index] = max(radii[region_index], math.hypot(x - cx, y - cy))
+    anchor_sources = sorted({_cell_for_point(place.x, place.y, width, height) for place in initial_places})
+    return _PopulationFields(
+        width=width,
+        height=height,
+        sea_level=blueprint.sea_level,
+        elevation=elevation,
+        biome=biome,
+        primary=primary,
+        water_mask=water_mask,
+        water_distance=water_distance,
+        river_cells=river_cells,
+        tunnel_mask=tunnel_mask,
+        slope=slope,
+        prominence=prominence,
+        rock_distance=rock_distance,
+        variation=variation,
+        region_centroid=centroids,
+        region_radius=radii,
+        anchor_distance=_distance_field(anchor_sources, width, height),
+        cell_size=50.0 * (1.0 / width + 1.0 / height),
+    )
+
+
+def _score_candidate(
+    role: str,
+    cell: int,
+    region_index: int,
+    fields: _PopulationFields,
+) -> float | None:
+    if (
+        fields.water_mask[cell]
+        or fields.river_cells[cell]
+        or fields.tunnel_mask[cell]
+        or fields.elevation[cell] <= fields.sea_level + WATER_EPS
+    ):
+        return None
+    slope = fields.slope[cell]
+    max_slope = ROLE_RULES[role]["max_slope"]
+    if slope > max_slope:
+        return None
+    width = fields.width
+    height = fields.height
+    ix = cell % width
+    iy = cell // width
+    x = (ix + 0.5) / width * 100.0
+    y = (iy + 0.5) / height * 100.0
+    cell_size = fields.cell_size
+    buildable = _clamp(1.0 - slope / max_slope, 0.0, 1.0)
+    water_units = fields.water_distance[cell] * cell_size
+    water_access = _clamp(1.0 - abs(water_units - 2.2) / 6.0, 0.0, 1.0)
+    anchor_units = fields.anchor_distance[cell] * cell_size
+    transport = _clamp(1.0 - anchor_units / 30.0, 0.0, 1.0)
+    rock_units = fields.rock_distance[cell] * cell_size
+    rock_access = _clamp(1.0 - rock_units / 9.0, 0.0, 1.0)
+    prominence = _clamp(0.5 + fields.prominence[cell] / 0.12, 0.0, 1.0)
+    isolation = _clamp(anchor_units / 18.0, 0.0, 1.0)
+    biome_score = ROLE_BIOME_SCORES[role][fields.biome[cell] % len(ROLE_BIOME_SCORES[role])]
+    variation = fields.variation[cell]
+    cx, cy = fields.region_centroid[region_index]
+    radius = max(fields.region_radius[region_index], 1e-6)
+    centrality = _clamp(1.0 - math.hypot(x - cx, y - cy) / radius, 0.0, 1.0)
+    if role == "major-town":
+        return (
+            0.30 * buildable
+            + 0.25 * water_access
+            + 0.20 * transport
+            + 0.15 * centrality
+            + 0.05 * biome_score
+            + 0.05 * variation
+        )
+    if role == "minor-settlement":
+        return (
+            0.30 * buildable
+            + 0.20 * water_access
+            + 0.20 * transport
+            + 0.15 * centrality
+            + 0.10 * biome_score
+            + 0.05 * variation
+        )
+    if role == "vault":
+        hillside = _clamp(1.0 - abs(slope - 0.017) / 0.02, 0.0, 1.0)
+        return (
+            0.25 * buildable
+            + 0.25 * isolation
+            + 0.20 * biome_score
+            + 0.15 * hillside
+            + 0.10 * centrality
+            + 0.05 * variation
+        )
+    if role == "industry":
+        return (
+            0.25 * buildable
+            + 0.25 * rock_access
+            + 0.20 * transport
+            + 0.15 * biome_score
+            + 0.10 * water_access
+            + 0.05 * variation
+        )
+    if role == "signal":
+        return (
+            0.45 * prominence
+            + 0.20 * buildable
+            + 0.15 * biome_score
+            + 0.10 * centrality
+            + 0.05 * water_access
+            + 0.05 * variation
+        )
+    if role == "ruin":
+        return 0.25 * buildable + 0.20 * water_access + 0.20 * transport + 0.20 * biome_score + 0.15 * variation
+    route_units = (fields.route_distance[cell] if fields.route_distance else 0) * cell_size
+    if route_units < 0.5 or route_units > 14.0:
+        return None
+    landmark_units = (fields.landmark_distance[cell] if fields.landmark_distance else 0) * cell_size
+    route_access = _clamp(1.0 - abs(route_units - 2.2) / 3.4, 0.0, 1.0)
+    landmark = _clamp(1.0 - abs(landmark_units - 4.0) / 8.0, 0.0, 1.0)
+    return 0.40 * route_access + 0.20 * landmark + 0.15 * prominence + 0.15 * biome_score + 0.10 * variation
+
+
+def _role_candidates(
+    role: str,
+    region_index: int,
+    fields: _PopulationFields,
+) -> list[tuple[float, int, float, float]]:
+    stride = 1 if min(fields.width, fields.height) <= 128 else 2
+    candidates: list[tuple[float, int, float, float]] = []
+    for iy in range(0, fields.height, stride):
+        row = iy * fields.width
+        for ix in range(0, fields.width, stride):
+            cell = row + ix
+            if fields.primary[cell] != region_index:
+                continue
+            score = _score_candidate(role, cell, region_index, fields)
+            if score is None:
+                continue
+            x = (ix + 0.5) / fields.width * 100.0
+            y = (iy + 0.5) / fields.height * 100.0
+            candidates.append((score, cell, x, y))
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    return candidates
+
+
+def _placement_allowed(
+    role: str,
+    x: float,
+    y: float,
+    placed: list[GeneratedPlace],
+    relaxed: bool,
+) -> bool:
+    factor = 0.65 if relaxed else 1.0
+    min_general = 2.2 if relaxed else GENERAL_MIN_SPACING
+    peer = ROLE_RULES[role]["peer_spacing"] * factor
+    for place in placed:
+        other_role = _place_role(place.blueprint)
+        distance = math.hypot(x - place.x, y - place.y)
+        if distance < min_general:
+            return False
+        if other_role == role and distance < peer:
+            return False
+        if role == "vault" and other_role in ("major-town", "minor-settlement"):
+            required = (6.0 if other_role == "major-town" else 4.0) * factor
+            if distance < required:
+                return False
+        if other_role == "vault" and role in ("major-town", "minor-settlement"):
+            required = (6.0 if role == "major-town" else 4.0) * factor
+            if distance < required:
+                return False
+    return True
+
+
+def _generated_place(
+    region: RegionBlueprint,
+    region_index: int,
+    role: str,
+    name: str,
+    x: float,
+    y: float,
+    slot: int,
+    vault_kind: str | None = None,
+) -> PlaceBlueprint:
+    place_id = f"{region.id}-{role}-{slot + 1:02d}"
+    if role == "vault":
+        template = VAULT_TEMPLATES[vault_kind or "abandoned"]
+        return PlaceBlueprint(
+            id=place_id,
+            name=name,
+            region_id=region.id,
+            x=round(x, 3),
+            y=round(y, 3),
+            category="vaults",
+            family=template["family"],
+            icon=template["icon"],
+            status=template["status"],
+            description=template["description"],
+            raidable=template["raidable"],
+            role=role,
+        )
+    meta = ROLE_TEMPLATES[role]
+    variant = (region_index + slot) % len(meta["icons"])
+    return PlaceBlueprint(
+        id=place_id,
+        name=name,
+        region_id=region.id,
+        x=round(x, 3),
+        y=round(y, 3),
+        category=meta["category"],
+        family=meta["family"],
+        icon=meta["icons"][variant % len(meta["icons"])],
+        status=meta["statuses"][variant % len(meta["statuses"])],
+        description=meta["descriptions"][variant % len(meta["descriptions"])],
+        role=role,
+    )
+
+
+def _name_for_slot(region: RegionBlueprint, role: str, slot: int) -> str:
+    pool = region.place_names.get(role, ())
+    if pool:
+        return pool[slot % len(pool)]
+    label = role.replace("-", " ").title()
+    return f"{region.name} {label} {slot + 1}"
+
+
+def _populate_initial_places(
+    blueprint: TerrainBlueprint,
+    existing_places: list[GeneratedPlace],
+    fields: _PopulationFields,
+) -> tuple[list[GeneratedPlace], int]:
+    placed = list(existing_places)
+    generated: list[GeneratedPlace] = []
+    relaxed_count = 0
+    for role in GENERATION_ROLE_ORDER:
+        for region_index, region in enumerate(blueprint.regions):
+            quota = region.quotas.get(role, 0)
+            existing_count = sum(
+                1 for place in existing_places if place.region_id == region.id and _place_role(place.blueprint) == role
+            )
+            needed = max(0, quota - existing_count)
+            if needed <= 0:
+                continue
+            candidates = _role_candidates(role, region_index, fields)
+            used: set[int] = set()
+            chosen = 0
+            for relaxed in (False, True):
+                if chosen >= needed:
+                    break
+                for index, (_score, cell, x, y) in enumerate(candidates):
+                    if index in used:
+                        continue
+                    if not _placement_allowed(role, x, y, placed, relaxed):
+                        continue
+                    used.add(index)
+                    slot = sum(
+                        1
+                        for place in generated
+                        if place.region_id == region.id and _place_role(place.blueprint) == role
+                    )
+                    vault_kind = None
+                    if role == "vault":
+                        vault_index = sum(1 for place in generated if _place_role(place.blueprint) == "vault")
+                        vault_kind = VAULT_KINDS[vault_index % len(VAULT_KINDS)]
+                    name = _name_for_slot(region, role, slot)
+                    place = _generated_place(region, region_index, role, name, x, y, slot, vault_kind)
+                    generated_place = GeneratedPlace(
+                        blueprint=place,
+                        x=place.x,
+                        y=place.y,
+                        region_id=region.id,
+                        elevation=fields.elevation[cell],
+                        biome=blueprint.biomes[fields.biome[cell]],
+                    )
+                    placed.append(generated_place)
+                    generated.append(generated_place)
+                    chosen += 1
+                    if relaxed:
+                        relaxed_count += 1
+                    if chosen >= needed:
+                        break
+    return generated, relaxed_count
+
+
+def _populate_caches(
+    blueprint: TerrainBlueprint,
+    authored_places: list[GeneratedPlace],
+    generated_initial: list[GeneratedPlace],
+    fields: _PopulationFields,
+    routes: list[RouteLine],
+) -> tuple[list[GeneratedPlace], int]:
+    fields.route_distance = _route_distance_field(routes, fields.width, fields.height)
+    fields.landmark_distance = _place_distance_field(
+        [*authored_places, *generated_initial], fields.width, fields.height
+    )
+    placed = [*authored_places, *generated_initial]
+    generated: list[GeneratedPlace] = []
+    relaxed_count = 0
+    for region_index, region in enumerate(blueprint.regions):
+        quota = region.quotas.get("cache", 0)
+        existing_count = sum(
+            1 for place in authored_places if place.region_id == region.id and _place_role(place.blueprint) == "cache"
+        )
+        needed = max(0, quota - existing_count)
+        if needed <= 0:
+            continue
+        candidates = _role_candidates("cache", region_index, fields)
+        used: set[int] = set()
+        chosen = 0
+        for relaxed in (False, True):
+            if chosen >= needed:
+                break
+            for index, (_score, cell, x, y) in enumerate(candidates):
+                if index in used:
+                    continue
+                if not _placement_allowed("cache", x, y, placed, relaxed):
+                    continue
+                used.add(index)
+                slot = sum(1 for place in generated if place.region_id == region.id)
+                name = _name_for_slot(region, "cache", slot)
+                place = _generated_place(region, region_index, "cache", name, x, y, slot)
+                generated_place = GeneratedPlace(
+                    blueprint=place,
+                    x=place.x,
+                    y=place.y,
+                    region_id=region.id,
+                    elevation=fields.elevation[cell],
+                    biome=blueprint.biomes[fields.biome[cell]],
+                )
+                placed.append(generated_place)
+                generated.append(generated_place)
+                chosen += 1
+                if relaxed:
+                    relaxed_count += 1
+                if chosen >= needed:
+                    break
+    return generated, relaxed_count
+
+
+def _connector_links(
+    blueprint: TerrainBlueprint,
+    places: list[GeneratedPlace],
+    generated_initial: list[GeneratedPlace],
+) -> list[tuple[str, str]]:
+    connected: set[str] = set()
+    for start, end in blueprint.road_links:
+        connected.update((start, end))
+    by_id = {place.blueprint.id: place for place in places}
+    generated_ids = {place.blueprint.id for place in generated_initial}
+    links: list[tuple[str, str]] = []
+    for role in CONNECTOR_ROLE_ORDER:
+        for place in generated_initial:
+            if place.blueprint.id not in generated_ids:
+                continue
+            if _place_role(place.blueprint) != role or not _is_inhabited(place.blueprint):
+                continue
+            if place.blueprint.id in connected:
+                continue
+            candidates = [
+                other
+                for other in places
+                if other.blueprint.id in connected
+                and other.blueprint.id != place.blueprint.id
+                and _is_inhabited(other.blueprint)
+            ]
+            if not candidates:
+                candidates = [
+                    other
+                    for other in places
+                    if other.blueprint.id in connected and other.blueprint.id != place.blueprint.id
+                ]
+            if not candidates:
+                continue
+            target = min(
+                candidates,
+                key=lambda other: (
+                    math.hypot(place.x - other.x, place.y - other.y),
+                    other.blueprint.id,
+                ),
+            )
+            if by_id.get(target.blueprint.id) is None:
+                continue
+            links.append((place.blueprint.id, target.blueprint.id))
+            connected.add(place.blueprint.id)
+    return links
+
+
+def _validate_population(
+    blueprint: TerrainBlueprint,
+    places: list[GeneratedPlace],
+    routes: list[RouteLine],
+    fields: _PopulationFields,
+    generated_ids: set[str],
+) -> dict[str, Any]:
+    width = fields.width
+    height = fields.height
+    role_counts = dict.fromkeys(PLACE_ROLES, 0)
+    region_counts: dict[str, int] = {region.id: 0 for region in blueprint.regions}
+    region_index = {region.id: index for index, region in enumerate(blueprint.regions)}
+    for place in places:
+        role_counts[_place_role(place.blueprint)] = role_counts.get(_place_role(place.blueprint), 0) + 1
+        region_counts[place.region_id] = region_counts.get(place.region_id, 0) + 1
+    deficits: list[str] = []
+    for region in blueprint.regions:
+        for role in PLACE_ROLES:
+            quota = region.quotas.get(role, 0)
+            actual = sum(1 for place in places if place.region_id == region.id and _place_role(place.blueprint) == role)
+            if actual < quota:
+                deficits.append(f"{region.id}:{role} missing {quota - actual}")
+    spacing_violations = 0
+    min_spacing = math.inf
+    for left_index, left in enumerate(places):
+        for right in places[left_index + 1 :]:
+            distance = math.hypot(left.x - right.x, left.y - right.y)
+            min_spacing = min(min_spacing, distance)
+            left_role = _place_role(left.blueprint)
+            right_role = _place_role(right.blueprint)
+            violation = distance < GENERAL_MIN_SPACING
+            if left_role == right_role:
+                violation = violation or distance < ROLE_RULES[left_role]["peer_spacing"]
+            if left_role == "vault" and right_role in ("major-town", "minor-settlement"):
+                violation = violation or distance < (6.0 if right_role == "major-town" else 4.0)
+            if right_role == "vault" and left_role in ("major-town", "minor-settlement"):
+                violation = violation or distance < (6.0 if left_role == "major-town" else 4.0)
+            if violation:
+                spacing_violations += 1
+    invalid = 0
+    for place in places:
+        cell = _cell_for_point(place.x, place.y, width, height)
+        role = _place_role(place.blueprint)
+        bad = (
+            fields.water_mask[cell]
+            or bool(fields.river_cells[cell])
+            or bool(fields.tunnel_mask[cell])
+            or place.elevation <= fields.sea_level + WATER_EPS
+        )
+        if place.blueprint.id in generated_ids and fields.slope[cell] > ROLE_RULES[role]["max_slope"]:
+            bad = True
+        expected_region = region_index.get(place.region_id)
+        if expected_region is None or fields.primary[cell] != expected_region:
+            bad = True
+        if bad:
+            invalid += 1
+    adjacency: dict[str, set[str]] = {}
+    for route in routes:
+        if route.kind != "road":
+            continue
+        adjacency.setdefault(route.from_id, set()).add(route.to_id)
+        adjacency.setdefault(route.to_id, set()).add(route.from_id)
+    reachable: set[str] = set()
+    if any(place.blueprint.id == "home" for place in places):
+        stack = ["home"]
+        reachable.add("home")
+        while stack:
+            node = stack.pop()
+            for neighbor in adjacency.get(node, ()):
+                if neighbor not in reachable:
+                    reachable.add(neighbor)
+                    stack.append(neighbor)
+    inhabited = [place for place in places if _is_inhabited(place.blueprint)]
+    connected_inhabited = sum(1 for place in inhabited if place.blueprint.id in reachable)
+    return {
+        "total": len(places),
+        "by_role": {role: count for role, count in role_counts.items() if count > 0},
+        "by_region": region_counts,
+        "quotas_met": not deficits,
+        "deficits": deficits,
+        "spacing_violations": spacing_violations,
+        "min_spacing": 0.0 if not math.isfinite(min_spacing) else round(min_spacing, 2),
+        "invalid_placements": invalid,
+        "inhabited_total": len(inhabited),
+        "inhabited_connected": connected_inhabited,
+    }
+
+
+def _placement_checksum(
+    places: list[GeneratedPlace],
+    roads: list[RouteLine],
+    rails: list[RouteLine],
+) -> str:
+    digest = hashlib.blake2b(digest_size=12)
+    for place in places:
+        item = place.blueprint
+        digest.update(f"{item.id}:{item.role}:{place.x:.3f}:{place.y:.3f}:{place.biome}".encode())
+    for route in (*roads, *rails):
+        digest.update(f"{route.id}:{route.kind}:{route.from_id}:{route.to_id}:{route.length:.2f}".encode())
+        for x, y in route.points:
+            digest.update(f"{x:.2f},{y:.2f};".encode())
+    return digest.hexdigest()
+
+
 def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
     width = blueprint.width
     height = blueprint.height
@@ -892,8 +1663,27 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         places.append(generated)
         place_by_id[place.id] = generated
 
+    authored_places = list(places)
+    population_fields = _build_population_fields(
+        blueprint,
+        elevation,
+        water_mask,
+        biome,
+        primary,
+        water_distance,
+        river_cells,
+        tunnel_mask,
+        authored_places,
+    )
+    generated_initial, relaxed_initial = _populate_initial_places(blueprint, authored_places, population_fields)
+    places.extend(generated_initial)
+    for place in generated_initial:
+        place_by_id[place.blueprint.id] = place
+
+    connector_links = _connector_links(blueprint, places, generated_initial)
+    road_links = [*blueprint.road_links, *connector_links]
     road_routes: list[RouteLine] = []
-    for start, end in blueprint.road_links:
+    for start, end in road_links:
         route = _build_route(
             f"road-{start}-{end}",
             "road",
@@ -927,6 +1717,29 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         if route is not None:
             rail_routes.append(route)
 
+    generated_caches, relaxed_caches = _populate_caches(
+        blueprint,
+        authored_places,
+        generated_initial,
+        population_fields,
+        [*road_routes, *rail_routes],
+    )
+    places.extend(generated_caches)
+    for place in generated_caches:
+        place_by_id[place.blueprint.id] = place
+    generated_ids = {place.blueprint.id for place in (*generated_initial, *generated_caches)}
+    population_validation = _validate_population(
+        blueprint,
+        places,
+        [*road_routes, *rail_routes],
+        population_fields,
+        generated_ids,
+    )
+    population_validation["generated_places"] = len(generated_initial) + len(generated_caches)
+    population_validation["relaxed_placements"] = relaxed_initial + relaxed_caches
+    placement_checksum = _placement_checksum(places, road_routes, rail_routes)
+    population_validation["placement_checksum"] = placement_checksum
+
     # Region summaries by primary blueprint cell membership.
     summaries: dict[str, RegionSummary] = {}
     for region_index, region in enumerate(blueprint.regions):
@@ -951,6 +1764,8 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         "temperature_range": (min(temp_field), max(temp_field)),
         "moisture_range": (min(moist_field), max(moist_field)),
         "accumulation_max": max(accumulation),
+        "population": population_validation,
+        "placement_checksum": placement_checksum,
     }
     return GeneratedTerrain(
         blueprint=blueprint,
@@ -963,6 +1778,7 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         places=places,
         region_summaries=summaries,
         checksum=checksum,
+        placement_checksum=placement_checksum,
         stats=stats,
     )
 

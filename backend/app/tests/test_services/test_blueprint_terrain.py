@@ -35,6 +35,10 @@ def test_same_recipe_generates_identical_terrain() -> None:
     assert first.water_level == second.water_level
     assert first.biome == second.biome
     assert [river.points for river in first.rivers] == [river.points for river in second.rivers]
+    assert first.placement_checksum == second.placement_checksum
+    assert [(place.blueprint.id, place.x, place.y) for place in first.places] == [
+        (place.blueprint.id, place.x, place.y) for place in second.places
+    ]
 
 
 def test_changing_the_seed_changes_the_world() -> None:
@@ -71,7 +75,7 @@ def test_places_snap_to_dry_ground_and_routes_use_their_endpoints() -> None:
     blueprint = _small_blueprint()
     world = generator.generate_terrain(blueprint)
     places = {place.blueprint.id: place for place in world.places}
-    assert set(places) == {place.id for place in blueprint.places}
+    assert {place.id for place in blueprint.places} <= set(places)
     for place in world.places:
         assert place.elevation > blueprint.sea_level
         cell_x = min(blueprint.width - 1, int(place.x / 100 * blueprint.width))
@@ -79,7 +83,7 @@ def test_places_snap_to_dry_ground_and_routes_use_their_endpoints() -> None:
         index = cell_y * blueprint.width + cell_x
         assert world.water_level[index] == 0.0
 
-    assert len(world.roads) == len(blueprint.road_links)
+    assert len(world.roads) >= len(blueprint.road_links)
     for route in world.roads:
         start = places[route.from_id]
         end = places[route.to_id]
@@ -217,3 +221,46 @@ def test_merge_close_spans_joins_nearby_tunnel_sections() -> None:
     assert len(merged) == 2
     assert merged[0] == ((1.0, 1.0), (2.0, 1.0), (3.0, 1.0), (4.0, 1.0))
     assert merged[1] == ((9.0, 1.0), (10.0, 1.0))
+
+
+def test_population_fills_regional_quotas_and_validates_placement() -> None:
+    blueprint = _small_blueprint(width=96, height=96)
+    world = generator.generate_terrain(blueprint)
+    population = world.stats["population"]
+
+    assert population["total"] == 48
+    assert population["by_role"] == {
+        "vault": 6,
+        "major-town": 3,
+        "minor-settlement": 9,
+        "industry": 5,
+        "signal": 4,
+        "ruin": 13,
+        "cache": 8,
+    }
+    assert population["by_region"] == {
+        "juniper": 7,
+        "rust": 9,
+        "saltmarsh": 5,
+        "ashen": 7,
+        "divide": 10,
+        "stackyards": 10,
+    }
+    assert population["quotas_met"] is True
+    assert population["deficits"] == []
+    assert population["spacing_violations"] == 0
+    assert population["invalid_placements"] == 0
+    assert population["inhabited_total"] == 25
+    assert population["inhabited_connected"] == 25
+    assert population["generated_places"] == 37
+    assert population["relaxed_placements"] == 0
+    assert world.placement_checksum
+    assert len(world.roads) >= len(blueprint.road_links) + 18
+
+    generated = [place for place in world.places if place.blueprint.id not in {p.id for p in blueprint.places}]
+    assert len(generated) == 37
+    assert all(place.blueprint.role for place in generated)
+    vault_statuses = {place.blueprint.status for place in generated if place.blueprint.role == "vault"}
+    assert "Vault · abandoned" in vault_statuses
+    assert "Vault · sealed" in vault_statuses
+    assert "Raid inbound · 24 min" in vault_statuses

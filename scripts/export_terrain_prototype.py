@@ -89,6 +89,7 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
             }
         )
 
+    population = world.stats["population"]
     places = []
     for generated in places_by_id.values():
         place = generated.blueprint
@@ -109,6 +110,7 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
                 "home": place.home,
                 "raidable": place.raidable,
                 "collectible": place.collectible,
+                "role": place.role,
             }
         )
 
@@ -120,6 +122,21 @@ def build_fixture(blueprint_path: Path) -> dict[str, Any]:
         "height": height,
         "seaLevel": blueprint.sea_level,
         "checksum": world.checksum,
+        "placementChecksum": world.placement_checksum,
+        "population": {
+            "totalPlaces": population["total"],
+            "byRole": population["by_role"],
+            "byRegion": population["by_region"],
+            "quotasMet": population["quotas_met"],
+            "deficits": population["deficits"],
+            "spacingViolations": population["spacing_violations"],
+            "minSpacing": population["min_spacing"],
+            "invalidPlacements": population["invalid_placements"],
+            "inhabitedTotal": population["inhabited_total"],
+            "inhabitedConnected": population["inhabited_connected"],
+            "generatedPlaces": population["generated_places"],
+            "relaxedPlacements": population["relaxed_placements"],
+        },
         "biomes": list(blueprint.biomes),
         "elevation": _b64_bytes(elevation_bytes),
         "water": _b64_bytes(water_bytes),

@@ -33,11 +33,42 @@ describe('blueprint terrain fixture', () => {
     expect(terrainAtlas.stats.riverLines).toBe(terrainAtlas.rivers.length)
   })
 
+  it('populates 48 places with regional quotas and a clean placement report', () => {
+    expect(terrainAtlas.places).toHaveLength(48)
+    expect(terrainAtlas.placementChecksum.length).toBeGreaterThan(0)
+    expect(terrainAtlas.population.totalPlaces).toBe(48)
+    expect(terrainAtlas.population.generatedPlaces).toBe(37)
+    expect(terrainAtlas.population.quotasMet).toBe(true)
+    expect(terrainAtlas.population.deficits).toEqual([])
+    expect(terrainAtlas.population.spacingViolations).toBe(0)
+    expect(terrainAtlas.population.invalidPlacements).toBe(0)
+    expect(terrainAtlas.population.inhabitedConnected).toBe(terrainAtlas.population.inhabitedTotal)
+    expect(terrainAtlas.population.byRole).toEqual({
+      vault: 6,
+      'major-town': 3,
+      'minor-settlement': 9,
+      industry: 5,
+      signal: 4,
+      ruin: 13,
+      cache: 8,
+    })
+    expect(terrainAtlas.population.byRegion).toEqual({
+      juniper: 7,
+      rust: 9,
+      saltmarsh: 5,
+      ashen: 7,
+      divide: 10,
+      stackyards: 10,
+    })
+  })
+
   it('keeps every place in its declared region and every route endpoint on a place', () => {
     const regionIds = new Set(terrainAtlas.regions.map((region) => region.id))
     const placeIds = new Set(terrainAtlas.places.map((place) => place.id))
     for (const place of terrainAtlas.places) {
       expect(regionIds.has(place.regionId)).toBe(true)
+      expect(place.role.length).toBeGreaterThan(0)
+      expect(place.elevation).toBeGreaterThan(terrainAtlas.seaLevel)
     }
     for (const route of [...terrainAtlas.roads, ...terrainAtlas.rails]) {
       expect(placeIds.has(route.from)).toBe(true)
@@ -50,6 +81,17 @@ describe('blueprint terrain fixture', () => {
     }
     expect(terrainAtlas.roads.some((route) => route.bridges.length > 0)).toBe(true)
     expect(terrainAtlas.roads.some((route) => route.tunnels.length > 0)).toBe(true)
+  })
+
+  it('connects every inhabited place to home by road', () => {
+    const inhabited = terrainAtlas.places.filter((place) => {
+      if (place.role === 'vault') return !place.status.includes('abandoned')
+      return ['major-town', 'minor-settlement', 'industry', 'signal'].includes(place.role)
+    })
+    expect(inhabited).toHaveLength(terrainAtlas.population.inhabitedTotal)
+    for (const place of inhabited) {
+      expect(roadRouteBetween(terrainAtlas.roads, 'home', place.id)).not.toBeNull()
+    }
   })
 
   it('escalates known places from early survey to fully charted', () => {

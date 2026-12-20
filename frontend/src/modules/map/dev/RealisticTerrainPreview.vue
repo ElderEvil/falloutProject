@@ -124,7 +124,7 @@ const overlayMarkers = computed(() => {
     status: place.status,
     home: place.home,
     raidable: place.raidable,
-    collectible: Boolean(place.collectible),
+    collectible: Boolean(place.collectible) || place.category === 'caches',
   }))
   if (partyMarker.value) {
     markers.push({
@@ -232,7 +232,7 @@ const collectibleKnown = computed(
 )
 const collectibleHint = computed(() => {
   if (scenarioEntry.value.id === 'unveiled') {
-    return 'Cache 03 sits on the Divide. The full survey is charted; two caches remain unlogged.'
+    return 'Cache 03 sits on the Divide. The full survey is charted; seven more caches dot the routes.'
   }
   if (collectibleKnown.value) {
     return 'Cache 03 sits on the Divide. The rest are still beyond the fog.'
@@ -699,7 +699,7 @@ onBeforeUnmount(() => {
               <Icon icon="mdi:sword-cross" aria-hidden="true" />
               <div>
                 <strong>Raid inbound</strong>
-                <span>Party from Vault 12 · 18 min out</span>
+                <span>Party from {{ selectedPlace.name }} · 18 min out</span>
               </div>
             </div>
             <p v-if="selectedPlace.home" class="home-callout">
@@ -884,6 +884,37 @@ onBeforeUnmount(() => {
                 <dt>Generated routes</dt>
                 <dd>
                   {{ terrainAtlas.roads.length }} roads · {{ terrainAtlas.rails.length }} rail
+                </dd>
+              </div>
+              <div>
+                <dt>Population</dt>
+                <dd>
+                  {{ terrainAtlas.population.totalPlaces }} places ·
+                  {{ terrainAtlas.population.generatedPlaces }} generated
+                </dd>
+              </div>
+              <div>
+                <dt>Region quotas</dt>
+                <dd>
+                  {{
+                    terrainAtlas.population.quotasMet
+                      ? 'all met'
+                      : `${terrainAtlas.population.deficits.length} open`
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>Inhabited connected</dt>
+                <dd>
+                  {{ terrainAtlas.population.inhabitedConnected }} /
+                  {{ terrainAtlas.population.inhabitedTotal }}
+                </dd>
+              </div>
+              <div>
+                <dt>Site constraints</dt>
+                <dd>
+                  {{ terrainAtlas.population.invalidPlacements }} invalid ·
+                  {{ terrainAtlas.population.spacingViolations }} spacing
                 </dd>
               </div>
             </dl>

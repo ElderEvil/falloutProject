@@ -56,12 +56,13 @@ Files:
 
 - `backend/app/services/map/blueprint_terrain.py` — pure, deterministic, stdlib-only generator
   prototype (region raster/blend, noise, hydraulic erosion, priority-flood hydrology, D8 flow
-  accumulation, river extraction, climate/biomes, anchor flattening, A\* roads/rail, checksum).
-- `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven places and
-  road/rail links for the prototype world.
+  accumulation, river extraction, climate/biomes, anchor flattening, seeded place population,
+  A\* roads/rail, checksum).
+- `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven authored places
+  (with roles), per-region role quotas/name pools and road/rail links for the prototype world.
 - `scripts/export_terrain_prototype.py` — exports the generated fixture to
-  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~609 KiB for 384×384, including base64
-  elevation/water/biome layers, rivers, routes, bridge/tunnel spans and metadata).
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~626 KiB for 384×384, including base64
+  elevation/water/biome layers, rivers, routes, bridge/tunnel spans, placement validation and metadata).
 - `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
   roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
   marker projection).
@@ -70,9 +71,11 @@ Files:
 
 ### Current prototype output (seed `wasteland-blueprint-v1`, 384×384)
 
-- 6 regions / 11 places (all 11 on dry ground, 10 road-linked; cache placeholder exempt), 9 roads,
-  1 rail line, 70 rivers (1,623 points), 138,306 land cells / 9,150 water cells (6.2% water),
-  elevation range 0.196–0.835; checksum `a46b7db6a7bfd2e7d1db1191`.
+- 6 regions / 48 places: 11 authored anchors plus 37 generated destinations (6 vaults, 3 major
+  towns, 9 minor settlements, 5 industrial sites, 4 signals, 13 ruins, 8 caches), all on dry ground;
+  25 inhabited places all road-connected; 27 roads, 1 rail line, 70 rivers (1,623 points),
+  138,306 land cells / 9,150 water cells (6.2% water), elevation range 0.196–0.835. Terrain checksum
+  `a46b7db6a7bfd2e7d1db1191`, placement/route checksum `069ce7c42c2316f0b0468dbc`.
 - Biomes by region: Juniper Highlands = forest/alpine/grassland; Rust Valley = grassland/forest;
   Saltmarsh Coast = marsh; Ashen Flats = badlands/scrub/shore; The Divide = grassland/forest/marsh;
   The Stackyards = scrub/grassland/forest.
@@ -119,6 +122,17 @@ Files:
   coastal bay and a few smaller lakes. Bridge/tunnel spans are traced from the final simplified
   route polyline rather than only the raw A\* cell path, so RDP corners or switchbacks that clip
   a river/shoreline are exported and bridged; tunnel spans separated by a short dip are merged.
+- M1 population pass: the 11 authored anchors stay protected; each region carries role quotas and
+  curated name pools (Juniper 7, Rust 9, Saltmarsh 5, Ashen 7, Divide 10, Stackyards 10 = 48).
+  Generated sites (37) are picked deterministically from terrain suitability — slope limits,
+  water/route/rock/centrality/prominence scoring, weighted per role — then validated against peer
+  spacing, vault isolation, dry non-river non-tunnel cells, region membership and slope caps.
+  Vaults are home, two rivals, one neutral and two abandoned; generated caches are placed after
+  routes within 0.5–14 units of a road. Minimal connector roads attach all 25 inhabited sites to
+  the network (27 roads total; ruins/caches/abandoned vaults stay off-road), and the fixture ships
+  a population validation report (quotas met, 0 spacing violations, 0 invalid, 25/25 connected).
+  Early/progress fog scenarios now include the nearest generated discoveries around Vault 42; the
+  inspector surfaces population, quota, connectivity and constraint checks.
 
 ### Prototype controls shown
 
@@ -158,7 +172,7 @@ per-vault known-state or combat/expedition gameplay integration.
     "base_height": 0.53, "relief": 0.25, "ridge": 0.4,
     "moisture": 0.72, "temperature": 0.46
   }],
-  "places": [{ "id": "home", "name": "Vault 42", "region_id": "divide", "x": 56, "y": 67 }],
+  "places": [{ "id": "home", "name": "Vault 42", "region_id": "divide", "x": 56, "y": 67, "role": "vault" }],
   "road_links": [["home", "clinic"], ...],
   "rail_links": [["foundry", "bazaar"]]
 }
@@ -171,10 +185,13 @@ per-vault known-state or combat/expedition gameplay integration.
 - Seed + blueprint + version + grid config produce deterministic output; checksum/version keyed
   snapshots like today. Coordinates stay 0–100 registry space so markers, travel distance and
   deep links keep their unit; 3D rendering maps registry to the world mesh.
-- Places are authored anchors: the generator flattens a small radius around each anchor to dry
-  buildable ground, validates all are dry after hydrology and reports snapped coordinates. Vault
-  slots remain a fixed shared grid snapped to dry land (same guarantee as today), with region
-  and place anchor flattening in the recipe.
+- Places are authored anchors **plus seeded generated destinations**: authored anchors keep
+  identity/role/story and are flattened to dry buildable ground; regions author role quotas and
+  curated name pools, while the generator scores candidate cells against slope, water, routes,
+  rock, prominence and centrality to place the rest. Validation rejects water, river, tunnel and
+  steep cells, enforces peer spacing/isolation and checks regional quotas. Production vault slots
+  remain a separate fixed shared grid snapped to dry land so multiplayer capacity stays independent
+  of the showcase vaults.
 - Road/rail topology is authored as required links between place ids (or region hubs), while the
   **route geometry is generated** by terrain-cost A\*; rails use a much higher slope/water penalty
   than roads, shortcut to stay straight within a grade cap, and roads add switchbacks on steep
@@ -197,18 +214,23 @@ per-vault known-state or combat/expedition gameplay integration.
 5. **Climate & biomes** — temperature from region bias − lapse rate + latitude/noise; moisture
    from region bias + distance-to-water + river proximity + noise; slope from height gradient;
    classify alpine → rock → marsh → shore → forest → grassland → scrub → badlands.
-6. **Places & routes** — snap/validate dry place cells; A\* over elevation slope + water-crossing
-   cost and mountain-tunnel boring cost for each authored road link (and rails on gentler grades);
-   rail line-of-sight straightening within a grade cap; road switchbacks on steep climbs; RDP
-   simplification; bridge/tunnel span extraction; route length/travel metadata.
+6. **Places & routes** — snap/validate authored anchors; generate secondary places per region role
+   quotas from suitability/weighted spacing selection (with a relaxed-spacing retry and reported
+   deficits, never relaxing dry/buildability rules); A\* over elevation slope + water-crossing cost
+   and mountain-tunnel boring cost for each authored road link, connector links for generated
+   inhabited places, and rails on gentler grades; rail line-of-sight straightening within a grade
+   cap; road switchbacks on steep climbs; RDP simplification; bridge/tunnel span extraction;
+   post-route cache placement; route length/travel metadata.
 7. **Validation** — every cell covered by one region, all places on dry buildable ground, route
-   endpoints land-safe, route network coverage, water/mountain share bounds, biome/relief sanity,
-   deterministic checksum. Report surfaced in dev inspector (as in the reference prototype).
+   endpoints land-safe, route network coverage, quota/spacing/connectivity population report,
+   water/mountain share bounds, biome/relief sanity, deterministic terrain + placement/route
+   checksums. Report surfaced in dev inspector (as in the reference prototype).
 8. **Export / persistence** — snapshot stores elevation, water surface, biome arrays, rivers,
-   roads, rails, bridges, place anchors, region polygons/summaries, validation and checksum.
+   roads, rails, bridges/tunnels, places with roles, population validation, region
+   polygons/summaries and checksums.
 
 Production execution belongs in the backend build/CLI/worker path (one snapshot per world
-version), not per request. Pure-Python 384² takes ~16.5 s; a production grid (target 384²–512²)
+version), not per request. Pure-Python 384² takes ~15 s; a production grid (target 384²–512²)
 should either run offline build once or move core noise/erosion to numpy/compiled acceleration if
 build time matters — dependency choice is an open decision. Frontend never generates; it imports
 typed fixture only for the dev prototype.
@@ -324,8 +346,9 @@ and archive superseded docs.
    scene before production; required WebGL fallback/tier for low-end/mobile/Tauri.
 3. **Art direction:** palette/lighting of the 3D relief (current dark olive/ochre, no atmospheric
    effects vs sky/fog/shadow polish); whether DOM labels should hide at overview and show at zoom.
-4. **Regions & places:** final count/names/shapes; how emergent discovery names pick authored
-   place slots; whether vault slots remain fixed grid anchors or authored anchors.
+4. **Regions & places:** final count/names/shapes; how emergent discovery names pick authored or
+   generated place slots; refining placement weights/role quotas after playtest; whether vault
+   slots remain fixed grid anchors or authored anchors.
 5. **Travel semantics:** road discount/ETA formula under terrain cost, off-road straight vs
    cost model for roaming, bridge/tollbooth/combat-zone persistence.
 6. **Fog presentation:** local reveal radii/corridor width and whether unknown region outlines

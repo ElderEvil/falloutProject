@@ -1,0 +1,1094 @@
+"""Blueprint-guided realistic terrain generation prototype.
+
+Pure, deterministic, stdlib-only. Regions are pre-defined polygons whose blueprints
+control the elevation envelope, mountain relief, moisture and temperature. The
+generator builds a continuous height field, runs droplet hydraulic erosion, fills
+depressions for lakes/sea, drains a D8 flow network into rivers, classifies climate
+biomes, keeps place anchors on dry gentle ground, and routes generated roads/rails
+over terrain cost.
+
+This is the prototype for the redesign: it is not wired into the snapshot service,
+map API or production generator yet.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import heapq
+import json
+import math
+import random
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+Point = tuple[float, float]
+
+# Default prototype blueprint lives beside the other catalog data.
+PROTOTYPE_BLUEPRINT = Path(__file__).resolve().parents[2] / "data" / "atlas" / "prototype.json"
+
+WATER_EPS = 0.004
+RIVER_THRESHOLD_FRACTION = 0.0024
+MIN_RIVER_POINTS = 6
+ROAD_TOLERANCE = 0.9
+RAIL_TOLERANCE = 1.1
+
+
+@dataclass(frozen=True)
+class RegionBlueprint:
+    id: str
+    name: str
+    subtitle: str
+    lore: str
+    polygon: tuple[Point, ...]
+    label: Point
+    base_height: float
+    relief: float
+    ridge: float
+    moisture: float
+    temperature: float
+
+
+@dataclass(frozen=True)
+class PlaceBlueprint:
+    id: str
+    name: str
+    region_id: str
+    x: float
+    y: float
+    category: str
+    family: str
+    icon: str
+    status: str
+    description: str
+    home: bool = False
+    raidable: bool = False
+    collectible: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class ErosionConfig:
+    droplets_per_cell: float = 1.25
+    steps: int = 26
+    radius: int = 2
+    inertia: float = 0.06
+    capacity: float = 4.2
+    erode_speed: float = 0.32
+    deposit_speed: float = 0.28
+    evaporate: float = 0.012
+    gravity: float = 4.0
+
+
+@dataclass(frozen=True)
+class TerrainBlueprint:
+    version: int
+    seed: str
+    title: str
+    width: int
+    height: int
+    sea_level: float
+    erosion: ErosionConfig
+    biomes: tuple[str, ...]
+    regions: tuple[RegionBlueprint, ...]
+    places: tuple[PlaceBlueprint, ...]
+    road_links: tuple[tuple[str, str], ...]
+    rail_links: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class RiverLine:
+    points: tuple[Point, ...]
+    width: float
+
+
+@dataclass(frozen=True)
+class RouteLine:
+    id: str
+    kind: str
+    from_id: str
+    to_id: str
+    points: tuple[Point, ...]
+    length: float
+
+
+@dataclass(frozen=True)
+class GeneratedPlace:
+    blueprint: PlaceBlueprint
+    x: float
+    y: float
+    region_id: str
+    elevation: float
+    biome: str
+
+
+@dataclass(frozen=True)
+class RegionSummary:
+    region_id: str
+    mean_elevation: float
+    biome_shares: dict[str, float]
+
+
+@dataclass
+class GeneratedTerrain:
+    blueprint: TerrainBlueprint
+    elevation: list[float]
+    water_level: list[float]
+    biome: list[int]
+    rivers: list[RiverLine]
+    roads: list[RouteLine]
+    rails: list[RouteLine]
+    places: list[GeneratedPlace]
+    region_summaries: dict[str, RegionSummary]
+    checksum: str
+    stats: dict[str, Any] = field(default_factory=dict)
+
+
+class ValueNoise:
+    """2D lattice value noise with a seeded permutation table."""
+
+    __slots__ = ("_perm", "_values")
+
+    def __init__(self, seed: str) -> None:
+        rng = _rng(seed, "noise")
+        self._values = [rng.random() for _ in range(256)]
+        perm = list(range(256))
+        rng.shuffle(perm)
+        self._perm = perm
+
+    def sample(self, x: float, y: float) -> float:
+        x0 = math.floor(x)
+        y0 = math.floor(y)
+        tx = x - x0
+        ty = y - y0
+        xi = x0 & 255
+        yi = y0 & 255
+        perm = self._perm
+        values = self._values
+        p00 = perm[xi]
+        p10 = perm[(xi + 1) & 255]
+        a = values[perm[(p00 + yi) & 255]]
+        b = values[perm[(p10 + yi) & 255]]
+        c = values[perm[(p00 + yi + 1) & 255]]
+        d = values[perm[(p10 + yi + 1) & 255]]
+        ux = tx * tx * (3.0 - 2.0 * tx)
+        uy = ty * ty * (3.0 - 2.0 * ty)
+        top = a + (b - a) * ux
+        bottom = c + (d - c) * ux
+        return top + (bottom - top) * uy
+
+    def fbm(self, x: float, y: float, octaves: int, gain: float = 0.5) -> float:
+        total = 0.0
+        amplitude = 1.0
+        frequency = 1.0
+        norm = 0.0
+        for octave in range(octaves):
+            total += amplitude * self.sample(x * frequency + octave * 17.3, y * frequency - octave * 9.1)
+            norm += amplitude
+            amplitude *= gain
+            frequency *= 2.0
+        return total / norm
+
+    def ridged(self, x: float, y: float, octaves: int, gain: float = 0.5) -> float:
+        total = 0.0
+        amplitude = 1.0
+        frequency = 1.0
+        norm = 0.0
+        weight = 1.0
+        for octave in range(octaves):
+            signal = 1.0 - abs(2.0 * self.sample(x * frequency + octave * 23.7, y * frequency - octave * 13.3) - 1.0)
+            signal = signal * signal * weight
+            weight = min(1.0, max(0.0, signal * 2.2))
+            total += signal * amplitude
+            norm += amplitude
+            amplitude *= gain
+            frequency *= 2.0
+        return total / norm
+
+
+def _rng(seed: str, stream: str) -> random.Random:
+    digest = hashlib.blake2b(f"{seed}:{stream}".encode(), digest_size=16).digest()
+    return random.Random(int.from_bytes(digest, "big"))
+
+
+def _smoothstep(lo: float, hi: float, value: float) -> float:
+    if hi <= lo:
+        return 1.0 if value >= hi else 0.0
+    t = min(1.0, max(0.0, (value - lo) / (hi - lo)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _clamp(value: float, lo: float, hi: float) -> float:
+    return min(hi, max(lo, value))
+
+
+def load_blueprint(path: Path | str = PROTOTYPE_BLUEPRINT) -> TerrainBlueprint:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return parse_blueprint(data)
+
+
+def parse_blueprint(data: dict[str, Any]) -> TerrainBlueprint:
+    erosion_data = data.get("erosion", {})
+    return TerrainBlueprint(
+        version=int(data["version"]),
+        seed=str(data["seed"]),
+        title=str(data.get("title", "Blueprint atlas")),
+        width=int(data["width"]),
+        height=int(data["height"]),
+        sea_level=float(data.get("sea_level", 0.3)),
+        erosion=ErosionConfig(
+            droplets_per_cell=float(erosion_data.get("droplets_per_cell", 1.25)),
+            steps=int(erosion_data.get("steps", 26)),
+            radius=int(erosion_data.get("radius", 2)),
+            inertia=float(erosion_data.get("inertia", 0.06)),
+            capacity=float(erosion_data.get("capacity", 4.2)),
+            erode_speed=float(erosion_data.get("erode_speed", 0.32)),
+            deposit_speed=float(erosion_data.get("deposit_speed", 0.28)),
+            evaporate=float(erosion_data.get("evaporate", 0.012)),
+            gravity=float(erosion_data.get("gravity", 4.0)),
+        ),
+        biomes=tuple(str(name) for name in data["biomes"]),
+        regions=tuple(
+            RegionBlueprint(
+                id=str(region["id"]),
+                name=str(region["name"]),
+                subtitle=str(region.get("subtitle", "")),
+                lore=str(region.get("lore", "")),
+                polygon=tuple((float(x), float(y)) for x, y in region["polygon"]),
+                label=(float(region["label"][0]), float(region["label"][1])),
+                base_height=float(region["base_height"]),
+                relief=float(region["relief"]),
+                ridge=float(region["ridge"]),
+                moisture=float(region["moisture"]),
+                temperature=float(region["temperature"]),
+            )
+            for region in data["regions"]
+        ),
+        places=tuple(
+            PlaceBlueprint(
+                id=str(place["id"]),
+                name=str(place["name"]),
+                region_id=str(place["region_id"]),
+                x=float(place["x"]),
+                y=float(place["y"]),
+                category=str(place["category"]),
+                family=str(place["family"]),
+                icon=str(place["icon"]),
+                status=str(place["status"]),
+                description=str(place.get("description", "")),
+                home=bool(place.get("home", False)),
+                raidable=bool(place.get("raidable", False)),
+                collectible=place.get("collectible"),
+            )
+            for place in data["places"]
+        ),
+        road_links=tuple((str(a), str(b)) for a, b in data.get("road_links", [])),
+        rail_links=tuple((str(a), str(b)) for a, b in data.get("rail_links", [])),
+    )
+
+
+def _point_in_polygon(x: float, y: float, polygon: tuple[Point, ...]) -> bool:
+    inside = False
+    j = len(polygon) - 1
+    for i in range(len(polygon)):
+        xi, yi = polygon[i]
+        xj, yj = polygon[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _region_masks(blueprint: TerrainBlueprint) -> tuple[list[list[float]], list[int]]:
+    width = blueprint.width
+    height = blueprint.height
+    count = width * height
+    masks = [[0.0] * count for _ in blueprint.regions]
+    primary = [0] * count
+    regions = blueprint.regions
+    for iy in range(height):
+        y = (iy + 0.5) * 100.0 / height
+        row = iy * width
+        for ix in range(width):
+            x = (ix + 0.5) * 100.0 / width
+            found = -1
+            for index, region in enumerate(regions):
+                if _point_in_polygon(x, y, region.polygon):
+                    found = index
+                    break
+            if found == -1:
+                # Polygons in the catalog tile the square; a miss is a bad blueprint.
+                raise ValueError(f"Region blueprints do not cover cell at ({x:.2f}, {y:.2f})")
+            masks[found][row + ix] = 1.0
+            primary[row + ix] = found
+    return masks, primary
+
+
+def _box_blur(grid: list[float], width: int, height: int, radius: int, passes: int) -> None:
+    for _ in range(passes):
+        temp = [0.0] * len(grid)
+        for y in range(height):
+            row = y * width
+            prefix = [0.0] * (width + 1)
+            acc = 0.0
+            for x in range(width):
+                acc += grid[row + x]
+                prefix[x + 1] = acc
+            for x in range(width):
+                lo = max(0, x - radius)
+                hi = min(width, x + radius + 1)
+                temp[row + x] = (prefix[hi] - prefix[lo]) / (hi - lo)
+        for x in range(width):
+            prefix = [0.0] * (height + 1)
+            acc = 0.0
+            for y in range(height):
+                acc += temp[y * width + x]
+                prefix[y + 1] = acc
+            for y in range(height):
+                lo = max(0, y - radius)
+                hi = min(height, y + radius + 1)
+                grid[y * width + x] = (prefix[hi] - prefix[lo]) / (hi - lo)
+
+
+def _blend_fields(blueprint: TerrainBlueprint, masks: list[list[float]], primary: list[int]) -> dict[str, list[float]]:
+    width = blueprint.width
+    height = blueprint.height
+    count = width * height
+    for mask in masks:
+        _box_blur(mask, width, height, radius=max(2, width // 40), passes=2)
+    names = ("base_height", "relief", "ridge", "moisture", "temperature")
+    fields = {name: [0.0] * count for name in names}
+    for index in range(count):
+        total = 0.0
+        for mask in masks:
+            total += mask[index]
+        if total <= 1e-9:
+            region = blueprint.regions[primary[index]]
+            for name in names:
+                fields[name][index] = getattr(region, name)
+            continue
+        for region_index, region in enumerate(blueprint.regions):
+            weight = masks[region_index][index]
+            if weight <= 0.0:
+                continue
+            share = weight / total
+            for name in names:
+                fields[name][index] += getattr(region, name) * share
+    return fields
+
+
+def _base_height_field(blueprint: TerrainBlueprint) -> tuple[list[float], dict[str, list[float]], list[int]]:
+    width = blueprint.width
+    height = blueprint.height
+    masks, primary = _region_masks(blueprint)
+    fields = _blend_fields(blueprint, masks, primary)
+    noise = ValueNoise(blueprint.seed)
+    elevation = [0.0] * (width * height)
+    for iy in range(height):
+        row = iy * width
+        for ix in range(width):
+            i = row + ix
+            wx = ix + 15.0 * (noise.fbm(ix * 0.014 + 13.1, iy * 0.014 + 2.2, 2) - 0.5)
+            wy = iy + 15.0 * (noise.fbm(ix * 0.014 + 7.4, iy * 0.014 + 19.8, 2) - 0.5)
+            macro = noise.fbm(wx * 0.012, wy * 0.012, 4)
+            detail = noise.fbm(wx * 0.045, wy * 0.045, 3)
+            ridges = noise.ridged(wx * 0.02, wy * 0.02, 5)
+            base = fields["base_height"][i]
+            relief = fields["relief"][i]
+            ridge = fields["ridge"][i]
+            value = base + relief * (macro - 0.5) * 1.9 + ridge * (ridges**1.5 - 0.36) * 1.35 + (detail - 0.5) * 0.1
+            elevation[i] = max(0.01, value)
+    return elevation, fields, primary
+
+
+def _place_cell(place: PlaceBlueprint, width: int, height: int) -> tuple[int, int]:
+    ix = min(width - 1, max(0, int(place.x / 100.0 * width)))
+    iy = min(height - 1, max(0, int(place.y / 100.0 * height)))
+    return ix, iy
+
+
+def _flatten_anchors(
+    elevation: list[float], blueprint: TerrainBlueprint, *, radius: float = 4.0, core: float = 1.8
+) -> None:
+    width = blueprint.width
+    height = blueprint.height
+    sea = blueprint.sea_level
+    for place in blueprint.places:
+        cx, cy = _place_cell(place, width, height)
+        center = cy * width + cx
+        target = max(sea + 0.035, min(0.64, elevation[center]))
+        reach = math.ceil(radius) + 1
+        for oy in range(-reach, reach + 1):
+            y = cy + oy
+            if y < 0 or y >= height:
+                continue
+            for ox in range(-reach, reach + 1):
+                x = cx + ox
+                if x < 0 or x >= width:
+                    continue
+                distance = math.hypot(ox, oy)
+                if distance > radius:
+                    continue
+                weight = 1.0 if distance <= core else 1.0 - _smoothstep(core, radius, distance)
+                index = y * width + x
+                elevation[index] = elevation[index] * (1.0 - weight) + target * weight
+
+
+def _erosion_brush(radius: int) -> list[tuple[int, int, float]]:
+    offsets: list[tuple[int, int, float]] = []
+    total = 0.0
+    for oy in range(-radius, radius + 1):
+        for ox in range(-radius, radius + 1):
+            distance = math.hypot(ox, oy)
+            if distance > radius:
+                continue
+            weight = radius - distance
+            if weight <= 0:
+                continue
+            offsets.append((ox, oy, weight))
+            total += weight
+    return [(ox, oy, weight / total) for ox, oy, weight in offsets]
+
+
+def _hydraulic_erosion(elevation: list[float], blueprint: TerrainBlueprint) -> None:
+    width = blueprint.width
+    height = blueprint.height
+    cfg = blueprint.erosion
+    if cfg.droplets_per_cell <= 0 or cfg.steps <= 0:
+        return
+    rng = _rng(blueprint.seed, "erosion")
+    brush = _erosion_brush(cfg.radius)
+    droplet_count = max(1, int(width * height * cfg.droplets_per_cell))
+    inertia = cfg.inertia
+    capacity_factor = cfg.capacity
+    erode_speed = cfg.erode_speed
+    deposit_speed = cfg.deposit_speed
+    evaporate = cfg.evaporate
+    gravity = cfg.gravity
+    h = elevation
+
+    for _ in range(droplet_count):
+        px = rng.uniform(1.0, width - 2.0)
+        py = rng.uniform(1.0, height - 2.0)
+        dir_x = 0.0
+        dir_y = 0.0
+        speed = 1.0
+        water = 1.0
+        sediment = 0.0
+        for _step in range(cfg.steps):
+            ix = int(px)
+            iy = int(py)
+            fx = px - ix
+            fy = py - iy
+            idx = iy * width + ix
+            h00 = h[idx]
+            h10 = h[idx + 1]
+            h01 = h[idx + width]
+            h11 = h[idx + width + 1]
+            gx = (h10 - h00) * (1.0 - fy) + (h11 - h01) * fy
+            gy = (h01 - h00) * (1.0 - fx) + (h11 - h10) * fx
+            dir_x = dir_x * inertia - gx * (1.0 - inertia)
+            dir_y = dir_y * inertia - gy * (1.0 - inertia)
+            length = math.hypot(dir_x, dir_y)
+            if length < 1e-12:
+                angle = rng.random() * math.tau
+                dir_x = math.cos(angle)
+                dir_y = math.sin(angle)
+            else:
+                dir_x /= length
+                dir_y /= length
+            new_x = px + dir_x
+            new_y = py + dir_y
+            if new_x < 1.0 or new_x >= width - 2.0 or new_y < 1.0 or new_y >= height - 2.0:
+                break
+            nix = int(new_x)
+            niy = int(new_y)
+            nfx = new_x - nix
+            nfy = new_y - niy
+            nidx = niy * width + nix
+            old_height = h00 * (1.0 - fx) * (1.0 - fy) + h10 * fx * (1.0 - fy) + h01 * (1.0 - fx) * fy + h11 * fx * fy
+            new_height = (
+                h[nidx] * (1.0 - nfx) * (1.0 - nfy)
+                + h[nidx + 1] * nfx * (1.0 - nfy)
+                + h[nidx + width] * (1.0 - nfx) * nfy
+                + h[nidx + width + 1] * nfx * nfy
+            )
+            delta = new_height - old_height
+            capacity = max(-delta * speed * water * capacity_factor, 0.0001)
+            if sediment > capacity or delta > 0.0:
+                deposit = min(delta, sediment) if delta > 0.0 else (sediment - capacity) * deposit_speed
+                sediment -= deposit
+                h[idx] += deposit * (1.0 - fx) * (1.0 - fy)
+                h[idx + 1] += deposit * fx * (1.0 - fy)
+                h[idx + width] += deposit * (1.0 - fx) * fy
+                h[idx + width + 1] += deposit * fx * fy
+            else:
+                erode = min((capacity - sediment) * erode_speed, -delta)
+                if erode > 0.0:
+                    actual = 0.0
+                    for ox, oy, weight in brush:
+                        bx = ix + ox
+                        by = iy + oy
+                        if bx < 0 or bx >= width or by < 0 or by >= height:
+                            continue
+                        bi = by * width + bx
+                        take = min(h[bi] - 0.02, erode * weight)
+                        if take > 0.0:
+                            h[bi] -= take
+                            actual += take
+                    sediment += actual
+            speed = math.sqrt(max(0.0, speed * speed - delta * gravity))
+            water *= 1.0 - evaporate
+            px = new_x
+            py = new_y
+
+    for i, value in enumerate(h):
+        h[i] = _clamp(value, 0.02, 0.99)
+
+
+def _fill_depressions(
+    elevation: list[float], width: int, height: int, sea_level: float
+) -> tuple[list[float], list[int]]:
+    n = width * height
+    filled = [math.inf] * n
+    parent = [-1] * n
+    heap: list[tuple[float, int]] = []
+    for x in range(width):
+        for y in (0, height - 1):
+            i = y * width + x
+            if math.isinf(filled[i]):
+                level = max(elevation[i], sea_level)
+                filled[i] = level
+                heapq.heappush(heap, (level, i))
+    for y in range(1, height - 1):
+        for x in (0, width - 1):
+            i = y * width + x
+            if math.isinf(filled[i]):
+                level = max(elevation[i], sea_level)
+                filled[i] = level
+                heapq.heappush(heap, (level, i))
+    while heap:
+        level, i = heapq.heappop(heap)
+        if level > filled[i]:
+            continue
+        ix = i % width
+        iy = i // width
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)):
+            nx = ix + dx
+            ny = iy + dy
+            if nx < 0 or nx >= width or ny < 0 or ny >= height:
+                continue
+            ni = ny * width + nx
+            if not math.isinf(filled[ni]):
+                continue
+            nl = max(elevation[ni], level)
+            filled[ni] = nl
+            parent[ni] = i
+            heapq.heappush(heap, (nl, ni))
+    return filled, parent
+
+
+def _hydrology(
+    elevation: list[float], blueprint: TerrainBlueprint
+) -> tuple[list[float], list[RiverLine], list[int], list[float]]:
+    width = blueprint.width
+    height = blueprint.height
+    n = width * height
+    sea = blueprint.sea_level
+    filled, _parent = _fill_depressions(elevation, width, height, sea)
+    water_level = [filled[i] if filled[i] - elevation[i] > WATER_EPS else 0.0 for i in range(n)]
+    water_mask = [level > 0.0 for level in water_level]
+    levels = [filled[i] if water_mask[i] else elevation[i] for i in range(n)]
+
+    receiver = [-1] * n
+    neighbors = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1))
+    for iy in range(height):
+        row = iy * width
+        for ix in range(width):
+            i = row + ix
+            if water_mask[i]:
+                continue
+            best_level = levels[i]
+            best = -1
+            for dx, dy in neighbors:
+                nx = ix + dx
+                ny = iy + dy
+                if nx < 0 or nx >= width or ny < 0 or ny >= height:
+                    continue
+                j = ny * width + nx
+                candidate = levels[j]
+                if candidate < best_level - 1e-9:
+                    best_level = candidate
+                    best = j
+            receiver[i] = best
+
+    order = sorted(range(n), key=lambda i: levels[i], reverse=True)
+    flow = [1] * n
+    for i in order:
+        target = receiver[i]
+        if target >= 0:
+            flow[target] += flow[i]
+
+    river_threshold = max(8, int(n * RIVER_THRESHOLD_FRACTION))
+    river_cells = bytearray(n)
+    river_heads: list[int] = []
+    for iy in range(height):
+        row = iy * width
+        for ix in range(width):
+            i = row + ix
+            if water_mask[i] or flow[i] < river_threshold:
+                continue
+            river_cells[i] = 1
+            upstream_river = False
+            for dx, dy in neighbors:
+                nx = ix + dx
+                ny = iy + dy
+                if nx < 0 or nx >= width or ny < 0 or ny >= height:
+                    continue
+                j = ny * width + nx
+                if river_cells[j] and receiver[j] == i:
+                    upstream_river = True
+                    break
+            if not upstream_river:
+                river_heads.append(i)
+    river_heads.sort(key=lambda i: flow[i], reverse=True)
+    max_flow = max((flow[i] for i in range(n) if river_cells[i]), default=river_threshold)
+    log_lo = math.log1p(river_threshold)
+    log_span = max(1e-6, math.log1p(max_flow) - log_lo)
+
+    rivers: list[RiverLine] = []
+    visited = bytearray(n)
+    for head in river_heads:
+        if visited[head]:
+            continue
+        path: list[int] = []
+        peak = flow[head]
+        cursor = head
+        while cursor >= 0 and river_cells[cursor] and not visited[cursor]:
+            visited[cursor] = 1
+            path.append(cursor)
+            peak = max(peak, flow[cursor])
+            cursor = receiver[cursor]
+        if len(path) < MIN_RIVER_POINTS:
+            continue
+        points = tuple(
+            (
+                ((cell % width) + 0.5) / width * 100.0,
+                ((cell // width) + 0.5) / height * 100.0,
+            )
+            for cell in path
+        )
+        width_value = 0.13 + 0.5 * _clamp((math.log1p(peak) - log_lo) / log_span, 0.0, 1.0)
+        rivers.append(RiverLine(points=points, width=width_value))
+
+    sources = deque(i for i in range(n) if water_mask[i] or river_cells[i])
+    distance = [-1] * n
+    for source in sources:
+        distance[source] = 0
+    while sources:
+        i = sources.popleft()
+        ix = i % width
+        iy = i // width
+        next_distance = distance[i] + 1
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nx = ix + dx
+            ny = iy + dy
+            if nx < 0 or nx >= width or ny < 0 or ny >= height:
+                continue
+            ni = ny * width + nx
+            if distance[ni] != -1:
+                continue
+            distance[ni] = next_distance
+            sources.append(ni)
+
+    return (
+        water_level,
+        rivers,
+        [max(value, 0) for value in distance],
+        [float(value) for value in flow],
+    )
+
+
+def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
+    width = blueprint.width
+    height = blueprint.height
+    n = width * height
+    elevation, fields, primary = _base_height_field(blueprint)
+    _flatten_anchors(elevation, blueprint)
+    _hydraulic_erosion(elevation, blueprint)
+    _flatten_anchors(elevation, blueprint, radius=3.2, core=1.6)
+
+    water_level, rivers, water_distance, accumulation = _hydrology(elevation, blueprint)
+    water_mask = [level > 0.0 for level in water_level]
+    river_proximity = _river_proximity(rivers, width, height)
+    noise = ValueNoise(blueprint.seed + ":climate")
+    biome = [0] * n
+    temp_field = [0.0] * n
+    moist_field = [0.0] * n
+    for i in range(n):
+        ix = i % width
+        iy = i // width
+        elevation_i = elevation[i]
+        gradient = _slope_at(elevation, width, height, ix, iy)
+        latitude = (iy + 0.5) / height
+        temperature = _clamp(
+            fields["temperature"][i]
+            + 0.1 * (latitude - 0.5)
+            - elevation_i * 0.44
+            + (noise.fbm(ix * 0.018, iy * 0.018, 2) - 0.5) * 0.07,
+            0.0,
+            1.0,
+        )
+        wet = 0.0
+        distance = water_distance[i]
+        if distance >= 0:
+            wet += 0.34 * math.exp(-distance / 11.0)
+        wet += 0.16 * river_proximity[i]
+        moisture = _clamp(
+            fields["moisture"][i] + wet + (noise.fbm(ix * 0.022 + 40.0, iy * 0.022 + 9.0, 3) - 0.5) * 0.12,
+            0.0,
+            1.0,
+        )
+        temp_field[i] = temperature
+        moist_field[i] = moisture
+        sea_near = distance >= 0 and distance <= 2 and elevation_i < blueprint.sea_level + 0.09
+        if elevation_i > 0.78 or (temperature < 0.16 and elevation_i > 0.6):
+            biome[i] = 0  # alpine
+        elif gradient > 0.055 or elevation_i > 0.72:
+            biome[i] = 1  # rock
+        elif sea_near and moisture > 0.6:
+            biome[i] = 2  # marsh
+        elif sea_near:
+            biome[i] = 3  # shore
+        elif moisture > 0.63 and temperature > 0.2:
+            biome[i] = 4  # forest
+        elif moisture > 0.47:
+            biome[i] = 5  # grassland
+        elif moisture > 0.3:
+            biome[i] = 6  # scrub
+        else:
+            biome[i] = 7  # badlands
+
+    # Snap places onto dry gentle cells and report their final terrain.
+    places: list[GeneratedPlace] = []
+    place_by_id: dict[str, GeneratedPlace] = {}
+    for place in blueprint.places:
+        cell = _snap_place_cell(place, elevation, water_mask, width, height, blueprint.sea_level)
+        cx = cell % width
+        cy = cell // width
+        x = (cx + 0.5) / width * 100.0
+        y = (cy + 0.5) / height * 100.0
+        generated = GeneratedPlace(
+            blueprint=place,
+            x=round(x, 3),
+            y=round(y, 3),
+            region_id=place.region_id,
+            elevation=elevation[cell],
+            biome=blueprint.biomes[biome[cell]],
+        )
+        places.append(generated)
+        place_by_id[place.id] = generated
+
+    road_routes: list[RouteLine] = []
+    for start, end in blueprint.road_links:
+        route = _build_route(
+            f"road-{start}-{end}",
+            "road",
+            start,
+            end,
+            place_by_id,
+            elevation,
+            water_mask,
+            blueprint,
+            rail=False,
+            tolerance=ROAD_TOLERANCE,
+        )
+        if route is not None:
+            road_routes.append(route)
+    rail_routes: list[RouteLine] = []
+    for start, end in blueprint.rail_links:
+        route = _build_route(
+            f"rail-{start}-{end}",
+            "rail",
+            start,
+            end,
+            place_by_id,
+            elevation,
+            water_mask,
+            blueprint,
+            rail=True,
+            tolerance=RAIL_TOLERANCE,
+        )
+        if route is not None:
+            rail_routes.append(route)
+
+    # Region summaries by primary blueprint cell membership.
+    summaries: dict[str, RegionSummary] = {}
+    for region_index, region in enumerate(blueprint.regions):
+        cells = [i for i in range(n) if primary[i] == region_index]
+        if not cells:
+            continue
+        mean_elev = sum(elevation[i] for i in cells) / len(cells)
+        counts: dict[str, int] = {}
+        for i in cells:
+            name = blueprint.biomes[biome[i]]
+            counts[name] = counts.get(name, 0) + 1
+        shares = {name: count / len(cells) for name, count in counts.items()}
+        summaries[region.id] = RegionSummary(region_id=region.id, mean_elevation=mean_elev, biome_shares=shares)
+
+    checksum = _checksum(elevation, water_level, biome, blueprint)
+    stats = {
+        "land_cells": sum(1 for wet in water_mask if not wet),
+        "water_cells": sum(1 for wet in water_mask if wet),
+        "river_lines": len(rivers),
+        "river_points": sum(len(river.points) for river in rivers),
+        "river_threshold": max(8, int(n * RIVER_THRESHOLD_FRACTION)),
+        "temperature_range": (min(temp_field), max(temp_field)),
+        "moisture_range": (min(moist_field), max(moist_field)),
+        "accumulation_max": max(accumulation),
+    }
+    return GeneratedTerrain(
+        blueprint=blueprint,
+        elevation=elevation,
+        water_level=water_level,
+        biome=biome,
+        rivers=rivers,
+        roads=road_routes,
+        rails=rail_routes,
+        places=places,
+        region_summaries=summaries,
+        checksum=checksum,
+        stats=stats,
+    )
+
+
+def _slope_at(elevation: list[float], width: int, height: int, x: int, y: int) -> float:
+    left = elevation[y * width + max(0, x - 1)]
+    right = elevation[y * width + min(width - 1, x + 1)]
+    up = elevation[max(0, y - 1) * width + x]
+    down = elevation[min(height - 1, y + 1) * width + x]
+    dx = (right - left) * width / 200.0
+    dy = (down - up) * height / 200.0
+    return math.hypot(dx, dy)
+
+
+def _river_proximity(rivers: list[RiverLine], width: int, height: int) -> list[float]:
+    # Rasterize river vertices into cells and blur the presence a few cells outward.
+    n = width * height
+    grid = [0.0] * n
+    for river in rivers:
+        for x, y in river.points:
+            ix = min(width - 1, max(0, int(x / 100.0 * width)))
+            iy = min(height - 1, max(0, int(y / 100.0 * height)))
+            grid[iy * width + ix] = 1.0
+    _box_blur(grid, width, height, radius=max(2, width // 80), passes=2)
+    peak = max(grid) if grid else 0.0
+    if peak <= 0.0:
+        return grid
+    return [min(1.0, value / peak * 1.8) for value in grid]
+
+
+def _snap_place_cell(
+    place: PlaceBlueprint,
+    elevation: list[float],
+    water_mask: list[bool],
+    width: int,
+    height: int,
+    sea_level: float,
+) -> int:
+    ix, iy = _place_cell(place, width, height)
+    start = iy * width + ix
+    seen = bytearray(width * height)
+    queue = deque([start])
+    seen[start] = 1
+    while queue:
+        i = queue.popleft()
+        if not water_mask[i] and elevation[i] > sea_level + WATER_EPS:
+            return i
+        x = i % width
+        y = i // width
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)):
+            nx = x + dx
+            ny = y + dy
+            if nx < 0 or nx >= width or ny < 0 or ny >= height:
+                continue
+            ni = ny * width + nx
+            if seen[ni]:
+                continue
+            seen[ni] = 1
+            queue.append(ni)
+    raise ValueError(f"Place {place.id} has no dry land within reach")
+
+
+def _build_route(
+    route_id: str,
+    kind: str,
+    start_id: str,
+    end_id: str,
+    places: dict[str, GeneratedPlace],
+    elevation: list[float],
+    water_mask: list[bool],
+    blueprint: TerrainBlueprint,
+    *,
+    rail: bool,
+    tolerance: float,
+) -> RouteLine | None:
+    start_place = places.get(start_id)
+    end_place = places.get(end_id)
+    if start_place is None or end_place is None:
+        return None
+    width = blueprint.width
+    height = blueprint.height
+    start = _cell_for_point(start_place.x, start_place.y, width, height)
+    end = _cell_for_point(end_place.x, end_place.y, width, height)
+    cells = _astar(
+        cells_start=start,
+        cells_end=end,
+        elevation=elevation,
+        water_mask=water_mask,
+        width=width,
+        height=height,
+        rail=rail,
+    )
+    if cells is None:
+        points = ((start_place.x, start_place.y), (end_place.x, end_place.y))
+        return RouteLine(route_id, kind, start_id, end_id, points, _path_length(points))
+    raw_points = [
+        (
+            ((cell % width) + 0.5) / width * 100.0,
+            ((cell // width) + 0.5) / height * 100.0,
+        )
+        for cell in cells
+    ]
+    simplified = _rdp(raw_points, tolerance)
+    if len(simplified) < 2:
+        simplified = [(start_place.x, start_place.y), (end_place.x, end_place.y)]
+    else:
+        simplified[0] = (start_place.x, start_place.y)
+        simplified[-1] = (end_place.x, end_place.y)
+    return RouteLine(
+        route_id,
+        kind,
+        start_id,
+        end_id,
+        tuple(simplified),
+        _path_length(simplified),
+    )
+
+
+def _cell_for_point(x: float, y: float, width: int, height: int) -> int:
+    ix = min(width - 1, max(0, int(x / 100.0 * width)))
+    iy = min(height - 1, max(0, int(y / 100.0 * height)))
+    return iy * width + ix
+
+
+def _astar(
+    *,
+    cells_start: int,
+    cells_end: int,
+    elevation: list[float],
+    water_mask: list[bool],
+    width: int,
+    height: int,
+    rail: bool,
+) -> list[int] | None:
+    if cells_start == cells_end:
+        return [cells_start]
+    n = width * height
+    inf = math.inf
+    g = [inf] * n
+    came = [-1] * n
+    closed = bytearray(n)
+    g[cells_start] = 0.0
+    goal_x = cells_end % width
+    goal_y = cells_end // width
+
+    def heuristic(index: int) -> float:
+        return math.hypot((index % width) - goal_x, (index // width) - goal_y)
+
+    heap: list[tuple[float, float, int]] = [(heuristic(cells_start), 0.0, cells_start)]
+    slope_factor = 3000.0 if rail else 900.0
+    water_factor = 45.0 if rail else 13.0
+    neighbors = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1))
+    while heap:
+        _f, cost, i = heapq.heappop(heap)
+        if closed[i]:
+            continue
+        if i == cells_end:
+            path = [i]
+            cursor = came[i]
+            while cursor != -1:
+                path.append(cursor)
+                cursor = came[cursor]
+            path.reverse()
+            return path
+        closed[i] = 1
+        ix = i % width
+        iy = i // width
+        for dx, dy in neighbors:
+            nx = ix + dx
+            ny = iy + dy
+            if nx < 0 or nx >= width or ny < 0 or ny >= height:
+                continue
+            j = ny * width + nx
+            if closed[j]:
+                continue
+            step = 1.41421356237 if dx != 0 and dy != 0 else 1.0
+            dh = abs(elevation[j] - elevation[i])
+            water_cost = water_factor if water_mask[j] else 0.0
+            move_cost = step * (1.0 + slope_factor * dh * dh + water_cost)
+            new_cost = cost + move_cost
+            if new_cost < g[j]:
+                g[j] = new_cost
+                came[j] = i
+                heapq.heappush(heap, (new_cost + heuristic(j), new_cost, j))
+    return None
+
+
+def _rdp(points: list[Point], tolerance: float) -> list[Point]:
+    if len(points) <= 2:
+        return points
+    start = points[0]
+    end = points[-1]
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    denominator = math.hypot(dx, dy)
+    if denominator < 1e-9:
+        max_distance = 0.0
+        max_index = 0
+        for i in range(1, len(points) - 1):
+            distance = math.hypot(points[i][0] - start[0], points[i][1] - start[1])
+            if distance > max_distance:
+                max_distance = distance
+                max_index = i
+    else:
+        max_distance = 0.0
+        max_index = 0
+        for i in range(1, len(points) - 1):
+            px = points[i][0] - start[0]
+            py = points[i][1] - start[1]
+            distance = abs(dx * py - dy * px) / denominator
+            if distance > max_distance:
+                max_distance = distance
+                max_index = i
+    if max_distance > tolerance:
+        left = _rdp(points[: max_index + 1], tolerance)
+        right = _rdp(points[max_index:], tolerance)
+        return left[:-1] + right
+    return [start, end]
+
+
+def _path_length(points: tuple[Point, ...] | list[Point]) -> float:
+    total = 0.0
+    for i in range(1, len(points)):
+        total += math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+    return total
+
+
+def _checksum(elevation: list[float], water_level: list[float], biome: list[int], blueprint: TerrainBlueprint) -> str:
+    digest = hashlib.blake2b(digest_size=12)
+    digest.update(f"{blueprint.version}:{blueprint.seed}:{blueprint.width}x{blueprint.height}".encode())
+    digest.update(bytes(int(_clamp(value, 0.0, 1.0) * 255) for value in elevation))
+    digest.update(bytes(0 if level <= 0.0 else int(_clamp(level, 0.0, 1.0) * 255) + 1 for level in water_level))
+    digest.update(bytes(biome))
+    return digest.hexdigest()

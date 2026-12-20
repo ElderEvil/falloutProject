@@ -1,0 +1,292 @@
+# Blueprint Terrain Atlas — realistic 3D terrain from pre-defined regions
+
+> **Status:** design proposal + dev-only prototype (`/dev/terrain-atlas`). No production map,
+> world snapshot, travel, fog or database contract has changed. Backend generator prototype
+> and the Three.js viewer are proof-of-concept only.
+
+Supersedes, if approved: [World Generation Contract](WORLD_GENERATION_CONTRACT.md),
+[World generator v2](WORLD_GENERATION_V2.md) and [Map roads and railroads](MAP_ROADS_DESIGN.md).
+It keeps the shared-world invariants and multiplayer surface in [World Map](WORLD_MAP.md):
+one deterministic country shared by every vault, private per-vault discovery/fog, async raids
+from snapshots and no live shared-world simulation.
+
+## Decision
+
+The map is a **3D relief map** whose realistic geography is generated from **pre-defined
+region blueprints**, not a flat drawn sheet and not the current categorical 80×80 tile atlas.
+
+- **Region blueprints guide generation.** Authored region polygons carry elevation envelope,
+  relief/mountain strength, moisture and temperature. Generator fields blend these across
+  region borders, so regions read as coherent landscapes while terrain remains continuous.
+- **Realistic physical layers.** A continuous heightfield is shaped with domain-warped fBm and
+  ridged multifractal noise, then **hydraulically eroded**. Depression filling produces lakes
+  and sea; D8 flow accumulation produces rivers; temperature/moisture/elevation/slope classify
+  eight biomes. Generated roads and one rail line route over terrain cost (A\*), crossing water
+  as bridges. There is **no** moisture/threshold-only biome rule and no chord-based road sketch.
+- **3D view in Three.js.** A 3D terrain mesh with vertex-coloured biomes, normals/lit relief,
+  water surfaces, river ribbons, road/rail ribbons, draped region boundaries, markers as DOM
+  overlays and an orbit/pan/zoom camera. The prototype deliberately uses plain Three.js with a
+  Vue shell + DOM overlays (not TresJS yet) so the renderer stays an imperative, testable scene
+  module and markers/popovers keep their existing semantics.
+- **Fog is local reveal, not whole regions.** Known places clear circular areas; walked/found
+  road corridors clear strips through a Canvas reveal mask sampled by a terrain-draped fog
+  shader. Unknown places stay hidden. No 6,400-cell explored grid or region-block fog.
+- **All existing map behaviours remain required:** fog, markers/detail panels, travel/routes,
+  raids/social markers, site filters and collectibles. The prototype shows the interaction
+  silhouette (known places, filters, route preview, party marker, raid arc, collectible meter).
+
+### Reference prototype reused
+
+The maintainer's earlier 2D overworld lab (`proto/map-recovery`: `MapPrototypeView.vue`,
+`atlasWorldgen.ts`, `DECISIONS.md`, reachable via the `OVERWORLD MAP GENERATOR` screenshot)
+validated the dev-lab interaction model. This proposal keeps its best inspector ideas — live
+layer toggles, terrain counts, validation report, hover terrain readout, route-cost A\* preview,
+seed/stamp metadata, fog play-preview — while replacing its 2D generated tiles with the 3D
+blueprint terrain pipeline. Its "biome blend is a rendering control" note maps to smooth
+vertex-colour interpolation on the mesh; its shared visibility predicate remains the right
+pattern for the production fog gate.
+
+## Prototype
+
+Run locally: `cd frontend && pnpm exec vp dev` then open `/dev/terrain-atlas`
+(public dev route, fixture only, no login/backend state). URL state:
+`?scenario=early|progress|unveiled`, `?filter=<site kind>`, `?place=<marker, party-1, or region-*>`.
+
+Files:
+
+- `backend/app/services/map/blueprint_terrain.py` — pure, deterministic, stdlib-only generator
+  prototype (region raster/blend, noise, hydraulic erosion, priority-flood hydrology, D8 flow
+  accumulation, river extraction, climate/biomes, anchor flattening, A\* roads/rail, checksum).
+- `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven places and
+  road/rail links for the prototype world.
+- `scripts/export_terrain_prototype.py` — exports the generated fixture to
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~161 KiB base64 arrays for 192×192).
+- `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
+  roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
+  marker projection).
+- `frontend/src/modules/map/dev/RealisticTerrainPreview.vue` + `terrainFixture.ts` — dev view and
+  decoded fixture/helpers; route registered in `router/devRoutes.ts`.
+
+### Current prototype output (seed `wasteland-blueprint-v1`, 192×192)
+
+- 6 regions / 11 places (all 11 on dry ground, 10 road-linked; cache placeholder exempt), 9 roads,
+  1 rail line, 43 rivers, 31,423 land cells / 5,441 water cells, elevation range 0.20–0.81.
+- Biomes by region: Juniper Highlands = forest/alpine; Rust Valley = forest/grassland; Saltmarsh
+  Coast = marsh/coast; Ashen Flats = scrub/badlands; The Divide = forest/grassland; The Stackyards
+  = grassland/forest/scrub.
+- Pure-Python generation takes ~4 s at 192². Deterministic checksum covers elevation, water and
+  biome layers. Tests (`backend/app/tests/test_services/test_blueprint_terrain.py`) cover
+  determinism, seed sensitivity, blueprint relief shaping, hydrology, dry place/route endpoints,
+  missing-region failure and erosion bounds; frontend fixture helpers have a unit suite.
+
+### Prototype controls shown
+
+- Fog scenario bar (Early survey / Partly charted / Fully charted) updates local reveal texture,
+  known markers, road-corridor reveal and party/raid visibility.
+- Layer toggles: Fog, Regions, Rivers, Roads, Rails; camera Reset view / Top view.
+- Site filters with counts; selecting a place draws its A\* road-network preview in gold and
+  shows region, terrain, elevation, travel hours, collectible meter or raid callout.
+- DOM pins projected from 3D; party marker on the home→Coyote Wash road; incoming raid arc from
+  Vault 12 when charted; region labels/sidebar with blueprint summaries and biome shares.
+- Hover raycast readout: coordinates, biome, elevation index and region.
+- Sidebar inspection: terrain counts by biome, validation summary and collectible progress.
+
+Not in the prototype: backend/D1 persistence or API, production rendering chunks/LOD, detail
+modal reuse, zoom-to-region animation, meaningful travel-duration parity, editing blueprints in
+the browser, seed/regenerate buttons (fixture exported from the backend prototype), real
+per-vault known-state or combat/expedition gameplay integration.
+
+## Generator design (prototype → production)
+
+### Blueprint catalog (backend-owned, versioned)
+
+`backend/app/data/atlas/<version>.json`:
+
+```json
+{
+  "version": 1,
+  "seed": "wasteland-blueprint-v1",
+  "width": 192, "height": 192,
+  "sea_level": 0.3,
+  "erosion": { "droplets_per_cell": 1.25, "steps": 26, "radius": 2 },
+  "biomes": ["alpine", "rock", "marsh", "shore", "forest", "grassland", "scrub", "badlands"],
+  "regions": [{
+    "id": "juniper", "name": "Juniper Highlands",
+    "polygon": [[0,0],[36,0],...],
+    "label": [24,11],
+    "base_height": 0.53, "relief": 0.25, "ridge": 0.4,
+    "moisture": 0.72, "temperature": 0.46
+  }],
+  "places": [{ "id": "home", "name": "Vault 42", "region_id": "divide", "x": 56, "y": 67 }],
+  "road_links": [["home", "clinic"], ...],
+  "rail_links": [["foundry", "bazaar"]]
+}
+```
+
+- Region polygons tile the 100×100 registry space; validation fails on gaps/overlaps outside
+  tolerance. Region ids are data strings, never enums.
+- `base_height/relief/ridge/moisture/temperature` are blended with a blurred region mask across
+  borders so transitions are continuous and blueprint-driven.
+- Seed + blueprint + version + grid config produce deterministic output; checksum/version keyed
+  snapshots like today. Coordinates stay 0–100 registry space so markers, travel distance and
+  deep links keep their unit; 3D rendering maps registry to the world mesh.
+- Places are authored anchors: the generator flattens a small radius around each anchor to dry
+  buildable ground, validates all are dry after hydrology and reports snapped coordinates. Vault
+  slots remain a fixed shared grid snapped to dry land (same guarantee as today), with region
+  and place anchor flattening in the recipe.
+- Road/rail topology is authored as required links between place ids (or region hubs), while the
+  **route geometry is generated** by terrain-cost A\*; rails use a much higher slope/water penalty
+  than roads. Production adds bridge records where paths cross water and preserves the existing
+  tollbooth/combat-zone anchors as authored waypoint features.
+
+### Pipeline (each step pure/deterministic)
+
+1. **Region masks** — point-in-polygon rasterization, box blur and normalized weights.
+2. **Base height** — domain-warped fBm macro field + ridged multifractal mountains weighted by
+   `relief`/`ridge`, plus fine detail. Anchor flattening before erosion.
+3. **Hydraulic erosion** — seeded droplet simulation (inertia, capacity, erode/deposit speeds,
+   evaporation, gravity, brush radius), height clamped. Anchor flattening re-applied lightly so
+   places survive erosion.
+4. **Hydrology** — priority-flood depression fill from boundaries/sea level; water depth yields
+   lakes/sea and surface levels; D8 steepest-descent receivers; flow accumulation; traced river
+   polylines with width from log flow (threshold scaled to grid cells). River proximity feeds
+   climate moisture.
+5. **Climate & biomes** — temperature from region bias − lapse rate + latitude/noise; moisture
+   from region bias + distance-to-water + river proximity + noise; slope from height gradient;
+   classify alpine → rock → marsh → shore → forest → grassland → scrub → badlands.
+6. **Places & routes** — snap/validate dry place cells; A\* over elevation slope + water-crossing
+   cost for each authored road link (and rails on gentler grades); RDP simplification; route
+   length/travel metadata.
+7. **Validation** — every cell covered by one region, all places on dry buildable ground, route
+   endpoints land-safe, route network coverage, water/mountain share bounds, biome/relief sanity,
+   deterministic checksum. Report surfaced in dev inspector (as in the reference prototype).
+8. **Export / persistence** — snapshot stores elevation, water surface, biome arrays, rivers,
+   roads, rails, bridges, place anchors, region polygons/summaries, validation and checksum.
+
+Production execution belongs in the backend build/CLI/worker path (one snapshot per world
+version), not per request. Pure-Python 192² takes ~4 s; a production grid (target 384²–512²)
+should either run offline build once or move core noise/erosion to numpy/compiled acceleration if
+build time matters — dependency choice is an open decision. Frontend never generates; it imports
+typed fixture only for the dev prototype.
+
+## Three.js renderer design
+
+- **Decision:** plain Three.js scene module + Vue shell/DOM overlays. Evaluated TresJS: it is
+  healthy and Vue-native, but this map is mostly one imperative terrain mesh/groups with custom
+  shader and projection callbacks; a plain scene module keeps lifecycle/disposal explicit and
+  avoids making every vertex/tile a Vue component. TresJS remains a candidate if the team wants
+  declarative scene composition later; renderer data contract stays the same.
+- **Layers (bottom → top):** terrain mesh (vertex-colour biomes + snow/rock/underwater blends,
+  computed normals, lit by hemisphere + directional sun; skirted slab) → water mesh (wet cells at
+  filled surface, shallow/deep vertex colour, transparent specular) → river ribbons → road casing
+  + road ribbon → rail bed + twin steel ribbons → region boundary ribbons → route preview ribbon
+  and raid arc tube → fog ShaderMaterial (reveal texture × procedural cloud noise, discard when
+  clear) → DOM marker pins, region labels, hover readout, sidebar/modal surfaces.
+- **Fog reveal:** a 256² Canvas mask draws soft circles around known places and strokes along
+  revealed road/trail polylines; uploaded as a CanvasTexture to the terrain-draped fog mesh.
+  Revealed state derives from the same vault knowledge/trail data as today (home, known places,
+  walked routes). The prototype fakes road-corridor reveal from known road endpoints; production
+  uses walked discovery trail points + known/unlocked place gaps. Server stays the visibility
+  authority; the client mask only paints what the server already authorizes.
+- **Markers:** DOM buttons projected each frame from registry coordinates to screen pixels
+  (`Vector3.project(camera)`), so pins/labels/focus rings/modals/popovers stay accessible and
+  reuse the production map's panel patterns. Pins carry the existing family colour tokens;
+  home/selected/party/raid states use shape + ring/badge as non-colour cues.
+- **Camera:** Perspective + OrbitControls (damped orbit, right-drag pan, wheel zoom, polar clamp,
+  target clamp); Reset view / Top view for map reading. Terrain relief is exaggerated for map
+  readability (prototype `HEIGHT_SCALE = 18` over a 100-unit sheet).
+- **Hover:** raycast against terrain; readout shows registry coords, biome, elevation index and
+  region, matching the reference lab's inspect-on-hover behaviour.
+- **Production hardening:** chunked terrain meshes at 384²–512² with LOD (full grid for overview,
+  split/higher detail when zoomed), transferable binary arrays/tiles instead of base64 JSON,
+  lazy-loaded renderer chunk, DPR cap, render-on-change instead of continuous full loop when
+  camera is idle, WebGL2 feature check and a fallback (top-down shaded relief canvas or current
+  SVG map behind the flag). Prototype fixture is 161 KiB for 192²; 512² should be chunked/fetched
+  rather than embedded.
+
+## Travel, fog, filters and retained behaviours
+
+- **Travel & dispatch:** generated road polylines + bridge metadata become the routing graph;
+  `road_routes`/terrain traversal switch to a single shared cost model (terrain slope/water/
+  bridge + road discount) used by generation validation, dispatch A\*, route preview and ETA.
+  Preserve the existing straight-line/land fallback and active-run route geometry. Tollbooths
+  and combat zones anchor to authored route waypoints/place features instead of generated road
+  vertices; feature flags stay as they are.
+- **Raids/social:** vault coordinates/place registry stay 0–100, raid targets and arcs use the
+  same projected marker points; no snapshot-state authority leaks.
+- **Filters/collectibles:** unchanged categories/groups; markers gate on known/revealed state;
+  collectible caches are place entries with progress meters.
+- **Detail UI:** reuse `MarkerDetailModal`, popovers, list panel, legend, filters/deep links in
+  production; prototype uses the compact note sheet as an iteration surface and keeps modal
+  reuse as an open decision.
+
+## Impact inventory
+
+Backend (retire/replace): `services/map/world_generation.py` (340 lines), `heightmap.py` (444),
+`road_generation.py` (638), `utils/world_terrain.py`, `utils/road_routes.py`,
+`models/schemas/crud/world_snapshot.py`, `services/world_snapshot_service.py`,
+`services/map/reads.py`/`discovery.py` (fog/tile derivation), `fo-cli` world/road backfills and
+`scripts/world_plate.py`. Spatial consumers to update: `exploration_service.py`,
+`services/exploration/{expedition,site_offers,tollbooths}.py`, `envoy_service.py`, caravan/raid
+proximity checks; ~20 backend test files mention generator/roads/snapshot and need atlas fixtures.
+New: `services/map/blueprint_terrain.py`, blueprint data + validator, new snapshot payload/model
+or versioned atlas tables, route/bridge persistence, travel planner. The verified prototype core
+is ~850 lines; production estimate ~1.5–2.5k lines net of deleted code plus tests.
+
+Frontend: new `TerrainScene.ts` + renderer components (~1k prototype lines, production perhaps
+similar plus fallback), replacing `AtlasTerrain.vue`/`AtlasRoads.vue`/`FogLayer.vue`/
+`atlasProjection.ts` tile fog/terrain view and `worldSnapshot`/`explored` store fields; map
+markers/panels/modals/filters/selection reused. Adds `three` (0.186.0, ~150k gz) and `@types/three`
+dev dependency; lazy-loaded behind dev/map flag and subject to bundle budget in production. Update
+~10–15 map test files; keep marker/panel test families. No backend API changes in prototype;
+production needs `types:generate` after snapshot schema changes.
+
+Cutover/rollout: new generator/snapshot version behind flag (`features.terrain_atlas` or
+`ATLAS_WORLD_VERSION` replacement); old world remains servable until built; place registry maps to
+authored anchors by normalized name; in-flight runs finish on persisted routes; no user/vault/
+inventory deletion. After playtest and one clean release remove old generator/roads/plate tooling
+and archive superseded docs.
+
+## Feature intake
+
+| Question | Answer |
+|---|---|
+| Player action extended / existing code ownership | Reading terrain, planning exploration and raids over realistic relief; map module owns overlays/panels, new terrain layer owns geography. |
+| Catalog/config delivery | Yes: authored region blueprints + place anchors + route links are versioned data; styles/palette are theme tokens; generator code stays generic. |
+| Replaces | Old categorical 80×80 terrain, v2 heightmap/hydrology/biome rules, procedural road/rail recipes, plate guide workflow, tile fog rendering, 2D road/terrain SVG layers. |
+| Production/test/integration cost | Design + prototype now; later generator/snapshot/travel rewrite (~1.5–2.5k backend lines net), Three renderer + fallback, ~15 backend and ~10–15 frontend test files adapted. |
+| Playtest evidence | Relief reads as a real landscape; regions feel distinct and boundaries blend naturally; rivers/lakes sit in valleys; roads follow valleys and cross water at bridges; known-place fog reveals feel local; markers/filters/raids/details stay responsive and legible at 3D angles. |
+| Flag owner / removal | Maintainer owns atlas flag/version; old generator removed after new world is built, playtested and active one release. |
+
+## Delivery order
+
+1. **Design + dev prototype** — this branch (doc, backend generator prototype, fixture, Three.js
+   `/dev/terrain-atlas`). Iterate blueprint shape/parameters and visual direction with maintainer.
+2. **Lock contract + validation** — finalize blueprint schema/versioning, grid resolution target,
+   validation report, coordinate/bridge/travel cost decisions, production fixture pipeline.
+3. **Backend atlas** — productionize generator (grid/erosion/hydrology/roads/rail/bridges),
+   snapshot persistence/read payload, travel planner and known-state fog consumption behind flag;
+   build first full world; tests/validation green.
+4. **3D renderer production** — chunked/LOD terrain, lazy Three chunk, DOM overlays/modals/panels
+   reused, camera/a11y/reduced-motion, fallback path, Playwright visual + interaction specs.
+5. **Cutover and retire** — build/cut over world, flip flag after playtest, remove old generator/
+   roads/tile fog/plate tooling, archive superseded docs.
+
+## Open decisions (need sign-off)
+
+1. **Production grid/relief:** resolution and height exaggeration/LOD target (prototype 192²,
+   3D scale 18); whether erosion runs pure Python offline or adds numpy/compiled acceleration.
+2. **Renderer stack:** plain Three.js scene module (prototype direction) vs TresJS declarative
+   scene before production; required WebGL fallback/tier for low-end/mobile/Tauri.
+3. **Art direction:** palette/lighting of the 3D relief (current dark olive/ochre, no atmospheric
+   effects vs sky/fog/shadow polish); whether DOM labels should hide at overview and show at zoom.
+4. **Regions & places:** final count/names/shapes; how emergent discovery names pick authored
+   place slots; whether vault slots remain fixed grid anchors or authored anchors.
+5. **Travel semantics:** road discount/ETA formula under terrain cost, off-road straight vs
+   cost model for roaming, bridge/tollbooth/combat-zone persistence.
+6. **Fog presentation:** local reveal radii/corridor width and whether unknown region outlines
+   stay visible over fog; animation of reveal transitions.
+7. **Detail UX:** keep production marker detail modal/popovers unchanged on top of the terrain
+   vs migrate parts of the note-sheet sidebar.
+8. **Authoring workflow:** manual JSON only vs `/dev/map-lab` regeneration controls (seed/count/
+   regenerate) built on the reference prototype's lab once backend generation is wireable.

@@ -1,0 +1,494 @@
+{
+  "version": 1,
+  "seed": "wasteland-blueprint-v1",
+  "title": "The Wasteland \u2014 blueprint atlas",
+  "width": 192,
+  "height": 192,
+  "sea_level": 0.3,
+  "erosion": {
+    "droplets_per_cell": 1.25,
+    "steps": 26,
+    "radius": 2,
+    "inertia": 0.06,
+    "capacity": 4.2,
+    "erode_speed": 0.32,
+    "deposit_speed": 0.28,
+    "evaporate": 0.012,
+    "gravity": 4.0
+  },
+  "biomes": [
+    "alpine",
+    "rock",
+    "marsh",
+    "shore",
+    "forest",
+    "grassland",
+    "scrub",
+    "badlands"
+  ],
+  "regions": [
+    {
+      "id": "juniper",
+      "name": "Juniper Highlands",
+      "subtitle": "Highland forests and snowmelt",
+      "lore": "Cool, wet high country. Ridges feed the headwaters that cut east through the valley; pine cover holds the slopes below the alpine rock.",
+      "label": [
+        24,
+        11
+      ],
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          36,
+          0
+        ],
+        [
+          33,
+          18
+        ],
+        [
+          37,
+          30
+        ],
+        [
+          34,
+          49
+        ],
+        [
+          0,
+          52
+        ]
+      ],
+      "base_height": 0.53,
+      "relief": 0.25,
+      "ridge": 0.4,
+      "moisture": 0.72,
+      "temperature": 0.46
+    },
+    {
+      "id": "rust",
+      "name": "Rust Valley",
+      "subtitle": "Scarred hills and foundry towns",
+      "lore": "Rolling, eroded hills between two high shoulders. Iron-stained ground and scattered works follow the old valley grades.",
+      "label": [
+        52,
+        10
+      ],
+      "polygon": [
+        [
+          36,
+          0
+        ],
+        [
+          69,
+          0
+        ],
+        [
+          68,
+          16
+        ],
+        [
+          72,
+          32
+        ],
+        [
+          67,
+          47
+        ],
+        [
+          49,
+          52
+        ],
+        [
+          34,
+          49
+        ],
+        [
+          37,
+          30
+        ],
+        [
+          33,
+          18
+        ]
+      ],
+      "base_height": 0.46,
+      "relief": 0.21,
+      "ridge": 0.22,
+      "moisture": 0.5,
+      "temperature": 0.57
+    },
+    {
+      "id": "saltmarsh",
+      "name": "Saltmarsh Coast",
+      "subtitle": "Tidal lowlands and river mouths",
+      "lore": "Low coastal ground where rivers slow and spread. Tidal channels and salt flats make the shore a shifting edge.",
+      "label": [
+        83,
+        9
+      ],
+      "polygon": [
+        [
+          69,
+          0
+        ],
+        [
+          100,
+          0
+        ],
+        [
+          100,
+          44
+        ],
+        [
+          75,
+          44
+        ],
+        [
+          67,
+          47
+        ],
+        [
+          72,
+          32
+        ],
+        [
+          68,
+          16
+        ]
+      ],
+      "base_height": 0.25,
+      "relief": 0.11,
+      "ridge": 0.02,
+      "moisture": 0.86,
+      "temperature": 0.64
+    },
+    {
+      "id": "ashen",
+      "name": "Ashen Flats",
+      "subtitle": "Dry playa and glass plains",
+      "lore": "A dry interior basin of pale badlands, hardpan and shallow seasonal sinks. Rain rarely stays long enough to form a stream.",
+      "label": [
+        19,
+        91
+      ],
+      "polygon": [
+        [
+          0,
+          52
+        ],
+        [
+          34,
+          49
+        ],
+        [
+          49,
+          52
+        ],
+        [
+          47,
+          68
+        ],
+        [
+          42,
+          86
+        ],
+        [
+          36,
+          100
+        ],
+        [
+          0,
+          100
+        ]
+      ],
+      "base_height": 0.35,
+      "relief": 0.13,
+      "ridge": 0.06,
+      "moisture": 0.17,
+      "temperature": 0.72
+    },
+    {
+      "id": "divide",
+      "name": "The Divide",
+      "subtitle": "River valleys and chalk ridges",
+      "lore": "A broken tableland split by the main river corridor. Sheltered valleys carry roads and most of the crossings between north and south.",
+      "label": [
+        55,
+        93
+      ],
+      "polygon": [
+        [
+          49,
+          52
+        ],
+        [
+          67,
+          47
+        ],
+        [
+          75,
+          44
+        ],
+        [
+          77,
+          62
+        ],
+        [
+          71,
+          79
+        ],
+        [
+          65,
+          100
+        ],
+        [
+          36,
+          100
+        ],
+        [
+          42,
+          86
+        ],
+        [
+          47,
+          68
+        ]
+      ],
+      "base_height": 0.43,
+      "relief": 0.2,
+      "ridge": 0.18,
+      "moisture": 0.5,
+      "temperature": 0.62
+    },
+    {
+      "id": "stackyards",
+      "name": "The Stackyards",
+      "subtitle": "Low hills and salvage towns",
+      "lore": "Open, work-scarred low hills downwind of the valley. Good ground for tracks, rail beds and the settlements that grew along them.",
+      "label": [
+        86,
+        92
+      ],
+      "polygon": [
+        [
+          75,
+          44
+        ],
+        [
+          100,
+          44
+        ],
+        [
+          100,
+          100
+        ],
+        [
+          65,
+          100
+        ],
+        [
+          71,
+          79
+        ],
+        [
+          77,
+          62
+        ]
+      ],
+      "base_height": 0.44,
+      "relief": 0.16,
+      "ridge": 0.12,
+      "moisture": 0.38,
+      "temperature": 0.66
+    }
+  ],
+  "places": [
+    {
+      "id": "home",
+      "name": "Vault 42",
+      "region_id": "divide",
+      "x": 56,
+      "y": 67,
+      "category": "vaults",
+      "family": "home",
+      "icon": "mdi:cog",
+      "status": "Home vault",
+      "description": "Your vault, set into the sheltered side of the Divide.",
+      "home": true
+    },
+    {
+      "id": "clinic",
+      "name": "Juniper Clinic",
+      "region_id": "juniper",
+      "x": 17,
+      "y": 31,
+      "category": "settlements",
+      "family": "civil",
+      "icon": "mdi:hospital-building",
+      "status": "Settlement \u00b7 visited",
+      "description": "A working clinic above the stream, kept dry by a small levee."
+    },
+    {
+      "id": "sawmill",
+      "name": "Sawmill Camp",
+      "region_id": "juniper",
+      "x": 28,
+      "y": 19,
+      "category": "ruins",
+      "family": "spectacle",
+      "icon": "mdi:tent",
+      "status": "Ruins \u00b7 scavenged",
+      "description": "An old timber camp on the high pass out of the pines."
+    },
+    {
+      "id": "foundry",
+      "name": "Slagworks 3",
+      "region_id": "rust",
+      "x": 48,
+      "y": 31,
+      "category": "industry",
+      "family": "industry",
+      "icon": "mdi:factory",
+      "status": "Industry \u00b7 hazardous",
+      "description": "A furnace complex working the iron-stained hills."
+    },
+    {
+      "id": "relay",
+      "name": "Relay K-9",
+      "region_id": "rust",
+      "x": 63,
+      "y": 22,
+      "category": "signals",
+      "family": "knowledge",
+      "icon": "mdi:radio-tower",
+      "status": "Signal \u00b7 broadcasting",
+      "description": "A hilltop relay mast with a clear line down the valley."
+    },
+    {
+      "id": "tidewater",
+      "name": "Tidewater Camp",
+      "region_id": "saltmarsh",
+      "x": 84,
+      "y": 31,
+      "category": "settlements",
+      "family": "civil",
+      "icon": "mdi:storefront",
+      "status": "Settlement \u00b7 tidal",
+      "description": "Stilt houses and a landing above the salt flats."
+    },
+    {
+      "id": "glass-crater",
+      "name": "Glasslight Crater",
+      "region_id": "ashen",
+      "x": 22,
+      "y": 75,
+      "category": "ruins",
+      "family": "spectacle",
+      "icon": "mdi:image-filter-hdr",
+      "status": "Landmark \u00b7 dry basin",
+      "description": "A fused-glass hollow in the badlands floor."
+    },
+    {
+      "id": "cache-03",
+      "name": "Survey Cache 03",
+      "region_id": "divide",
+      "x": 52,
+      "y": 59,
+      "category": "caches",
+      "family": "spectacle",
+      "icon": "mdi:treasure-chest",
+      "status": "Collectible cache",
+      "description": "A survey case buried on the chalk bench above the wash.",
+      "collectible": {
+        "label": "Pre-war survey caches",
+        "found": 2,
+        "total": 4
+      }
+    },
+    {
+      "id": "coyote-wash",
+      "name": "Coyote Wash",
+      "region_id": "divide",
+      "x": 67,
+      "y": 78,
+      "category": "ruins",
+      "family": "spectacle",
+      "icon": "mdi:map-marker-star",
+      "status": "Expedition site \u00b7 2 rooms",
+      "description": "A collapsed wash station below the southern rim."
+    },
+    {
+      "id": "bazaar",
+      "name": "Stackyard Bazaar",
+      "region_id": "stackyards",
+      "x": 78,
+      "y": 83,
+      "category": "settlements",
+      "family": "civil",
+      "icon": "mdi:storefront",
+      "status": "Settlement \u00b7 open",
+      "description": "A salvage market at the junction of the valley tracks."
+    },
+    {
+      "id": "vault-12",
+      "name": "Vault 12",
+      "region_id": "stackyards",
+      "x": 87,
+      "y": 64,
+      "category": "vaults",
+      "family": "threat",
+      "icon": "mdi:cog",
+      "status": "Raid inbound \u00b7 18 min",
+      "description": "Another overseer\u2019s vault behind low salvage hills.",
+      "raidable": true
+    }
+  ],
+  "road_links": [
+    [
+      "home",
+      "clinic"
+    ],
+    [
+      "clinic",
+      "sawmill"
+    ],
+    [
+      "home",
+      "foundry"
+    ],
+    [
+      "foundry",
+      "relay"
+    ],
+    [
+      "relay",
+      "tidewater"
+    ],
+    [
+      "home",
+      "glass-crater"
+    ],
+    [
+      "home",
+      "coyote-wash"
+    ],
+    [
+      "home",
+      "bazaar"
+    ],
+    [
+      "bazaar",
+      "vault-12"
+    ]
+  ],
+  "rail_links": [
+    [
+      "foundry",
+      "bazaar"
+    ]
+  ]
+}

@@ -5,6 +5,8 @@ Wasteland map module. Displays a schematic SVG map of the wasteland with locatio
 ## Routes
 
 - `/vault/:id/map` — MapView
+- `/dev/terrain-atlas` — dev-only blueprint terrain / Three.js prototype; see
+  [`docs/features/BLUEPRINT_TERRAIN_ATLAS.md`](../../../../docs/features/BLUEPRINT_TERRAIN_ATLAS.md)
 
 ## Key Files
 

@@ -118,6 +118,29 @@ describe('Map Store', () => {
       expect(store.error).toBeNull()
     })
 
+    it('keeps the explored mask identity when a refresh returns the same fog', async () => {
+      const response = { ...mockMapResponse, explored: '0110' }
+      mapApi.getVaultMap.mockResolvedValueOnce(response)
+      await store.fetchMap('vault-1')
+      const first = store.explored
+      expect(Array.from(first)).toEqual([0, 1, 1, 0])
+
+      mapApi.getVaultMap.mockResolvedValueOnce({ ...response })
+      await store.fetchMap('vault-1')
+      expect(store.explored).toBe(first)
+
+      mapApi.getVaultMap.mockResolvedValueOnce({ ...response, explored: '1111' })
+      await store.fetchMap('vault-1')
+      expect(store.explored).not.toBe(first)
+      expect(Array.from(store.explored)).toEqual([1, 1, 1, 1])
+
+      const widened = store.explored
+      mapApi.getVaultMap.mockResolvedValueOnce({ ...response, explored: '10' })
+      await store.fetchMap('vault-1')
+      expect(store.explored).not.toBe(widened)
+      expect(Array.from(store.explored)).toEqual([1, 0])
+    })
+
     const sets = [
       {
         set: 'magazines',

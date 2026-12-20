@@ -10,6 +10,13 @@ export function decodeExploredMask(encoded: string): Uint8Array {
   return Uint8Array.from(encoded, (tile) => (tile === '1' ? 1 : 0))
 }
 
+/** Whether two masks carry the same explored tiles, without allocating. */
+export function sameExploredMask(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
 export function isExploredTile(
   mask: Uint8Array,
   x: number,

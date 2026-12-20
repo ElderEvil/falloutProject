@@ -17,7 +17,7 @@ import type {
 } from '../models/map'
 import * as mapService from '../services/mapService'
 import { isKnownLocation } from '../utils/visibility'
-import { decodeExploredMask } from '../utils/fog'
+import { decodeExploredMask, sameExploredMask } from '../utils/fog'
 import { serverIconName } from '@/core/icons/server-icons'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
@@ -142,7 +142,10 @@ export const useMapStore = defineStore('map', () => {
     vaultMarkers.value = data.vault_markers
     playerVaults.value = data.player_vaults ?? []
     discoveryRoutes.value = data.discovery_routes ?? []
-    explored.value = decodeExploredMask(data.explored ?? '')
+    // Polling returns the whole map every 30s; keep the explored array identity
+    // when the mask did not change so fog consumers skip their canvas redraw.
+    const nextExplored = decodeExploredMask(data.explored ?? '')
+    if (!sameExploredMask(explored.value, nextExplored)) explored.value = nextExplored
     expeditionSites.value = data.expedition_sites ?? []
     combatZone.value = data.combat_zone ?? null
     tollbooths.value = data.tollbooths ?? []

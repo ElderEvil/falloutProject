@@ -2,9 +2,7 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import type { Raid } from '@/modules/envoy/models/envoy'
-import { parseUtcMs } from '@/core/utils/time'
 import { useMediaQuery } from '@vueuse/core'
-import { useNow } from '@/core/composables/useNow'
 import {
   Select,
   SelectTrigger,
@@ -43,6 +41,7 @@ import MarkerListPanel from './MarkerListPanel.vue'
 import AtlasTerrain from './AtlasTerrain.vue'
 import AtlasRoads from './AtlasRoads.vue'
 import FogLayer from './FogLayer.vue'
+import MapRaidRoutes from './MapRaidRoutes.vue'
 import { registryToTile, ATLAS_TILES } from '../utils/atlasProjection'
 import { isExploredTile } from '../utils/fog'
 import { useMarkerSelection } from '../composables/useMarkerSelection'
@@ -197,32 +196,6 @@ const seededVaultSignals = computed(() =>
 const homeCoords = computed<[number, number]>(() => {
   const home = homeVault.value
   return home ? [home.coord_x, home.coord_y] : [80, 80]
-})
-
-// Draw only between discovered endpoints. Travel must never reveal an attacker's tile.
-const now = useNow()
-const raidRoutes = computed(() => {
-  const home = homeVault.value
-  if (!props.raidsEnabled || !home) return []
-  return props.travelling.flatMap((raid) => {
-    const vault = foreignPlayerVaults.value.find((v) => v.vault_id === raid.target_vault_id)
-    if (!vault || !raid.created_at || raid.status !== 'TRAVELLING') return []
-    const from = raid.incoming ? vault : home
-    const to = raid.incoming ? home : vault
-    const dx = to.coord_x - from.coord_x
-    const dy = to.coord_y - from.coord_y
-    const start = parseUtcMs(raid.created_at)
-    const duration = Math.max(1, parseUtcMs(raid.resolves_at) - start)
-    const progress = Math.max(0, Math.min(1, (now.value - start) / duration))
-    // Bow the track clear of nearby markers. Reciprocal raids bend to opposite sides.
-    const length = Math.hypot(dx, dy)
-    const bend = Math.min(14, length * 1.6)
-    const x = length * progress
-    const y = -2 * bend * progress * (1 - progress)
-    const heading = (Math.atan2(2 * bend * (2 * progress - 1), length) * 180) / Math.PI
-    const angle = (Math.atan2(dy, dx) * 180) / Math.PI
-    return [{ raid, from, angle, length, bend, x, y, heading }]
-  })
 })
 
 // Amplitude 0 removes the hand-drawn wobble; steps 1 keeps only the real
@@ -752,31 +725,13 @@ function onGroundClick(event: MouseEvent) {
           <path :d="route" class="discovery-route-line" />
         </g>
 
-        <g
-          v-for="{ raid, from, angle, length, bend, x, y, heading } in raidRoutes"
-          :key="raid.raid_id"
-          class="raid-route pointer-events-none"
-          aria-hidden="true"
-          :transform="`translate(${from.coord_x} ${from.coord_y}) rotate(${angle})`"
-          :class="raid.incoming ? 'text-warning' : 'text-theme-primary'"
-        >
-          <path
-            :d="`M0 0 Q${length / 2} ${-bend} ${length} 0`"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="0.45"
-            stroke-dasharray="1.6 1"
-          />
-          <g :transform="`translate(${x} ${y}) rotate(${heading}) scale(${markerScale})`">
-            <circle r="1.9" fill="currentColor" class="motion-safe:animate-ping" />
-            <path
-              d="M 2.3 0 L -1.6 -1.6 L -1 0 L -1.6 1.6 Z"
-              fill="currentColor"
-              class="stroke-surface"
-              stroke-width=".35"
-            />
-          </g>
-        </g>
+        <MapRaidRoutes
+          v-if="raidsEnabled && homeVault && travelling.length"
+          :raids="travelling"
+          :vaults="foreignPlayerVaults"
+          :home="homeVault"
+          :marker-scale="markerScale"
+        />
 
         <!-- Location markers (stored coordinates; discoveries inside a
              cluster are rendered as the badge below instead) -->

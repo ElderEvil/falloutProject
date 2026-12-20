@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { decodeExploredMask, isExploredTile, paddedFog } from '@/modules/map/utils/fog'
+import {
+  decodeExploredMask,
+  isExploredTile,
+  paddedFog,
+  sameExploredMask,
+} from '@/modules/map/utils/fog'
 
 // The backend derives the mask (explored_mask in world_terrain.py, tested there); the map decodes it.
 describe('atlas fog of war', () => {
@@ -8,6 +13,12 @@ describe('atlas fog of war', () => {
     expect(Array.from(mask)).toEqual([0, 1, 1, 0])
     expect(isExploredTile(mask, 1, 0, 2)).toBe(true)
     expect(isExploredTile(mask, 1, 1, 2)).toBe(false)
+  })
+
+  it('compares masks by tiles and length', () => {
+    expect(sameExploredMask(decodeExploredMask('0110'), decodeExploredMask('0110'))).toBe(true)
+    expect(sameExploredMask(decodeExploredMask('0110'), decodeExploredMask('0111'))).toBe(false)
+    expect(sameExploredMask(decodeExploredMask('0110'), new Uint8Array(0))).toBe(false)
   })
 
   it('treats tiles off the grid as unexplored', () => {

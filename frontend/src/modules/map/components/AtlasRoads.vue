@@ -2,7 +2,12 @@
 import { computed, useId } from 'vue'
 import type { WorldSnapshotRead } from '../models/map'
 import { MIN_ZOOM } from '../composables/useMapZoomPan'
-import { MAP_UNITS, registryToWire } from '../utils/atlasProjection'
+import {
+  MAP_UNITS,
+  registryToWire,
+  riverCrossings,
+  type RiverCrossing,
+} from '../utils/atlasProjection'
 
 const props = defineProps<{
   snapshot: WorldSnapshotRead | null
@@ -50,6 +55,13 @@ const PASSES: Record<
   },
 }
 
+// A bridge deck is the casing tone laid opaque over the river, so the core runs across it.
+const BRIDGE_DECK: Record<RoadLayer['kind'], string> = {
+  highway: 'fill-terrain-road-casing',
+  country: 'fill-terrain-track-casing',
+  railroad: 'fill-terrain-rail-bed',
+}
+
 // Survey graticule: every 16 units across the 160-unit viewBox (11 lines each way).
 const GRATICULE_STEPS = Array.from({ length: 11 }, (_, index) => index * 16)
 
@@ -75,6 +87,7 @@ interface RoadSegment {
   id: string
   condition: number
   points: string
+  bridges: RiverCrossing[]
 }
 
 interface RoadLayer {
@@ -93,22 +106,42 @@ const layers = computed<RoadLayer[]>(() => {
   const snapshot = props.snapshot
   const roads = snapshot?.roads
   if (!roads || roads.base_checksum !== snapshot?.snapshot_checksum) return []
+  const wire = (line: [number, number][]) =>
+    line.map(([x, y]): [number, number] => [registryToWire(x), registryToWire(y)])
+  const lines = roads.segments.map((road) => wire(road.points))
+  const rivers = (snapshot.river_courses ?? []).map(({ points, widths }) => ({
+    points: wire(points),
+    widths: widths.map(registryToWire),
+  }))
+  const bridges = riverCrossings(lines, rivers)
+  const segments = roads.segments.map((road, index) => ({
+    kind: road.kind,
+    id: road.id,
+    condition: conditionFor(road.id),
+    // Geometry (including rounding) is backend-owned. No client smoothing.
+    points: lines[index].map(([x, y]) => `${x},${y}`).join(' '),
+    bridges: bridges[index],
+  }))
   return (['railroad', 'country', 'highway'] as const).map((kind) => ({
     kind,
-    segments: roads.segments
-      .filter((road) => road.kind === kind)
-      .map((road) => ({
-        id: road.id,
-        condition: conditionFor(road.id),
-        // Geometry (including rounding) is backend-owned. No client smoothing.
-        points: road.points.map(([x, y]) => `${registryToWire(x)},${registryToWire(y)}`).join(' '),
-      })),
+    segments: segments.filter((road) => road.kind === kind),
   }))
 })
 
 const visibleLayers = computed(() =>
   zoom.value > MIN_ZOOM ? layers.value : layers.value.filter((layer) => layer.kind !== 'country')
 )
+
+/** Both parapets of a bridge along its deck, splaying out at each end like a map's bridge mark. */
+function bridgeRails(span: number, width: number): string {
+  const [end, side, flare] = [span / 2 + 0.5, width / 2 + 0.1, 0.45]
+  return [1, -1]
+    .map(
+      (s) =>
+        `M${-end - flare} ${s * (side + flare)}L${-end} ${s * side}H${end}L${end + flare} ${s * (side + flare)}`
+    )
+    .join('')
+}
 
 interface RouteShield {
   id: string
@@ -343,6 +376,31 @@ const exploredClip = computed(() => {
               :points="road.points"
               v-bind="{ 'data-role': 'sleepers' }"
             />
+          </g>
+          <!-- Bridges sit between the casing and the core; the clip stays outside the transforms. -->
+          <g :clip-path="fogClip" stroke-linecap="butt">
+            <template v-for="road in layer.segments" :key="`${road.id}-bridges`">
+              <g
+                v-for="(bridge, index) in road.bridges"
+                :key="index"
+                :transform="`translate(${bridge.x} ${bridge.y}) rotate(${bridge.angle})`"
+                v-bind="{ 'data-role': 'bridge' }"
+              >
+                <rect
+                  :x="-(bridge.span / 2 + 0.5)"
+                  :y="-PASSES[layer.kind].casing.width / 2"
+                  :width="bridge.span + 1"
+                  :height="PASSES[layer.kind].casing.width"
+                  :class="BRIDGE_DECK[layer.kind]"
+                  stroke="none"
+                />
+                <path
+                  :d="bridgeRails(bridge.span, PASSES[layer.kind].casing.width)"
+                  stroke-width="0.14"
+                  class="stroke-terrain-ink"
+                />
+              </g>
+            </template>
           </g>
           <g
             :clip-path="fogClip"

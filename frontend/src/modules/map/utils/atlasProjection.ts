@@ -151,3 +151,71 @@ export function riverRibbon(points: [number, number][], widths: number[]): strin
   })
   return `M${left.join('L')}L${right.join('L')}Z`
 }
+
+export interface RiverCrossing {
+  x: number
+  y: number
+  /** The road's heading through the crossing, in degrees. */
+  angle: number
+  /** The river's width where the road crosses it. */
+  span: number
+}
+
+type Line = [number, number][]
+
+/** Where segment a crosses segment b, as the fraction along each, or null. */
+function crossing(a0: number[], a1: number[], b0: number[], b1: number[]): [number, number] | null {
+  const [rx, ry] = [a1[0] - a0[0], a1[1] - a0[1]]
+  const [sx, sy] = [b1[0] - b0[0], b1[1] - b0[1]]
+  const denom = rx * sy - ry * sx
+  if (!denom) return null
+  const [qx, qy] = [b0[0] - a0[0], b0[1] - a0[1]]
+  const t = (qx * sy - qy * sx) / denom
+  const u = (qx * ry - qy * rx) / denom
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [t, u] : null
+}
+
+const bounds = (line: Line) => {
+  const xs = line.map(([x]) => x)
+  const ys = line.map(([, y]) => y)
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
+/**
+ * Bridges for each road: every place its line crosses a river course, spanning the river's width there.
+ * Crossings closer than `gap` along one road (a road skimming a meander) share the first bridge.
+ */
+export function riverCrossings(
+  roads: Line[],
+  rivers: { points: Line; widths: number[] }[],
+  gap = 2
+): RiverCrossing[][] {
+  const courses = rivers.map((river) => ({ ...river, box: bounds(river.points) }))
+  return roads.map((road) => {
+    const [x0, y0, x1, y1] = bounds(road)
+    const near = courses.filter(
+      ({ box }) => box[0] <= x1 && box[2] >= x0 && box[1] <= y1 && box[3] >= y0
+    )
+    const found: RiverCrossing[] = []
+    for (let i = 1; i < road.length; i++) {
+      const [a0, a1] = [road[i - 1], road[i]]
+      for (const { points, widths } of near) {
+        for (let j = 1; j < points.length; j++) {
+          const hit = crossing(a0, a1, points[j - 1], points[j])
+          if (!hit) continue
+          const [t, u] = hit
+          const x = a0[0] + (a1[0] - a0[0]) * t
+          const y = a0[1] + (a1[1] - a0[1]) * t
+          if (found.some((bridge) => Math.hypot(bridge.x - x, bridge.y - y) < gap)) continue
+          found.push({
+            x,
+            y,
+            angle: (Math.atan2(a1[1] - a0[1], a1[0] - a0[0]) * 180) / Math.PI,
+            span: widths[j - 1] + (widths[j] - widths[j - 1]) * u,
+          })
+        }
+      }
+    }
+    return found
+  })
+}

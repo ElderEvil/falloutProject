@@ -11,6 +11,7 @@ import {
   wireToTile,
   shadeRelief,
   riverRibbon,
+  riverCrossings,
 } from '@/modules/map/utils/atlasProjection'
 
 describe('atlasProjection', () => {
@@ -102,5 +103,37 @@ describe('atlasProjection', () => {
     // Left bank out (y - w/2), right bank back (y + w/2), closed.
     expect(d).toBe('M0,-1L10,-3L10,3L0,1Z')
     expect(riverRibbon([[1, 2]], [1])).toBe('')
+  })
+
+  it('bridges each river a road crosses, as wide as the river there, once per crossing', () => {
+    const river = {
+      points: [
+        [5, -10],
+        [5, 10],
+      ] as [number, number][],
+      widths: [2, 6],
+    }
+    const [straight, skimming, dry] = riverCrossings(
+      [
+        [
+          [0, 0],
+          [10, 0],
+        ],
+        // Crosses back and forth within the gap: one bridge.
+        [
+          [4, 5],
+          [6, 5],
+          [4, 5.5],
+        ],
+        [
+          [20, 0],
+          [30, 0],
+        ],
+      ],
+      [river]
+    )
+    expect(straight).toEqual([{ x: 5, y: 0, angle: 0, span: 4 }])
+    expect(skimming).toHaveLength(1)
+    expect(dry).toEqual([])
   })
 })

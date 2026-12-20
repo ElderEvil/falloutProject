@@ -242,4 +242,32 @@ describe('AtlasRoads', () => {
     await wrapper.setProps({ snapshot: null })
     expect(wrapper.findAll('polyline')).toHaveLength(0)
   })
+
+  it('lays a bridge where a road crosses a river, under the fog clip', () => {
+    const world = snapshot()
+    world.river_courses = [
+      {
+        points: [
+          [40, 0],
+          [40, 80],
+        ],
+        widths: [4, 4],
+      },
+    ]
+    const wrapper = mount(AtlasRoads, {
+      props: { snapshot: world, explored: new Uint8Array([1, 0, 0, 0]), zoom: 4 },
+    })
+
+    const bridges = wrapper.findAll('[data-role="bridge"]')
+    expect(bridges).toHaveLength(1)
+    expect(wrapper.find('[data-layer="highway"]').find('[data-role="bridge"]').exists()).toBe(true)
+    expect(bridges[0].element.parentElement!.getAttribute('clip-path')).toMatch(
+      /^url\(#roads-explored-/
+    )
+    expect(
+      mount(AtlasRoads, { props: { snapshot: snapshot(), explored: new Uint8Array(4), zoom: 4 } })
+        .find('[data-role="bridge"]')
+        .exists()
+    ).toBe(false)
+  })
 })

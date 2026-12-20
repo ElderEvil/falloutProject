@@ -210,6 +210,16 @@ Files:
   overlays at regional/local zoom and cull against nearby marker clusters. Roadside scatter gains
   instanced ruined service stations with nearby wreck clusters, highway signs, lattice pylons
   along highways, and checkpoint booths/barriers near major-town approaches.
+- M8 travel semantics pass: route planning now returns a full route plan with class-weighted
+  travel cost (highway ×0.75, regional ×1.0, local ×1.25, trail ×1.65), ETA, distance, ordered
+  segments, road-class length mix, bridge/tunnel counts, danger score and label. Danger combines
+  class exposure with deterministic fixture-only hazard fields around Glasslight Crater,
+  industrial sites, rival vaults and badlands/marsh biomes; an optional danger weight produces a
+  safer alternative path when it reduces risk within 1.6× travel cost. Selected-place notes show
+  fastest route, safer alternative, road mix and crossings; the sidebar adds three playtest
+  presets (First expedition, Dangerous crossing, Rival territory). `revealedRoutes` now reveals
+  only edges that separate two distinct known places when unknown place nodes are blocked,
+  preventing junction-only fog leaks.
 
 ### Prototype controls shown
 
@@ -224,6 +234,10 @@ Files:
 - Inspector validation also reports starting finds within 15 travel units and rival vaults
   (count + nearest distance) alongside quotas, connectivity, spacing, invalid placements and
   network shape.
+- Selected-place route summaries show distance, class-weighted ETA, danger rating, road mix,
+  bridge/tunnel crossings and a safer alternative when one exists. Travel playtest buttons switch
+  between First expedition (Vault 42 → Chalkwater + nearby cache), Dangerous crossing
+  (Vault 42 → Clinic) and Rival territory (Vault 42 → Vault 12).
 - Layer toggles: Fog, Regions, Rivers, Roads, Rails, Details, Contours; camera Reset view / Top view.
 - Route legend distinguishes Highway, Regional, Local and Trail; the inspector reports road class
   totals, corridor links, junctions, unique road length, short junction links, secondary connector

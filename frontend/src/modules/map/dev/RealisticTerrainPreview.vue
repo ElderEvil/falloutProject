@@ -16,6 +16,7 @@ import {
   REGION_FOCUS_PREFIX,
   SITE_FILTERS,
   TERRAIN_SCENARIOS,
+  TRAVEL_PLAYTEST_SCENARIOS,
   biomeCounts,
   partyPosition,
   placeById,
@@ -27,6 +28,7 @@ import {
   terrainAtlas,
   type FilterId,
   type FocusId,
+  type RoutePlan,
   type ScenarioId,
   type TerrainPlace,
 } from './terrainFixture'
@@ -205,18 +207,31 @@ const focusedRegion = computed(() => {
   return null
 })
 
-const previewRoute = computed(() => {
+const previewPlan = computed(() => {
   const place = selectedPlace.value
   if (!place || place.id === 'home') return null
-  const route = roadRouteBetween(terrainAtlas.roads, 'home', place.id)
-  return route?.points ?? null
+  return roadRouteBetween(terrainAtlas.roads, 'home', place.id)
 })
 
-const previewLength = computed(() => {
+const previewSaferPlan = computed(() => {
+  const fastest = previewPlan.value
   const place = selectedPlace.value
-  if (!place || place.id === 'home') return null
-  return roadRouteBetween(terrainAtlas.roads, 'home', place.id)?.length ?? null
+  if (!fastest || !place || place.id === 'home') return null
+  const safer = roadRouteBetween(terrainAtlas.roads, 'home', place.id, { dangerWeight: 3 })
+  if (!safer) return null
+  const samePath =
+    safer.segments.length === fastest.segments.length &&
+    safer.segments.every((segment, index) => segment.routeId === fastest.segments[index]?.routeId)
+  if (samePath) return null
+  if (safer.danger >= fastest.danger - 0.05) return null
+  if (safer.travelCost > fastest.travelCost * 1.6) return null
+  return safer
 })
+
+const previewRoute = computed(() => previewPlan.value?.points ?? null)
+const activePlaytest = computed(
+  () => TRAVEL_PLAYTEST_SCENARIOS.find((entry) => entry.to === selectedPlace.value?.id) ?? null
+)
 
 const raidVisible = computed(
   () => knownPlaceIds.value.has('vault-12') && knownPlaceIds.value.has('home')
@@ -555,8 +570,25 @@ function ensureFocus(): void {
   if (!place || !knownPlaceIds.value.has(place.id)) focus.value = 'home'
 }
 
-function formatHours(length: number): string {
-  return `${Math.max(1, Math.round(length / 13))} h`
+function formatHours(hours: number): string {
+  if (hours < 0.1) return '<0.1 h'
+  return `${Math.round(hours * 10) / 10} h`
+}
+
+function formatDistance(units: number): string {
+  return `${Math.round(units * 10) / 10} units`
+}
+
+function dangerText(label: string): string {
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)} danger`
+}
+
+function roadMix(plan: RoutePlan): string {
+  return Object.entries(plan.roadClassLengths)
+    .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+    .sort((left, right) => right[1] - left[1])
+    .map(([roadClass, length]) => `${roadClass} ${Math.round(length)}`)
+    .join(' · ')
 }
 
 function biomeLabel(biome: string): string {
@@ -898,9 +930,35 @@ onBeforeUnmount(() => {
                 <dt>Elevation</dt>
                 <dd>{{ Math.round(selectedPlace.elevation * 100) }} index</dd>
               </div>
-              <div v-if="previewLength !== null">
+              <div v-if="!selectedPlace.home && previewPlan">
                 <dt>Route from Vault 42</dt>
-                <dd>{{ formatHours(previewLength) }} on the road</dd>
+                <dd>
+                  {{ formatDistance(previewPlan.length) }} ·
+                  {{ formatHours(previewPlan.etaHours) }} ·
+                  {{ dangerText(previewPlan.dangerLabel) }}
+                </dd>
+              </div>
+              <div v-if="previewSaferPlan">
+                <dt>Safer alternative</dt>
+                <dd>
+                  {{ formatDistance(previewSaferPlan.length) }} ·
+                  {{ formatHours(previewSaferPlan.etaHours) }} ·
+                  {{ dangerText(previewSaferPlan.dangerLabel) }}
+                </dd>
+              </div>
+              <div v-if="!selectedPlace.home && !previewPlan">
+                <dt>Route from Vault 42</dt>
+                <dd>Off-road approach</dd>
+              </div>
+              <div v-if="previewPlan && previewPlan.segments.length">
+                <dt>Road mix</dt>
+                <dd>{{ roadMix(previewPlan) }}</dd>
+              </div>
+              <div v-if="previewPlan && (previewPlan.bridgeCount || previewPlan.tunnelCount)">
+                <dt>Crossings</dt>
+                <dd>
+                  {{ previewPlan.bridgeCount }} bridges · {{ previewPlan.tunnelCount }} tunnels
+                </dd>
               </div>
             </dl>
             <div v-if="selectedPlace.collectible" class="note-meter">
@@ -1041,6 +1099,31 @@ onBeforeUnmount(() => {
                 <span class="region-row-sites">{{ entry.known }} / {{ entry.total }} known</span>
               </Button>
             </div>
+          </section>
+
+          <section class="notes-section" aria-label="Travel playtests">
+            <h3 class="section-label">Travel playtests</h3>
+            <div class="playtest-list">
+              <Button
+                v-for="playtest in TRAVEL_PLAYTEST_SCENARIOS"
+                :key="playtest.id"
+                type="button"
+                size="xs"
+                variant="outline"
+                class="filter-chip"
+                :class="{ 'is-active': activePlaytest?.id === playtest.id }"
+                :aria-pressed="activePlaytest?.id === playtest.id"
+                @click="selectPlace(playtest.to)"
+              >
+                {{ playtest.label }}
+              </Button>
+            </div>
+            <p class="playtest-objective">
+              {{
+                activePlaytest?.objective ??
+                'Pick a scenario to inspect route distance, ETA, road mix, danger and safer alternatives.'
+              }}
+            </p>
           </section>
 
           <section v-if="collectiblePlace" class="notes-section" aria-label="Collectibles">
@@ -1941,6 +2024,19 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 0;
   border-top: 1px dashed color-mix(in srgb, var(--color-terrain-road-paint) 75%, transparent);
+}
+
+.playtest-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.playtest-objective {
+  margin: 7px 0 0;
+  color: color-mix(in srgb, var(--color-theme-primary) 66%, transparent);
+  font-size: 10px;
+  line-height: 1.45;
 }
 
 .atlas-notes {

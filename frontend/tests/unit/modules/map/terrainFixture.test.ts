@@ -3,6 +3,7 @@ import {
   PARTY_ID,
   SITE_FILTERS,
   TERRAIN_SCENARIOS,
+  TRAVEL_PLAYTEST_SCENARIOS,
   biomeBytes,
   biomeCounts,
   decodeBase64Bytes,
@@ -11,8 +12,11 @@ import {
   placeById,
   pointAlongPolyline,
   revealedRoutes,
+  roadClassOf,
   roadRouteBetween,
+  routeDanger,
   routeDistancesFrom,
+  routeTravelCost,
   scenarioById,
   terrainAtlas,
   waterBytes,
@@ -225,8 +229,71 @@ describe('blueprint terrain fixture', () => {
     )
     expect(allRoutes).toHaveLength(terrainAtlas.roads.length)
     const homeRoutes = revealedRoutes(terrainAtlas.roads, ['home'])
-    expect(homeRoutes.length).toBeGreaterThan(0)
-    expect(homeRoutes.length).toBeLessThan(terrainAtlas.roads.length)
+    expect(homeRoutes).toHaveLength(0)
+    const homeClinic = revealedRoutes(terrainAtlas.roads, ['home', 'clinic'])
+    expect(homeClinic.length).toBeGreaterThan(0)
+    expect(homeClinic.length).toBeLessThan(terrainAtlas.roads.length)
+    const placeIds = new Set(terrainAtlas.places.map((place) => place.id))
+    const placeEndpoints = homeClinic
+      .flatMap((route) => [route.from, route.to])
+      .filter((id) => placeIds.has(id))
+    expect(placeEndpoints.every((id) => id === 'home' || id === 'clinic')).toBe(true)
+  })
+
+  it('weights travel cost by road class and summarizes route danger and infrastructure', () => {
+    const highway = terrainAtlas.roads.find((route) => route.roadClass === 'highway')!
+    const local = terrainAtlas.roads.find((route) => route.roadClass === 'local')!
+    expect(roadClassOf(highway)).toBe('highway')
+    expect(routeTravelCost(highway)).toBeCloseTo(highway.length * 0.75, 5)
+    expect(routeTravelCost(local)).toBeCloseTo(local.length * 1.25, 5)
+    expect(routeDanger(highway)).toBeGreaterThanOrEqual(0)
+    expect(routeDanger(highway)).toBeLessThanOrEqual(1)
+
+    const plan = roadRouteBetween(terrainAtlas.roads, 'home', 'vault-12')!
+    expect(plan.segments.length).toBeGreaterThan(0)
+    expect(plan.travelCost).toBeCloseTo(
+      plan.segments.reduce((sum, segment) => sum + segment.travelCost, 0),
+      5
+    )
+    expect(plan.etaHours).toBeCloseTo(plan.travelCost / 13, 5)
+    expect(['low', 'moderate', 'high']).toContain(plan.dangerLabel)
+    expect(plan.length).toBeGreaterThan(0)
+    const sawmill = roadRouteBetween(terrainAtlas.roads, 'home', 'sawmill')!
+    expect(sawmill.tunnelCount).toBeGreaterThan(0)
+  })
+
+  it('supports the three travel playtest scenarios and a safer alternative', () => {
+    expect(TRAVEL_PLAYTEST_SCENARIOS.map((entry) => entry.id)).toEqual([
+      'first-expedition',
+      'dangerous-crossing',
+      'rival-territory',
+    ])
+    const first = TRAVEL_PLAYTEST_SCENARIOS[0]!
+    const expedition = roadRouteBetween(terrainAtlas.roads, first.from, first.to)!
+    expect(expedition.length).toBeGreaterThan(0)
+    const cache = placeById(first.waypoint!)!
+    const chalkwater = placeById(first.to)!
+    expect(Math.hypot(cache.x - chalkwater.x, cache.y - chalkwater.y)).toBeLessThan(20)
+    expect(roadRouteBetween(terrainAtlas.roads, first.to, first.from)).not.toBeNull()
+
+    const dangerous = TRAVEL_PLAYTEST_SCENARIOS[1]!
+    const fastest = roadRouteBetween(terrainAtlas.roads, dangerous.from, dangerous.to)!
+    const safer = roadRouteBetween(terrainAtlas.roads, dangerous.from, dangerous.to, {
+      dangerWeight: 3,
+    })!
+    expect(safer.segments.map((segment) => segment.routeId)).not.toEqual(
+      fastest.segments.map((segment) => segment.routeId)
+    )
+    expect(safer.length).toBeGreaterThan(fastest.length)
+    expect(safer.danger).toBeLessThan(fastest.danger - 0.05)
+    expect(fastest.dangerLabel).toBe('high')
+    expect(safer.dangerLabel).not.toBe('high')
+    expect(safer.travelCost).toBeLessThanOrEqual(fastest.travelCost * 1.6)
+
+    const rival = TRAVEL_PLAYTEST_SCENARIOS[2]!
+    const rivalPlan = roadRouteBetween(terrainAtlas.roads, rival.from, rival.to)!
+    expect(rivalPlan.length).toBeGreaterThan(0)
+    expect(placeById(rival.to)?.raidable).toBe(true)
   })
 
   it('finds the road route from home to Vault 12 through the Bazaar', () => {
@@ -240,7 +307,10 @@ describe('blueprint terrain fixture', () => {
     expect(route!.points.some(([x, y]) => Math.hypot(x - bazaar.x, y - bazaar.y) < 0.2)).toBe(true)
     expect(route!.length).toBeGreaterThan(0)
     expect(roadRouteBetween(terrainAtlas.roads, 'home', 'not-a-place')).toBeNull()
-    expect(roadRouteBetween(terrainAtlas.roads, 'home', 'home')).toEqual({ points: [], length: 0 })
+    expect(roadRouteBetween(terrainAtlas.roads, 'home', 'home')).toMatchObject({
+      points: [],
+      length: 0,
+    })
   })
 
   it('interpolates a point along a polyline and places the party on the Coyote Wash road', () => {

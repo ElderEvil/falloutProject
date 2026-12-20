@@ -149,10 +149,149 @@ export interface TerrainScenario {
   clearAll?: boolean
 }
 
+export type RoadClass = 'highway' | 'regional' | 'local' | 'trail'
+export type RouteDangerLabel = 'low' | 'moderate' | 'high'
+
+export const ROAD_TRAVEL_MULTIPLIERS: Record<RoadClass, number> = {
+  highway: 0.75,
+  regional: 1.0,
+  local: 1.25,
+  trail: 1.65,
+}
+
+export const TRAVEL_UNITS_PER_HOUR = 13
+
+export interface RouteOptions {
+  dangerWeight?: number
+}
+
+export interface RoutePlanSegment {
+  routeId: string
+  from: string
+  to: string
+  kind: string
+  roadClass: RoadClass
+  length: number
+  travelCost: number
+  bridges: number
+  tunnels: number
+}
+
+export interface RoutePlan {
+  points: [number, number][]
+  length: number
+  travelCost: number
+  etaHours: number
+  danger: number
+  dangerLabel: RouteDangerLabel
+  segments: RoutePlanSegment[]
+  roadClassLengths: Partial<Record<RoadClass, number>>
+  bridgeCount: number
+  tunnelCount: number
+}
+
+function isRoadClass(value: string): value is RoadClass {
+  return value === 'highway' || value === 'regional' || value === 'local' || value === 'trail'
+}
+
+export function roadClassOf(route: TerrainRoute): RoadClass {
+  const name = route.roadClass ?? (route.kind === 'trail' ? 'trail' : 'local')
+  return isRoadClass(name) ? name : 'local'
+}
+
+export function routeTravelCost(route: TerrainRoute): number {
+  return route.length * ROAD_TRAVEL_MULTIPLIERS[roadClassOf(route)]
+}
+
+interface HazardZone {
+  x: number
+  y: number
+  radius: number
+  strength: number
+}
+
+const ROUTE_CLASS_DANGER: Record<RoadClass, number> = {
+  highway: 0.18,
+  regional: 0.24,
+  local: 0.55,
+  trail: 0.8,
+}
+
+const hazardZones: HazardZone[] = terrainAtlas.places.flatMap((place) => {
+  if (place.id === 'glass-crater') {
+    return [{ x: place.x, y: place.y, radius: 18, strength: 0.9 }]
+  }
+  if (place.role === 'industry') {
+    return [{ x: place.x, y: place.y, radius: 9, strength: 0.5 }]
+  }
+  if (place.raidable && !place.home) {
+    return [{ x: place.x, y: place.y, radius: 7, strength: 0.35 }]
+  }
+  return []
+})
+
+const routeDangerCache = new Map<string, number>()
+
+export function routeDanger(route: TerrainRoute): number {
+  const cached = routeDangerCache.get(route.id)
+  if (cached !== undefined) return cached
+  const base = ROUTE_CLASS_DANGER[roadClassOf(route)]
+  let weighted = 0
+  let total = 0
+  for (let index = 1; index < route.points.length; index++) {
+    const a = route.points[index - 1]
+    const b = route.points[index]
+    const segmentLength = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (segmentLength <= 0) continue
+    const steps = Math.max(1, Math.ceil(segmentLength))
+    const stepLength = segmentLength / steps
+    for (let step = 0; step < steps; step++) {
+      const t = (step + 0.5) / steps
+      const x = a[0] + (b[0] - a[0]) * t
+      const y = a[1] + (b[1] - a[1]) * t
+      let danger = base
+      for (const hazard of hazardZones) {
+        const distance = Math.hypot(x - hazard.x, y - hazard.y)
+        if (distance < hazard.radius) {
+          danger += hazard.strength * (1 - distance / hazard.radius)
+        }
+      }
+      const ix = Math.min(
+        terrainAtlas.width - 1,
+        Math.max(0, Math.floor((x / 100) * terrainAtlas.width))
+      )
+      const iy = Math.min(
+        terrainAtlas.height - 1,
+        Math.max(0, Math.floor((y / 100) * terrainAtlas.height))
+      )
+      const biome = terrainAtlas.biomes[biomeBytes[iy * terrainAtlas.width + ix]]
+      if (biome === 'badlands' || biome === 'marsh') danger += 0.1
+      weighted += Math.min(1, danger) * stepLength
+      total += stepLength
+    }
+  }
+  const result = total > 0 ? Math.min(1, weighted / total) : base
+  routeDangerCache.set(route.id, result)
+  return result
+}
+
+export function routeDangerLabel(danger: number): RouteDangerLabel {
+  if (danger >= 0.4) return 'high'
+  if (danger >= 0.27) return 'moderate'
+  return 'low'
+}
+
 interface RouteEdge {
   next: string
   route: TerrainRoute
   reverse: boolean
+}
+
+function routeEdgeWeight(route: TerrainRoute, options: RouteOptions): number {
+  const base = routeTravelCost(route)
+  const weight = options.dangerWeight ?? 0
+  if (weight <= 0) return base
+  return base * (1 + weight * routeDanger(route))
 }
 
 function buildRouteAdjacency(routes: readonly TerrainRoute[]): Map<string, RouteEdge[]> {
@@ -171,7 +310,8 @@ function buildRouteAdjacency(routes: readonly TerrainRoute[]): Map<string, Route
 
 function shortestRouteTree(
   routes: readonly TerrainRoute[],
-  fromId: string
+  fromId: string,
+  options: RouteOptions = {}
 ): {
   distances: Map<string, number>
   previous: Map<string, { at: string; route: TerrainRoute; reverse: boolean }>
@@ -192,7 +332,7 @@ function shortestRouteTree(
     visited.add(current)
     for (const edge of adjacency.get(current) ?? []) {
       if (visited.has(edge.next)) continue
-      const nextDistance = best + edge.route.length
+      const nextDistance = best + routeEdgeWeight(edge.route, options)
       if (nextDistance >= (distances.get(edge.next) ?? Number.POSITIVE_INFINITY)) continue
       distances.set(edge.next, nextDistance)
       previous.set(edge.next, { at: current, route: edge.route, reverse: edge.reverse })
@@ -271,6 +411,40 @@ export const TERRAIN_SCENARIOS: readonly TerrainScenario[] = [
     label: 'Fully charted',
     knownPlaceIds: terrainAtlas.places.map((place) => place.id),
     clearAll: true,
+  },
+]
+
+export interface TravelPlaytestScenario {
+  id: 'first-expedition' | 'dangerous-crossing' | 'rival-territory'
+  label: string
+  from: string
+  to: string
+  waypoint?: string
+  objective: string
+}
+
+export const TRAVEL_PLAYTEST_SCENARIOS: readonly TravelPlaytestScenario[] = [
+  {
+    id: 'first-expedition',
+    label: 'First expedition',
+    from: 'home',
+    to: 'divide-major-town-01',
+    waypoint: 'divide-cache-01',
+    objective: 'Leave Vault 42, reach Chalkwater, recover Survey Cache 08 nearby, and return.',
+  },
+  {
+    id: 'dangerous-crossing',
+    label: 'Dangerous crossing',
+    from: 'home',
+    to: 'clinic',
+    objective: 'Choose the short hazardous crossing or the longer highway and regional detour.',
+  },
+  {
+    id: 'rival-territory',
+    label: 'Rival territory',
+    from: 'home',
+    to: 'vault-12',
+    objective: 'Scout Vault 12 approach and preview raid travel from Vault 42.',
   },
 ]
 
@@ -368,10 +542,24 @@ export function pointAlongPolyline(
 export function roadRouteBetween(
   routes: readonly TerrainRoute[],
   fromId: string,
-  toId: string
-): { points: [number, number][]; length: number } | null {
-  if (fromId === toId) return { points: [], length: 0 }
-  const { previous } = shortestRouteTree(routes, fromId)
+  toId: string,
+  options: RouteOptions = {}
+): RoutePlan | null {
+  if (fromId === toId) {
+    return {
+      points: [],
+      length: 0,
+      travelCost: 0,
+      etaHours: 0,
+      danger: 0,
+      dangerLabel: 'low',
+      segments: [],
+      roadClassLengths: {},
+      bridgeCount: 0,
+      tunnelCount: 0,
+    }
+  }
+  const { previous } = shortestRouteTree(routes, fromId, options)
   const steps: { route: TerrainRoute; reverse: boolean }[] = []
   let cursor = toId
   while (cursor !== fromId) {
@@ -383,49 +571,106 @@ export function roadRouteBetween(
   steps.reverse()
   const points: [number, number][] = []
   let length = 0
+  let travelCost = 0
+  let dangerWeighted = 0
+  let bridgeCount = 0
+  let tunnelCount = 0
+  const roadClassLengths: Partial<Record<RoadClass, number>> = {}
+  const segments: RoutePlanSegment[] = []
   for (const step of steps) {
-    const segment = step.reverse ? [...step.route.points].reverse() : step.route.points
+    const route = step.route
+    const roadClass = roadClassOf(route)
+    const segment = step.reverse ? [...route.points].reverse() : route.points
     for (const point of points.length === 0 ? segment : segment.slice(1)) {
       points.push([point[0], point[1]])
     }
-    length += step.route.length
+    const cost = routeTravelCost(route)
+    length += route.length
+    travelCost += cost
+    dangerWeighted += routeDanger(route) * route.length
+    bridgeCount += route.bridges.length
+    tunnelCount += route.tunnels.length
+    roadClassLengths[roadClass] = (roadClassLengths[roadClass] ?? 0) + route.length
+    segments.push({
+      routeId: route.id,
+      from: route.from,
+      to: route.to,
+      kind: route.kind ?? 'road',
+      roadClass,
+      length: route.length,
+      travelCost: cost,
+      bridges: route.bridges.length,
+      tunnels: route.tunnels.length,
+    })
   }
-  return { points, length }
+  const danger = length > 0 ? dangerWeighted / length : 0
+  return {
+    points,
+    length,
+    travelCost,
+    etaHours: travelCost / TRAVEL_UNITS_PER_HOUR,
+    danger,
+    dangerLabel: routeDangerLabel(danger),
+    segments,
+    roadClassLengths,
+    bridgeCount,
+    tunnelCount,
+  }
 }
 
-/** Reveal corridors between known places without leaking roads into unknown place pins. */
+/**
+ * Reveal corridors between known places. An edge is revealed only when both
+ * sides of it (with unknown place nodes blocked) contain a known place, so
+ * junction-only branches can never leak fog toward undiscovered destinations.
+ */
 export function revealedRoutes(
   routes: readonly TerrainRoute[],
   knownPlaceIds: readonly string[]
 ): TerrainRoute[] {
   const known = new Set(knownPlaceIds)
   const placeIds = new Set(terrainAtlas.places.map((place) => place.id))
+  const allowed = (node: string) => !placeIds.has(node) || known.has(node)
   const adjacency = new Map<string, { next: string; index: number }[]>()
   const connect = (node: string, next: string, index: number) => {
     const list = adjacency.get(node)
     if (list) list.push({ next, index })
     else adjacency.set(node, [{ next, index }])
   }
+  const eligible: { route: TerrainRoute; index: number }[] = []
   routes.forEach((route, index) => {
+    if (!allowed(route.from) || !allowed(route.to)) return
+    eligible.push({ route, index })
     connect(route.from, route.to, index)
     connect(route.to, route.from, index)
   })
-  const revealed = new Set<number>()
-  for (const start of known) {
-    if (!adjacency.has(start)) continue
+  const knownSide = (start: string, blockedIndex: number): Set<string> => {
     const stack = [start]
     const seen = new Set([start])
+    const found = new Set<string>()
     while (stack.length > 0) {
       const node = stack.pop()!
+      if (known.has(node)) found.add(node)
       for (const edge of adjacency.get(node) ?? []) {
-        if (placeIds.has(edge.next) && !known.has(edge.next)) continue
-        revealed.add(edge.index)
-        if (!seen.has(edge.next)) {
-          seen.add(edge.next)
-          stack.push(edge.next)
-        }
+        if (edge.index === blockedIndex || seen.has(edge.next)) continue
+        seen.add(edge.next)
+        stack.push(edge.next)
       }
     }
+    return found
+  }
+  const revealed = new Set<number>()
+  for (const edge of eligible) {
+    const left = knownSide(edge.route.from, edge.index)
+    if (left.size === 0) continue
+    const right = knownSide(edge.route.to, edge.index)
+    if (right.size === 0) continue
+    let bridgesDistinctPlaces = false
+    for (const leftPlace of left) {
+      for (const rightPlace of right) {
+        if (leftPlace !== rightPlace) bridgesDistinctPlaces = true
+      }
+    }
+    if (bridgesDistinctPlaces) revealed.add(edge.index)
   }
   return routes.filter((_route, index) => revealed.has(index))
 }

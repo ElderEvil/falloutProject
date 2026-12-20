@@ -120,7 +120,7 @@ function face(
   ctx.translate(lips ? 392 : 366, lips ? 294 : 296)
   if (lips) ctx.scale(0.87, 0.86)
   shape('M-7 -6Q9 -13 28 -6Q45 6 34 31Q25 48 -5 44Z', skin)
-  shape('M0 1Q11 -4 20 6L34 19Q39 25 31 30Q21 37 6 38', null, ink, 9)
+  shape('M2 -29C6 -8 17 8 42 23Q26 40 13 36', null, ink, 9)
   ctx.restore()
 
   ctx.save()

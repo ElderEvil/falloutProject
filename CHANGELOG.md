@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.149.0 (2026-12-20)
+
+### Features
+
+* **map:** roads leave the map edge and keep to valleys (road recipe v6) ([#1972](https://github.com/ElderEvil/falloutProject/issues/1972)) c929f6a
+* **map:** vary painted wasteland tones with seeded rust and ochre patches ([#1971](https://github.com/ElderEvil/falloutProject/issues/1971)) a17471d
+* **map:** vaults are marked with a gear ([#1973](https://github.com/ElderEvil/falloutProject/issues/1973)) adeaab9
+
+### Bug Fixes
+
+* **map:** bridges stand out: wider deck, pale parapets ([#1970](https://github.com/ElderEvil/falloutProject/issues/1970)) bcb31db
+* **map:** no route preview, and no error toast, for a place the vault doesn't know ([#1969](https://github.com/ElderEvil/falloutProject/issues/1969)) 30fb0e7
+
 ## 3.148.0 (2026-12-20)
 
 ### Features

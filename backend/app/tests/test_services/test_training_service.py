@@ -180,6 +180,26 @@ async def test_training_round_outcome(
     assert (dweller.strength, dweller.status) == (expected_strength, DwellerStatusEnum.IDLE)
 
 
+@pytest.mark.asyncio
+async def test_start_training_same_room_is_idempotent(async_session, vault, dweller, training_service):
+    room = await _room(async_session, vault.id)
+    await _idle_dweller(async_session, dweller)
+    first = await training_service.start_training(async_session, dweller.id, room.id)
+    again = await training_service.start_training(async_session, dweller.id, room.id)
+    assert again.id == first.id
+    assert len(await training_crud.training.get_active_by_room(async_session, room.id)) == 1
+
+
+@pytest.mark.asyncio
+async def test_start_training_another_room_still_conflicts(async_session, vault, dweller, training_service):
+    room = await _room(async_session, vault.id)
+    other = await _room(async_session, vault.id, name="Other Weight Room")
+    await _idle_dweller(async_session, dweller)
+    await training_service.start_training(async_session, dweller.id, room.id)
+    with pytest.raises(ResourceConflictException):
+        await training_service.start_training(async_session, dweller.id, other.id)
+
+
 # Single-transaction contract (AUDIT.md: one commit per state transition)
 
 

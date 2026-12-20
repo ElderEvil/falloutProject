@@ -162,8 +162,10 @@ function face(
       }
     }
   } else if (mood === 'smile') {
-    shape('M-53 0 Q0 19 51 -3 C38 54 -34 61 -53 0Z', palette.mouth.smile, ink, 9)
-    shape('M-53 0 Q0 19 51 -3', null, ink, 6)
+    ctx.lineJoin = 'round'
+    shape('M-63 1 Q7 24 66 -14 C53 55 -31 66 -63 1Z', palette.mouth.open, ink, 9)
+    shape('M-54 8 Q7 26 58 -5 Q54 7 45 14 Q0 34 -43 19Z', palette.mouth.smile)
+    shape('M57 -19 Q68 -20 73 -8', null, ink, 7)
   } else if (mood === 'focus' || mood === 'worry') {
     shape(mood === 'focus' ? 'M-36 18 L34 12' : 'M-38 31 Q0 -6 35 24', null, ink, 9)
   } else {
@@ -364,18 +366,21 @@ export function render(
 
   function arm(side: number) {
     if (pose) return workingArm(side, pose)
-    const shoulder: Point = [center - side * (slim ? 22 : 28), hip - 65]
     if (run) {
-      // Pump opposite the leg on this side. The forearm stays perpendicular to the upper arm.
-      const swing = -side * 0.77 * cos(angle) - 0.11
-      const length = (slim ? 30 : 33) * (side === 1 ? 1 : 0.82)
+      // Oppose the same-side stride. Shoulder rotation narrows the projected
+      // shoulder span when the near fist comes forward in three-quarter view.
+      const drive = -cos(angle + 0.3)
+      const span = 10 * (1 - drive)
+      const shoulder: Point = [center - 4 - 2 * drive - side * span, hip - 65]
+      const swing = side * drive - 0.46
+      const length = (slim ? 33 : 37) + 5 * drive
       const dx = length * sin(swing)
       const dy = length * cos(swing)
       const elbow: Point = [shoulder[0] + dx, shoulder[1] + dy]
       return bentArm(shoulder, elbow, [elbow[0] + dy, elbow[1] - dx], 'fist')
     }
     ctx.save()
-    ctx.translate(...shoulder)
+    ctx.translate(center - side * (slim ? 22 : 28), hip - 65)
     const swing = idle ? 0.1 + 0.02 * sin(angle) : (slim ? 0.35 : 0.3) * cos(angle - 0.48)
     ctx.rotate(side * swing - 0.07)
     if (!gloves) {

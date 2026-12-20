@@ -364,7 +364,7 @@ test('kneeling grounds one knee between the rear toe and the forward boot', asyn
   }
 })
 
-test('running keeps the near glove above the belt as the arms pump', async ({ page }) => {
+test('running swings the near fist from behind the hip to beyond the chest', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/dev/dweller-studio?motion=run&outfit=teal')
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
@@ -375,19 +375,24 @@ test('running keeps the near glove above the belt as the arms pump', async ({ pa
         const ctx = (stage as HTMLCanvasElement).getContext('2d')!
         return [0, 450].map((left) => {
           const data = ctx.getImageData(left, 0, 450, 900).data
+          let sumX = 0
           let count = 0
           let bottom = 0
           for (let i = 0; i < data.length; i += 4) {
             if (((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!) !== glove) continue
             count++
+            sumX += (i / 4) % 450
             bottom = Math.floor(i / 1800)
           }
-          return { count, bottom }
+          return { count, bottom, x: sumX / count }
         })
       },
       parseInt(palette.outfits.teal.gloves.slice(1), 16)
     )
-    for (const hand of hands) {
+    for (const [index, hand] of hands.entries()) {
+      const center = (index ? 78 : 71) * 3
+      if (frame === 0) expect(hand.x).toBeLessThan(center - 90)
+      else expect(hand.x).toBeGreaterThan(center + 100)
       expect(hand.count).toBeGreaterThan(50)
       expect(hand.bottom).toBeLessThan(540)
     }

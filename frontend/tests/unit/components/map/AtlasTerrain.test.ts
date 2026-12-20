@@ -14,6 +14,7 @@ describe('AtlasTerrain', () => {
   // the terrain image renders and is stable — not the rasterisation strategy.
   function stubCanvas() {
     const ctx = {
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
       fillStyle: '',
       imageSmoothingEnabled: false,
       imageSmoothingQuality: 'low',
@@ -25,16 +26,15 @@ describe('AtlasTerrain', () => {
       putImageData: vi.fn(),
     }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as any)
-    return vi
-      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
-      .mockReturnValue('data:image/png;base64,x')
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,x')
+    return ctx
   }
 
   function snapshot(terrain: string[]) {
     return {
       world_id: 'wasteland-atlas',
       generator_version: 1,
-      recipe_fingerprint: 'fp',
+      recipe_fingerprint: 'b0b0d325',
       snapshot_checksum: 'cs',
       width: 4,
       height: 4,
@@ -100,16 +100,33 @@ describe('AtlasTerrain', () => {
 
     it('draws the plate checked against this world instead of the procedural terrain', async () => {
       useMapStore().worldSnapshot = liveSnapshot()
-      const rasterised = stubCanvas()
+      stubCanvas()
 
       const wrapper = mount(AtlasTerrain)
       await flushPromises()
 
-      const images = wrapper.findAll('image')
-      expect(images).toHaveLength(1)
-      expect(wrapper.find('image.atlas-plate').exists()).toBe(true)
-      expect(images[0]!.attributes('href')).toContain(`plate-${LIVE_WORLD}`)
-      expect(rasterised).not.toHaveBeenCalled()
+      expect(wrapper.get('image.atlas-plate').attributes('href')).toContain(`plate-${LIVE_WORLD}`)
+      expect(wrapper.find('image.atlas-patches').exists()).toBe(true)
+      expect(wrapper.find('image.atlas-image:not(.atlas-plate)').exists()).toBe(false)
+    })
+
+    it('varies patches by recipe and masks them to wasteland cells', () => {
+      function render(recipe: string) {
+        const world = liveSnapshot()
+        world.recipe_fingerprint = recipe
+        world.terrain[0] = 'water'
+        useMapStore().worldSnapshot = world
+        const ctx = stubCanvas()
+        const wrapper = mount(AtlasTerrain)
+        expect(ctx.fillRect).toHaveBeenCalledTimes(15)
+        expect(ctx.fillRect).not.toHaveBeenCalledWith(0, 0, 1, 1)
+        expect(ctx.putImageData).toHaveBeenCalled()
+        wrapper.unmount()
+        return ctx.putImageData.mock.calls
+      }
+      const first = render('b0b0d325')
+      expect(render('b0b0d325')).toEqual(first)
+      expect(render('0f913fe3')).not.toEqual(first)
     })
 
     it('leaves the rivers to the plate, which paints its own', async () => {
@@ -148,7 +165,7 @@ describe('AtlasTerrain', () => {
       await flushPromises()
       await broken.find('.atlas-plate').trigger('error')
       await flushPromises()
-      expect(broken.find('.atlas-plate').exists()).toBe(false)
+      expect(broken.find('.atlas-plate, .atlas-patches').exists()).toBe(false)
       expect(broken.find('image').attributes('href')).toBe('data:image/png;base64,x')
     })
   })

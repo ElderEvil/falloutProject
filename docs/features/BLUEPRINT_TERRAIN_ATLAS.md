@@ -229,7 +229,8 @@ Files:
   separate. Travel playtests establish a valid discovery state, protect and label the off-road
   Survey Cache 08 waypoint (plus its offset and return leg), offer a Fastest/Safer route toggle
   that swaps the preview geometry, road mix and crossings, and show destination threat separately
-  from road exposure. Selected marker labels outrank overlapping region labels.
+  from road exposure; launching a playtest resets an incompatible site filter so its destination
+  and waypoint stay visible. Selected marker labels outrank overlapping region labels.
 
 ### Prototype controls shown
 

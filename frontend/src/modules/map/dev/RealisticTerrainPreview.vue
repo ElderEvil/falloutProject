@@ -601,6 +601,7 @@ function selectPlace(id: string): void {
 }
 
 function launchPlaytest(playtest: TravelPlaytestScenario): void {
+  filter.value = 'all'
   activePlaytestId.value = playtest.id
   routeChoice.value = 'fastest'
   focus.value = playtest.to

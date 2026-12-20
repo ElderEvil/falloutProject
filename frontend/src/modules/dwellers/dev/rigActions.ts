@@ -51,7 +51,7 @@ export const targets: Partial<Record<keyof typeof presets, Record<'waist' | 'low
 }
 
 export function sample(sequence: Sequence, phase: number) {
-  const { cues, target, hand = 'near', prop, depth = 36, bend = 0.35, intensity = 0.5 } = sequence
+  const { cues, target, hand = 'near', prop, depth = 48, bend = 0.35, intensity = 0.5 } = sequence
   // Ease both ends of each cue. Overlapping cues control separate joints.
   const weight = (name: Action) => {
     let amount = 0
@@ -73,8 +73,14 @@ export function sample(sequence: Sequence, phase: number) {
   // Settle into position before the hand makes contact.
   const approach = Math.min(1, reach * 1.6)
   const kneel = weight('kneel')
-  const tilt = Math.max(0.19 * kneel, bend * weight('bend'), lean * approach)
-  const drop = Math.max(54 * kneel, depth * weight('crouch'), low ? 43 * approach : 0)
+  const crouch = weight('crouch')
+  const tilt = Math.max(
+    (Math.PI / 12) * crouch,
+    0.19 * kneel,
+    bend * weight('bend'),
+    lean * approach
+  )
+  const drop = Math.max(54 * kneel, depth * crouch, low ? 43 * approach : 0)
   const swing = tool ? ((low ? 0.7 : 0) + intensity * Math.sin(phase * 8 * Math.PI)) * tool : 0
   const x = Math.abs(target[0])
   const y = target[1]

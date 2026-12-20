@@ -67,3 +67,11 @@ it('selects working posture from height above the floor', () => {
 it('mirrors the solo turn and returns during the middle of the loop', () => {
   expect([0.2, 0.5, 0.8].map((phase) => sample(presets.turn, phase).facing)).toEqual([-1, 1, -1])
 })
+
+it('drops into a forward-leaning crouch and eases back to standing', () => {
+  const crouch = (phase: number) => sample(presets.crouch, phase)
+  expect(crouch(0.5).drop).toBeGreaterThan(43)
+  expect(crouch(0.5).tilt).toBeCloseTo(Math.PI / 12)
+  expect(crouch(0.125).tilt).toBeCloseTo(Math.PI / 24)
+  expect(crouch(1)).toMatchObject({ drop: 0, tilt: 0 })
+})

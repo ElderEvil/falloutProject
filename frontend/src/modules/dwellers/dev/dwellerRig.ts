@@ -283,7 +283,6 @@ export function render(
   function workingArm(side: number, work: Pose) {
     const near = side === 1
     const active = near === (work.hand === 'near')
-    const width = slim ? 18 : 22
     const x = -side * (slim ? 19 : 25) * (1 - work.pivot * 0.23)
     const y = -65
     // Move the shoulder with the jacket, keeping the interaction target in stage space.
@@ -305,6 +304,23 @@ export function render(
       ],
       slim ? 40 : 43
     )
+    const prop = active && work.prop
+    bentArm(origin, elbow, contact, prop ? 'grip' : reach > 0.25 ? 'open' : 'rest')
+    if (prop) {
+      ctx.save()
+      ctx.translate(...contact)
+      grip(prop, work.swing)
+      ctx.restore()
+    }
+  }
+
+  function bentArm(
+    origin: Point,
+    elbow: Point,
+    contact: Point,
+    hand: 'grip' | 'open' | 'rest' | 'fist'
+  ) {
+    const width = slim ? 18 : 22
     const rotation = atan2(elbow[0] - contact[0], contact[1] - elbow[1])
     const inset = slim ? 10 : 12
     const wrist: Point = [contact[0] + inset * sin(rotation), contact[1] - inset * cos(rotation)]
@@ -325,28 +341,35 @@ export function render(
     line(blue ? suit.trim : suit.mechanicTrim, 2.5)
     ctx.translate(...wrist)
     ctx.rotate(rotation)
-    const prop = active && work.prop
-    if (prop) paint('M-9 -2L-8 13H8L9 -2Z', handColor)
-    else freeHand(reach > 0.25)
+    if (hand === 'grip') paint('M-9 -2L-8 13H8L9 -2Z', handColor)
+    else if (hand === 'fist') {
+      ctx.save()
+      ctx.scale(slim ? 0.78 : 0.94, 1)
+      paint('M-10 0 Q-15 7 -10 17 Q-3 22 8 18 Q15 14 11 4 L6 -2Z', handColor)
+      paint('M5 2 Q14 0 13 10 Q11 16 6 10 L1 7 Q-1 2 5 2Z', handColor)
+      ctx.restore()
+    } else freeHand(hand === 'open')
     ctx.scale(slim ? 0.76 : 1, 1)
     paint('M-13 -8Q0 -5 13 -8L13 0Q0 4 -13 0Z', blue ? suit.blue : suit.mechanicBroad)
     ctx.restore()
-    if (prop) {
-      ctx.save()
-      ctx.translate(...contact)
-      grip(prop, work.swing)
-      ctx.restore()
-    }
   }
 
   function arm(side: number) {
     if (pose) return workingArm(side, pose)
+    const shoulder: Point = [center - side * (slim ? 22 : 28), hip - 65]
+    if (run) {
+      // Pump opposite the leg on this side. The forearm stays perpendicular to the upper arm.
+      const swing = -side * 0.77 * cos(angle) - 0.11
+      const length = (slim ? 30 : 33) * (side === 1 ? 1 : 0.82)
+      const dx = length * sin(swing)
+      const dy = length * cos(swing)
+      const elbow: Point = [shoulder[0] + dx, shoulder[1] + dy]
+      return bentArm(shoulder, elbow, [elbow[0] + dy, elbow[1] - dx], 'fist')
+    }
     ctx.save()
-    ctx.translate(center - side * (slim ? 22 : 28), hip - 65)
-    const swing = idle
-      ? 0.1 + 0.02 * sin(angle)
-      : (slim ? 0.35 : 0.3) * cos(angle - (run ? 0 : 0.48))
-    ctx.rotate(side * swing - (run ? 0.11 : 0.07))
+    ctx.translate(...shoulder)
+    const swing = idle ? 0.1 + 0.02 * sin(angle) : (slim ? 0.35 : 0.3) * cos(angle - 0.48)
+    ctx.rotate(side * swing - 0.07)
     if (!gloves) {
       ctx.save()
       ctx.beginPath()
@@ -531,41 +554,32 @@ export function render(
     )
     panel('M-21 -19 Q6 -9 21 -16 L24 -7 Q9 2 -25 -10Z', palette.jumpsuit.trim)
   } else {
-    ctx.beginPath()
-    ctx.moveTo(-40, -100)
-    ctx.lineTo(40, -100)
-    const edge: Point[] = slim
-      ? [
-          [33, -10],
-          [19, -8],
-          [18, -5],
-          [3, -4],
-          [2, -7],
-          [-5, -7],
-          [-6, 1],
-          [-9, 2],
-          [-24, 0],
-          [-26, -2],
-          [-26, -8],
-          [-34, -9],
-        ]
-      : [
-          [38, -9],
-          [22, -6],
-          [21, -3],
-          [2, -2],
-          [0, -5],
-          [-9, -5],
-          [-10, 4],
-          [-13, 5],
-          [-32, 3],
-          [-36, 0],
-          [-36, -9],
-        ]
-    for (const [x, y] of edge) ctx.lineTo(x, y)
-    ctx.closePath()
-    ctx.clip()
-    part('jacket', slim ? -31 : -38, -89, slim ? 64 : 76, 107)
+    // The pouch is baked into the jacket. Separate it from the belt so it
+    // follows the side of the hip as the torso folds over the thighs.
+    const tuck = pose ? Math.max(0, pose.tilt - 0.3) * 2 * pose.brace : 0
+    const jacket = () => part('jacket', slim ? -31 : -38, -89, slim ? 64 : 76, 107)
+    const body = slim
+      ? 'M-40 -100H40L33 -10L19 -8L18 -5L3 -4L2 -7H-5V-24H-40Z'
+      : 'M-40 -100H40L38 -9L22 -6L21 -3L2 -2L0 -5H-9V-25H-40Z'
+    const pouch = slim
+      ? 'M-34 -24H-5V-7L-6 1L-9 2L-24 0L-26 -2V-8L-34 -9Z'
+      : 'M-40 -25H-9V-5L-10 4L-13 5L-32 3L-36 0V-9Z'
+    if (tuck) {
+      // Back the exposed strip with the side of the jacket and its belt.
+      ctx.save()
+      ctx.scale(slim ? 0.74 : 1, 1)
+      paint(slim ? 'M-27 -26H-8V-7L-29 -10Q-30 -20 -27 -26Z' : 'M-30 -28H-8V-7L-30 -10Z', trousers)
+      paint('M-30 -20L-8 -18V-6L-29 -9Q-31 -10 -30 -20Z', palette.outfits.teal.gloves)
+      ctx.restore()
+      ctx.save()
+      ctx.clip(new Path2D(body))
+      jacket()
+      ctx.restore()
+      ctx.translate(3 * tuck, -4 * tuck)
+      ctx.scale(1 - 0.55 * tuck, 1 - 0.25 * tuck)
+    }
+    ctx.clip(new Path2D(tuck ? pouch : body + pouch))
+    jacket()
   }
   ctx.restore()
   if (!pose) arm(1)

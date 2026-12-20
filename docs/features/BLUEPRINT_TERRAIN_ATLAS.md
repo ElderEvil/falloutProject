@@ -60,7 +60,7 @@ Files:
 - `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven places and
   road/rail links for the prototype world.
 - `scripts/export_terrain_prototype.py` — exports the generated fixture to
-  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~599 KiB for 384×384, including base64
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~609 KiB for 384×384, including base64
   elevation/water/biome layers, rivers, routes, bridge/tunnel spans and metadata).
 - `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
   roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
@@ -71,16 +71,17 @@ Files:
 ### Current prototype output (seed `wasteland-blueprint-v1`, 384×384)
 
 - 6 regions / 11 places (all 11 on dry ground, 10 road-linked; cache placeholder exempt), 9 roads,
-  1 rail line, 46 rivers (930 points), 112,654 land cells / 34,802 water cells, elevation range
-  0.196–0.835; checksum `6839235bc92cfdace90e4ce6`.
+  1 rail line, 70 rivers (1,623 points), 138,306 land cells / 9,150 water cells (6.2% water),
+  elevation range 0.196–0.835; checksum `a46b7db6a7bfd2e7d1db1191`.
 - Biomes by region: Juniper Highlands = forest/alpine/grassland; Rust Valley = grassland/forest;
   Saltmarsh Coast = marsh; Ashen Flats = badlands/scrub/shore; The Divide = grassland/forest/marsh;
   The Stackyards = scrub/grassland/forest.
 - Pure-Python generation takes ~15 s at 384². Deterministic checksum covers elevation, water and
   biome layers. Tests (`backend/app/tests/test_services/test_blueprint_terrain.py`) cover
   determinism, seed sensitivity, blueprint relief shaping, hydrology, dry place/route endpoints,
-  missing-region failure, erosion bounds, bridge/tunnel span extraction, road switchbacks and rail
-  straightening/grade/water constraints; frontend fixture helpers have a unit suite.
+  missing-region failure, erosion bounds, bridge/tunnel span extraction and merging, inland-lake
+  capping, road switchbacks and rail straightening/grade/water constraints; frontend fixture
+  helpers have a unit suite.
 - Visual/interaction pass after Codex review: corrected terrain slope units (biome colours were
   being washed into rock), completed river mask before head detection and landed tributaries on
   trunks/lakes, raised resolution to 384² with resolution-independent noise, low-frequency ridge
@@ -111,6 +112,13 @@ Files:
   line-of-sight shortcutting with a 4% grade cap and water avoidance, keeping the line visibly
   straighter. Vegetation scatter excludes roads, rails, bridge banks and portal mouths; reset
   cameras fit the terrain bounds with margin.
+- Playability / water pass: priority-flood filled every closed basin to its spill saddle, leaving
+  23.6% of the map under inland lakes and sea. Blueprint sea level drops to 0.25, inland lakes are
+  capped at 0.6% of the grid (keeping their lowest basin core), and tiny isolated ponds below
+  0.03% are dropped while border-connected sea is untouched; water is now 6.2% of the map with a
+  coastal bay and a few smaller lakes. Bridge/tunnel spans are traced from the final simplified
+  route polyline rather than only the raw A\* cell path, so RDP corners or switchbacks that clip
+  a river/shoreline are exported and bridged; tunnel spans separated by a short dip are merged.
 
 ### Prototype controls shown
 
@@ -140,7 +148,7 @@ per-vault known-state or combat/expedition gameplay integration.
   "version": 1,
   "seed": "wasteland-blueprint-v1",
   "width": 384, "height": 384,
-  "sea_level": 0.3,
+  "sea_level": 0.25,
   "erosion": { "droplets_per_cell": 1.25, "steps": 26, "radius": 2 },
   "biomes": ["alpine", "rock", "marsh", "shore", "forest", "grassland", "scrub", "badlands"],
   "regions": [{
@@ -181,9 +189,10 @@ per-vault known-state or combat/expedition gameplay integration.
 3. **Hydraulic erosion** — seeded droplet simulation (inertia, capacity, erode/deposit speeds,
    evaporation, gravity, brush radius), height clamped. Anchor flattening re-applied lightly so
    places survive erosion.
-4. **Hydrology** — priority-flood depression fill from boundaries/sea level; water depth yields
-   lakes/sea and surface levels; D8 steepest-descent receivers; flow accumulation; traced river
-   polylines with width from log flow (threshold scaled to grid cells). River proximity feeds
+4. **Hydrology** — priority-flood depression fill from boundaries/sea level; oversized inland lakes
+   are shrunk to their deepest core and tiny ponds dropped, leaving border-connected sea intact;
+   water depth yields lake/sea surfaces; D8 steepest-descent receivers; flow accumulation; traced
+   river polylines with width from log flow (threshold scaled to grid cells). River proximity feeds
    climate moisture.
 5. **Climate & biomes** — temperature from region bias − lapse rate + latitude/noise; moisture
    from region bias + distance-to-water + river proximity + noise; slope from height gradient;

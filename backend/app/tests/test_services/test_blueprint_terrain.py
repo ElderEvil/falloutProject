@@ -169,3 +169,51 @@ def test_rail_straightening_does_not_cross_water() -> None:
     assert 30 not in straightened
     assert all(not crossing[cell] for cell in straightened)
     assert len(straightened) > 2
+
+
+def test_inland_lakes_shrink_and_tiny_ponds_drop_while_sea_stays() -> None:
+    width, height = 7, 7
+    n = width * height
+    elevation = [0.6] * n
+    filled = [0.6] * n
+    # Inland basin: 4x4 low area filled to a flat spill level, separated from
+    # the coastal sea by the dry high column at ix=1.
+    for iy in range(2, 6):
+        for ix in range(2, 6):
+            idx = iy * width + ix
+            elevation[idx] = 0.3 + (ix + iy) * 0.01
+            filled[idx] = 0.55
+    # Border-connected sea on the left edge.
+    for iy in range(1, 6):
+        idx = iy * width
+        elevation[idx] = 0.15
+        filled[idx] = 0.25
+    water = generator._limit_inland_lakes(elevation, filled, width, height, max_cells=4, min_cells=2)
+    wet = [i for i, level in enumerate(water) if level > 0.0]
+    sea = [iy * width for iy in range(1, 6)]
+    inland = [idx for idx in wet if idx not in sea]
+    assert all(water[idx] == 0.25 for idx in sea)
+    assert len(inland) <= 4
+    # Lowest basin cells (near ix=1, iy=1) survive when the lake shrinks.
+    assert (2 * width + 2) in inland
+
+
+def test_trace_route_spans_finds_crossings_on_simplified_segments() -> None:
+    width, height = 5, 1
+    mask = bytearray([0, 0, 1, 1, 0])
+    spans = generator._trace_route_spans([(10.0, 50.0), (90.0, 50.0)], mask, width, height)
+    assert len(spans) == 1
+    assert spans[0][0][0] <= 50.0
+    assert spans[0][-1][0] >= 70.0
+
+
+def test_merge_close_spans_joins_nearby_tunnel_sections() -> None:
+    spans = (
+        ((1.0, 1.0), (2.0, 1.0)),
+        ((3.0, 1.0), (4.0, 1.0)),
+        ((9.0, 1.0), (10.0, 1.0)),
+    )
+    merged = generator._merge_close_spans(spans, max_gap=1.5)
+    assert len(merged) == 2
+    assert merged[0] == ((1.0, 1.0), (2.0, 1.0), (3.0, 1.0), (4.0, 1.0))
+    assert merged[1] == ((9.0, 1.0), (10.0, 1.0))

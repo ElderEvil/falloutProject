@@ -956,7 +956,7 @@ float terrainFbm(vec2 p) {
     if (route.bridges) markSpans(route.bridges, bridgeFlags)
     if (route.tunnels) markSpans(route.tunnels, tunnelFlags)
     for (let index = 0; index < dense.length; index++) {
-      if (bridgeFlags[index]) tunnelFlags[index] = false
+      if (tunnelFlags[index]) bridgeFlags[index] = false
     }
     interface SpanRange {
       kind: 'bridge' | 'tunnel'

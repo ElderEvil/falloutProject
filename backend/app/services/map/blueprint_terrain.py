@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import heapq
+import itertools
 import json
 import math
 import random
@@ -29,6 +30,8 @@ Point = tuple[float, float]
 PROTOTYPE_BLUEPRINT = Path(__file__).resolve().parents[2] / "data" / "atlas" / "prototype.json"
 
 WATER_EPS = 0.008
+INLAND_LAKE_AREA_FRACTION = 0.006
+MIN_INLAND_LAKE_AREA_FRACTION = 0.0003
 RIVER_THRESHOLD_FRACTION = 0.0024
 MIN_RIVER_POINTS = 6
 TUNNEL_LEVEL = 0.70
@@ -609,6 +612,64 @@ def _fill_depressions(
     return filled, parent
 
 
+def _limit_inland_lakes(
+    elevation: list[float],
+    filled: list[float],
+    width: int,
+    height: int,
+    max_cells: int,
+    min_cells: int,
+) -> list[float]:
+    """Keep border-connected sea intact; shrink oversized endorheic lakes.
+
+    Priority-flood fills every closed basin to its spill saddle, which makes huge
+    interior lakes that leave too little traversable ground. Large inland basins
+    keep only their lowest, deepest portion as a smaller lake; border-connected
+    sea is never shrunk.
+    """
+    n = width * height
+    water_level = [filled[i] if filled[i] - elevation[i] > WATER_EPS else 0.0 for i in range(n)]
+    wet = bytearray(1 if level > 0.0 else 0 for level in water_level)
+    seen = bytearray(n)
+    for start in range(n):
+        if not wet[start] or seen[start]:
+            continue
+        stack = [start]
+        seen[start] = 1
+        cells: list[int] = []
+        touches_edge = False
+        while stack:
+            cell = stack.pop()
+            cells.append(cell)
+            cx = cell % width
+            cy = cell // width
+            if cx == 0 or cx == width - 1 or cy == 0 or cy == height - 1:
+                touches_edge = True
+            for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                if nx < 0 or nx >= width or ny < 0 or ny >= height:
+                    continue
+                neighbor = ny * width + nx
+                if wet[neighbor] and not seen[neighbor]:
+                    seen[neighbor] = 1
+                    stack.append(neighbor)
+        if touches_edge:
+            continue
+        if len(cells) < min_cells:
+            for cell in cells:
+                water_level[cell] = 0.0
+            continue
+        if len(cells) <= max_cells:
+            continue
+        ordered = sorted(elevation[cell] for cell in cells)
+        surface = ordered[max(0, min(max_cells - 1, len(ordered) - 1))]
+        for cell in cells:
+            if surface - elevation[cell] > WATER_EPS:
+                water_level[cell] = surface
+            else:
+                water_level[cell] = 0.0
+    return water_level
+
+
 def _hydrology(
     elevation: list[float], blueprint: TerrainBlueprint
 ) -> tuple[list[float], list[RiverLine], list[int], list[float], bytearray]:
@@ -617,9 +678,11 @@ def _hydrology(
     n = width * height
     sea = blueprint.sea_level
     filled, _parent = _fill_depressions(elevation, width, height, sea)
-    water_level = [filled[i] if filled[i] - elevation[i] > WATER_EPS else 0.0 for i in range(n)]
+    max_inland_cells = max(48, int(n * INLAND_LAKE_AREA_FRACTION))
+    min_inland_cells = max(8, int(n * MIN_INLAND_LAKE_AREA_FRACTION))
+    water_level = _limit_inland_lakes(elevation, filled, width, height, max_inland_cells, min_inland_cells)
     water_mask = [level > 0.0 for level in water_level]
-    levels = [filled[i] if water_mask[i] else elevation[i] for i in range(n)]
+    levels = [water_level[i] if water_mask[i] else elevation[i] for i in range(n)]
 
     receiver = [-1] * n
     neighbors = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1))
@@ -803,10 +866,11 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         else:
             biome[i] = 7  # badlands
 
-    tunnel_mask = bytearray(n)
+    tunnel_mask = bytearray(1 if elevation[index] >= TUNNEL_LEVEL else 0 for index in range(n))
     for index in range(n):
-        if not crossing_mask[index] and elevation[index] >= TUNNEL_LEVEL:
-            tunnel_mask[index] = 1
+        if tunnel_mask[index]:
+            # High mountain cells are tunneled rather than bridged even if a river head passes there.
+            crossing_mask[index] = 0
 
     # Snap places onto dry gentle cells and report their final terrain.
     places: list[GeneratedPlace] = []
@@ -998,8 +1062,8 @@ def _build_route(
         return RouteLine(route_id, kind, start_id, end_id, points, _path_length(points))
     if rail:
         cells = _straighten_rail(cells, elevation, water_mask, tunnel_mask, width, height)
-    bridges = _bridge_spans(cells, width, height, water_mask)
-    tunnels = _span_runs(cells, tunnel_mask, width, height)
+    cell_bridges = _bridge_spans(cells, width, height, water_mask)
+    cell_tunnels = _span_runs(cells, tunnel_mask, width, height)
     raw_points = [
         (
             ((cell % width) + 0.5) / width * 100.0,
@@ -1014,15 +1078,18 @@ def _build_route(
         simplified[0] = (start_place.x, start_place.y)
         simplified[-1] = (end_place.x, end_place.y)
     if not rail:
-        special_spans = [point for span in (*bridges, *tunnels) for point in span]
+        special_spans = [point for span in (*cell_bridges, *cell_tunnels) for point in span]
         simplified = _add_road_switchbacks(simplified, elevation, water_mask, width, height, special_spans)
+    final_points = tuple(simplified)
+    bridges = _trace_route_spans(simplified, water_mask, width, height)
+    tunnels = _merge_close_spans(_trace_route_spans(simplified, tunnel_mask, width, height), max_gap=1.5)
     return RouteLine(
         route_id,
         kind,
         start_id,
         end_id,
-        tuple(simplified),
-        _path_length(simplified),
+        final_points,
+        _path_length(final_points),
         bridges,
         tunnels,
     )
@@ -1134,6 +1201,64 @@ def _span_runs(
             )
         index = last + 1
     return tuple(spans)
+
+
+def _trace_route_spans(
+    points: list[Point],
+    mask: bytearray | list[bool],
+    width: int,
+    height: int,
+) -> tuple[tuple[Point, ...], ...]:
+    """Crossing spans along the simplified route geometry, including land abutments.
+
+    Spans are traced from the final polyline (not just the routed cell list) so RDP
+    corners that clip a river or shoreline are still exported as bridges/tunnels.
+    """
+    if len(points) < 2:
+        return ()
+    spacing = min(100.0 / width, 100.0 / height) * 0.5
+    samples: list[Point] = [points[0]]
+    for a, b in itertools.pairwise(points):
+        distance = math.hypot(b[0] - a[0], b[1] - a[1])
+        steps = max(1, math.ceil(distance / max(spacing, 1e-6)))
+        for step in range(1, steps + 1):
+            t = step / steps
+            samples.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    flags = []
+    for x, y in samples:
+        ix = min(width - 1, max(0, int(x / 100.0 * width)))
+        iy = min(height - 1, max(0, int(y / 100.0 * height)))
+        flags.append(bool(mask[iy * width + ix]))
+    spans: list[tuple[Point, ...]] = []
+    index = 0
+    while index < len(samples):
+        if not flags[index]:
+            index += 1
+            continue
+        last = index
+        while last + 1 < len(samples) and flags[last + 1]:
+            last += 1
+        start = max(0, index - 1)
+        end = min(len(samples) - 1, last + 1)
+        if end > start:
+            spans.append(tuple(samples[start : end + 1]))
+        index = last + 1
+    return tuple(spans)
+
+
+def _merge_close_spans(
+    spans: tuple[tuple[Point, ...], ...],
+    max_gap: float,
+) -> tuple[tuple[Point, ...], ...]:
+    merged: list[tuple[Point, ...]] = []
+    for span in spans:
+        if not span:
+            continue
+        if merged and math.dist(merged[-1][-1], span[0]) <= max_gap:
+            merged[-1] += span
+        else:
+            merged.append(span)
+    return tuple(merged)
 
 
 def _bridge_spans(

@@ -4,7 +4,7 @@
   "title": "The Wasteland \u2014 blueprint atlas",
   "width": 384,
   "height": 384,
-  "sea_level": 0.3,
+  "sea_level": 0.25,
   "erosion": {
     "droplets_per_cell": 0.85,
     "steps": 26,

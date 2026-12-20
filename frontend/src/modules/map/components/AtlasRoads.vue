@@ -55,6 +55,8 @@ const PASSES: Record<
   },
 }
 
+// The deck stands out past the road on both sides, so its pale parapets read beside the core.
+const BRIDGE_SHOULDER = 0.22
 // A bridge deck is the casing tone laid opaque over the river, so the core runs across it.
 const BRIDGE_DECK: Record<RoadLayer['kind'], string> = {
   highway: 'fill-terrain-road-casing',
@@ -134,7 +136,7 @@ const visibleLayers = computed(() =>
 
 /** Both parapets of a bridge along its deck, splaying out at each end like a map's bridge mark. */
 function bridgeRails(span: number, width: number): string {
-  const [end, side, flare] = [span / 2 + 0.5, width / 2 + 0.1, 0.45]
+  const [end, side, flare] = [span / 2 + 0.5, width / 2 + BRIDGE_SHOULDER, 0.25]
   return [1, -1]
     .map(
       (s) =>
@@ -388,16 +390,16 @@ const exploredClip = computed(() => {
               >
                 <rect
                   :x="-(bridge.span / 2 + 0.5)"
-                  :y="-PASSES[layer.kind].casing.width / 2"
+                  :y="-(PASSES[layer.kind].casing.width / 2 + BRIDGE_SHOULDER)"
                   :width="bridge.span + 1"
-                  :height="PASSES[layer.kind].casing.width"
+                  :height="PASSES[layer.kind].casing.width + 2 * BRIDGE_SHOULDER"
                   :class="BRIDGE_DECK[layer.kind]"
                   stroke="none"
                 />
                 <path
                   :d="bridgeRails(bridge.span, PASSES[layer.kind].casing.width)"
-                  stroke-width="0.14"
-                  class="stroke-terrain-ink"
+                  stroke-width="0.16"
+                  class="stroke-terrain-road-paint"
                 />
               </g>
             </template>

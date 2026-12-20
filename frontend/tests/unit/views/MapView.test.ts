@@ -337,6 +337,18 @@ describe('MapView', () => {
       expect(map(wrapper).props('previewRoute')).toBeNull()
     })
 
+    it('asks no route preview for a place the vault has not unlocked', async () => {
+      const hint = { ...mockLocation, is_unlocked: false }
+      seed([hint])
+      const preview = vi.spyOn(useExplorationStore(), 'previewRoute')
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: hint })
+      await flushPromises()
+
+      expect(preview).not.toHaveBeenCalled()
+    })
+
     it('drops a preview that answers after the dialog has closed', async () => {
       seed()
       let answer!: (preview: { points: number[][]; hours: number; on_road: boolean }) => void

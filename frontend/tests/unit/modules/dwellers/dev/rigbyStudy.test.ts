@@ -959,8 +959,9 @@ it.each(['piper', 'maximus'] as const)(
   }
 )
 
-it('binds the two sides of each assembled outfit to distinct source mesh regions', () => {
-  for (const id of ASSEMBLED_IDS) {
+it.each(ASSEMBLED_IDS)(
+  'binds the two sides of the assembled outfit to distinct source mesh regions for %s',
+  (id) => {
     const skeleton = createStudySkeleton(id)
     const pose = new Pose(skeleton)
     pose.reset(skeleton)
@@ -974,7 +975,7 @@ it('binds the two sides of each assembled outfit to distinct source mesh regions
       expect(paths[0]).not.toBe(paths[1])
     }
   }
-})
+)
 
 it('reconstructs the Woman idle joints sampled from the prefab at t=0', () => {
   const rig = createStudySkeleton('piper')

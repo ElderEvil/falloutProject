@@ -34,10 +34,13 @@ import {
 import { firearms, isStudyWeapon } from '../models/studyWeapons'
 import {
   coats,
+  petClipKey,
   petRig,
   petAttacks,
   petIdles,
   petMotion,
+  PET_SPECIES,
+  speciesLabels,
   type PetSpecies,
   type PetLook,
 } from '../models/petRig'
@@ -53,11 +56,21 @@ const iconAttrs: Record<string, string> = { 'data-icon': 'inline-start' }
 const params = new URLSearchParams(location.search)
 const requested = params.get('dweller') ?? ''
 const requestedPet = params.get('pet') ?? requested
-const species = ref<PetSpecies>(requestedPet === 'dog' ? 'dog' : 'cat')
-const petsMode = ref(requestedPet === 'cat' || requestedPet === 'dog')
+const speciesAliases: Record<string, PetSpecies> = {
+  parrot: 'macaw',
+  drone: 'drone',
+  floatingdrone: 'drone',
+  deathclaw: 'mini-deathclaw',
+}
+const requestedSpecies =
+  PET_SPECIES.find((name) => name === requestedPet) ?? speciesAliases[requestedPet]
+const species = ref<PetSpecies>(requestedSpecies ?? 'cat')
+const petsMode = ref(Boolean(requestedSpecies))
 const coat = ref(0)
 const idle = ref('Stand')
 const attack = ref('Fight_Attack')
+const idleOptions = computed(() => petIdles(species.value))
+const attackOptions = computed(() => petAttacks(species.value))
 const pet = computed<PetLook | undefined>(() =>
   petsMode.value ? { species: species.value, coat: coat.value } : undefined
 )
@@ -91,17 +104,18 @@ const clip = ref<StudyClip>(
     ? 'walk'
     : 'idle'
 )
-const petClip = computed(() =>
-  !pet.value
-    ? undefined
-    : clip.value === 'attack'
+const petClip = computed(() => {
+  if (!pet.value) return undefined
+  const key =
+    clip.value === 'attack'
       ? attack.value
       : clip.value === 'walk'
         ? 'Walk'
         : clip.value === 'run'
           ? 'Run'
           : idle.value
-)
+  return petClipKey(pet.value.species, key)
+})
 const motion = computed(() =>
   pet.value && petClip.value ? petMotion(pet.value, petClip.value) : undefined
 )
@@ -112,6 +126,11 @@ watch(petsMode, (active) => {
 watch([idle, attack], resetPlayback)
 watch([species, coat], () => {
   status.value = ''
+})
+watch(species, () => {
+  coat.value = 0
+  if (!idleOptions.value.includes(idle.value)) idle.value = 'Stand'
+  if (!attackOptions.value.includes(attack.value)) attack.value = 'Fight_Attack'
 })
 const travel = ref(character.value === 'butch-modular')
 function originalLook(): StudyLook {
@@ -450,15 +469,17 @@ function reloadRig() {
           <ToggleGroup
             type="single"
             variant="outline"
+            class="flex-wrap"
             :model-value="species"
             @update:model-value="
               (v) => {
-                if (v === 'cat' || v === 'dog') species = v
+                if (v && PET_SPECIES.includes(v as PetSpecies)) species = v as PetSpecies
               }
             "
           >
-            <ToggleGroupItem value="cat">Cat</ToggleGroupItem>
-            <ToggleGroupItem value="dog">Dog</ToggleGroupItem>
+            <ToggleGroupItem v-for="name in PET_SPECIES" :key="name" :value="name">{{
+              speciesLabels[name]
+            }}</ToggleGroupItem>
           </ToggleGroup>
           <label for="coat">Coat</label>
           <Select :model-value="String(coat)" @update:model-value="(v) => (coat = Number(v))">
@@ -489,7 +510,7 @@ function reloadRig() {
               /></SelectTrigger>
               <SelectContent
                 ><SelectItem
-                  v-for="name in clip === 'idle' ? petIdles : petAttacks"
+                  v-for="name in clip === 'idle' ? idleOptions : attackOptions"
                   :key="name"
                   :value="name"
                   >{{ name.replaceAll('_', ' ').replace('Idle', 'Idle ') }}</SelectItem

@@ -374,7 +374,7 @@ test('stride comparison preserves phase and keeps running boots above the floor'
   expect(await bottom()).toBe(corrected)
 })
 
-test('cats and dogs switch coats and motion variants without losing the dweller', async ({
+test('pets switch breeds, species, and motion variants without losing the dweller', async ({
   page,
 }) => {
   const errors: string[] = []
@@ -393,7 +393,7 @@ test('cats and dogs switch coats and motion variants without losing the dweller'
       .getByLabel('Animated dwellers rendered by Rigby2D')
       .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
   await expect(page.getByText(/ANI_Cat_Stand/)).toBeVisible()
-  await select('Coat', 'Tabby')
+  await select('Coat', 'Maine Coon')
   await select('Animation variant', 'Idle 05')
   await expect(page.getByText(/ANI_Cat_Idle05/)).toBeVisible()
   await click('Walk')
@@ -402,9 +402,12 @@ test('cats and dogs switch coats and motion variants without losing the dweller'
   await expect.poll(frame).not.toBe(start)
   await click('Dog')
   await expect(stage).toHaveAttribute('data-phase', '0.500')
+  await expect(page.getByText(/Dog_Walk ·/)).toBeVisible()
+  await select('Coat', 'Australian Shepherd')
   await expect(page.getByText(/Dog_Walk_FloppyEars/)).toBeVisible()
-  await select('Coat', 'Blue and tan')
   await click('Run')
+  await expect(page.getByText(/Dog_Run_FloppyEars/)).toBeVisible()
+  await select('Coat', 'Husky')
   await expect(page.getByText(/Dog_Run ·/)).toBeVisible()
   await click('Attack')
   await select('Animation variant', 'Fight Attack 03')
@@ -420,5 +423,36 @@ test('cats and dogs switch coats and motion variants without losing the dweller'
   await click('Work')
   await click('Pets')
   await expect(page.getByText(/Dog_Idle_05/)).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('macaw, mini deathclaw, rollerbrain, and drone render their own rigs', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-motion-lab?pet=macaw')
+  const stage = page.getByTestId('rigby-stage')
+  await expect(stage).toHaveAttribute('data-ready', 'true')
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const select = async (name: string, option: string) => {
+    await page.getByRole('combobox', { name, exact: true }).click()
+    await page.getByRole('option', { name: option, exact: true }).click()
+  }
+  await expect(page.getByText(/Macaw_Stand_Ground/)).toBeVisible()
+  await select('Coat', 'Scarlet')
+  await click('Walk')
+  await expect(page.getByText(/Macaw_Walk_Ground/)).toBeVisible()
+  await click('Run')
+  await expect(page.getByText(/Macaw_Run_Fly/)).toBeVisible()
+  await click('Mini Deathclaw')
+  await expect(page.getByText(/ANI_MiniDeathclaw_Run/)).toBeVisible()
+  await click('Idle')
+  await expect(page.getByText(/ANI_MiniDeathclaw_Stand/)).toBeVisible()
+  await click('Rollerbrain')
+  await expect(page.getByText(/ANI_Rollerbrain_Stand/)).toBeVisible()
+  await click('Alien Drone')
+  await expect(page.getByText(/Drone_Stand_Ground/)).toBeVisible()
+  await click('Run')
+  await expect(page.getByText(/Drone_Walk_Fly/)).toBeVisible()
   expect(errors).toEqual([])
 })

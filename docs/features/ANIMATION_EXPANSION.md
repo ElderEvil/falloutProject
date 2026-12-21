@@ -4,16 +4,19 @@ This is the follow-up catalog after wiring the existing Rigby2D animation pipeli
 production game views. It inventories the locally supplied Fallout Shelter 2.8.0 extraction so the
 next animation batches can be chosen without re-discovering the APK.
 
-Current branch wiring covers the 52 assembled humanoids plus Snip Snip, cats and dogs, and seven
-production surfaces: Living Vault rooms and transfers, incidents, Arena ring, arena preview,
-wasteland exploration, trivia encounters, and room dweller slots. `CombatPet` drives companions in
-all of those views.
+Current branch wiring covers the 52 assembled humanoids plus Snip Snip, all six pet species
+(47 breeds/coats), and seven production surfaces: Living Vault rooms and transfers, incidents,
+Arena ring, arena preview, wasteland exploration, trivia encounters, and room dweller slots.
+`CombatPet` drives companions in all of those views.
 
 ## Current coverage
 
 - **Actors wired:** 52 assembled humanoids from 49 `UniqueDwellerData` presets plus two explicit
-  recipes, Snip Snip, cats (22 bones / 19 clips / 7 coats), dogs (20 bones / 38 clips including 19
-  floppy-ear variants / 7 coats).
+  recipes, Snip Snip, and every APK pet species: cats (22 bones / 19 clips / 19 breeds), dogs
+  (20 bones / 38 clips including 19 floppy-ear variants / 22 breeds), macaws (16 bones / 22 clips /
+  3 breeds), mini deathclaws (21 bones / 9 clips / 1 breed), rollerbrains (7 bones / 12 clips /
+  1 breed) and alien drones (9 bones / 8 clips / 1 breed). `vaultPet()` maps all 47 `PetPiece`
+  breeds plus every backend catalog/named companion alias.
 - **Surfaces wired:** `RoomDwellers.vue` production slots, `useDwellerTravel.ts` transfer canvases,
   `VaultActor.vue`, `CombatPet.vue`, `ArenaRing.vue`, `ArenaPreview.vue`, `IncidentScene.vue`,
   `WastelandScene.vue`, `TriviaEncounterScene.vue`, `RoomDwellerSlot.vue`.
@@ -26,41 +29,37 @@ all of those views.
   named rig clip through its `clip` prop). The full extracted library contains **471 clips** across
   17 legacy controller mappings and 13 families.
 
-## Follow-up option 1 — every pet species
+## Follow-up option 1 — every pet species (complete)
 
-The APK contains six pet species. Cats and dogs are wired; the other four reuse the same sampling
-approach but need species entries in `scripts/extract_pet_motion.py` and `dev/models/petRig.ts`.
+The APK contains six pet species and 47 real `PetPiece` pieces (plus 4 placeholders). All six
+rigs, every breed/coat texture and every playable clip are extracted and wired through the shared
+rig pipeline, production `VaultActor`/`CombatPet`, and the motion lab picker.
 
-| Species | Bones | Playable clips (excl. carrier spawn) | Coats / art | Notes |
-| --- | ---: | ---: | --- | --- |
-| Cat (wired) | 22 | 19 | 7 coats from `atlas_Cat_01` | 3 attacks, fight stand, 11 idle variants, stand/sad, walk/run |
-| Dog (wired) | 20 | 38 | 7 coats from `atlas_Dog_01` | 19 upright + 19 floppy-ear clips; 5 coats use floppy tracks |
-| Macaw | 16 | 22 | `atlas_Macaw_01`, `Pet_Macaws_*` | Ground/fly walk, run-fly, fly transitions, 11 idles, 3 attacks |
-| Mini Deathclaw | 21 | 9 | `Pet_MiniDeathclaw_*` | Stand/sad/walk/run, 3 idles, fight stand and attack |
-| Rollerbrain | 7 | 12 | `Pet_Rollerbrain_*` | Stand/sad/walk/run, 4 idles, 3 attacks and fight stand |
-| Floating Drone / Alien Drone | 9 | 8 | `atlas_FloatingDrone_01`, `Pet_FloatingDrone_*` | Ground/fly walk, fly transitions, idle/stand/sad/attack |
+| Species | Bones | Playable clips (excl. carrier spawn) | Breeds / art | Notes |
+| --- | ---: | ---: | ---: | --- |
+| Cat | 22 | 19 | 19 | 3 attacks, fight stand, 11 idles, stand/sad, walk/run |
+| Dog | 20 | 38 | 22 | 19 upright + 19 floppy-ear clips; 15 floppy-eared breeds use the paired motion set |
+| Macaw | 16 | 22 | 3 | Ground/fly walk, run-fly, fly transitions, 11 idles, 3 attacks |
+| Mini Deathclaw | 21 | 9 | 1 | Stand/sad/walk/run, 3 idles, fight stand and attack |
+| Rollerbrain | 7 | 12 | 1 | Stand/sad/walk/run, 4 idles, 3 attacks and fight stand |
+| Floating Drone / Alien Drone | 9 | 8 | 1 | Ground/fly walk, fly transitions, idle/stand/sad/attack |
 
-Every extracted pet clip currently excludes the `PetCarrier` spawn clips (6 clips in total). The
-production `isFlyingPet()` helper already recognizes parrots and alien drones, so the Macaw and
-Floating Drone should use the flying offset behavior.
+All extracted pet clips exclude the 6 `PetCarrier` spawn clips. `PetPiece` metadata is the source
+of truth for breed sprite rects (`pet_atlas0..6`); `pets.webp` packs all 47 pieces with normalized
+clip keys (`Stand`, `Walk`, `Idle01`, `Fight_Attack`, plus flight clips where the species has them).
+`isFlyingPet()` keeps parrots and alien drones on the flying offset; `vaultPet()` resolves all
+breeds and named companions from `petLooks.json`.
 
-Additional pet options after the four species:
+Remaining pet polish options:
 
-1. **Breed/name mapping:** `PetRead` has no breed field. Extend `vaultPet()` in
-   `modules/pets/models/pet.ts` with every catalog breed, named companion and alternative pose, and
-   surface the closest coat in the motion lab and combat. Unknown pets keep their static badge.
-2. **Named companion animations:** Dogmeat, CX404, Mr. Pebbles, Stubbs, Shakespeare and other named
-   pets can use dedicated look presets or the nearest coat; add a test table for each breed image
-   path.
-3. **Flying behavior:** hover height, banking/facing, and takeoff/landing transitions for Macaw and
-   Floating Drone in arena, incidents and wasteland scenes.
-4. **Pet carrier / storage UI:** use the idle/stand clips in `PetCarrierOpenModal.vue` and pet cards
+1. **Flying behavior:** hover height, banking/facing, and takeoff/landing transitions for Macaw and
+   Floating Drone in arena, incidents and wasteland scenes. The flight clips are present on their
+   skeletons; production currently selects the normalized ground `Walk`/`Idle01` keys.
+2. **Pet carrier / storage UI:** use the idle/stand clips in `PetCarrierOpenModal.vue` and pet cards
    instead of static art.
-5. **Pet combat semantics:** map pet attacks to `action.actor_id` hits, keep the owner’s struck pose
+3. **Pet combat semantics:** map pet attacks to `action.actor_id` hits, keep the owner’s struck pose
    separate, and add pet-specific hit/reaction feedback if a species provides a suitable clip.
-6. **Pet species in the motion lab picker:** expose all six species and every coat in
-   `RigbyStudyPreview.vue`, with export and round-trip tests per species.
-7. **Pet inventory/animation budget:** evaluate one shared stage cost with several pets in a crowd;
+4. **Pet inventory/animation budget:** evaluate one shared stage cost with several pets in a crowd;
    cap offscreen/invisible pet ticks and consider a lower update rate for tiny pet canvases.
 
 ## Follow-up option 2 — raiders
@@ -214,8 +213,9 @@ Priority order for extending wiring beyond the current seven surfaces:
 
 ## Suggested sequencing and acceptance
 
-1. **Batch A:** remaining pets (Macaw, Mini Deathclaw, Rollerbrain, Floating Drone) + all pet breed
-   mapping in the motion lab and CombatPet; test each species/coat, flying offsets, reduced motion.
+1. **Batch A (complete):** all six pet species, 47 breed/coat textures, all playable clips, named
+   companion aliases in `vaultPet()`, motion lab picker, and production `VaultActor`/`CombatPet`
+   wiring; each species/breed has round-trip tests and reduced-motion fallback.
 2. **Batch B:** raider looks and combat wiring across incident, living-vault raid, arena and trivia;
    preserve existing raider art until each look is visually checked.
 3. **Batch C:** 9 unused legendary presets then 20 generic presets; expose full preset roster in the

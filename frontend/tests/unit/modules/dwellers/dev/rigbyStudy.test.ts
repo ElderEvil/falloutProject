@@ -1,11 +1,13 @@
 import { vaultPet } from '@/modules/pets/models/pet'
 import {
   coats,
+  PET_SPECIES,
   petMotion,
   petRig,
   petAttacks,
   petIdles,
 } from '@/modules/dwellers/dev/models/petRig'
+import pets from '@/modules/dwellers/dev/assets/pets/pets.json'
 import { firearms, isStudyWeapon } from '@/modules/dwellers/dev/models/studyWeapons'
 import { cast, legendaryRig, clipSeconds } from '@/modules/dwellers/dev/models/legendaryRig'
 import { describe, expect, it } from 'vitest'
@@ -977,25 +979,37 @@ it('round-trips each firearm with its sprite and grip-specific clips', () => {
   }
 })
 
-it.each(['cat', 'dog'] as const)('round-trips every %s coat and source motion', (species) => {
+it.each(PET_SPECIES)('round-trips every %s coat and source motion', (species) => {
   const sources = new Set<string>()
-  expect(coats[species].filter(Boolean)).toHaveLength(7)
+  const expectedCoats = {
+    cat: 19,
+    dog: 22,
+    macaw: 3,
+    'mini-deathclaw': 1,
+    rollerbrain: 1,
+    drone: 1,
+  }[species]
+  expect(coats[species]).toHaveLength(expectedCoats)
+  expect(coats[species].every(Boolean)).toBe(true)
+  const expectedAnimations = Object.keys(pets[species].clips)
+    .filter((key) => !key.endsWith('_floppy'))
+    .sort((a, b) => a.localeCompare(b))
   for (const [coat, label] of coats[species].entries()) {
-    if (!label) continue
+    expect(label).toBeTruthy()
     const look = { species, coat }
     const { json, warnings } = writeSkeletonJson(petRig(look))
     expect(warnings).toEqual([])
     const rig = readSkeletonJson(json)
     expect(rig.warnings).toEqual([])
     const { skeleton } = rig
-    expect(skeleton.bones).toHaveLength(species === 'cat' ? 23 : 21)
+    expect(skeleton.bones).toHaveLength(pets[species].bones.length + 1)
     const pose = new Pose(skeleton)
     pose.reset(skeleton)
     const path = pose.slotAttachment(skeleton, 0)!.image!
     expect(path).toBe(`${species}-${coat}`)
     expect(REGIONS[path]!.page).toBe('pets.webp')
     expect(skeleton.animations.map((a) => a.name).sort((a, b) => a.localeCompare(b))).toEqual(
-      [...petIdles, ...petAttacks, 'Walk', 'Run'].sort((a, b) => a.localeCompare(b))
+      expectedAnimations
     )
     for (const anim of skeleton.animations) {
       const motion = petMotion(look, anim.name)
@@ -1012,15 +1026,39 @@ it.each(['cat', 'dog'] as const)('round-trips every %s coat and source motion', 
       expect(sample(0.35)).not.toEqual(sample(0))
     }
   }
-  expect(sources.size).toBe(species === 'cat' ? 19 : 38)
+  const expectedSources = new Set(Object.values(pets[species].clips).map((clip) => clip.source))
+  expect([...sources].sort((a, b) => a.localeCompare(b))).toEqual(
+    [...expectedSources].sort((a, b) => a.localeCompare(b))
+  )
+  expect(petIdles(species).length).toBeGreaterThan(0)
+  expect(petAttacks(species).length).toBeGreaterThan(0)
 })
 
-it('matches named companions by catalog artwork and leaves unsupported pets alone', () => {
+it('matches named companions by catalog artwork and breed aliases', () => {
   expect(
     vaultPet({ name: 'Rex', image_url: '/static/pet_images/FOS%20German%20Shepherd.png?rev=1' })
-  ).toEqual({ species: 'dog', coat: 1 })
-  expect(vaultPet({ name: 'Stubbs', image_url: null })?.species).toBe('cat')
-  expect(vaultPet({ name: 'CX404' })?.species).toBe('dog')
-  expect(vaultPet({ name: 'Vault-Tec Parrot' })).toBeUndefined()
-  expect(vaultPet({ name: 'Baby Deathclaw' })).toBeUndefined()
+  ).toEqual({ species: 'dog', coat: 12 })
+  expect(vaultPet({ name: 'Stubbs', image_url: null })).toEqual({ species: 'cat', coat: 9 })
+  expect(vaultPet({ name: 'CX404' })).toEqual({ species: 'dog', coat: 8 })
+  expect(vaultPet({ name: 'Vault-Tec Parrot' })).toEqual({ species: 'macaw', coat: 0 })
+  expect(vaultPet({ name: 'Baby Deathclaw' })).toEqual({ species: 'mini-deathclaw', coat: 0 })
+  expect(vaultPet({ name: 'Rollerbrain' })).toEqual({ species: 'rollerbrain', coat: 0 })
+  expect(vaultPet({ name: 'Alien Drone' })).toEqual({ species: 'drone', coat: 0 })
+  expect(vaultPet({ name: 'Mr. Pebbles' })).toEqual({ species: 'cat', coat: 12 })
+  expect(vaultPet({ name: 'Pongo' })).toEqual({ species: 'dog', coat: 10 })
+  expect(vaultPet({ name: 'Pirate parrot' })).toEqual({ species: 'macaw', coat: 2 })
+  expect(vaultPet({ name: 'Trained parrot' })).toEqual({ species: 'macaw', coat: 1 })
+  expect(vaultPet({ name: 'Yao Guai Cub' })).toBeUndefined()
+  expect(
+    vaultPet({ name: 'Unknown', image_url: '/static/pet_images/FOS Yao Guai Cub.webp' })
+  ).toBeUndefined()
+})
+
+it('maps every extracted breed label to its own species and coat', () => {
+  for (const species of PET_SPECIES) {
+    for (const [coat, label] of coats[species].entries()) {
+      if (label === 'Default') continue
+      expect(vaultPet({ name: label, image_url: null })).toEqual({ species, coat })
+    }
+  }
 })

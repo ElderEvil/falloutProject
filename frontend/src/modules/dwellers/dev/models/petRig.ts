@@ -3,47 +3,70 @@ import pets from '../assets/pets/pets.json'
 
 export type PetSpecies = keyof typeof pets
 export type PetLook = { species: PetSpecies; coat: number }
-// Each source page has eight cells. Cell six contains placeholder artwork.
-export const coats = {
-  cat: ['Chocolate', 'Fluffy ginger', 'Gray', 'Black and white', 'Tabby', 'Black', '', 'Ginger'],
-  dog: [
-    'Brown and white',
-    'Blue and tan',
-    'Brown',
-    'Fawn',
-    'Spotted',
-    'Black',
-    '',
-    'Red and white',
-  ],
+type Piece = {
+  id: string
+  label: string
+  rect: [number, number, number, number]
+  floppy?: boolean
 }
-export const petRegions = (['cat', 'dog'] as const).flatMap((species, row) =>
-  coats[species].flatMap((name, i) =>
-    name
-      ? [
-          [
-            `${species}-${i}`,
-            {
-              page: 'pets.webp',
-              rect: [(i % 2) * 512, row * 1024 + Math.floor(i / 2) * 256, 512, 256],
-            },
-          ],
-        ]
-      : []
-  )
+type Motion = { source: string; frames: number; tracks: number[][][] }
+
+export const PET_SPECIES = Object.keys(pets) as PetSpecies[]
+export const speciesLabels: Record<PetSpecies, string> = {
+  cat: 'Cat',
+  dog: 'Dog',
+  macaw: 'Macaw',
+  'mini-deathclaw': 'Mini Deathclaw',
+  rollerbrain: 'Rollerbrain',
+  drone: 'Alien Drone',
+}
+export const pieces = (species: PetSpecies) => pets[species].pieces as Piece[]
+export const coats = Object.fromEntries(
+  PET_SPECIES.map((species) => [species, pieces(species).map((piece) => piece.label)])
+) as Record<PetSpecies, string[]>
+export const petRegions = PET_SPECIES.flatMap((species) =>
+  pieces(species).map((piece, index) => [
+    `${species}-${index}`,
+    { page: 'pets.webp', rect: piece.rect },
+  ])
 )
-export const petIdles = [
+
+const idleOrder = [
   'Stand',
   'Stand_Sad',
   'Fight_Stand',
-  ...Object.keys(pets.cat.clips).filter((name) => name.startsWith('Idle')),
+  ...Array.from({ length: 11 }, (_, index) => `Idle${String(index + 1).padStart(2, '0')}`),
 ]
-export const petAttacks = ['Fight_Attack', 'Fight_Attack_02', 'Fight_Attack_03']
-type Motion = { source: string; frames: number; tracks: number[][][] }
+const attackOrder = ['Fight_Attack', 'Fight_Attack_02', 'Fight_Attack_03']
+const clipsFor = (species: PetSpecies) => pets[species].clips as unknown as Record<string, Motion>
+export function petIdles(species: PetSpecies): string[] {
+  const clips = clipsFor(species)
+  return idleOrder.filter((key) => key in clips)
+}
+export function petAttacks(species: PetSpecies): string[] {
+  const clips = clipsFor(species)
+  return attackOrder.filter((key) => key in clips)
+}
+
+const locomotionFallbacks: Record<string, string[]> = {
+  Run: ['Run_Fly', 'Walk_Fly', 'Walk', 'Stand'],
+  Walk: ['Walk_Fly', 'Stand'],
+  Stand: ['Stand_Sad', 'Walk'],
+  Fight_Attack: ['Fight_Attack_02', 'Fight_Stand', 'Stand'],
+}
+export function petClipKey(species: PetSpecies, key: string): string {
+  const clips = clipsFor(species)
+  if (key in clips) return key
+  for (const candidate of locomotionFallbacks[key] ?? []) {
+    if (candidate in clips) return candidate
+  }
+  return 'Stand'
+}
 export function petMotion(look: PetLook, key: string): Motion {
-  const clips: Record<string, Motion> = pets[look.species].clips
-  const floppy = look.species === 'dog' && [0, 2, 3, 4, 5].includes(look.coat)
-  return (floppy && clips[key + '_floppy']) || clips[key]
+  const clips = clipsFor(look.species)
+  const base = petClipKey(look.species, key)
+  const floppy = look.species === 'dog' && Boolean(pieces(look.species)[look.coat]?.floppy)
+  return (floppy && clips[`${base}_floppy`]) || clips[base]
 }
 
 export function petRig(look: PetLook) {
@@ -55,29 +78,31 @@ export function petRig(look: PetLook) {
     return { ...bone, x: x[0], y: y[0], rotation: angle[0] }
   })
   const animations = Object.fromEntries(
-    Object.keys(pets.cat.clips).map((key) => {
-      const { tracks, frames } = petMotion(look, key)
-      const times = Array.from({ length: frames + 1 }, (_, i) => i / 30)
-      const joints = setup.map((bone, index) => {
-        const [x, y, angle] = tracks[index]
-        const positions = x.length === 1 && y.length === 1 ? [0] : times
-        return [
-          bone.name,
-          {
-            rotate: (angle.length === 1 ? [0] : times).map((time, i) => ({
-              time,
-              angle: angle[i] - bone.rotation,
-            })),
-            translate: positions.map((time, i) => ({
-              time,
-              x: x[i % x.length] - bone.x,
-              y: y[i % y.length] - bone.y,
-            })),
-          },
-        ]
+    Object.keys(clipsFor(species))
+      .filter((key) => !key.endsWith('_floppy'))
+      .map((key) => {
+        const { tracks, frames } = petMotion(look, key)
+        const times = Array.from({ length: frames + 1 }, (_, i) => i / 30)
+        const joints = setup.map((bone, index) => {
+          const [x, y, angle] = tracks[index]
+          const positions = x.length === 1 && y.length === 1 ? [0] : times
+          return [
+            bone.name,
+            {
+              rotate: (angle.length === 1 ? [0] : times).map((time, i) => ({
+                time,
+                angle: angle[i] - bone.rotation,
+              })),
+              translate: positions.map((time, i) => ({
+                time,
+                x: x[i % x.length] - bone.x,
+                y: y[i % y.length] - bone.y,
+              })),
+            },
+          ]
+        })
+        return [key, { bones: Object.fromEntries(joints) }]
       })
-      return [key, { bones: Object.fromEntries(joints) }]
-    })
   )
   const { skeleton, warnings } = readSkeletonJson({
     skeleton: { spine: '3.8', name: species },

@@ -1,5 +1,6 @@
 import type { components } from '@/core/types/api.generated'
 import type { PetLook } from '@/modules/dwellers/dev/models/petRig'
+import petLooks from '@/modules/dwellers/dev/assets/pets/petLooks.json'
 
 // Pet types derived from the generated API schema — never hand-defined.
 export type Pet = components['schemas']['PetRead']
@@ -12,51 +13,37 @@ export function isFlyingPet(pet: Pick<Pet, 'name' | 'image_url'>): boolean {
   )
 }
 
-// PetRead has no breed field. Named pets share the catalog's breed image.
-// Match the closest available coat, leaving other species on their badge.
-const looks = new Map<string, PetLook>()
-function register(species: PetLook['species'], coat: number, breeds: string[]) {
-  for (const breed of breeds) looks.set(breed, { species, coat })
+function isPetSpecies(value: string): value is PetLook['species'] {
+  return ['cat', 'dog', 'macaw', 'mini-deathclaw', 'rollerbrain', 'drone'].includes(value)
 }
-register('cat', 0, ['havana brown', 'siamese', 'sphynx'])
-register('cat', 1, ['maine coon', 'laperm', 'somali'])
-register('cat', 2, [
-  'british shorthair',
-  'burmilla',
-  'lykoi',
-  'persian',
-  'mr. pebbles',
-  'scottish fold',
-])
-register('cat', 3, ['manx', 'stubbs', 'shakespeare', 'turkish van'])
-register('cat', 4, ['american shorthair', 'ocicat', "pallas's cat", 'toyger'])
-register('cat', 5, ['bombay'])
-register('cat', 7, ['abyssinian'])
-register('dog', 0, ['st. bernard', 'brittany', 'collie', 'australian shepherd'])
-register('dog', 1, [
-  'husky',
-  'german shepherd',
-  'belgian malinois',
-  'dogmeat',
-  'dogmeat (fallout 4)',
-  'cx404',
-  'cattle dog',
-  'doberman',
-])
-register('dog', 2, ['bloodhound', 'boxer', 'pit bull terrier'])
-register('dog', 3, ['english mastiff', 'golden retriever', 'greyhound', 'poodle'])
-register('dog', 4, ['dalmatian', 'pongo', 'german pointer'])
-register('dog', 5, ['black lab', 'rottweiler'])
-register('dog', 7, ['akita'])
+function normalisePetName(value: string): string {
+  let decoded = value
+  try {
+    decoded = decodeURIComponent(value)
+  } catch {
+    // Keep malformed URLs searchable by their raw spelling.
+  }
+  return decoded
+    .toLowerCase()
+    .replace(/^fos /, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+// PetRead has no breed field. Named pets share the catalog's breed image.
+// The generated table comes from the APK's PetPiece metadata, so every breed
+// maps to its own coat instead of a rough colour approximation.
+const looks = new Map<string, PetLook>()
+for (const [species, data] of Object.entries(petLooks)) {
+  if (!isPetSpecies(species)) continue
+  for (const [alias, coat] of Object.entries(data.aliases)) {
+    if (alias === 'default') continue
+    looks.set(alias, { species, coat })
+  }
+}
 
 export function vaultPet(pet: Pick<Pet, 'name' | 'image_url'>) {
-  const breed = pet.image_url
-    ?.split(/[?#]/)[0]
-    ?.split('/')
-    .pop()
-    ?.toLowerCase()
-    .replace(/%20|_/g, ' ')
-    .replace(/%27/g, "'")
-    .replace(/^fos |\.[^.]+$/g, '')
-  return looks.get(breed ?? '') ?? looks.get(pet.name.trim().toLowerCase())
+  const file = pet.image_url?.split(/[?#]/)[0]?.split('/').pop() ?? ''
+  const breed = normalisePetName(file.replace(/\.[^.]+$/, ''))
+  return looks.get(breed) ?? looks.get(normalisePetName(pet.name))
 }

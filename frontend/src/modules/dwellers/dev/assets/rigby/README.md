@@ -10,20 +10,25 @@ pnpm exec vp dev --port 5174 --strictPort
 
 The existing generated API types are used; no backend contracts changed.
 
-## Cats and dogs
+## Pets
 
-Open [Cat](http://localhost:5174/dev/dweller-motion-lab?pet=cat) or
-[Dog](http://localhost:5174/dev/dweller-motion-lab?pet=dog), or choose **Pets**.
-Each species has seven selectable coats from its first texture page. The names describe
-the artwork. The dog coat determines whether the ears use the floppy or upright motion set.
-Idle includes standing, sad, combat stance and 11 idle variations. Attack has three variants.
-Walk and Run use the original 30 Hz clips. The lab repeats each action for inspection.
+Open [Cat](http://localhost:5174/dev/dweller-motion-lab?pet=cat),
+[Dog](http://localhost:5174/dev/dweller-motion-lab?pet=dog), or another species with
+`?pet=macaw`, `?pet=mini-deathclaw`, `?pet=rollerbrain` or `?pet=drone`, or choose **Pets**.
+The picker exposes all 47 `PetPiece` artworks: 19 cats, 22 dogs, 3 macaws, and one each for
+mini deathclaw, rollerbrain and alien drone. Dog breeds marked with floppy ears use the
+paired `FloppyEars` motion set; upright breeds use the standard set. Idle includes standing,
+sad, combat stance and the available idle variations. Attack has up to three variants.
+Walk and Run use the original 30 Hz clips, with ground and flight variants for macaws and
+drones. The lab repeats each action for inspection.
 
-Export Rig JSON, Atlas and pet artwork together. The JSON contains 19 clips for the selected
-coat. Rebuild the pet assets from the project root with
-`uv run --with UnityPy --with numpy --with pillow python scripts/extract_pet_motion.py`.
-The importer reads the supplied 2.8.0 bundle and projects joint rotations into the screen plane,
-preserving the skinned mesh weights and bind poses.
+Export Rig JSON, Atlas and pet artwork together. Rebuild the pet assets from the project root
+with `uv run --with UnityPy --with numpy --with pillow python scripts/extract_pet_motion.py`.
+The importer reads every `PetPiece` sprite rect, its atlas texture and the six skinned pet
+rigs from the supplied 2.8.0 bundle, projects joint rotations into the screen plane, and
+preserves the skinned mesh weights and bind poses. It writes `pets.json`, `pets.webp` and
+`petLooks.json` (breed and named-companion aliases). `vaultPet()` uses that table directly for
+all breed and catalog names; unknown pets keep their static badge.
 
 ## Modular roster
 
@@ -211,12 +216,12 @@ editor is **not yet verified**.
 
 Open `/dev/living-vault` to try Piper and Amata with companions, or use the production
 rooms directly. The shared `VaultActor` and `CombatPet` components draw supported
-legendary dwellers and cats/dogs with the original outfits, unarmed actions and nearest
-available pet coats. One shared WebGL stage draws visible actors at up to 20 frames per
+legendary dwellers and all six pet species with their breed coats, original outfits and
+unarmed actions. One shared WebGL stage draws visible actors at up to 20 frames per
 second, following the vault controls, travel routes, combat playback and reduced-motion
 fallback. Unsupported actors keep their portraits and badges.
 
 The `/dev/dweller-motion-lab` and `/dev/living-vault` routes remain development tools;
 their shared rig modules and extracted assets now also back the production animation.
-See `docs/features/ANIMATION_EXPANSION.md` for the follow-up catalog of additional pets,
-raiders, presets and clips.
+See `docs/features/ANIMATION_EXPANSION.md` for the follow-up catalog of raiders, presets and
+deeper clips.

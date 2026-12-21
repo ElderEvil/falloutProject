@@ -7,7 +7,7 @@ without new systems on the backend.
 
 > **2026-12-21 production update:** The maintainer directed the Rigby2D character and pet rigs extracted
 > from the locally supplied Fallout Shelter 2.8.0 export into the live game. Production now renders supported
-> legendary dwellers and cats/dogs in vault rooms, transfers, incidents, arena and exploration scenes, with
+> legendary dwellers and all six pet species with their breed coats in vault rooms, transfers, incidents, arena and exploration scenes, with
 > static portrait/image fallbacks for unsupported actors, disabled Living Vault, reduced motion and
 > unavailable WebGL. Original CSS/SVG still owns fire, loot, room effects and overlays. This update
 > supersedes the original-art and no-WebGL constraints in the historical rules and acceptance list below.

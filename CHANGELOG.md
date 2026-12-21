@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.152.1 (2026-12-21)
+
+### Bug Fixes
+
+* **ai:** bill portrait generation against the monthly quota ([#1997](https://github.com/ElderEvil/falloutProject/issues/1997)) 27919e1
+* **ai:** bill portrait generation against the monthly quota ([#1998](https://github.com/ElderEvil/falloutProject/issues/1998)) 976afc6
+* **auth:** remove password change from PUT /users/me ([#1996](https://github.com/ElderEvil/falloutProject/issues/1996)) 504009e, closes #1995
+
 ## 3.152.0 (2026-12-21)
 
 ### Features

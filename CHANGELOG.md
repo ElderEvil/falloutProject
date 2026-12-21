@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.152.0 (2026-12-21)
+
+### Features
+
+* **dwellers:** complete the rare roster and add Liam Binet ([#1994](https://github.com/ElderEvil/falloutProject/issues/1994)) aafd313
+* **dwellers:** refresh the legendary dweller portraits ([#1978](https://github.com/ElderEvil/falloutProject/issues/1978)) f3c3cac
+* **dwellers:** roll out Rigby2D dweller, pet and raider animation ([#1993](https://github.com/ElderEvil/falloutProject/issues/1993)) f779280
+* **map:** highways tunnel through thin ranges (road recipe v7) ([#1975](https://github.com/ElderEvil/falloutProject/issues/1975)) bbb6f12
+* **rooms:** corridor reservation that converts in place ([#1839](https://github.com/ElderEvil/falloutProject/issues/1839)) ([#1992](https://github.com/ElderEvil/falloutProject/issues/1992)) 8c82064
+
 ## 3.151.0 (2026-12-21)
 
 ### Features

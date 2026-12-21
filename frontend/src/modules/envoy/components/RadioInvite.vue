@@ -130,8 +130,8 @@ function show(tab: 'share' | 'enter') {
       class="space-y-2 rounded border border-theme-primary/30 p-3"
     >
       <p class="text-sm">
-        Share privately. Anyone with this code can send a hail for 10 minutes. Accept it below to
-        open the line.
+        Share privately. Anyone with this code can send a hail for 10 minutes. Accept it under
+        Waiting for your answer to open the line.
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <strong class="select-all text-lg tracking-wide">{{

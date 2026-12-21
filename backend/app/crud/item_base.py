@@ -197,6 +197,10 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
 
         item = await db_session.get(self.model, item_id)
         item = ensure_found(item, self.model, identifier=item_id)
+        if item.dweller_id is not None and item.dweller_id != dweller_id:
+            raise ResourceConflictException(
+                detail=f"{self.model.__name__} {item_id} is already equipped by another dweller."
+            )
 
         current_item = (
             await db_session.execute(select(self.model).where(self.model.dweller_id == dweller_id))

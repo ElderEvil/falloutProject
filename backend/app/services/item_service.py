@@ -20,7 +20,7 @@ from app.schemas.outfit import OutfitCreate, OutfitUpdate
 from app.schemas.weapon import WeaponCreate, WeaponUpdate
 from app.services.vault_service import vault_service
 from app.utils.dweller_availability import require_vault_equipment_access
-from app.utils.exceptions import ensure_found
+from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException, ensure_found
 
 ItemModel = type[Weapon] | type[Outfit] | type[Junk]
 EquippableModel = type[Weapon] | type[Outfit] | type[Pet]
@@ -94,6 +94,10 @@ class ItemService:
 
         dweller = await crud.dweller.get(db_session, dweller_id)
         require_vault_equipment_access(dweller)
+        item = await _crud_for(model).get(db_session, item_id)
+        item_vault_id = await get_item_vault_id(db_session, item)
+        if item_vault_id is not None and item_vault_id != dweller.vault_id:
+            raise ResourceNotFoundException(model, item_id)
         item = await _crud_for(model).equip(db_session=db_session, item_id=item_id, dweller_id=dweller_id)
         vault_id = await get_item_vault_id(db_session, item)
         if vault_id:
@@ -117,6 +121,8 @@ class ItemService:
         """Sell an item for caps: credit the owning vault, then delete the item in a single commit."""
         item = await _crud_for(model).get_or_none(db_session, item_id)
         item = ensure_found(item, model, identifier=item_id)
+        if getattr(item, "dweller_id", None) is not None:
+            raise ResourceConflictException(detail="Cannot sell an equipped item. Unequip it first.")
 
         vault_id = await get_item_vault_id(db_session, item)
         vault_id = ensure_found(vault_id, Vault, identifier="Unknown - item has no storage or dweller")
@@ -145,6 +151,8 @@ class ItemService:
         """
         item = await _crud_for(model).get_or_none(db_session, item_id)
         item = ensure_found(item, model, identifier=item_id)
+        if getattr(item, "dweller_id", None) is not None:
+            raise ResourceConflictException(detail="Cannot scrap an equipped item. Unequip it first.")
 
         vault_id = await get_item_vault_id(db_session, item)
         item_name = item.name

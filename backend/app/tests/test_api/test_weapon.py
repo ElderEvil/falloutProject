@@ -136,6 +136,64 @@ async def test_sell_weapon_not_found(async_client, superuser_token_headers) -> N
     assert response.status_code in (404, 403)
 
 
+@pytest.mark.parametrize("item_type", ["weapon", "outfit"])
+@pytest.mark.parametrize("action", ["sell", "scrap"])
+async def test_equipped_item_cannot_be_sold_or_scrapped(
+    async_client, async_session, superuser_token_headers, vault, dweller, item_type, action
+) -> None:
+    storage = await vault_crud.create_storage(db_session=async_session, vault_id=vault.id)
+    builder = {"weapon": build_weapon, "outfit": build_outfit}[item_type]
+    item = builder({"name": "Test equipment"}, RarityEnum.COMMON, storage.id)
+    async_session.add(item)
+    await async_session.commit()
+    equip = await async_client.post(f"/{item_type}s/{dweller.id}/equip/{item.id}", headers=superuser_token_headers)
+    assert equip.status_code == 200
+    pre_caps = (await crud.vault.get(async_session, id=vault.id)).bottle_caps
+    response = await async_client.post(f"/{item_type}s/{item.id}/{action}/", headers=superuser_token_headers)
+    assert response.status_code == 409
+    await async_session.refresh(item)
+    assert item.dweller_id == dweller.id
+    assert (await crud.vault.get(async_session, id=vault.id)).bottle_caps == pre_caps
+
+
+@pytest.mark.parametrize("item_type", ["weapon", "outfit"])
+async def test_equip_rejects_item_from_another_vault(
+    async_client, async_session, superuser_token_headers, vault, dweller, item_type
+) -> None:
+    _other_vault, other_storage = await _vault_with_storage(async_session)
+    builder = {"weapon": build_weapon, "outfit": build_outfit}[item_type]
+    item = builder({"name": "Test equipment"}, RarityEnum.COMMON, other_storage.id)
+    async_session.add(item)
+    await async_session.commit()
+    response = await async_client.post(f"/{item_type}s/{dweller.id}/equip/{item.id}", headers=superuser_token_headers)
+    assert response.status_code == 404
+    await async_session.refresh(item)
+    assert item.storage_id == other_storage.id
+    assert item.dweller_id is None
+
+
+@pytest.mark.parametrize("item_type", ["weapon", "outfit"])
+async def test_equip_rejects_item_equipped_by_another_dweller(
+    async_client, async_session, dweller_data, superuser_token_headers, vault, dweller, item_type
+) -> None:
+    from app.schemas.dweller import DwellerCreate
+
+    other_dweller = await crud.dweller.create(async_session, DwellerCreate(**dweller_data, vault_id=vault.id))
+    storage = await vault_crud.create_storage(db_session=async_session, vault_id=vault.id)
+    builder = {"weapon": build_weapon, "outfit": build_outfit}[item_type]
+    item = builder({"name": "Test equipment"}, RarityEnum.COMMON, storage.id)
+    async_session.add(item)
+    await async_session.commit()
+    first = await async_client.post(f"/{item_type}s/{dweller.id}/equip/{item.id}", headers=superuser_token_headers)
+    assert first.status_code == 200
+    second = await async_client.post(
+        f"/{item_type}s/{other_dweller.id}/equip/{item.id}", headers=superuser_token_headers
+    )
+    assert second.status_code == 409
+    await async_session.refresh(item)
+    assert item.dweller_id == dweller.id
+
+
 @pytest.mark.parametrize("item_type", ["weapon", "outfit", "pet"])
 @pytest.mark.parametrize("status", ["exploring", "questing"])
 async def test_away_dweller_cannot_equip_from_storage(

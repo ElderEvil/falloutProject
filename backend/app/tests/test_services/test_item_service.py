@@ -3,6 +3,7 @@
 Uses AsyncMock to avoid hitting a real database.
 """
 
+import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -12,7 +13,7 @@ from app.models.outfit import Outfit
 from app.models.vault import Vault
 from app.models.weapon import Weapon
 from app.services.item_service import item_service
-from app.utils.exceptions import ResourceNotFoundException
+from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException
 
 
 def _setup_execute_scalar_one_or_none(session_mock: MagicMock, *values) -> None:
@@ -67,15 +68,25 @@ async def test_sell_from_storage() -> None:
     session.commit.assert_called_once()
 
 
-async def test_sell_from_dweller() -> None:
+async def test_sell_equipped_item_rejected() -> None:
     session = _new_session()
     item = _make_mock_item(Outfit, item_id="o-sell", dweller_id="d-1", storage_id=None, value=75)
-    _setup_execute_scalar_one_or_none(session, item, "v-2")
-    with patch.object(item_service, "_credit_caps", new=AsyncMock()) as mock_credit:
+    _setup_execute_scalar_one_or_none(session, item)
+    with pytest.raises(ResourceConflictException, match="equipped"):
         await item_service.sell_item(session, item_id="o-sell", model=Outfit)
-    mock_credit.assert_called_once_with(session, "v-2", 75)
-    session.delete.assert_called_once_with(item)
-    session.commit.assert_called_once()
+    session.delete.assert_not_called()
+    session.commit.assert_not_called()
+
+
+async def test_scrap_equipped_item_rejected() -> None:
+    session = _new_session()
+    weapon_id = uuid.uuid4()
+    item = _make_mock_item(Weapon, item_id=weapon_id, dweller_id="d-1", storage_id=None)
+    _setup_execute_scalar_one_or_none(session, item)
+    with pytest.raises(ResourceConflictException, match="equipped"):
+        await item_service.scrap_item(session, item_id=weapon_id, model=Weapon)
+    session.delete.assert_not_called()
+    session.commit.assert_not_called()
 
 
 async def test_sell_no_vault_raises() -> None:

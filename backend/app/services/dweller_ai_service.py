@@ -445,6 +445,16 @@ class DwellerAIService:
         if self.storage_service is None:
             raise AIStorageException(detail="Image upload service is not available. Cannot generate photo.")
 
+        image_token_cost = settings.AI_IMAGE_TOKEN_COST
+        quota_result = await quota_service.check_quota(user.id, db_session)
+        if not quota_result.allowed or quota_result.remaining < image_token_cost:
+            raise QuotaExceededException(
+                detail=(
+                    f"Monthly token quota exceeded. Used: {quota_result.used}/{quota_result.limit} tokens. "
+                    f"Estimated image cost: {image_token_cost} tokens."
+                )
+            )
+
         prompt = (
             "Create a photo of a Fallout shelter game vault dweller."
             "Mood: post-apocalyptic, retro-futuristic, sci-fi"
@@ -482,6 +492,8 @@ class DwellerAIService:
             user_id=user.id,
             provider="openai",
             model=settings.AI_IMAGE_MODEL,
+            completion_tokens=image_token_cost,
+            total_tokens=image_token_cost,
         )
         await llm_interaction_crud.create(
             db_session,

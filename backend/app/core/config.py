@@ -118,6 +118,7 @@ class Settings(BaseSettings):
     AI_PROVIDER: Literal["openai", "ollama", "lmstudio"] = "openai"
     AI_MODEL: str = "gpt-4o"
     AI_IMAGE_MODEL: str = "gpt-image-1"
+    AI_IMAGE_TOKEN_COST: int = Field(default=25_000, ge=0)
     OPENAI_API_KEY: str | None = None
     # Transcription is OpenAI-compatible but never routed through the Gateway (it has no
     # Whisper endpoint). Point these at any provider serving POST /audio/transcriptions

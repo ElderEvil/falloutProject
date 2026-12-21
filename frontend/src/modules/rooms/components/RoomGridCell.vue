@@ -7,6 +7,7 @@ import type { Incident, IncidentAftermath } from '@/modules/combat/models/incide
 import type { Room } from '../models/room'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl } from '@/core/utils/image'
+import { isCorridor } from '../models/roomParts'
 import { getRoomDetailScene, getRoomGridScene } from '../models/roomScenes'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { getRoomSegmentCount } from '../utils/room'
@@ -149,6 +150,7 @@ function handleDragLeave(event: DragEvent): void {
         :src="roomImageUrl"
         :alt="room.name"
         class="room-background-image"
+        :class="isCorridor(room) ? 'object-fill' : 'object-cover'"
         draggable="false"
         :fetchpriority="room.name.trim().toLowerCase() === 'vault door' ? 'high' : 'auto'"
         decoding="async"
@@ -281,7 +283,6 @@ function handleDragLeave(event: DragEvent): void {
   left: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
   z-index: 0;
   pointer-events: none;
   -webkit-user-drag: none;

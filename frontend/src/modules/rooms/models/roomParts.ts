@@ -40,7 +40,7 @@ export function isElevator(room: Room | null): boolean {
 }
 
 /** A corridor reserves a slot for a later room; it holds nobody and rounds no queue. */
-export function isCorridor(room: Room | null): boolean {
+export function isCorridor(room: Pick<Room, 'name'> | null): boolean {
   return room?.name.toLowerCase() === 'corridor'
 }
 

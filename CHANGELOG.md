@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.153.0 (2026-12-21)
+
+### Features
+
+* **combat:** animate weapon attacks and streamline Arena fights ([#1999](https://github.com/ElderEvil/falloutProject/issues/1999)) a5f0563
+
 ## 3.152.1 (2026-12-21)
 
 ### Bug Fixes

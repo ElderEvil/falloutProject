@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.155.0 (2026-12-21)
+
+### Features
+
+* **animation:** add Living Vault routines and arena victory and defeat poses ([#2008](https://github.com/ElderEvil/falloutProject/issues/2008)) 6c9c4e7
+
 ## 3.154.0 (2026-12-21)
 
 ### Features

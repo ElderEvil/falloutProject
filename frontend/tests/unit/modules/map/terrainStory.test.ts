@@ -9,6 +9,7 @@ import { DETAIL_FOOTPRINTS } from '@/modules/map/terrain/assets'
 import {
   buildDetailRouteFootprintData,
   buildRiverFootprintCorridors,
+  buildRouteFootprintCorridors,
   collectDetailScatterData,
   footprintClearOfRoutes,
   type RouteFootprintCorridor,
@@ -119,6 +120,35 @@ describe('M9a deterministic scatter placement', () => {
         `${place.id} should keep its upright portal`
       ).toBe(true)
       expect(items.vaultHatch?.some((item) => item.x === place.x && item.y === place.y)).toBe(false)
+    }
+  })
+
+  it('connects only the isolated Buried Silo apron to its trail on dry ground', () => {
+    const connected = collectDetailScatterData().vaultHatch.filter((item) => item.accessSpur)
+    expect(connected).toHaveLength(1)
+    const hatch = connected[0]
+    const path = hatch.accessSpur!
+    const trail = terrainAtlas.roads.find((road) => road.to === 'ashen-vault-01')!
+    const { corridors } = buildRouteFootprintCorridors([trail], [], () => [])
+    const start = new THREE.Vector3(...path[0], 0)
+    expect(
+      corridors.some(({ ax, ay }) => start.distanceTo(new THREE.Vector3(ax, ay, 0)) < 0.001)
+    ).toBe(true)
+    for (let i = 1; i < path.length; i++) {
+      expect(Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])).toBeLessThan(0.2)
+    }
+    const [endX, endY] = path.at(-1)!
+    expect(Math.hypot(endX - hatch.x, endY - hatch.y)).toBeLessThan(0.96 * hatch.scale)
+    const point = new THREE.Vector3()
+    const nearest = new THREE.Vector3()
+    for (const { ax, ay, bx, by, clearance } of buildRiverFootprintCorridors()) {
+      const river = new THREE.Line3(new THREE.Vector3(ax, ay, 0), new THREE.Vector3(bx, by, 0))
+      for (const [x, y] of path) {
+        point.set(x, y, 0)
+        if (river.closestPointToPoint(point, true, nearest).distanceTo(point) < clearance) {
+          throw new Error(`Spur enters river corridor at ${x}, ${y}`)
+        }
+      }
     }
   })
 

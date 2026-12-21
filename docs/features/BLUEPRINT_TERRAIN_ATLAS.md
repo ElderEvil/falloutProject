@@ -210,7 +210,8 @@ procedural until an optional glTF override loader and mobile performance measure
   with cleared footprints around every site. Home/threat vaults get concrete portal frames, blast doors and
   approach slabs while quieter abandoned/serviced vaults use a laid-flat horizontal vault
   hatch (hinge oriented away from the approach trail, rotated footprint nudged clear of rivers
-  and water); major towns get houses, shacks, water tower, radio mast, warehouse and fence
+  and water, with a short worn-earth access spur drawn from the trail to offset hatches such as
+  Buried Silo); major towns get houses, shacks, water tower, radio mast, warehouse and fence
   segments around the perimeter; minor settlements get shacks, farmhouse, water tower, storage tank
   and fences; industry gets warehouses, smokestacks, tanks and wrecks; signals get lattice masts and
   service huts; ruins get broken foundations/walls plus burnt vehicles; caches get crate/barrel

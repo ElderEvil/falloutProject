@@ -359,6 +359,7 @@ export interface DetailItem {
   rotation: number
   scale: number
   shade: number
+  accessSpur?: [number, number][]
 }
 
 interface DetailSpec {
@@ -455,6 +456,8 @@ class TerrainScene {
   private readonly detailGroup = new THREE.Group()
   private readonly roadClassGroups = new Map<string, THREE.Group>()
   private regionLineMaterial: THREE.MeshBasicMaterial | null = null
+  private readonly hatchSpurGroup = new THREE.Group()
+  private readonly hatchSpurs = new Map<DetailItem, THREE.Mesh>()
   private detailSpecs: DetailSpec[] = []
   private readonly startTime = performance.now()
   private previewMesh: THREE.Mesh | null = null
@@ -538,6 +541,9 @@ class TerrainScene {
     this.scene.add(this.fogMesh)
 
     this.buildDetailScatter()
+    this.buildHatchSpurs()
+    const trails = this.roadClassGroups.get('trail') ?? roadsGroup
+    trails.add(this.hatchSpurGroup)
     this.scene.add(this.detailGroup)
     this.updateReveal({ knownPlaces: [], revealedRoads: [] })
 
@@ -1100,7 +1106,7 @@ float terrainFbm(vec2 p) {
     return group
   }
 
-  private isCrossingAt(x: number, y: number): boolean {
+  private isCrossingAt(x: number, y: number, margin = 0): boolean {
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
@@ -1114,7 +1120,7 @@ float terrainFbm(vec2 p) {
       const t = clamp(((x - segment.ax) * dx + (y - segment.ay) * dy) / lengthSquared, 0, 1)
       const px = segment.ax + dx * t
       const py = segment.ay + dy * t
-      const r = segment.half
+      const r = segment.half + margin
       if ((x - px) * (x - px) + (y - py) * (y - py) <= r * r) return true
     }
     return false
@@ -2028,6 +2034,62 @@ float terrainFbm(vec2 p) {
     return Math.hypot(((right - left) * width) / 200, ((down - up) * height) / 200)
   }
 
+  private buildHatchSpurs(): void {
+    for (const hatch of this.detailSpecs.find((spec) => spec.kind === 'vaultHatch')?.items ?? []) {
+      if (!hatch.accessSpur) continue
+      const positions: number[] = []
+      const indices: number[] = []
+      appendRibbon(
+        positions,
+        indices,
+        hatch.accessSpur,
+        0.26,
+        0.055,
+        (x, y) => this.surfaceAtMap(x, y),
+        false,
+        0,
+        undefined,
+        true
+      )
+      const spur = meshFromRibbons(positions, indices, 0xaa906a)
+      this.hatchSpurs.set(hatch, spur)
+      this.hatchSpurGroup.add(spur)
+    }
+  }
+
+  private hatchAccessSpur(hatch: DetailItem, route: TerrainRoute): [number, number][] | undefined {
+    const trail = densify(route.points, 0.28)
+    const distance = ([x, y]: [number, number]) => Math.hypot(x - hatch.x, y - hatch.y)
+    // Allow a narrow verge between the pad and the existing trail shoulder.
+    const reach = hatch.scale + roadFootprintClearance(route) + 0.1
+    if (trail.some((point) => distance(point) <= reach)) return undefined
+
+    // Unit normal to the approach trail, used for a single bend halfway
+    // across the lateral displacement to the hatch.
+    const nx = Math.cos(hatch.rotation)
+    const ny = -Math.sin(hatch.rotation)
+    // A mapped endpoint can be in water. Try nearby trail samples, turning
+    // around the head of a channel if a straight approach would cross it.
+    const target: [number, number] = [hatch.x, hatch.y]
+    for (const start of trail
+      .filter((p) => distance(p) < 6.5)
+      .sort((a, b) => distance(a) - distance(b))) {
+      const offset = ((hatch.x - start[0]) * nx + (hatch.y - start[1]) * ny) * 0.5
+      const bend: [number, number] = [start[0] + nx * offset, start[1] + ny * offset]
+      for (const points of [
+        [start, target],
+        [start, bend, target],
+      ]) {
+        const path = densify(points, 0.1)
+        if (path.some(([x, y]) => this.isCrossingAt(x, y, RIVER_BANK_MARGIN))) continue
+        // Tuck the last sample just inside the octagonal apron.
+        const end = path.findIndex((point) => distance(point) <= 0.8 * hatch.scale)
+        return path.slice(0, end + 1)
+      }
+    }
+    return undefined
+  }
+
   private buildDetailScatter(): void {
     const width = terrainAtlas.width
     const height = terrainAtlas.height
@@ -2291,6 +2353,7 @@ float terrainFbm(vec2 p) {
               shade,
             })
           } else {
+            let approach: TerrainRoute | undefined
             let approachRotation: number | null = null
             for (const route of terrainAtlas.roads) {
               if (route.points.length < 2) continue
@@ -2304,6 +2367,7 @@ float terrainFbm(vec2 p) {
               const awayX = place.x - adjacent[0]
               const awayY = place.y - adjacent[1]
               if (Math.hypot(awayX, awayY) < 0.05) continue
+              approach = route
               approachRotation = Math.atan2(awayX, awayY)
               break
             }
@@ -2368,7 +2432,9 @@ float terrainFbm(vec2 p) {
                   const x = place.x + Math.cos(angle) * radius
                   const y = place.y + Math.sin(angle) * radius
                   if (!hatchSpotValid(x, y)) continue
-                  buckets.vaultHatch.push({ x, y, rotation: hatchRotation, scale, shade })
+                  const hatch: DetailItem = { x, y, rotation: hatchRotation, scale, shade }
+                  if (approach) hatch.accessSpur = this.hatchAccessSpur(hatch, approach)
+                  buckets.vaultHatch.push(hatch)
                   placedHatch = true
                 }
                 if (placedHatch) break
@@ -3408,6 +3474,7 @@ float terrainFbm(vec2 p) {
   }
 
   private updateDetailVisibility(): void {
+    for (const [hatch, spur] of this.hatchSpurs) spur.visible = this.isRevealedAt(hatch.x, hatch.y)
     const matrix = new THREE.Matrix4()
     const position = new THREE.Vector3()
     const rotation = new THREE.Quaternion()
@@ -3536,6 +3603,7 @@ float terrainFbm(vec2 p) {
     }
     if (layer === 'details') {
       this.detailGroup.visible = visible
+      this.hatchSpurGroup.visible = visible
       this.renderer.shadowMap.needsUpdate = true
       return
     }

@@ -75,10 +75,11 @@ Files:
   all procedural geometry collections.
 - `frontend/src/modules/map/terrain/assets/primitives.ts` — reusable procedural geometry
   builders for settlement/vault/roadside kit primitives (houses, shacks, towers, industrial
-  props, vegetation, wrecks, signs, checkpoints).
+  props, vegetation, wrecks, signs, checkpoints) including the flush ground-level horizontal
+  vault hatch.
 - `frontend/src/modules/map/terrain/assets/story.ts` — original atomic-age roadside geometry
   builders (finned streamline diner, double-faced optimistic billboard, bulbous bubble-canopy
-  car wreck, ruined ranch-house suburban block).
+  car wreck, ruined ranch-house suburban block, red rocket truck stop).
 - `frontend/src/modules/map/terrain/assets/settlement.ts` — original post-war settlement life
   geometry builders (corrugated scrap-wall segment, brahmin pen with two-headed stock, irrigated
   Divide farm plot with scarecrow, salvage yard with A-frame hoist, container/gantry freight
@@ -104,17 +105,17 @@ optional Blender-authored glTF overlay sharing the same registry metadata.
 
 ### Blender asset spike (evaluated, not adopted yet)
 
-A headless Blender 5.3.0 (Flatpak) spike generated three optional hero-style low-poly GLBs using one
-mesh, one material, vertex colors (`COLOR_0`) and no textures: vault entrance (1,248 tris / ~80 KB),
-finned diner (1,304 tris / ~86 KB) and ruined ranch house (872 tris / ~62 KB), 4,000-tri budget
-respected at 3,424 tris / ~227 KB total. Three.js `GLTFLoader` loaded and instanced all three with
-ground-centered pivots matching the atlas unit scale. Visual comparison kept the enriched diner and
-vault entrance as strong candidates for an optional close-up hero-asset tier; the procedural kit
-remains better for repeated neighborhood ranches (the detailed ranch alone is about the cost of the
-existing three-house block at 864 tris). Spike artifacts (build script, `.blend`, `.glb`, renders,
-stats and report) live outside the repository; Blender stays offline authoring with no CI dependency.
-Runtime remains fully procedural until an optional glTF override loader and mobile performance
-measurements are added.
+A headless Blender 5.3.0 (Flatpak) spike generated five optional low-poly GLBs using one mesh, one
+material, vertex colors (`COLOR_0`) and no textures: vault entrance (1,248 tris / ~80 KB), horizontal
+ground vault hatch (560 tris / ~37 KB), Red Rocket truck stop (712 tris / ~49 KB), finned diner
+(1,304 tris / ~86 KB) and ruined ranch house (872 tris / ~62 KB) — 4,696 tris / ~313 KB total.
+Three.js `GLTFLoader` loaded and instanced all five with ground-centered pivots matching the atlas
+unit scale. Visual comparison kept the enriched diner, vault entrance/hatch and Red Rocket as strong
+candidates for an optional close-up hero-asset tier; the procedural kit remains better for repeated
+neighborhood ranches (the detailed ranch alone is about the cost of the existing three-house block
+at 864 tris). Spike artifacts (build script, `.blend`, `.glb`, renders, stats and report) live outside
+the repository; Blender stays offline authoring with no CI dependency. Runtime remains fully
+procedural until an optional glTF override loader and mobile performance measurements are added.
 
 ### Current prototype output (seed `wasteland-blueprint-v1`, 384×384)
 
@@ -206,8 +207,9 @@ measurements are added.
   corridor reveal traverses the place/junction graph between known places instead of filtering by
   raw segment endpoints.
 - M4 inhabit pass: details now come from a reusable instanced structure kit keyed by place role,
-  with cleared footprints around every site. Vaults get concrete portal frames, blast doors and
-  approach slabs; major towns get houses, shacks, water tower, radio mast, warehouse and fence
+  with cleared footprints around every site. Home/threat vaults get concrete portal frames, blast doors and
+  approach slabs while quieter abandoned/serviced vaults use a laid-flat horizontal vault
+  hatch; major towns get houses, shacks, water tower, radio mast, warehouse and fence
   segments around the perimeter; minor settlements get shacks, farmhouse, water tower, storage tank
   and fences; industry gets warehouses, smokestacks, tanks and wrecks; signals get lattice masts and
   service huts; ruins get broken foundations/walls plus burnt vehicles; caches get crate/barrel
@@ -285,7 +287,9 @@ measurements are added.
   double-faced optimistic billboards (sunburst, atom orbit, rocket skyline, rust tears), twelve
   bulbous bubble-canopy car wrecks along highway/regional shoulders plus station aprons, and
   three ruined suburban ranch blocks (Bazaar/Rivet approaches plus a Cedar Pass outlying block)
-  with pastel roofs, carport, TV antenna, cul-de-sac crescent and roofless foundation stub.
+  with pastel roofs, carport, TV antenna, cul-de-sac crescent and roofless foundation stub, plus
+  one hero Red Rocket truck stop (cream station, red canopy, twin pumps and rocket pylon) on a
+  highway/regional corridor using an independent seed so earlier scatter stays stable.
   Three service stations and four lattice pylons are seeded along highway/regional corridors
   using the existing M7b assets. Hero footprints clear natural scatter and validate scaled
   rotated extents against roads, pins, water and slopes so sightlines remain readable; all
@@ -350,9 +354,9 @@ measurements are added.
 - Route legend distinguishes Highway, Regional, Local and Trail; the inspector reports road class
   totals, corridor links, junctions, unique road length, short junction links, secondary connector
   count and the Tidewater → Bazaar eastern corridor length.
-- Details layer shows role-specific settlement/industry/vault/ruin kits plus dead trees,
-  service-station ruins, highway signs, power pylons, checkpoints, roadside wrecks and existing
-  vegetation/rock scatter.
+- Details layer shows role-specific settlement/industry/vault/ruin kits (including flush horizontal
+  vault hatches), the pre-war Red Rocket truck stop, dead trees, service-station ruins, highway
+  signs, power pylons, checkpoints, roadside wrecks and existing vegetation/rock scatter.
 - Site filters with counts; selecting a place draws its A\* road-network preview in gold and
   shows region, terrain, elevation, travel hours, collectible meter or raid callout.
 - DOM pins projected from 3D; party marker on the home→Coyote Wash road; incoming raid arc from

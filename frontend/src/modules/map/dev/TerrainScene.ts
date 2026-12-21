@@ -2050,6 +2050,7 @@ float terrainFbm(vec2 p) {
       ruin: [],
       wreck: [],
       vaultdoor: [],
+      vaultHatch: [],
       stash: [],
       deadTree: [],
       fence: [],
@@ -2061,6 +2062,7 @@ float terrainFbm(vec2 p) {
       billboard: [],
       bubbleCar: [],
       suburbBlock: [],
+      redRocket: [],
       scrapWall: [],
       brahminPen: [],
       farmPlot: [],
@@ -2271,13 +2273,16 @@ float terrainFbm(vec2 p) {
       }
       if (place.role === 'vault') {
         if (terrainValid(place.x, place.y, 0.4, false)) {
-          buckets.vaultdoor.push({
-            x: place.x,
-            y: place.y,
-            rotation: rng() * tau,
-            scale: place.home ? 1.18 : 0.95 + rng() * 0.16,
-            shade: rng(),
-          })
+          const rotation = rng() * tau
+          const scale = place.home ? 1.18 : 0.95 + rng() * 0.16
+          const shade = rng()
+          // Home and hostile vaults use the upright portal; quieter vaults use
+          // a ground hatch entrance (e.g. Rivet Deep's service hatch and the
+          // abandoned silo vault). Unlike scatter, these anchors sit at the
+          // trail endpoint, so the approach ribbon intentionally meets them.
+          const kind: DetailKind =
+            !place.home && place.family !== 'threat' ? 'vaultHatch' : 'vaultdoor'
+          buckets[kind].push({ x: place.x, y: place.y, rotation, scale, shade })
         }
       } else if (place.role === 'major-town') {
         for (let index = 0; index < 8; index++) {
@@ -3082,6 +3087,46 @@ float terrainFbm(vec2 p) {
           registerSettlementItem('scrapWall', x, y, rotation, scale, shade)
           wallCount += 1
           break
+        }
+      }
+    }
+
+    // One hero Red Rocket-style truck stop on a highway/regional corridor. It
+    // uses its own seeded RNG so the established M9a/M9b scatter layout stays
+    // unchanged while the landmark is placed clear of routes and places.
+    const redRocketRng = seededRandom(`${terrainAtlas.seed}:red-rocket-v1`)
+    const redRocketRoutes = terrainAtlas.roads
+      .filter(
+        (route) =>
+          route.kind === 'road' &&
+          (route.roadClass === 'highway' || route.roadClass === 'regional') &&
+          route.length >= 6
+      )
+      .sort(
+        (left, right) =>
+          (left.roadClass === 'highway' ? 0 : 1) - (right.roadClass === 'highway' ? 0 : 1) ||
+          right.length - left.length
+      )
+    let redRocketPlaced = false
+    for (const route of redRocketRoutes) {
+      if (redRocketPlaced) break
+      for (const fraction of [0.32, 0.5, 0.68, 0.22, 0.78]) {
+        if (redRocketPlaced) break
+        const base = routePointFrom(route, null, route.length * fraction)
+        if (!base) continue
+        for (const routeSide of [1, -1] as const) {
+          if (redRocketPlaced) break
+          for (const offset of [2.45, 2.85]) {
+            if (redRocketPlaced) break
+            const x = base.x + base.nx * offset * routeSide
+            const y = base.y + base.ny * offset * routeSide
+            const rotation = -Math.atan2(base.dy, base.dx) + (routeSide > 0 ? Math.PI : 0)
+            const scale = 0.96 + redRocketRng() * 0.1
+            const shade = redRocketRng()
+            if (!settlementSpotFree(x, y, rotation, 'redRocket', scale, 0.22, 3.0)) continue
+            registerSettlementItem('redRocket', x, y, rotation, scale, shade)
+            redRocketPlaced = true
+          }
         }
       }
     }

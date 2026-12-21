@@ -21,6 +21,7 @@ const EXPECTED_MIN_SIZE: Record<StoryDetailKind, { x: number; y: number; z: numb
   billboard: { x: 1.4, y: 1.2, z: 0.1 },
   bubbleCar: { x: 1.0, y: 0.5, z: 0.5 },
   suburbBlock: { x: 2.6, y: 0.55, z: 1.8 },
+  redRocket: { x: 2.5, y: 1.65, z: 1.5 },
 }
 
 describe('M9a atomic-age roadside story geometry', () => {
@@ -78,10 +79,34 @@ describe('M9a deterministic scatter placement', () => {
     )
   })
 
+  it('maps horizontal vault hatches to quieter vault sites and keeps vertical portals for threats', () => {
+    const items = collectDetailScatterData()
+    const vaults = terrainAtlas.places.filter((place) => place.role === 'vault')
+    const expectedHatches = vaults.filter((place) => !place.home && place.family !== 'threat')
+    const expectedPortals = vaults.filter((place) => place.home || place.family === 'threat')
+    for (const place of expectedHatches) {
+      expect(
+        items.vaultHatch?.some((item) => item.x === place.x && item.y === place.y),
+        `${place.id} should use a horizontal hatch`
+      ).toBe(true)
+      expect(items.vaultdoor?.some((item) => item.x === place.x && item.y === place.y)).toBe(false)
+    }
+    for (const place of expectedPortals) {
+      expect(
+        items.vaultdoor?.some((item) => item.x === place.x && item.y === place.y),
+        `${place.id} should keep its upright portal`
+      ).toBe(true)
+      expect(items.vaultHatch?.some((item) => item.x === place.x && item.y === place.y)).toBe(false)
+    }
+  })
+
   it('spawns seeded structures, signal masts and story assets clear of roads', () => {
     const items = collectDetailScatterData()
     expect(items.mast?.length).toBe(4)
+    expect(items.vaultdoor?.length).toBe(3)
+    expect(items.vaultHatch?.length).toBe(3)
     expect(items.serviceStation?.length).toBe(3)
+    expect(items.redRocket?.length).toBe(1)
     expect(items.pylon?.length).toBe(4)
     expect(items.diner?.length).toBe(3)
     expect(items.billboard?.length).toBe(6)
@@ -133,6 +158,7 @@ describe('M9a deterministic scatter placement', () => {
       'billboard',
       'bubbleCar',
       'suburbBlock',
+      'redRocket',
       'serviceStation',
       'pylon',
       'scrapWall',

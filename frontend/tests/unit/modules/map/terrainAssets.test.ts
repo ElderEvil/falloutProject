@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import * as THREE from 'three'
 import { DETAIL_ASSETS, DETAIL_FOOTPRINTS, DETAIL_KINDS } from '@/modules/map/terrain/assets'
 
 describe('terrain asset registry', () => {
@@ -29,11 +30,34 @@ describe('terrain asset registry', () => {
     for (const kind of freeKinds) expect(DETAIL_FOOTPRINTS[kind]).toBeUndefined()
   })
 
+  it('builds a ground-level horizontal vault hatch', () => {
+    const asset = DETAIL_ASSETS.vaultHatch
+    expect(asset.footprint).toEqual({ halfWidth: 0.93, halfDepth: 0.93 })
+    expect(asset).toMatchObject({ roughness: 0.82, metalness: 0.08, castShadow: true })
+    const geometry = asset.builder()
+    geometry.computeBoundingBox()
+    const box = geometry.boundingBox
+    expect(box).not.toBeNull()
+    const size = new THREE.Vector3()
+    box!.getSize(size)
+    expect(size.x).toBeGreaterThan(1.8)
+    expect(size.z).toBeGreaterThan(1.8)
+    expect(size.y).toBeLessThan(0.5)
+    expect(box!.min.y).toBeCloseTo(0, 5)
+    expect(box!.max.y).toBeCloseTo(size.y, 5)
+    geometry.dispose()
+  })
+
   it('preserves material, shadow and emissive profiles for asset families', () => {
     expect(DETAIL_ASSETS.bush.castShadow).toBe(false)
     expect(DETAIL_ASSETS.rock.castShadow).toBe(false)
     expect(DETAIL_ASSETS.rock.roughness).toBe(0.98)
     expect(DETAIL_ASSETS.diner).toMatchObject({ roughness: 0.72, metalness: 0.12 })
+    expect(DETAIL_ASSETS.redRocket).toMatchObject({
+      roughness: 0.76,
+      metalness: 0.08,
+      footprint: { halfWidth: 1.36, halfDepth: 0.82 },
+    })
     expect(DETAIL_ASSETS.bubbleCar).toMatchObject({ roughness: 0.72, metalness: 0.12 })
     expect(DETAIL_ASSETS.salvageYard).toMatchObject({ roughness: 0.78, metalness: 0.1 })
     expect(DETAIL_ASSETS.toxicPool).toMatchObject({

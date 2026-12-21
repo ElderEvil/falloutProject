@@ -111,6 +111,13 @@ export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
   ),
   wreck: defineAsset('wreck', 'wasteland', primitives.wreck, { halfWidth: 0.38, halfDepth: 0.2 }),
   vaultdoor: defineAsset('vaultdoor', 'building', primitives.vaultdoor),
+  vaultHatch: defineAsset(
+    'vaultHatch',
+    'building',
+    primitives.vaultHatch,
+    { halfWidth: 0.93, halfDepth: 0.93 },
+    { roughness: 0.82, metalness: 0.08 }
+  ),
   stash: defineAsset(
     'stash',
     'wasteland',
@@ -163,6 +170,13 @@ export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
     halfWidth: 1.56,
     halfDepth: 1.15,
   }),
+  redRocket: defineAsset(
+    'redRocket',
+    'story',
+    story.redRocket,
+    { halfWidth: 1.36, halfDepth: 0.82 },
+    { roughness: 0.76, metalness: 0.08 }
+  ),
   scrapWall: defineAsset('scrapWall', 'settlement', settlement.scrapWall, {
     halfWidth: 0.52,
     halfDepth: 0.2,

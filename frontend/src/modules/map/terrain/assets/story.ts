@@ -2,7 +2,13 @@ import * as THREE from 'three'
 import { mergePainted, paintGeometry } from './painting'
 
 /** Original atomic-age roadside silhouettes used by the blueprint terrain dev atlas (M9a). */
-export const STORY_DETAIL_KINDS = ['diner', 'billboard', 'bubbleCar', 'suburbBlock'] as const
+export const STORY_DETAIL_KINDS = [
+  'diner',
+  'billboard',
+  'bubbleCar',
+  'suburbBlock',
+  'redRocket',
+] as const
 export type StoryDetailKind = (typeof STORY_DETAIL_KINDS)[number]
 
 function buildAtomicDinerGeometry(): THREE.BufferGeometry {
@@ -89,6 +95,93 @@ function buildAtomicDinerGeometry(): THREE.BufferGeometry {
     ),
     // Rear service vent.
     paintGeometry(new THREE.BoxGeometry(0.28, 0.16, 0.3).translate(-0.28, 0.09, -0.44), 0x7e7464),
+  ])
+}
+
+function buildRedRocketGeometry(): THREE.BufferGeometry {
+  const pump = (x: number) =>
+    mergePainted([
+      paintGeometry(new THREE.BoxGeometry(0.14, 0.3, 0.16).translate(x, 0.25, 0.26), 0xc9bfa8),
+      paintGeometry(new THREE.BoxGeometry(0.16, 0.06, 0.18).translate(x, 0.43, 0.26), 0xb94336),
+      paintGeometry(new THREE.BoxGeometry(0.08, 0.1, 0.025).translate(x, 0.31, 0.35), 0x34484a),
+      paintGeometry(
+        new THREE.BoxGeometry(0.022, 0.2, 0.022).translate(x + 0.1, 0.17, 0.28),
+        0x393733
+      ),
+    ])
+  const fin = (angle: number) =>
+    paintGeometry(
+      new THREE.BoxGeometry(0.05, 0.26, 0.2)
+        .translate(0, 0.12, 0.18)
+        .rotateY(angle)
+        .translate(1.06, 0.95, 0.47),
+      0xa8382c
+    )
+  const post = (x: number, z: number) =>
+    paintGeometry(new THREE.BoxGeometry(0.055, 0.6, 0.055).translate(x, 0.36, z), 0xbeb5a0)
+  return mergePainted([
+    // Paved forecourt and parking bay stripes.
+    paintGeometry(new THREE.BoxGeometry(2.56, 0.06, 1.56).translate(0, 0.03, 0), 0x605c54),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(-0.42, 0.068, 0.48), 0xb9ac8c),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(-0.04, 0.068, 0.48), 0xb9ac8c),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(0.34, 0.068, 0.48), 0xb9ac8c),
+    // Cream station building with red fascia, glazed frontage and service door.
+    paintGeometry(new THREE.BoxGeometry(1.28, 0.62, 0.68).translate(-0.52, 0.36, -0.32), 0xe2d2b2),
+    paintGeometry(new THREE.BoxGeometry(1.44, 0.09, 0.84).translate(-0.52, 0.71, -0.32), 0xb94336),
+    paintGeometry(
+      new THREE.BoxGeometry(1.36, 0.045, 0.78).translate(-0.52, 0.777, -0.32),
+      0xf1e3c3
+    ),
+    paintGeometry(new THREE.BoxGeometry(0.84, 0.27, 0.045).translate(-0.62, 0.43, 0.03), 0x355459),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.29, 0.05).translate(-0.7, 0.43, 0.055), 0xdcd1b8),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.29, 0.05).translate(-0.42, 0.43, 0.055), 0xdcd1b8),
+    paintGeometry(new THREE.BoxGeometry(0.26, 0.46, 0.05).translate(0.08, 0.3, 0.03), 0x9d4838),
+    paintGeometry(new THREE.BoxGeometry(0.14, 0.17, 0.03).translate(0.08, 0.39, 0.06), 0x314c50),
+    paintGeometry(new THREE.BoxGeometry(1.07, 0.045, 0.05).translate(-0.52, 0.64, 0.04), 0xc9483b),
+    paintGeometry(new THREE.BoxGeometry(0.25, 0.14, 0.22).translate(-0.95, 0.86, -0.35), 0xb6aa92),
+    // Red pump canopy on four posts with a cream edge stripe.
+    paintGeometry(new THREE.BoxGeometry(1.32, 0.1, 0.62).translate(0.6, 0.67, 0.26), 0xc84a3b),
+    paintGeometry(new THREE.BoxGeometry(1.32, 0.035, 0.06).translate(0.6, 0.635, 0.58), 0xf1e3c3),
+    post(0.05, -0.03),
+    post(1.15, -0.03),
+    post(0.05, 0.55),
+    post(1.15, 0.55),
+    // Pump island, twin vintage pumps and service drums.
+    paintGeometry(new THREE.BoxGeometry(0.95, 0.045, 0.28).translate(0.6, 0.075, 0.27), 0x8e887a),
+    pump(0.36),
+    pump(0.84),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.11, 0.11, 0.22, 8).translate(1.14, 0.13, -0.48),
+      0x8a4a3b
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.11, 0.11, 0.22, 8).translate(1.24, 0.13, -0.24),
+      0x605d54
+    ),
+    // Iconic red rocket pylon sign on the forecourt corner.
+    paintGeometry(new THREE.BoxGeometry(0.12, 0.14, 0.26).translate(1.06, 0.13, 0.47), 0x5f5a51),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.035, 0.05, 0.72, 6).translate(1.06, 0.55, 0.47),
+      0x777267
+    ),
+    fin(0),
+    fin((Math.PI * 2) / 3),
+    fin((Math.PI * 4) / 3),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.135, 0.175, 0.52, 8).translate(1.06, 1.2, 0.47),
+      0xc9483b
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.16, 0.17, 0.075, 8).translate(1.06, 1.1, 0.47),
+      0xeadfc4
+    ),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.03, 8)
+        .rotateX(Math.PI / 2)
+        .translate(1.06, 1.31, 0.625),
+      0x2f4c52
+    ),
+    paintGeometry(new THREE.ConeGeometry(0.135, 0.28, 8).translate(1.06, 1.6, 0.47), 0xc9483b),
   ])
 }
 
@@ -444,4 +537,5 @@ export const STORY_GEOMETRY_BUILDERS: Record<StoryDetailKind, () => THREE.Buffer
   billboard: buildAtomicBillboardGeometry,
   bubbleCar: buildBubbleCarGeometry,
   suburbBlock: buildSuburbBlockGeometry,
+  redRocket: buildRedRocketGeometry,
 }

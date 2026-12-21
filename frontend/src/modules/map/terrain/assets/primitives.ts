@@ -312,6 +312,50 @@ function buildCheckpointGeometry(): THREE.BufferGeometry {
   ])
 }
 
+function buildVaultHatchGeometry(): THREE.BufferGeometry {
+  const teeth = Array.from({ length: 10 }, (_, index) =>
+    paintGeometry(
+      new THREE.BoxGeometry(0.14, 0.055, 0.15)
+        .translate(0, 0, 0.665)
+        .rotateY((index / 10) * Math.PI * 2)
+        .translate(0, 0.26, 0),
+      index % 2 === 0 ? 0x74746c : 0x62625b
+    )
+  )
+  const hazard = Array.from({ length: 4 }, (_, index) => {
+    const z = -0.66 + index * 0.44
+    return [-1, 1].map((side) =>
+      paintGeometry(
+        new THREE.BoxGeometry(0.16, 0.1, 0.22).translate(side * 0.86, 0.1, z),
+        index % 2 === 0 ? 0xc9a43c : 0x3a352f
+      )
+    )
+  }).flat()
+  return mergePainted([
+    // Ground-hugging concrete pad and chamfered collar for a horizontal hatch.
+    paintGeometry(new THREE.BoxGeometry(1.86, 0.08, 1.86).translate(0, 0.04, 0), 0x9a9488),
+    paintGeometry(new THREE.CylinderGeometry(0.82, 0.9, 0.1, 8).translate(0, 0.13, 0), 0xa8a194),
+    ...hazard,
+    // Recessed blast well, toothed gear hatch and concentric locking ring.
+    paintGeometry(new THREE.CylinderGeometry(0.76, 0.79, 0.05, 16).translate(0, 0.2, 0), 0x3f413e),
+    ...teeth,
+    paintGeometry(new THREE.CylinderGeometry(0.64, 0.66, 0.08, 16).translate(0, 0.27, 0), 0x7b786f),
+    paintGeometry(
+      new THREE.CylinderGeometry(0.44, 0.46, 0.035, 14).translate(0, 0.315, 0),
+      0xb38c45
+    ),
+    paintGeometry(new THREE.CylinderGeometry(0.39, 0.4, 0.04, 14).translate(0, 0.33, 0), 0x53544f),
+    paintGeometry(new THREE.BoxGeometry(0.76, 0.045, 0.1).translate(0, 0.355, 0), 0x3b3d3a),
+    paintGeometry(new THREE.BoxGeometry(0.1, 0.045, 0.76).translate(0, 0.355, 0), 0x3b3d3a),
+    paintGeometry(new THREE.CylinderGeometry(0.16, 0.18, 0.08, 8).translate(0, 0.39, 0), 0x8d8578),
+    paintGeometry(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 6).translate(0, 0.44, 0), 0xc9a43c),
+    // Rear hinge lugs and service conduit.
+    paintGeometry(new THREE.BoxGeometry(0.3, 0.12, 0.13).translate(-0.48, 0.12, 0.89), 0x6f6b62),
+    paintGeometry(new THREE.BoxGeometry(0.3, 0.12, 0.13).translate(0.48, 0.12, 0.89), 0x6f6b62),
+    paintGeometry(new THREE.BoxGeometry(0.08, 0.06, 0.68).translate(-0.99, 0.09, 0.1), 0x605c54),
+  ])
+}
+
 export const PRIMITIVE_DETAIL_KINDS = [
   'tree',
   'bush',
@@ -328,6 +372,7 @@ export const PRIMITIVE_DETAIL_KINDS = [
   'ruin',
   'wreck',
   'vaultdoor',
+  'vaultHatch',
   'stash',
   'deadTree',
   'fence',
@@ -355,6 +400,7 @@ export const PRIMITIVE_GEOMETRY_BUILDERS: Record<PrimitiveDetailKind, () => THRE
     ruin: buildRuinGeometry,
     wreck: buildWreckGeometry,
     vaultdoor: buildVaultDoorGeometry,
+    vaultHatch: buildVaultHatchGeometry,
     stash: buildStashGeometry,
     deadTree: buildDeadTreeGeometry,
     fence: buildFenceGeometry,

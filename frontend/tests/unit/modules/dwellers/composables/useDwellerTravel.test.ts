@@ -259,3 +259,44 @@ it('keeps the walk on its route when the rooms shift inside the scene', async ()
   rect.mockRestore()
   expect(ghosts()[0]!.parentElement!.style.translate).toBe('0px -100px')
 })
+
+it('mirrors the figure wrapper so pets flip and trail with their owner', async () => {
+  const PetGrid = defineComponent({
+    setup() {
+      useDwellerTravel(roster, enabled)
+      return { roster }
+    },
+    template: `<div data-vault-scene>
+      <section v-for="room in ['kitchen', 'diner']" :key="room" :data-room="room">
+        <div
+          v-for="d in roster.filter((x) => x.room_id === room)"
+          :key="d.id"
+          :data-dweller-id="d.id"
+          data-onboarding="dweller-drag-source"
+          tabindex="0"
+        >
+          <div class="dweller-figure">
+            <span class="portrait-clip-all"><img class="avatar-image" /></span>
+            <canvas v-if="d.id === 'amy'" data-pet="dog" />
+          </div>
+        </div>
+      </section>
+    </div>`,
+  })
+  mount(PetGrid, { attachTo: document.body })
+  await move('diner')
+
+  const ghost = ghosts()[0] as HTMLElement
+  const figure = ghost.querySelector<HTMLElement>('.dweller-figure')!
+  const image = ghost.querySelector<HTMLElement>('.portrait-clip-all')!
+  const pet = ghost.querySelector<HTMLElement>('canvas[data-pet]')!
+  expect(animate.mock.contexts).toContain(figure)
+  expect(animate.mock.contexts).not.toContain(pet)
+  const figureCall = animate.mock.calls.findIndex((_, i) => animate.mock.contexts[i] === figure)
+  const footfallCall = animate.mock.calls.findIndex((_, i) => animate.mock.contexts[i] === image)
+  expect(figureCall).toBeGreaterThanOrEqual(0)
+  expect(footfallCall).toBeGreaterThanOrEqual(0)
+  const frames = animate.mock.calls[figureCall]![0] as Keyframe[]
+  expect(frames.length).toBeGreaterThan(0)
+  expect(frames.every((frame) => typeof frame.scale === 'string')).toBe(true)
+})

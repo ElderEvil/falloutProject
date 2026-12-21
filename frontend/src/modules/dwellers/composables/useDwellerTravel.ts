@@ -32,7 +32,7 @@ export const vaultMotion: InjectionKey<{
 // Keep the walk renderer available as long as the source canvas is retained.
 export const travelRenderers = new WeakMap<
   HTMLCanvasElement,
-  (copy: HTMLCanvasElement) => (() => void) | undefined
+  (copy: HTMLCanvasElement, options?: { stride?: number }) => (() => void) | undefined
 >()
 
 const outside = Symbol('wasteland')
@@ -141,6 +141,8 @@ export function useDwellerTravel(
     if (!scene) return
     const ghost = inertCopy(traveller)
     const stopActors: (() => void)[] = []
+    // Match the rig's stride cadence to the route's 230 px/s floor speed.
+    const stride = Math.max(1, Math.min(3, (230 * 0.933) / (0.9 * Math.max(24, start.height))))
     const originals = traveller.querySelectorAll('canvas')
     ghost.querySelectorAll('canvas').forEach((copy, index) => {
       const source = originals[index]
@@ -148,7 +150,7 @@ export function useDwellerTravel(
       // cloneNode leaves the bitmap blank. Keep a frame while the walk loads.
       copy.classList.remove('invisible')
       copy.getContext('2d')?.drawImage(source, 0, 0)
-      const dispose = travelRenderers.get(source)?.(copy)
+      const dispose = travelRenderers.get(source)?.(copy, { stride })
       if (dispose) stopActors.push(dispose)
     })
     const sceneOrigin = () => {
@@ -240,17 +242,14 @@ export function useDwellerTravel(
     const image = ghost.querySelector<HTMLElement>(
       '.portrait-clip-all, .portrait-fallback, canvas[data-body]:not(.invisible)'
     )
+    const figure = ghost.querySelector<HTMLElement>('.dweller-figure') ?? image
     if (image) {
       ghost.classList.add('walking')
       image.style.transformOrigin = 'center bottom'
       if (!image.matches('canvas')) play(image, footfalls(points, start.height))
-      faceTraveller(image)
     }
-    const pet = ghost.querySelector('canvas[data-pet]:not(.invisible)')
-    if (pet) {
-      ghost.classList.add('walking')
-      faceTraveller(pet)
-    }
+    if (figure) faceTraveller(figure)
+    if (ghost.querySelector('canvas[data-pet]:not(.invisible)')) ghost.classList.add('walking')
     const cog = door?.querySelector('svg')
     if (cog) {
       const open = 'translateX(-85%) rotate(-135deg)'

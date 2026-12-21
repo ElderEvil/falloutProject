@@ -12,6 +12,15 @@ without new systems on the backend.
 > unavailable WebGL. Original CSS/SVG still owns fire, loot, room effects and overlays. This update
 > supersedes the original-art and no-WebGL constraints in the historical rules and acceptance list below.
 > The complete follow-up option catalog is in [`ANIMATION_EXPANSION.md`](ANIMATION_EXPANSION.md).
+>
+> **Movement polish (2026-12-21):** `RoomDwellers.vue` wraps the figure and its pet in one
+> `.dweller-figure` timeline so facing, stride sway, room activity and pet canvas share a phase;
+> `.arriving` pauses both the wander and figure timelines so the destination never walks backward on
+> reveal. Travel ghosts mirror the same wrapper and `useDwellerTravel` passes a route-stride speed
+> factor to rig ghosts. `measureWander()` measures each occupied row against real room walls to cap
+> wander span, pull the pet anchor inward in tight/narrow rooms (for example Storage with two
+> occupants) and suppress walk clips/sway when displacement is negligible. Living-quarters rest uses
+> the rig's existing `sit` clip.
 
 ## Ground rules (read first)
 

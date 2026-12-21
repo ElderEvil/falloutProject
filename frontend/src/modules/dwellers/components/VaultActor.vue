@@ -40,7 +40,7 @@ watch(
       cancelled = true
       stop?.()
     })
-    const owner = target.parentElement!
+    const owner = target.closest<HTMLElement>('.dweller-avatar') ?? target.parentElement!
     const pet = typeof model !== 'string' && !isRaiderLook(model)
     const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))
     function state() {
@@ -49,30 +49,48 @@ watch(
       if (!speed && target?.dataset.clip) return { speed, clip: target.dataset.clip }
       if (props.fighting) return { speed, clip: pet ? 'Fight_Attack' : 'attack' }
       // Read the real CSS timeline, including stagger, pause and speed changes.
-      const wander = owner.getAnimations()[0]
+      const animations = owner.getAnimations()
+      const wander =
+        animations.find(
+          (animation) =>
+            'animationName' in animation &&
+            String(animation.animationName).includes('dweller-wander')
+        ) ?? animations[0]
+      if (wander?.playState === 'paused' && target?.dataset.clip) {
+        return { speed: 0, clip: target.dataset.clip }
+      }
       const phase = wander?.effect?.getComputedTiming().progress ?? 0
+      const rawStride = owner.style.getPropertyValue('--wander-stride')
+      const stride = rawStride ? Number(rawStride) : 1
       const walking =
         wander?.playState === 'running' &&
+        stride > 0 &&
         ((phase >= 0.15 && phase < 0.45) || (phase >= 0.6 && phase < 0.9))
-      const working = ['glint', 'bubble', 'rep'].includes(owner.dataset.activity ?? '')
+      const activity = owner.dataset.activity ?? ''
+      const working = ['glint', 'bubble', 'rep'].includes(activity)
       const clip = pet
         ? walking
           ? 'Walk'
           : 'Idle01'
         : walking
           ? 'walk'
-          : working
-            ? 'work'
-            : 'idle'
-      return { speed, clip }
+          : activity === 'rest'
+            ? 'sit'
+            : working
+              ? 'work'
+              : 'idle'
+      const frameSpeed = walking
+        ? Math.min(1, speed * (pet ? Math.min(1, stride * 1.25) : stride))
+        : speed
+      return { speed: frameSpeed, clip }
     }
     try {
       const { animateVaultActor } = await import('../models/vaultRenderer')
       if (cancelled) return
-      travelRenderers.set(target, (copy) =>
+      travelRenderers.set(target, (copy, options) =>
         animateVaultActor(copy, model, () => ({
           clip: props.clip ?? (pet ? 'Walk' : 'walk'),
-          speed: props.speed ?? pace(),
+          speed: (props.speed ?? pace()) * (options?.stride ?? 1),
         }))
       )
       stop = animateVaultActor(target, model, state, (value) => {

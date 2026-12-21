@@ -26,6 +26,11 @@ room dweller slots. `CombatPet` drives companions in all of those views.
   `RoomIncidentLife.vue`, `WastelandScene.vue`, `TriviaEncounterScene.vue`, `RoomDwellerSlot.vue`.
   Raider rigs drive incidents, living-vault raids, arena slots/ring and trivia encounters, keeping
   the existing static variant artwork as fallback.
+- **Room/travel motion polish:** `RoomDwellers.vue` shares one `.dweller-figure` timeline across each
+  owner and pet (facing, trailing offset, activity accents and arrival pause), measures occupant
+  rows to cap wander spans and pull the pet anchor inward when walls would clip it, and suppresses
+  walk clips/sway on negligible displacement. Travel ghosts mirror the wrapper, keep the pet's trail
+  on the correct side and apply a route-stride multiplier to rig walk clips; rest uses `sit`.
 - **Fallback behavior:** unsupported actors keep their portrait/badge, Living Vault off keeps the
   static path, reduced motion skips rig initialization, unavailable WebGL stays on the portrait
   fallback, and hidden actors stop rendering.

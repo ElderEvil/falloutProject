@@ -5,13 +5,21 @@ import { Button } from '@/core/components/ui/button'
 import { Input } from '@/core/components/ui/input'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import { getDwellerBodySize } from '@/modules/dwellers/models/dweller'
-import { getCreatureImagePath, getCreatureHoverClass } from '@/core/utils/creatureAssets'
+import {
+  creatureSeed,
+  getCreatureImagePath,
+  getCreatureHoverClass,
+  raiderLookFor,
+  raiderWeaponKind,
+  type RaiderLook,
+} from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import {
   combatActorClip,
+  raiderCombatClip,
   type CombatSkillIcon as SkillIconKey,
   type PlayingCombatAction,
 } from '@/modules/combat/models/playback'
@@ -99,8 +107,21 @@ const clearSlot = async (side: ArenaTeamSide, index: number, fighter: ArenaSlotF
 }
 const imageFor = (fighter: ArenaSlotFighter) =>
   fighter.is_creature || fighter.is_robot
-    ? getStaticImageUrl(getCreatureImagePath(creatureKeyOf(fighter.id)))
+    ? getStaticImageUrl(getCreatureImagePath(creatureKeyOf(fighter.id), creatureSeed(fighter.id)))
     : null
+const raiderLook = (fighter: ArenaSlotFighter): RaiderLook | undefined =>
+  creatureKeyOf(fighter.id) === 'raider' ? raiderLookFor(creatureSeed(fighter.id)) : undefined
+const raiderClip = (fighter: ArenaSlotFighter) => {
+  const look = raiderLook(fighter)
+  return look
+    ? raiderCombatClip(
+        props.activeAction,
+        props.combatPhase,
+        fighter.id,
+        raiderWeaponKind(look.variant)
+      )
+    : undefined
+}
 const actionFor = (fighter: ArenaSlotFighter) =>
   fighter.active_skill
     ? {
@@ -244,8 +265,33 @@ const modeLabel = computed(
                 :aria-label="slotLabel(team.side, index)"
                 @click="activateSlot(team.side, index)"
               >
+                <VaultActor
+                  v-if="raiderLook(fighter)"
+                  :model="raiderLook(fighter)"
+                  :clip="raiderClip(fighter)"
+                  :facing="team.side === 'B' ? 'left' : 'right'"
+                  :label="fighter.name"
+                  variant="fill"
+                >
+                  <img
+                    v-if="imageFor(fighter)"
+                    :src="imageFor(fighter) ?? undefined"
+                    :alt="fighter.name"
+                    class="size-full object-contain drop-shadow-lg"
+                    :class="[
+                      getCreatureHoverClass(creatureKeyOf(fighter.id)),
+                      { '-scale-x-100': team.side === 'A' },
+                    ]"
+                  />
+                  <Icon
+                    v-else
+                    icon="lucide:paw-print"
+                    class="size-12 text-theme-primary"
+                    :class="{ '-scale-x-100': team.side === 'A' }"
+                  />
+                </VaultActor>
                 <img
-                  v-if="imageFor(fighter)"
+                  v-else-if="imageFor(fighter)"
                   :src="imageFor(fighter) ?? undefined"
                   :alt="fighter.name"
                   class="size-full object-contain drop-shadow-lg"

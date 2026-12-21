@@ -18,6 +18,9 @@ import {
   creatureSeed,
   getCreatureImagePath,
   getCreatureModelSizeClass,
+  raiderLookFor,
+  raiderWeaponKind,
+  type RaiderLook,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { humanizePreserveCase } from '@/core/utils/format'
@@ -27,7 +30,7 @@ import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlaybac
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
-import { combatActorClip } from '@/modules/combat/models/playback'
+import { combatActorClip, raiderCombatClip } from '@/modules/combat/models/playback'
 import CombatDamageNumbers from '@/modules/combat/components/CombatDamageNumbers.vue'
 import { useSound } from '@/core/composables/useSound'
 
@@ -151,6 +154,21 @@ const { url: creatureImage, onError: creatureFailed } = useFallbackImage(() => [
 ])
 const creatureName = computed(() =>
   humanizePreserveCase((creatureKey.value ?? 'Raider').replaceAll('-', '_'))
+)
+const raiderLook = computed<RaiderLook | undefined>(() =>
+  props.incident.type === 'raider_attack'
+    ? raiderLookFor(creatureSeed(props.incident.id))
+    : undefined
+)
+const raiderClip = computed(() =>
+  raiderLook.value
+    ? raiderCombatClip(
+        activeAction.value,
+        combatPhase.value,
+        'threat',
+        raiderWeaponKind(raiderLook.value.variant)
+      )
+    : undefined
 )
 // A round is a `turn` line followed by one `hit` line per attack, so the scene
 // sums the whole round instead of reading a single aggregate event.
@@ -415,14 +433,37 @@ const actorStyle = (responder: IncidentParticipant) => ({
             :phase="combatPhase"
           >
             <div
-              v-if="creatureImage"
-              class="flex max-w-full origin-bottom items-end justify-center"
+              v-if="raiderLook || creatureImage"
+              class="relative flex max-w-full origin-bottom items-end justify-center"
               :class="[
                 isHumanoidThreat ? undefined : 'sm:scale-125',
                 getCreatureModelSizeClass(creatureKey ?? ''),
               ]"
             >
+              <VaultActor
+                v-if="raiderLook"
+                :model="raiderLook"
+                :clip="raiderClip"
+                facing="left"
+                :label="creatureName"
+                variant="fill"
+              >
+                <img
+                  v-if="creatureImage"
+                  :src="creatureImage"
+                  :alt="creatureName"
+                  class="size-full object-contain drop-shadow-lg"
+                  @error="creatureFailed"
+                />
+                <Icon
+                  v-else
+                  icon="lucide:user-round"
+                  class="size-full text-danger drop-shadow-lg"
+                  v-bind="{ role: 'img', 'aria-label': 'Raider' }"
+                />
+              </VaultActor>
               <img
+                v-else-if="creatureImage"
                 :src="creatureImage"
                 :alt="creatureName"
                 class="size-full object-contain drop-shadow-lg"

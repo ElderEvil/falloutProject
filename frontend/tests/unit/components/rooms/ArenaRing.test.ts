@@ -210,3 +210,15 @@ describe('Arena ring', () => {
     expect(attackButton(wrapper, 'Alpha', 'Bravo').attributes('title')).toBeUndefined()
   })
 })
+
+it('renders raider creatures through the shared raider rig with fallback artwork', () => {
+  const raider = fighter('raider#0', {
+    name: 'Raider',
+    is_creature: true,
+    active_skill: null,
+  })
+  const wrapper = render(state([fighter('Alpha')], [raider]))
+
+  expect(wrapper.find('canvas[data-raider]').exists()).toBe(true)
+  expect(wrapper.get('img[alt="Raider"]').attributes('src')).toContain('/raider_images/variants/')
+})

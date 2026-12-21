@@ -311,6 +311,7 @@ it('drops work to face an incident in the room, and only while it is being fough
   expect(band.attributes('style')).toContain('--threat-face: 1')
   expect(room.find('[data-activity]').exists()).toBe(false)
   expect(room.findAll('.invader')).toHaveLength(2)
+  expect(room.findAll('.invader canvas[data-raider]')).toHaveLength(2)
 
   // A fire next door only warms the room: nobody stops working.
   const nearby = mountRoom({

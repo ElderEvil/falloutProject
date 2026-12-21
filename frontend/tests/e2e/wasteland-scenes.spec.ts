@@ -77,11 +77,10 @@ test('raiders match dweller height and both scale when the scene container resiz
   const dialog = page.getByRole('dialog')
   const scene = dialog.getByRole('region', { name: 'Abandoned supermarket', exact: true })
   const dweller = scene.locator('canvas[data-body]')
-  const raider = scene.getByAltText('Raider', { exact: true })
+  const raider = scene.locator('canvas[data-raider]')
   await expect(dweller).toBeVisible()
-  await expect
-    .poll(() => raider.evaluate((el: HTMLImageElement) => el.naturalWidth))
-    .toBeGreaterThan(0)
+  await expect(raider).toBeVisible()
+  await expect(raider).toHaveAttribute('data-clip', 'idle')
   await page.waitForTimeout(150)
   const before = {
     scene: (await scene.boundingBox())!,
@@ -288,11 +287,9 @@ for (const width of [390, 1280]) {
     for (const label of ['Vault-Tec', 'RobCo Industries', 'Poseidon Energy']) {
       await expect(dialog.getByRole('button', { name: label, exact: true })).toBeVisible()
     }
-    const raider = dialog.getByAltText('Raider posing the question', { exact: true })
+    const raider = dialog.locator('canvas[data-raider]')
     await expect(raider).toBeVisible()
-    await expect
-      .poll(() => raider.evaluate((image: HTMLImageElement) => image.naturalWidth))
-      .toBeGreaterThan(0)
+    await expect(raider).toHaveAttribute('data-clip', 'special')
     // On phones the dialog body is the intentional scroll region, so bring the last
     // answer into view first; the three stacked answers then share the viewport.
     await dialog

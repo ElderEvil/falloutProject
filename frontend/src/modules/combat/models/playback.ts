@@ -36,3 +36,20 @@ export function combatActorClip(
     return 'hit'
   return 'idle'
 }
+
+/** Pick a raider rig clip from its carried weapon and the current combat beat. */
+export function raiderCombatClip(
+  action: PlayingCombatAction | null | undefined,
+  phase: 'prepare' | 'impact' | null | undefined,
+  fighterId: string,
+  weapon: 'pistol' | 'rifle' | 'melee' | null,
+  special = false
+) {
+  if (special) return 'special'
+  const attacking = action?.action.actor_id === fighterId
+  if (attacking)
+    return weapon === 'pistol' ? 'attackGun' : weapon === 'rifle' ? 'attackRifle' : 'attack'
+  if (phase === 'impact' && action?.action.targets.some((target) => target.target_id === fighterId))
+    return 'hit'
+  return 'idle'
+}

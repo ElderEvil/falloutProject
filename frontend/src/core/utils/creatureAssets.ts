@@ -26,6 +26,52 @@ export const creatureSeed = (value: string): number => {
   return hash
 }
 
+export type RaiderVariant = (typeof RAIDER_VARIANTS)[number]
+export type RaiderLook = { kind: 'raider'; variant: RaiderVariant }
+export type RaiderWeaponKind = 'pistol' | 'rifle' | 'melee' | null
+
+const RAIDER_WEAPONS: Record<RaiderVariant, RaiderWeaponKind> = {
+  sable: 'rifle',
+  rook: 'melee',
+  jinx: 'rifle',
+  gristle: 'melee',
+  brick: 'melee',
+  cutter: 'melee',
+}
+
+const RAIDER_LOOKS: Record<RaiderVariant, RaiderLook> = Object.fromEntries(
+  RAIDER_VARIANTS.map((variant) => [variant, { kind: 'raider', variant }])
+) as Record<RaiderVariant, RaiderLook>
+
+export const raiderWeaponKind = (variant: RaiderVariant): RaiderWeaponKind =>
+  RAIDER_WEAPONS[variant] ?? null
+
+export const raiderLookFor = (seedOrVariant: string | number): RaiderLook => {
+  if (typeof seedOrVariant === 'string') {
+    const name = seedOrVariant.replace(/_alt$/i, '').toLowerCase()
+    if ((RAIDER_VARIANTS as readonly string[]).includes(name))
+      return RAIDER_LOOKS[name as RaiderVariant]
+    return RAIDER_LOOKS[
+      RAIDER_VARIANTS[Math.abs(creatureSeed(seedOrVariant)) % RAIDER_VARIANTS.length]
+    ]
+  }
+  return RAIDER_LOOKS[RAIDER_VARIANTS[Math.abs(seedOrVariant) % RAIDER_VARIANTS.length]]
+}
+
+export const isRaiderLook = (value: unknown): value is RaiderLook =>
+  typeof value === 'object' &&
+  value !== null &&
+  (value as { kind?: unknown }).kind === 'raider' &&
+  typeof (value as { variant?: unknown }).variant === 'string'
+
+export const raiderVariantFromImage = (url?: string | null): RaiderVariant | undefined => {
+  const match = /\/variants\/([a-z]+)(?:_alt)?\.(?:webp|png)/i.exec(url ?? '')
+  const name = match?.[1]?.toLowerCase()
+  return name && (RAIDER_VARIANTS as readonly string[]).includes(name)
+    ? (name as RaiderVariant)
+    : undefined
+}
+
 export const CREATURE_ASSETS = (
   [
     { name: 'Deathclaw', key: 'deathclaw', modelScale: 1.5, arenaKey: 'deathclaw' },

@@ -229,6 +229,12 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
   await expect(diner.locator('[data-body]')).toHaveAttribute('data-clip', 'attack')
   const raiders = diner.locator('.invader')
   await expect(raiders).toHaveCount(2)
+  await expect(raiders.locator('canvas[data-raider]')).toHaveCount(2)
+  await expect(raiders.locator('canvas[data-raider]').first()).toBeVisible()
+  await expect(raiders.locator('canvas[data-raider]').first()).toHaveAttribute(
+    'data-clip',
+    /special|idle/
+  )
   // Raiders share an adult's scale, so they stand about as tall as the adult resident.
   const adult = await page.locator('[data-dweller-id="d1"]').evaluate((el) => el.offsetHeight)
   const raider = await raiders.first().evaluate((el) => el.offsetHeight)

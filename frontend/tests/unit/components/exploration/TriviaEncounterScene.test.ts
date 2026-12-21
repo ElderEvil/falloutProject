@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import TriviaEncounterScene from '@/modules/exploration/components/TriviaEncounterScene.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import type { SiteRoomView } from '@/modules/exploration/api/expeditionSite'
 
 const triviaRoom: SiteRoomView = {
@@ -99,4 +100,27 @@ describe('TriviaEncounterScene', () => {
 
     expect(wrapper.text()).toContain('Correct answer — the raider waves you through.')
   })
+})
+
+it('renders the raider with the shared rig while preserving fallback artwork', () => {
+  const wrapper = mountScene()
+
+  expect(wrapper.find('canvas[data-raider]').exists()).toBe(true)
+  expect(wrapper.get('img[alt="Raider posing the question"]').attributes('src')).toContain(
+    '/static/raider_images/variants/jinx'
+  )
+})
+
+it('plays the special raider clip when the alternate pose has a cache-busting query', () => {
+  const wrapper = mountScene({
+    node: {
+      ...triviaRoom.node,
+      raider_image_url: '/static/raider_images/variants/jinx.webp?v=5',
+      raider_alt_image_url: '/static/raider_images/variants/jinx_alt.webp?v=5',
+    },
+  })
+
+  const actor = wrapper.findComponent(VaultActor)
+  expect(actor.props('model')).toEqual({ kind: 'raider', variant: 'jinx' })
+  expect(actor.props('clip')).toBe('special')
 })

@@ -8,6 +8,8 @@ import {
   petIdles,
 } from '@/modules/dwellers/dev/models/petRig'
 import pets from '@/modules/dwellers/dev/assets/pets/pets.json'
+import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/dev/models/raiderRig'
+import { raiderLookFor } from '@/core/utils/creatureAssets'
 import { firearms, isStudyWeapon } from '@/modules/dwellers/dev/models/studyWeapons'
 import { cast, legendaryRig, clipSeconds } from '@/modules/dwellers/dev/models/legendaryRig'
 import { describe, expect, it } from 'vitest'
@@ -973,8 +975,9 @@ it('round-trips each firearm with its sprite and grip-specific clips', () => {
     const [x, y, w, h] = gun.rect
     expect(x + w).toBeLessThanOrEqual(1776)
     expect(y + h).toBeLessThanOrEqual(1740)
+    const suffix = gun.grip === 'pistol' ? 'Gun' : gun.grip === 'rifle' ? 'Rifle' : ''
     for (const clip of ['idle', 'walk', 'run', 'attack'] as const) {
-      expect(equipmentClip(clip, id)).toBe(clip + (gun.grip === 'pistol' ? 'Gun' : 'Rifle'))
+      expect(equipmentClip(clip, id)).toBe(clip + suffix)
     }
   }
 })
@@ -1061,4 +1064,64 @@ it('maps every extracted breed label to its own species and coat', () => {
       expect(vaultPet({ name: label, image_url: null })).toEqual({ species, coat })
     }
   }
+})
+
+it.each(['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'] as const)(
+  'builds the %s raider rig with raider outfit, weapon and special clip',
+  (variant) => {
+    const look = raiderLookFor(variant)
+    const rig = raiderRig(look)
+    const body = raiderBody(variant)
+    const pose = new Pose(rig)
+    pose.reset(rig)
+    const image = (name: string) =>
+      pose.slotAttachment(
+        rig,
+        rig.slots.findIndex((slot) => slot.name === name)
+      )?.image
+    const torso = image('torso')!
+    expect(torso).toBe(`${body}-raider-torso`)
+    expect(REGIONS[torso]?.page).toBe(
+      bodySex(body) === 'w' ? 'outfits-female.webp' : 'outfits.webp'
+    )
+    expect(image('head')).toMatch(new RegExp(`^${body}-faces-(angry|normal)$`))
+    expect(rig.slots.find((slot) => slot.name === 'weapon')?.attachment).toBe(
+      {
+        sable: 'shotgun',
+        rook: 'sword',
+        jinx: 'rifle',
+        gristle: 'bat',
+        brick: 'pipe',
+        cutter: 'cleaver',
+      }[variant]
+    )
+    const names = rig.animations.map((animation) => animation.name)
+    for (const name of ['idle', 'walk', 'attack', 'attackGun', 'attackRifle', 'hit', 'special'])
+      expect(names).toContain(name)
+    const special = rig.animations.find((animation) => animation.name === 'special')!
+    expect(special.duration).toBeCloseTo(sourceDuration(bodySex(body), 'special'), 4)
+    expect(rig.skin).toBe(body)
+    const { json, warnings } = writeSkeletonJson(rig)
+    expect(warnings).toEqual([])
+    const { skeleton } = readSkeletonJson(json)
+    skeleton.skin = body
+    const pages = raiderAtlasPages(look)
+    expect(pages).toContain('faces.webp')
+    expect(pages).toContain(bodySex(body) === 'w' ? 'outfits-female.webp' : 'outfits.webp')
+    expect(pages).toContain('weapons.png')
+    pose.reset(rig)
+    pose.apply(rig, special, special.duration / 2, 1)
+    pose.updateWorld(rig)
+    positionsFinite(pose.world.flatMap((matrix) => [matrix.tx, matrix.ty, matrix.a, matrix.b]))
+  }
+)
+
+it('uses distinct assembled bodies for every raider variant', () => {
+  expect(
+    new Set(
+      ['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'].map((name) =>
+        raiderBody(name as never)
+      )
+    ).size
+  ).toBe(6)
 })

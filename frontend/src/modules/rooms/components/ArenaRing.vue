@@ -10,6 +10,9 @@ import {
   getCreatureImagePath,
   getCreatureHoverClass,
   getCreatureModelSizeClass,
+  raiderLookFor,
+  raiderWeaponKind,
+  type RaiderLook,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Button } from '@/core/components/ui/button'
@@ -26,7 +29,11 @@ import CombatantMeters from './CombatantMeters.vue'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
-import { combatActorClip, type PlayingCombatAction } from '@/modules/combat/models/playback'
+import {
+  combatActorClip,
+  raiderCombatClip,
+  type PlayingCombatAction,
+} from '@/modules/combat/models/playback'
 import { useFallbackImage } from '../composables/useFallbackImage'
 
 defineOptions({ inheritAttrs: false })
@@ -87,6 +94,19 @@ const imageFor = (fighter: ArenaFighter) =>
   fighter.image_url
     ? getStaticImageUrl(fighter.image_url)
     : getStaticImageUrl(getCreatureImagePath(creatureKeyOf(fighter.id), creatureSeed(fighter.id)))
+const raiderLook = (fighter: ArenaFighter): RaiderLook | undefined =>
+  creatureKeyOf(fighter.id) === 'raider' ? raiderLookFor(creatureSeed(fighter.id)) : undefined
+const raiderClip = (fighter: ArenaFighter) => {
+  const look = raiderLook(fighter)
+  return look
+    ? raiderCombatClip(
+        props.activeAction,
+        props.combatPhase,
+        fighter.id,
+        raiderWeaponKind(look.variant)
+      )
+    : undefined
+}
 const actorSizeClass = (fighter: ArenaFighter) =>
   fighter.is_creature || fighter.is_robot
     ? getCreatureModelSizeClass(creatureKeyOf(fighter.id))
@@ -282,17 +302,44 @@ const actionFor = (fighter: ArenaFighter) => {
                 :phase="combatPhase"
               >
                 <template v-if="fighter.is_creature || fighter.is_robot">
-                  <img
-                    v-if="imageFor(fighter)"
-                    :src="imageFor(fighter) ?? undefined"
-                    :alt="fighter.name"
-                    class="size-full object-contain drop-shadow-lg"
-                    :class="[
-                      getCreatureHoverClass(creatureKeyOf(fighter.id)),
-                      { '-scale-x-100': team.side === 'B' && fighter.is_robot },
-                    ]"
-                  />
-                  <Icon icon="lucide:paw-print" v-else class="size-full text-danger" />
+                  <VaultActor
+                    v-if="raiderLook(fighter)"
+                    :model="raiderLook(fighter)"
+                    :clip="raiderClip(fighter)"
+                    :facing="team.side === 'B' ? 'left' : 'right'"
+                    :label="fighter.name"
+                    variant="fill"
+                  >
+                    <img
+                      v-if="imageFor(fighter)"
+                      :src="imageFor(fighter) ?? undefined"
+                      :alt="fighter.name"
+                      class="size-full object-contain drop-shadow-lg"
+                      :class="[
+                        getCreatureHoverClass(creatureKeyOf(fighter.id)),
+                        { '-scale-x-100': team.side === 'A' },
+                      ]"
+                    />
+                    <Icon
+                      v-else
+                      icon="lucide:paw-print"
+                      class="size-full text-danger"
+                      :class="{ '-scale-x-100': team.side === 'A' }"
+                    />
+                  </VaultActor>
+                  <template v-else>
+                    <img
+                      v-if="imageFor(fighter)"
+                      :src="imageFor(fighter) ?? undefined"
+                      :alt="fighter.name"
+                      class="size-full object-contain drop-shadow-lg"
+                      :class="[
+                        getCreatureHoverClass(creatureKeyOf(fighter.id)),
+                        { '-scale-x-100': team.side === 'B' && fighter.is_robot },
+                      ]"
+                    />
+                    <Icon icon="lucide:paw-print" v-else class="size-full text-danger" />
+                  </template>
                 </template>
                 <VaultActor
                   v-else

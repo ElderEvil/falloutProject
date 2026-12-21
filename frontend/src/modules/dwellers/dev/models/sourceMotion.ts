@@ -21,6 +21,7 @@ export type SourceClip =
   | 'work'
   | 'hit'
   | 'talk'
+  | 'special'
 
 export type EquipmentClip =
   | 'idle'
@@ -32,6 +33,7 @@ export type EquipmentClip =
   | 'work'
   | 'hit'
   | 'talk'
+  | 'special'
 
 export type SourceEvent = {
   function: string
@@ -80,6 +82,7 @@ export const STATE_FOR_CLIP: Record<SourceClip, string> = {
   work: 'WorkingHammering',
   hit: 'FistHit',
   talk: 'Talking',
+  special: 'CombatSpecial',
 }
 
 export function sourceRows(sex: SourceSex, clip: SourceClip) {

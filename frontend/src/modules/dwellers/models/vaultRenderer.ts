@@ -7,7 +7,9 @@ import {
   atlasPage,
   createStudySkeleton,
 } from '../dev/models/rigbyStudy'
+import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { petRig, type PetLook } from '../dev/models/petRig'
+import { raiderAtlasPages, raiderRig } from '../dev/models/raiderRig'
 
 type Page = keyof typeof ATLAS_IMAGES
 type Tick = (seconds: number) => void
@@ -22,6 +24,7 @@ function createStage() {
   if (!gl) return undefined
   const renderer = new WebGLRenderer(gl)
   const pages = new Map<Page, Promise<TextureLookup>>()
+  const combined = new Map<string, Promise<TextureLookup>>()
   const textures = new Set<WebGLTexture>()
   const ticks = new Set<Tick>()
   let frame = 0
@@ -44,15 +47,33 @@ function createStage() {
     if (entry) textures.add(entry.tex.texture)
     return lookup
   }
+  function lookup(page: Page) {
+    if (!pages.has(page)) pages.set(page, load(page))
+    return pages.get(page)!
+  }
+  function lookups(keys: Page[]) {
+    const id = [...keys].sort().join('|')
+    if (!combined.has(id)) {
+      combined.set(
+        id,
+        Promise.all(keys.map((key) => lookup(key))).then((loaded) => (name: string) => {
+          for (const current of loaded) {
+            const entry = current(name)
+            if (entry) return entry
+          }
+          return null
+        })
+      )
+    }
+    return combined.get(id)!
+  }
   return {
     surface,
     renderer,
     gl,
     size,
-    lookup(page: Page) {
-      if (!pages.has(page)) pages.set(page, load(page))
-      return pages.get(page)!
-    },
+    lookup,
+    lookups,
     subscribe(tick: Tick) {
       if (!ticks.size) frame = requestAnimationFrame(update)
       ticks.add(tick)
@@ -86,12 +107,13 @@ function resolveBody(model: string): string | undefined {
 
 export function animateVaultActor(
   canvas: HTMLCanvasElement,
-  model: string | PetLook,
+  model: string | PetLook | RaiderLook,
   state: () => { clip: string; speed: number },
   ready?: (visible: boolean) => void
 ) {
+  const raider = isRaiderLook(model)
   const body = typeof model === 'string' ? resolveBody(model) : undefined
-  if (!body && typeof model === 'string') return undefined
+  if (!body && !raider && typeof model === 'string') return undefined
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
   const shared = (stage ??= createStage())
@@ -101,9 +123,14 @@ export function animateVaultActor(
   const skeleton =
     typeof model === 'string'
       ? createStudySkeleton(body! as Parameters<typeof createStudySkeleton>[0])
-      : petRig(model)
+      : raider
+        ? raiderRig(model)
+        : petRig(model)
   const pose = new Pose(skeleton)
-  const scale = size / (robot ? 300 : body ? 390 : 460)
+  const scale = size / (robot ? 300 : body || raider ? 390 : 460)
+  const pages: Page[] = raider
+    ? (raiderAtlasPages(model) as Page[])
+    : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
   let previous = ''
   let time = 0
   let lookup: TextureLookup | undefined
@@ -137,7 +164,7 @@ export function animateVaultActor(
     }
   })
   shared
-    .lookup(robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp')
+    .lookups(pages)
     .then((value) => (lookup = value))
     .catch((error) => console.warn('Vault artwork unavailable', error))
   return stop

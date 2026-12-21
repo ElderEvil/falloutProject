@@ -510,3 +510,24 @@ describe('ArenaPreview', () => {
     )
   })
 })
+
+it('renders raider opponents with the shared raider rig in setup', async () => {
+  const raider = fighter('raider#0', {
+    name: 'Raider',
+    is_creature: true,
+    active_skill: null,
+  })
+  const wrapper = await mountPreview(
+    state({
+      mode: 'hunt',
+      team_a: [fighter('a')],
+      team_b: [raider],
+      fighters: [fighter('a'), raider],
+    })
+  )
+
+  expect(wrapper.find('.arena-preview canvas[data-raider]').exists()).toBe(true)
+  expect(wrapper.find('.arena-preview img[alt="Raider"]').attributes('src')).toContain(
+    '/raider_images/variants/'
+  )
+})

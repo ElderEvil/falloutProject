@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   creatureSeed,
   getCreatureImagePath,
   getCreatureModelSizeClass,
+  raiderLookFor,
+  type RaiderLook,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
+import VaultActor from './VaultActor.vue'
 import { vaultMotion } from '../composables/useDwellerTravel'
 import {
   fireIntensity,
@@ -23,11 +26,21 @@ const invaders = computed(() => {
   const key = creature.value
   if (!key) return []
   const seed = creatureSeed(props.incident.id)
-  return Array.from({ length: invaderCount(props.incident.difficulty) }, (_, i) =>
-    getStaticImageUrl(getCreatureImagePath(key, seed + i))
-  )
+  return Array.from({ length: invaderCount(props.incident.difficulty) }, (_, i) => ({
+    url: getStaticImageUrl(getCreatureImagePath(key, seed + i)),
+    raider: (key === 'raider' ? raiderLookFor(seed + i) : undefined) as RaiderLook | undefined,
+  }))
 })
 const down = computed(() => invadersDown(props.incident.progress, invaders.value.length))
+const raiderEntrance = ref(true)
+let entranceTimer: ReturnType<typeof setTimeout> | undefined
+onMounted(() => {
+  entranceTimer = setTimeout(() => {
+    raiderEntrance.value = false
+  }, 4600)
+})
+onBeforeUnmount(() => clearTimeout(entranceTimer))
+const raiderClip = () => (raiderEntrance.value ? 'special' : 'idle')
 </script>
 
 <template>
@@ -46,12 +59,23 @@ const down = computed(() => invadersDown(props.incident.progress, invaders.value
     <div v-if="nearby" class="heat nearby" />
     <div v-else-if="creature" class="pack" :class="{ burrows }">
       <div
-        v-for="(url, i) in invaders"
+        v-for="(invader, i) in invaders"
         :key="i"
         class="invader"
         :class="[getCreatureModelSizeClass(creature), { down: i < down }]"
       >
-        <img :src="url ?? undefined" alt="" draggable="false" />
+        <div class="invader-art">
+          <VaultActor
+            v-if="invader.raider"
+            :model="invader.raider"
+            :clip="raiderClip()"
+            facing="left"
+            variant="fill"
+          >
+            <img :src="invader.url ?? undefined" alt="" draggable="false" />
+          </VaultActor>
+          <img v-else :src="invader.url ?? undefined" alt="" draggable="false" />
+        </div>
       </div>
     </div>
     <div v-else class="fire absolute inset-0" :class="fireIntensity(incident.progress)">
@@ -113,26 +137,33 @@ const down = computed(() => invadersDown(props.incident.progress, invaders.value
   margin-bottom: var(--floor);
   max-height: calc(100% - var(--floor));
 }
-.invader img {
+.invader-art {
   scale: -1 1;
   position: absolute;
   left: 50%;
   translate: -50% 0;
   height: 100%;
-  width: auto;
+  aspect-ratio: 2 / 3;
   max-width: 65cqw;
-  object-fit: contain;
-  object-position: center bottom;
   transform-origin: bottom;
   animation:
     menace calc(2.2s / var(--tempo)) ease-in-out infinite var(--play),
     struck calc(1.1s / var(--tempo)) steps(1) infinite var(--play);
 }
+.invader-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.invader-art :deep(canvas) {
+  object-position: center bottom;
+}
 /* Beaten invaders keel over and fade; the rest fight on. */
-.invader.down img {
+.invader.down .invader-art {
   animation: fall calc(0.7s / var(--tempo)) ease-in forwards var(--play);
 }
-.invader:nth-child(even) img {
+.invader:nth-child(even) .invader-art {
   animation-delay: -0.7s;
 }
 .burrows .invader {

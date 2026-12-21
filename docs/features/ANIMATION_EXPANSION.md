@@ -5,9 +5,9 @@ production game views. It inventories the locally supplied Fallout Shelter 2.8.0
 next animation batches can be chosen without re-discovering the APK.
 
 Current branch wiring covers the 52 assembled humanoids plus Snip Snip, all six pet species
-(47 breeds/coats), and seven production surfaces: Living Vault rooms and transfers, incidents,
-Arena ring, arena preview, wasteland exploration, trivia encounters, and room dweller slots.
-`CombatPet` drives companions in all of those views.
+(47 breeds/coats), the six raider variants, and seven production surfaces: Living Vault rooms and
+transfers, incidents, Arena ring, arena preview, wasteland exploration, trivia encounters, and
+room dweller slots. `CombatPet` drives companions in all of those views.
 
 ## Current coverage
 
@@ -17,17 +17,24 @@ Arena ring, arena preview, wasteland exploration, trivia encounters, and room dw
   3 breeds), mini deathclaws (21 bones / 9 clips / 1 breed), rollerbrains (7 bones / 12 clips /
   1 breed) and alien drones (9 bones / 8 clips / 1 breed). `vaultPet()` maps all 47 `PetPiece`
   breeds plus every backend catalog/named companion alias.
+- **Raiders wired:** six seeded variants (`sable`, `rook`, `jinx`, `gristle`, `brick`, `cutter`)
+  mapped to assembled bodies in the `raider` outfit with their reference weapons (sawed-off
+  shotgun, sword, rifle, bat, pipe, cleaver). Stable cached look objects avoid renderer resets, and
+  the `Raider_Special` (`CombatSpecial`) clip backs raid entrances and alternate trivia poses.
 - **Surfaces wired:** `RoomDwellers.vue` production slots, `useDwellerTravel.ts` transfer canvases,
   `VaultActor.vue`, `CombatPet.vue`, `ArenaRing.vue`, `ArenaPreview.vue`, `IncidentScene.vue`,
-  `WastelandScene.vue`, `TriviaEncounterScene.vue`, `RoomDwellerSlot.vue`.
+  `RoomIncidentLife.vue`, `WastelandScene.vue`, `TriviaEncounterScene.vue`, `RoomDwellerSlot.vue`.
+  Raider rigs drive incidents, living-vault raids, arena slots/ring and trivia encounters, keeping
+  the existing static variant artwork as fallback.
 - **Fallback behavior:** unsupported actors keep their portrait/badge, Living Vault off keeps the
   static path, reduced motion skips rig initialization, unavailable WebGL stays on the portrait
   fallback, and hidden actors stop rendering.
 - **Launch method:** one lazy-loaded renderer module and one shared offscreen WebGL stage, drawn at
   up to 20 fps, with the shared `VaultActor` canvas/visibility wrapper.
-- **Clips used in production:** idle, walk, attack and hit (with `VaultActor` also able to expose any
-  named rig clip through its `clip` prop). The full extracted library contains **471 clips** across
-  17 legacy controller mappings and 13 families.
+- **Clips used in production:** idle, walk, attack, armed gun/rifle attacks, hit and the raider
+  `special` beat (with `VaultActor` also able to expose any named rig clip through its `clip` prop).
+  The full extracted library contains **471 clips** across 18 legacy controller mappings and 13
+  families.
 
 ## Follow-up option 1 — every pet species (complete)
 
@@ -62,36 +69,42 @@ Remaining pet polish options:
 4. **Pet inventory/animation budget:** evaluate one shared stage cost with several pets in a crowd;
    cap offscreen/invisible pet ticks and consider a lower update rate for tiny pet canvases.
 
-## Follow-up option 2 — raiders
+## Follow-up option 2 — raiders (complete)
 
-The APK does not ship a separate raider skeleton. Raiders are revealed as **dweller rigs wearing
-the `raider` outfit**; the clip library contains `ANI_Dweller_Man_Raider_Special` and
-`ANI_Dweller_Woman_Raider_Special`, and the assembled wardrobe already has `raider` entries for
-every one of the 52 humanoid bodies.
+The APK does not ship a separate raider skeleton. Raiders are **dweller rigs wearing the `raider`
+outfit**; `Raider_Special` (`ANI_Dweller_Man_Raider_Special` /
+`ANI_Dweller_Woman_Raider_Special`) is now part of `clips.json`, `controllers.json` and
+`avatarMotion.json`. The assembled wardrobe has `raider` entries for all 52 humanoid bodies.
 
-Existing production presentation to replace or keep as fallback:
+Implemented:
 
-- `frontend/src/core/utils/creatureAssets.ts` defines six named raider variants:
-  `sable`, `rook`, `jinx`, `gristle`, `brick`, `cutter` (`RAIDER_VARIANTS`, asset version 5).
-- `TriviaEncounterScene.vue` uses `image_url` / `alt_image_url` through `pickRaiderPose()`.
-- `IncidentScene.vue` shows the `raider_attack` threat; `RoomIncidentLife.vue` renders the invader
-  pack for living-vault raids; `ArenaRing` and `ArenaPreview` accept `raider` creature keys.
+- `creatureAssets.ts` owns the six `RAIDER_VARIANTS` and returns cached, stable raider look objects
+  with deterministic seeded variant selection and variant-level weapon kinds. Static
+  `raiderVariantPath()` artwork remains the fallback.
+- `raiderRig.ts` builds each variant from an assembled body wearing `raider` outfit, keeps
+  `raiderAtlasPages()` in sync with `faces.webp` / `outfits*.webp` / `weapons.png`, and equips the
+  reference weapon (sawed-off shotgun, sword, rifle, bat, pipe, cleaver). All six static raider
+  artwork variants remain unchanged for fallback.
+- `IncidentScene.vue` renders the raider threat with its rig and armed attack/hit clips;
+  `RoomIncidentLife.vue` renders multiple raiders in the raided room with the `special` entrance
+  beat; `ArenaRing.vue` and `ArenaPreview.vue` render raider opponents with independent facing and
+  weapon-aware attack clips; `TriviaEncounterScene.vue` renders the seeded raider and selects the
+  `special` clip for alternate action poses (query strings stripped before pose checks).
+- Reduced motion, unavailable WebGL and disabled Living Vault keep the original raider variant
+  artwork. Cached look objects and `VaultActor` model-key watches keep animations from restarting or
+  flashing fallback sprites during reactive updates.
+- The lab weapon list now includes four melee weapons (`bat`, `cleaver`, `sword`, `pipe`) alongside
+  the 12 firearms, so raider equipment can be inspected on any body.
 
-Implementation path:
+Remaining raider polish:
 
-1. Add raider look helpers built on `createStudySkeleton(body, false, { outfit: 'raider', ... })`
-   (male/female body variants, angry/neutral expression, six variant color/outfit combinations).
-2. Wire the threat/attacker clips (`idle`/`attack`/`hit` via `combatActorClip`) into
-   `IncidentScene.vue`, `RoomIncidentLife.vue`, `ArenaRing.vue`, `ArenaPreview.vue` and
-   `TriviaEncounterScene.vue`, keeping the existing variant image as the placeholder fallback.
-3. Use the two `Raider_Special` clips for the raid entrance/special beat and map armed attacker
-   states if the incident action payload identifies a weapon.
-4. Support multiple raiders in one room with independent phase offsets and staggered facing.
-5. Add a raider branch to the follow-up test matrix: variant mapping, two-gender raid, incident
-   attack/hit/idle, trivia fallback and reduced-motion fallback.
-6. If exact card variant looks are required, extract the six raider art sheets into the same
-   `StudyLook` format rather than tinting one outfit; keep the original variant art available while
-   that work is pending.
+1. **Exact card-art variants:** the rigs use assembled raider-outfit bodies with seeded variants; if
+   exact hand-drawn card matching is required, extract the six raider art sheets into `StudyLook`
+   form rather than recolouring.
+2. **Per-variant recolor:** add tint/colour masks if distinct variant outfits are needed beyond the
+   assembled bodies.
+3. **Room melee grooves:** melee raiders use the shared unarmed `attack` clip while holding their
+   weapon sprite; dedicated melee weapon attack clips can follow in Batch D/E.
 
 ## Follow-up option 3 — more dwellers and presets
 
@@ -174,21 +187,23 @@ Options:
 1. **Room activity to rig clips:** map production room categories/abilities to work clips
    (`bartender`, `chemistry`, `hammering`, `dancing`, `sit`, `talk`, `eating`, etc.) instead of the
    current generic `work` loop; keep the CSS activity accents as overlays.
-2. **Weapon-aware combat:** `studyWeapons.ts` already defines 12 firearms (pistol, revolver, scoped
+2. **Weapon-aware combat:** `studyWeapons.ts` defines 12 firearms (pistol, revolver, scoped
    revolver, laser pistol, alien blaster; hunting/assault/sniper/shotgun/combat shotgun/lever-action/
-   laser rifle). Map equipped weapon category to gun/rifle/melee controller clips and render the
-   weapon attachment during attacks.
+   laser rifle) plus 4 melee weapons (bat, cleaver, sword, pipe). Raider variants now use their
+   equipped weapons and weapon-aware clips; extend the same mapping to player dwellers and
+   dedicated melee attack clips.
 3. **Locomotion states:** use `walk_happy`, `walk_unhappy`, `walk_concussed`, `walk_crippled`,
    `walk_poisoned`, `run_evict`, `walk_evict` based on dweller health/happiness/status; use
    `pregnant_incident_run` and incident reactions in room scenes.
 4. **Incident/death/level-up reactions:** wire `extinguish`, `fight_kick`, `sheathe/unsheathe`,
    `death` and `level_up` clips to existing incident/outcome/notification beats; progression
    visibility still follows the existing modal/toast contract.
-5. **Raid and mysterious visitors:** use `Raider_Special`, mysterious clips and `Nuka Truck` metadata
-   as separate flavor actors where those events exist, with explicit fallbacks when no legacy
-   curves are available.
-6. **Full 17 controller states:** the motion lab already exposes all 17 mapped controller states;
-   production currently uses a subset. Use the controller event tables for audio/action timing.
+5. **Mysterious visitors:** `Raider_Special` is now used by the raider entrance and alternate
+   trivia poses; wire the remaining mysterious clips and `Nuka Truck` metadata as separate flavor
+   actors where those events exist, with explicit fallbacks when no legacy curves are available.
+6. **Full controller states:** 18 controller states are now mapped, including `CombatSpecial`;
+   production uses a subset. Expose the remaining states in the motion lab and use the controller
+   event tables for audio/action timing.
 
 ## Follow-up option 5 — remaining game surfaces and actors
 
@@ -216,8 +231,9 @@ Priority order for extending wiring beyond the current seven surfaces:
 1. **Batch A (complete):** all six pet species, 47 breed/coat textures, all playable clips, named
    companion aliases in `vaultPet()`, motion lab picker, and production `VaultActor`/`CombatPet`
    wiring; each species/breed has round-trip tests and reduced-motion fallback.
-2. **Batch B:** raider looks and combat wiring across incident, living-vault raid, arena and trivia;
-   preserve existing raider art until each look is visually checked.
+2. **Batch B (complete):** six raider variants, equipped reference weapons, `Raider_Special`
+   entrance/alternate-pose beat, combat wiring across incident, living-vault raid, arena and trivia,
+   visual QA fixes for facing/sizing/fallback sprites, and reduced-motion/WebGL fallback tests.
 3. **Batch C:** 9 unused legendary presets then 20 generic presets; expose full preset roster in the
    dev lab and verify each assembled sprite, bindings, fallbacks and name aliases.
 4. **Batch D:** complete piece classes (tools/helmet masks/coloring masks), customization overlays,

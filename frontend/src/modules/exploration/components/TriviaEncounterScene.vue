@@ -6,6 +6,7 @@ import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import { getStaticImageUrl } from '@/core/utils/image'
+import { raiderLookFor, raiderVariantFromImage } from '@/core/utils/creatureAssets'
 import { WASTELAND_SCENES, widestSceneImage } from '../models/wastelandScenes'
 import { pickRaiderPose, raiderVarietySeed } from '../models/raiderPoses'
 import type { SiteRoomView } from '../api/expeditionSite'
@@ -38,17 +39,26 @@ const sceneSrcset = computed(() =>
 const { url: sceneImage, onError: sceneFailed } = useFallbackImage(() => [fullImage.value?.src])
 
 // Pick the seeded pose, with the other pose as a graceful fallback.
-const raiderCandidates = computed(() => {
+const raiderPose = computed(() => {
   const node = props.room.node
   const pose = { image_url: node.raider_image_url, alt_image_url: node.raider_alt_image_url }
-  const primary = pickRaiderPose(
-    pose,
-    raiderVarietySeed(props.room.exploration_id, props.room.site_id)
-  )
+  const seed = raiderVarietySeed(props.room.exploration_id, props.room.site_id)
+  const primary = pickRaiderPose(pose, seed)
   const alternate = [pose.image_url, pose.alt_image_url].find((url) => url && url !== primary)
-  return [getStaticImageUrl(primary), getStaticImageUrl(alternate)]
+  return {
+    seed,
+    primary,
+    alternate,
+    variant: raiderVariantFromImage(primary),
+    special: /_alt\.(?:webp|png)$/i.test((primary ?? '').split(/[?#]/)[0] ?? ''),
+  }
 })
+const raiderCandidates = computed(() => [
+  getStaticImageUrl(raiderPose.value.primary),
+  getStaticImageUrl(raiderPose.value.alternate),
+])
 const { url: raiderImage, onError: raiderFailed } = useFallbackImage(() => raiderCandidates.value)
+const raiderLook = computed(() => raiderLookFor(raiderPose.value.variant ?? raiderPose.value.seed))
 
 const raiderName = computed(() => props.room.node.enemy_names?.[0] || 'Raider')
 const questionIndex = computed(() => props.room.node.question_index ?? 1)
@@ -153,14 +163,32 @@ const answer = (id: string) => {
       </div>
 
       <!-- Raider stands inside the scene, bottom-right, facing viewer-left -->
-      <img
-        v-if="raiderImage"
-        :src="raiderImage"
-        alt="Raider posing the question"
-        class="absolute right-[5%] bottom-[2%] z-10 h-[64%] w-auto max-w-[40%] object-contain drop-shadow-[0_6px_6px_rgba(0,0,0,0.55)]"
-        decoding="async"
-        @error="raiderFailed"
-      />
+      <div
+        v-if="raiderImage || raiderLook"
+        class="absolute right-[5%] bottom-[2%] z-10 h-[64%] aspect-square max-w-[40%]"
+      >
+        <VaultActor
+          :model="raiderLook"
+          :clip="raiderPose.special ? 'special' : 'idle'"
+          facing="left"
+          label="Raider posing the question"
+          variant="fill"
+        >
+          <img
+            v-if="raiderImage"
+            :src="raiderImage"
+            alt="Raider posing the question"
+            class="size-full object-contain drop-shadow-[0_6px_6px_rgba(0,0,0,0.55)]"
+            decoding="async"
+            @error="raiderFailed"
+          />
+          <Icon
+            v-else
+            icon="mdi:account-alert-outline"
+            class="size-full text-theme-primary/40 drop-shadow-[0_6px_6px_rgba(0,0,0,0.55)]"
+          />
+        </VaultActor>
+      </div>
       <div
         v-else
         class="absolute right-[6%] bottom-[8%] z-10 flex h-[40%] aspect-[1/2] items-center justify-center text-theme-primary/40"
@@ -172,7 +200,7 @@ const answer = (id: string) => {
 
       <!-- Question bubble, anchored upper-left of the raider -->
       <div
-        class="absolute right-3 bottom-3 left-3 z-20 md:top-[18%] md:right-[20%] md:bottom-auto md:left-auto md:max-w-[36%]"
+        class="absolute right-3 bottom-3 left-3 z-20 md:top-[8%] md:right-[32%] md:bottom-auto md:left-auto md:max-w-[36%]"
       >
         <div
           class="relative rounded-lg border-2 border-theme-primary/70 bg-surface-sunken/95 p-3 shadow-lg md:p-4"

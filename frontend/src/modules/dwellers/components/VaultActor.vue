@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
 import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
+import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import type { PetLook } from '../dev/models/petRig'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
 const props = defineProps<{
-  model?: string | PetLook
+  model?: string | PetLook | RaiderLook
   fighting?: boolean
   clip?: string
   speed?: number
@@ -18,10 +19,19 @@ const canvas = ref<HTMLCanvasElement>()
 const visible = useElementVisibility(canvas)
 const reducedMotion = usePreferredReducedMotion()
 const ready = ref(false)
+const modelKey = (model: typeof props.model | undefined) =>
+  !model
+    ? ''
+    : typeof model === 'string'
+      ? `body:${model}`
+      : isRaiderLook(model)
+        ? `raider:${model.variant}`
+        : `pet:${model.species}:${model.coat}`
 
 watch(
-  [canvas, visible, () => props.model, () => reducedMotion.value === 'reduce'],
-  async ([target, shown, model, reduced], _, cleanup) => {
+  [canvas, visible, () => modelKey(props.model), () => reducedMotion.value === 'reduce'],
+  async ([target, shown, , reduced], _, cleanup) => {
+    const model = props.model
     ready.value = false
     if (!target || !shown || !model || reduced) return
     let cancelled = false
@@ -31,7 +41,7 @@ watch(
       stop?.()
     })
     const owner = target.parentElement!
-    const pet = typeof model !== 'string'
+    const pet = typeof model !== 'string' && !isRaiderLook(model)
     const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))
     function state() {
       const speed = props.speed ?? pace()
@@ -74,14 +84,22 @@ watch(
   }
 )
 
+const humanoid = computed(() => typeof props.model === 'string' || isRaiderLook(props.model))
 const canvasClasses = computed(() =>
   props.variant === 'fill'
     ? ['pointer-events-none absolute inset-0 size-full object-contain']
     : [
         'pointer-events-none absolute bottom-0 max-w-none',
-        typeof props.model === 'string' ? '-left-1/2 w-[200%]' : 'right-[62%] w-full',
+        humanoid.value ? '-left-1/2 w-[200%]' : 'right-[62%] w-full',
       ]
 )
+const modelAttrs = computed(() => {
+  const model = props.model
+  if (!model) return {}
+  if (typeof model === 'string') return { 'data-body': model }
+  if (isRaiderLook(model)) return { 'data-raider': model.variant }
+  return { 'data-pet': model.species }
+})
 </script>
 
 <template>
@@ -94,7 +112,7 @@ const canvasClasses = computed(() =>
     :role="label ? 'img' : undefined"
     :aria-label="label"
     :aria-hidden="label ? undefined : 'true'"
-    v-bind="typeof model === 'string' ? { 'data-body': model } : { 'data-pet': model.species }"
+    v-bind="modelAttrs"
     :class="[canvasClasses, { invisible: !ready, '-scale-x-100': facing === 'left' }]"
   />
 </template>

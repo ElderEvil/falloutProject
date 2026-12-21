@@ -235,6 +235,7 @@ const EQUIPMENT_CLIPS: SourceClip[] = [
   'work',
   'hit',
   'talk',
+  'special',
 ]
 
 /**
@@ -473,14 +474,29 @@ function buildAvatarAnimations(
         })),
       }
     }
-    // The study's weapon texture is horizontal in world space.
+    // The study's weapon texture is horizontal in world space, except melee
+    // weapons using the unarmed attack clip: those swing through a forward arc.
     const chain = ['pelvis', 'torso', 'backArm', 'backForearm', 'backHand']
+    const meleeFrames = Math.max(1, frames)
+    const swing = (index: number) => {
+      if (clip !== 'attack') return 0
+      const phase = (index % meleeFrames) / meleeFrames
+      const ease = (value: number) => {
+        const clamped = Math.max(0, Math.min(1, value))
+        return clamped * clamped * (3 - 2 * clamped)
+      }
+      if (phase < 0.08) return 35
+      if (phase < 0.32) return 35 - 110 * ease((phase - 0.08) / 0.24)
+      if (phase < 0.58) return -75
+      if (phase < 0.92) return -75 + 110 * ease((phase - 0.58) / 0.34)
+      return 35
+    }
     const weapon = keys(tracks.pelvis[2]).map(
       (_, i) =>
         -chain.reduce((sum, name) => {
           const turns = tracks[name][2]
           return sum + turns[i % turns.length]
-        }, 0)
+        }, 0) + swing(i)
     )
     bones.weapon = { rotate: unwrap(weapon).map((angle, i) => ({ time: i / 30, angle })) }
     const animation: AnimationJson = { bones }

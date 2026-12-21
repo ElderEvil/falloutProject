@@ -60,6 +60,7 @@ STATES = {
     "WorkingHammering": "work",
     "FistHit": "hit",
     "Talking": "talk",
+    "CombatSpecial": "special",
 }
 
 JOINT_PATHS = {

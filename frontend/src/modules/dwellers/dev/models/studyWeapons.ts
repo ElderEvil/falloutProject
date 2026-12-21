@@ -1,8 +1,9 @@
 // Pixel bounds in weapons.png, followed by the offset from the hand and rendered width.
-// A rifle's forward hand supports the barrel. Pistols pivot at the grip.
+// A rifle's forward hand supports the barrel. Pistols pivot at the grip. Melee
+// sprites are vertical sheets held by their lower handle.
 function firearm(
   label: string,
-  grip: 'pistol' | 'rifle',
+  grip: 'pistol' | 'rifle' | 'melee',
   rect: [number, number, number, number],
   x: number,
   y: number,
@@ -24,6 +25,10 @@ export const firearms = {
   combatShotgun: firearm('Combat shotgun', 'rifle', [897, 888, 313, 77], -28, 3, 144),
   leverAction: firearm('Lever-action rifle', 'rifle', [901, 537, 314, 86], -28, 3, 148),
   laserRifle: firearm('Laser rifle', 'rifle', [509, 155, 309, 112], -27, 1, 143),
+  bat: firearm('Baseball bat', 'melee', [1485, 16, 44, 248], 10, 80, 36),
+  cleaver: firearm('Cleaver', 'melee', [1693, 76, 64, 179], 12, 52, 50),
+  sword: firearm('Sword', 'melee', [1499, 284, 84, 451], 10, 90, 40),
+  pipe: firearm('Pipe', 'melee', [1516, 939, 23, 212], 10, 82, 22),
 }
 
 export type StudyWeapon = 'none' | keyof typeof firearms

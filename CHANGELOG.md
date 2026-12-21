@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.160.0 (2026-12-21)
+
+### Features
+
+* add Nuka Violet and Rad Aurora hair dyes to the Barbershop ([#2014](https://github.com/ElderEvil/falloutProject/issues/2014)) 86c65fa
+
 ## 3.159.1 (2026-12-21)
 
 ### Bug Fixes

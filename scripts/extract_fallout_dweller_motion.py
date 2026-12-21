@@ -1,7 +1,7 @@
 # ruff: noqa: BLE001, S110, S112
 """Extract Fallout Shelter dweller motion and AnimationController state data.
 
-Reads the local Android APK data bundle and writes the dev-only study assets:
+Reads the local Android APK data bundle and writes the shared motion assets:
 
 - ``frontend/src/modules/dwellers/dev/assets/legendary/clips.json``
 - ``frontend/src/modules/dwellers/dev/assets/legendary/controllers.json``
@@ -615,8 +615,6 @@ def main():
             separators=(",", ":"),
         )
     print("Wrote clips.json, controllers.json and avatarMotion.json to", out_dir)
-    for sex in ("m", "w"):
-        print(sex, {key: len(rows) for key, rows in clips_out[sex].items()})
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useDocumentVisibility, usePreferredReducedMotion, useRafFn } from '@vueuse/core'
 import { Button } from '@/core/components/ui/button'
+import { Switch } from '@/core/components/ui/switch'
 import { Slider } from '@/core/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/core/components/ui/toggle-group'
 import {
@@ -348,7 +349,7 @@ function reloadRig() {
               v-if="!pet && assembledMeta && (clip === 'walk' || clip === 'run')"
               class="flex items-center gap-2 text-sm"
             >
-              <input v-model="originalStride" type="checkbox" class="accent-theme-primary" />
+              <Switch v-model:checked="originalStride" aria-label="Original APK stride" />
               Original APK stride
             </label>
             <div class="flex items-center gap-2">

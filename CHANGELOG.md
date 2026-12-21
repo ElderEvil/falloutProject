@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.153.3 (2026-12-21)
+
+### Bug Fixes
+
+* **rooms:** spend and refund caps under the vault row lock ([#2003](https://github.com/ElderEvil/falloutProject/issues/2003)) 90bea1b
+
 ## 3.153.2 (2026-12-21)
 
 ### Bug Fixes

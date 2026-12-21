@@ -5,9 +5,14 @@ Wasteland map module. Displays a schematic SVG map of the wasteland with locatio
 ## Routes
 
 - `/vault/:id/map` — MapView
+- `/dev/terrain-atlas` — dev-only blueprint terrain / Three.js prototype; see
+  [`docs/features/BLUEPRINT_TERRAIN_ATLAS.md`](../../../../docs/features/BLUEPRINT_TERRAIN_ATLAS.md)
 
 ## Key Files
 
+- `terrain/contract.ts` — reusable terrain dataset schema + decoding, decoupled from game semantics
+- `terrain/assets/` — reusable procedural geometry builders, painting helpers and detail asset registry
+- `dev/` — game-specific dev atlas fixtures/helpers, Three.js runtime and inspector prototype
 - `views/MapView.vue` — main map view with SidePanel + polling, the filter command bar and actionable header counters
 - `stores/map.ts` — map state management (locations, vault markers, polling)
 - `services/mapService.ts` — API service layer for map endpoints

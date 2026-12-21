@@ -67,6 +67,15 @@ const DEV_PAGES: DevPage[] = [
     component: () => import('@/modules/exploration/views/WastelandScenesPreview.vue'),
   },
   {
+    path: 'terrain-atlas',
+    name: 'terrain-atlas-preview',
+    title: '3D terrain atlas',
+    description:
+      'Inspect blueprint-guided relief, erosion, rivers, biomes, generated roads and local fog in 3D.',
+    group: 'Screen fixtures',
+    component: () => import('@/modules/map/dev/RealisticTerrainPreview.vue'),
+  },
+  {
     path: 'map-marker-card',
     name: 'map-marker-card-preview',
     title: 'Map marker card',

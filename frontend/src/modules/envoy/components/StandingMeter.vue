@@ -7,6 +7,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/core/components/ui/tooltip'
+import { standingUpkeepPct } from '../models/standing'
 
 const props = withDefaults(defineProps<{ standing: number; compact?: boolean }>(), {
   compact: false,
@@ -25,16 +26,6 @@ function ladderLabel(value: number): LadderLabel {
   return 'VILIFIED'
 }
 
-const MEANING: Record<LadderLabel, string> = {
-  IDOLIZED: 'They open the gate on your word.',
-  LIKED: 'Filings land in your favour and terms read fairly.',
-  ACCEPTED: 'The line holds; your filings are answered on merit.',
-  NEUTRAL: 'No credit either way. Every filing stands alone.',
-  SHUNNED: 'Filings cost more and answers arrive late.',
-  HATED: 'Expect a refusal before a hearing.',
-  VILIFIED: 'Open hostility. Any filing reads as a provocation.',
-}
-
 const TONE: Record<LadderLabel, 'default' | 'warning' | 'danger' | 'success'> = {
   IDOLIZED: 'success',
   LIKED: 'success',
@@ -46,7 +37,12 @@ const TONE: Record<LadderLabel, 'default' | 'warning' | 'danger' | 'success'> = 
 }
 
 const label = computed(() => ladderLabel(props.standing))
-const meaning = computed(() => MEANING[label.value])
+/** Standing does one thing in the game: it moves the daily price of a treaty. Say exactly that. */
+const meaning = computed(() => {
+  const pct = standingUpkeepPct(props.standing)
+  if (pct === 0) return 'Treaties with this vault cost their list upkeep.'
+  return `Treaties with this vault cost ${Math.abs(pct)}% ${pct < 0 ? 'less' : 'more'} upkeep per day.`
+})
 const percent = computed(() => Math.max(0, Math.min(100, ((props.standing + 100) / 200) * 100)))
 // A ±100 scale puts a hail's +5 at 2.5% of the bar — invisible. The number is the honest read.
 const signed = computed(() => (props.standing > 0 ? `+${props.standing}` : `${props.standing}`))

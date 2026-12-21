@@ -117,18 +117,6 @@ export const useEnvoyStore = defineStore('envoy', () => {
     return number ? `VAULT ${number}` : `VAULT ${vaultId.slice(0, 8).toUpperCase()}`
   }
 
-  function pendingFilingFrom(vaultId: string): EnvoyFiling | null {
-    return (
-      filings.value.find(
-        (filing) =>
-          filing.incoming &&
-          filing.status === 'PENDING' &&
-          filing.kind === 'HAIL' &&
-          filing.from_vault_id === vaultId
-      ) ?? null
-    )
-  }
-
   function counterpartyOf(filing: EnvoyFiling): string {
     return filing.incoming ? filing.from_vault_id : filing.to_vault_id
   }
@@ -504,7 +492,6 @@ export const useEnvoyStore = defineStore('envoy', () => {
     vaultNumbers,
     vaultLabel,
     counterpartyOf,
-    pendingFilingFrom,
     clear,
     clearActionError,
     load,

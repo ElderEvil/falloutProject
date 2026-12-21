@@ -73,9 +73,8 @@ describe('FilingInbox', () => {
     expect(button(wrapper, 'REFUSE').attributes('disabled')).toBeDefined()
   })
 
-  it('explains an empty tray', () => {
-    const wrapper = mountInbox([])
-
-    expect(wrapper.text()).toContain('NO FILINGS WAITING')
+  it('heads the section with the count and renders nothing once the tray is empty', () => {
+    expect(mountInbox([filing({ kind: 'HAIL' })]).text()).toContain('WAITING FOR YOUR ANSWER · 1')
+    expect(mountInbox([]).find('section').exists()).toBe(false)
   })
 })

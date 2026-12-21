@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import EnvoyDispatchDialog from '@/modules/envoy/components/EnvoyDispatchDialog.vue'
+import FilingInbox from '@/modules/envoy/components/FilingInbox.vue'
 import SignalList from '@/modules/envoy/components/SignalList.vue'
 import { useVaultStore, type VaultWithNumbers } from '@/modules/vault/stores/vault'
 import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
@@ -180,6 +181,15 @@ async function mountView(vault = 'vault-1') {
   return { wrapper, router }
 }
 
+/** Reka switches tabs on a primary-button mousedown, the same gesture a player makes. */
+async function openTab(wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'], label: string) {
+  const tab = wrapper
+    .findAll('[role="tab"]')
+    .find((candidate) => candidate.text().startsWith(label))
+  await tab!.trigger('mousedown', { button: 0 })
+  await flushPromises()
+}
+
 describe('EnvoyView', () => {
   let flags: FlagsMock
 
@@ -198,18 +208,18 @@ describe('EnvoyView', () => {
     getDwellers.mockResolvedValue(raidParty)
   })
 
-  it('renders the terminal header, its five tabs and the inbox count', async () => {
+  it('renders three tabs and puts what waits for an answer first on Signals', async () => {
     const { wrapper } = await mountView()
     await flushPromises()
 
     expect(wrapper.text()).toContain('RADIO RELAY')
     expect(wrapper.text()).toContain('Find players, exchange hails and send holotapes')
-    const tabs = wrapper.findAll('button').map((button) => button.text())
-    for (const label of ['SIGNALS', 'RAIDS', 'INBOX', 'LOG']) {
-      expect(tabs.some((text) => text.startsWith(label))).toBe(true)
-    }
+    const tabs = wrapper.findAll('[role="tab"]').map((tab) => tab.text())
+    expect(tabs).toEqual(['SIGNALS 1', 'HOLOTAPES', 'RAIDS'])
     expect(wrapper.text()).toContain('VAULT 7')
-    expect(wrapper.findAll('[data-slot="badge"]').map((badge) => badge.text())).toContain('1')
+    expect(wrapper.text()).toContain('WAITING FOR YOUR ANSWER · 1')
+    // The log is history, folded under the roster rather than a tab of its own.
+    expect(wrapper.get('details').text()).toContain('FILING HISTORY · 1')
     expect(api.config).toHaveBeenCalledWith('vault-1')
     expect(flags.fetchFlags).not.toHaveBeenCalled()
   })
@@ -228,8 +238,7 @@ describe('EnvoyView', () => {
     const { wrapper } = await mountView()
     await flushPromises()
     expect(api.defence).not.toHaveBeenCalled()
-    await wrapper.findAll('[aria-label*="open"]')[1]!.trigger('click')
-    await flushPromises()
+    await openTab(wrapper, 'RAIDS')
     expect(api.defence).toHaveBeenCalledWith('vault-1')
     const panel = wrapper.get('[aria-labelledby="defence-title"]')
     expect(panel.text()).toContain('Diner')
@@ -248,32 +257,7 @@ describe('EnvoyView', () => {
     expect(panel.text()).not.toContain('Ada')
   })
 
-  it('counts what the terminal is holding and opens the section that owns the number', async () => {
-    api.signals.mockResolvedValue([
-      { ...reachable, vault_id: 'vault-2', status: 'WAR', standing: -25 },
-      { ...reachable, vault_id: 'vault-3', number: 9, status: 'ACCORD', standing: 30 },
-    ])
-    api.raids.mockResolvedValue([postedRaid])
-    const { wrapper } = await mountView()
-    await flushPromises()
-
-    const counters = wrapper.findAll('[aria-label*="open"]')
-    expect(counters.map((counter) => counter.text())).toEqual([
-      'INBOX1',
-      'IN FIELD1',
-      'WAR1',
-      'PACTS1',
-    ])
-
-    await counters[1]!.trigger('click')
-    await flushPromises()
-    const selected = wrapper
-      .findAll('[role="tab"]')
-      .find((tab) => tab.attributes('aria-selected') === 'true')
-    expect(selected?.text()).toContain('RAIDS')
-  })
-
-  it('has no refresh button: the page polls, so the counters carry the state', async () => {
+  it('has no refresh button: the page polls', async () => {
     const { wrapper } = await mountView()
     await flushPromises()
 
@@ -327,8 +311,7 @@ describe('EnvoyView', () => {
     const { wrapper } = await mountView()
     await flushPromises()
 
-    // The roster answers by vault; the store resolves which pending hail that is.
-    wrapper.findComponent(SignalList).vm.$emit('respond', reachable, true)
+    wrapper.findComponent(FilingInbox).vm.$emit('respond', pendingHail, true)
     await flushPromises()
     const dialog = wrapper.findComponent(TerminalConfirmation)
     expect(dialog.props('open')).toBe(true)
@@ -345,7 +328,7 @@ describe('EnvoyView', () => {
     await flushPromises()
 
     wrapper.findComponent(SignalList).vm.$emit('hail', reachable)
-    wrapper.findComponent(SignalList).vm.$emit('respond', reachable, true)
+    wrapper.findComponent(FilingInbox).vm.$emit('respond', pendingHail, true)
     await flushPromises()
     expect(wrapper.findComponent(EnvoyDispatchDialog).props('signal')).toEqual(reachable)
     expect(wrapper.findComponent(TerminalConfirmation).props('open')).toBe(true)
@@ -370,7 +353,7 @@ describe('EnvoyView', () => {
     await flushPromises()
     const sweepsBefore = api.signals.mock.calls.length
 
-    wrapper.findComponent(SignalList).vm.$emit('respond', reachable, true)
+    wrapper.findComponent(FilingInbox).vm.$emit('respond', pendingHail, true)
     await flushPromises()
     const dialog = wrapper.findComponent(TerminalConfirmation)
     dialog.vm.$emit('confirm')
@@ -458,8 +441,7 @@ describe('EnvoyView', () => {
     wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
     await flushPromises()
     const opened = wrapper.findComponent(RaidDialog).props('open')
-    await wrapper.findAll('[aria-label*="open"]')[1]!.trigger('click')
-    await flushPromises()
+    await openTab(wrapper, 'RAIDS')
     expect(wrapper.text()).toContain('Casualties: Ada')
     expect(opened).toBe(false)
     vaults.loadedVaults['vault-1'] = { id: 'vault-1', vault_mode: 'survival' } as VaultWithNumbers

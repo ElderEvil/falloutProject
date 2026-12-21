@@ -39,6 +39,12 @@ describe('StandingMeter', () => {
     expect(cold).toContain('75%')
   })
 
+  it('explains standing by the only thing it changes: treaty upkeep', () => {
+    expect(mountMeter(85).text()).toContain('40% less upkeep')
+    expect(mountMeter(-70).text()).toContain('30% more upkeep')
+    expect(mountMeter(0).text()).toContain('list upkeep')
+  })
+
   it('names the rung the value sits on', () => {
     expect(mountMeter(-90).text()).toContain('VILIFIED')
     expect(mountMeter(85).text()).toContain('IDOLIZED')

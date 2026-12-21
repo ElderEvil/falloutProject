@@ -31,8 +31,8 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
     room('Medbay', 0, 1, 6),
   ]
   const roster = [
-    { age_group: 'child' },
-    { age_group: 'adult' },
+    { age_group: 'child', pet: { id: 'c', name: 'Mr. Pebbles' } },
+    { age_group: 'adult', rarity: 'legendary', pet: { id: 'd', name: 'Dogmeat (Fallout 4)' } },
     { visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth' } },
   ].map((data, i) =>
     makeDweller({
@@ -90,7 +90,7 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
   }, livingVault)
   await openAs(page, '/vault/vault-1', {
     token: 'deterministic-e2e-token',
-    settle: !incidents.length,
+    settle: false,
   })
 }
 
@@ -110,6 +110,13 @@ test('the actual vault starts with scaled figures and routes a move through the 
   )
   expect(child! / adult!).toBeCloseTo(0.6, 1)
   expect(mutant! / adult!).toBeCloseTo(1.3, 1)
+  const dog = figure(1).locator('canvas[data-pet="dog"]')
+  await expect(figure(0).locator('canvas[data-pet="cat"]')).toBeVisible()
+  await expect(figure(1).locator('canvas[data-body]')).toBeVisible()
+  await expect(dog).toBeVisible()
+  const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  const initial = await petFrame()
+  await expect.poll(petFrame).not.toBe(initial)
   const desktop = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
   const fits = await page.locator('.room-grid [data-dweller-id]').evaluateAll((avatars) =>
@@ -130,6 +137,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
   await page.getByRole('heading', { name: 'Medbay' }).click()
   const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
   await expect(ghost).toBeVisible()
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walk')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
   const ride = await ghost.evaluate((el) => {
     const shaft = document.querySelector('[data-shaft]')!.getBoundingClientRect()
     // The copy sits at scene coordinates; shift it back to the viewport to meet the shaft.
@@ -164,7 +173,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
         const tick = () => {
           if (el.isConnected) {
             last = el.getBoundingClientRect().bottom
-            return requestAnimationFrame(tick)
+            requestAnimationFrame(tick)
+            return
           }
           resolve([
             last,
@@ -215,8 +225,16 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
     .locator('.room-dwellers')
     .filter({ has: page.locator('[data-dweller-id="d1"]') })
   await expect(diner).toHaveAttribute('data-scene', 'fight')
+  await expect(diner.locator('[data-pet="dog"]')).toHaveAttribute('data-clip', 'Fight_Attack')
+  await expect(diner.locator('[data-body]')).toHaveAttribute('data-clip', 'attack')
   const raiders = diner.locator('.invader')
   await expect(raiders).toHaveCount(2)
+  await expect(raiders.locator('canvas[data-raider]')).toHaveCount(2)
+  await expect(raiders.locator('canvas[data-raider]').first()).toBeVisible()
+  await expect(raiders.locator('canvas[data-raider]').first()).toHaveAttribute(
+    'data-clip',
+    /special|idle/
+  )
   // Raiders share an adult's scale, so they stand about as tall as the adult resident.
   const adult = await page.locator('[data-dweller-id="d1"]').evaluate((el) => el.offsetHeight)
   const raider = await raiders.first().evaluate((el) => el.offsetHeight)
@@ -229,9 +247,208 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
 
 test('with the living vault off a raided room keeps only its badge', async ({ page }) => {
   await openVault(page, [raid], false)
+  await expect(page.locator('.dweller-pet')).toHaveCount(2)
+  await expect(page.locator('.dweller-avatar canvas')).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: 'Fight raider attack in Diner', exact: true })
   ).toBeVisible()
   await expect(page.locator('.incident-life')).toHaveCount(0)
   await expect(page.locator('[data-scene="fight"]')).toHaveCount(0)
+})
+
+test('reduced motion keeps the assigned pets and portraits without loading rigs', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openVault(page)
+  await expect(page.locator('.dweller-pet')).toHaveCount(2)
+  await expect(page.locator('.dweller-avatar canvas')).toHaveCount(0)
+  await expect(page.locator('.dweller-avatar img')).toHaveCount(3)
+})
+
+test('the dev lab plays the resident and pet clips and preserves incident outcomes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1500, height: 1100 })
+  await page.goto('/dev/living-vault')
+  const body = page.locator('canvas[data-body="piper"]')
+  const dog = page.locator('canvas[data-pet="dog"]')
+  const figure = page.locator('[data-dweller-id="lab-8"] .dweller-figure')
+  await expect(body).toBeVisible()
+  await expect(page.locator('canvas[data-pet="cat"]')).toBeVisible()
+  await expect(dog).toBeVisible()
+  await expect(figure).toHaveCSS('animation-name', /^dweller-face/)
+  await expect(dog).toHaveCSS('animation-name', 'none')
+  const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  const initial = await petFrame()
+  await expect.poll(petFrame).not.toBe(initial)
+  for (const [button, animation] of [
+    ['Resolve', 'cheer'],
+    ['Fail', 'slump'],
+  ] as const) {
+    await page.getByRole('button', { name: 'raider attack', exact: true }).click()
+    await expect(dog).toHaveAttribute('data-clip', 'Fight_Attack')
+    await expect(body).toHaveAttribute('data-clip', 'attack')
+    await page.getByRole('button', { name: button, exact: true }).click()
+    await expect(figure).toHaveCSS('animation-name', new RegExp(animation), { timeout: 1200 })
+  }
+})
+
+test('the dev lab keeps both walk clips during a room transfer', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 1100 })
+  await page.goto('/dev/living-vault')
+  await expect(page.locator('canvas[data-body="amata"]')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Dweller', exact: true }).click()
+  await page.getByRole('option', { name: /Amata/ }).click()
+  await page.getByRole('button', { name: 'Move to room' }).click()
+  const ghost = page.locator('[data-vault-scene] [inert].walking')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walk')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+})
+
+test('room wander and room travel keep the pet beside its owner in both directions', async ({
+  page,
+}) => {
+  await openVault(page)
+  const avatar = page.locator('[data-dweller-id="d1"]')
+  const figure = avatar.locator('.dweller-figure')
+  const pet = figure.locator('canvas[data-pet="dog"]')
+  await expect(pet).toBeVisible()
+  await expect(pet).toHaveCSS('animation-name', 'none')
+  await expect
+    .poll(() =>
+      figure.evaluate((el) => {
+        const scale = getComputedStyle(el).scale
+        const box = el.closest<HTMLElement>('[data-dweller-id]')!.getBoundingClientRect()
+        const petBox = el.querySelector('canvas[data-pet]')!.getBoundingClientRect()
+        const petCenter = petBox.left + petBox.width / 2
+        const ownerCenter = box.left + box.width / 2
+        const x = Number(scale.split(' ')[0])
+        return x < 0 ? petCenter - ownerCenter : ownerCenter - petCenter
+      })
+    )
+    .toBeGreaterThan(0)
+  await avatar.press('Enter')
+  await page.getByRole('heading', { name: 'Medbay' }).click()
+  const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
+  await expect(ghost).toBeVisible()
+  const ghostFigure = ghost.locator('.dweller-figure')
+  const mirrored = await ghostFigure.evaluate((el) =>
+    el
+      .getAnimations()
+      .some((animation) =>
+        (animation.effect as KeyframeEffect)
+          .getKeyframes()
+          .some((frame) => typeof frame.scale === 'string' && frame.scale.includes('-1'))
+      )
+  )
+  expect(mirrored).toBe(true)
+  expect(
+    await ghost.locator('canvas[data-pet="dog"]').evaluate((el) => el.getAnimations().length)
+  ).toBe(0)
+  await expect(avatar).toBeVisible()
+  await expect
+    .poll(() =>
+      avatar.evaluate((el) => {
+        const wander = el
+          .getAnimations()
+          .find((animation) => (animation as CSSAnimation).animationName.includes('dweller-wander'))
+        const figureEl = el.querySelector<HTMLElement>('.dweller-figure')!
+        const face = (figureEl.getAnimations()[0] as CSSAnimation | undefined)?.animationName
+        if (!wander || !face?.includes('dweller-face')) return false
+        const wanderProgress = wander.effect?.getComputedTiming().progress ?? 0
+        const faceProgress = figureEl.getAnimations()[0]!.effect?.getComputedTiming().progress ?? 0
+        return Math.abs(wanderProgress - faceProgress) < 0.03
+      })
+    )
+    .toBe(true)
+})
+
+test('keeps a trailing pet inside a narrow Storage room', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 1100 })
+  await page.goto('/dev/living-vault')
+  const avatar = page.locator('[data-dweller-id="lab-8"]')
+  await expect(avatar.locator('canvas[data-pet]')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Dweller', exact: true }).click()
+  await page.getByRole('option', { name: /Piper/ }).click()
+  await page.getByRole('combobox', { name: 'Destination', exact: true }).click()
+  await page.getByRole('option', { name: 'Storage', exact: true }).click()
+  await page.getByRole('button', { name: 'Move to room' }).click()
+  await expect
+    .poll(
+      () =>
+        avatar.evaluate(
+          (el) =>
+            !el.matches('.arriving') && !!el.closest('section')?.textContent?.includes('Storage')
+        ),
+      { timeout: 12000 }
+    )
+    .toBe(true)
+  await expect(avatar.locator('canvas[data-pet]')).toBeVisible()
+  await expect(avatar.locator('canvas[data-body]')).toBeVisible()
+  await expect
+    .poll(
+      () =>
+        avatar.evaluate((el) => {
+          const pet = el.querySelector<HTMLCanvasElement>('canvas[data-pet]')
+          const body = el.querySelector<HTMLCanvasElement>('canvas[data-body]')
+          const petBox = pet?.getBoundingClientRect()
+          const bodyBox = body?.getBoundingClientRect()
+          return (
+            !!pet &&
+            !!body &&
+            !!petBox &&
+            !!bodyBox &&
+            petBox.width > 0 &&
+            bodyBox.width > 0 &&
+            getComputedStyle(pet).visibility !== 'hidden' &&
+            getComputedStyle(body).visibility !== 'hidden' &&
+            !!pet.dataset.clip &&
+            !!body.dataset.clip
+          )
+        }),
+      { timeout: 8000 }
+    )
+    .toBe(true)
+  const result = await avatar.evaluate(async (el) => {
+    const room = el.closest('section')!
+    let gapLeft = Infinity
+    let gapRight = Infinity
+    let maxWalk = 0
+    let span = 0
+    let samples = 0
+    const end = performance.now() + 4500
+    while (performance.now() < end) {
+      const pet = el.querySelector<HTMLCanvasElement>('canvas[data-pet]')
+      const body = el.querySelector<HTMLCanvasElement>('canvas[data-body]')
+      if (!pet?.isConnected || !body?.isConnected) {
+        throw new Error('Piper and her pet canvases must stay mounted in Storage')
+      }
+      const petBox = pet.getBoundingClientRect()
+      const bodyBox = body.getBoundingClientRect()
+      if (
+        petBox.width === 0 ||
+        bodyBox.width === 0 ||
+        getComputedStyle(pet).visibility === 'hidden' ||
+        getComputedStyle(body).visibility === 'hidden' ||
+        !pet.dataset.clip ||
+        !body.dataset.clip
+      ) {
+        throw new Error('Piper and her pet canvases must stay visible and initialized in Storage')
+      }
+      const roomBox = room.getBoundingClientRect()
+      gapLeft = Math.min(gapLeft, petBox.left - (roomBox.left + 1))
+      gapRight = Math.min(gapRight, roomBox.right - 1 - petBox.right)
+      if (body.dataset.clip === 'walk') maxWalk++
+      span = Math.max(span, Math.abs(parseFloat(el.style.getPropertyValue('--wander-span')) || 0))
+      samples++
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    return { gapLeft, gapRight, maxWalk, span, samples }
+  })
+  expect(result.samples).toBeGreaterThan(0)
+  expect(result.gapLeft).toBeGreaterThanOrEqual(0)
+  expect(result.gapRight).toBeGreaterThanOrEqual(0)
+  expect(result.maxWalk).toBe(0)
+  expect(result.span).toBeLessThanOrEqual(1)
 })

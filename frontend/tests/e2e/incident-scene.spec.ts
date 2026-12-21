@@ -107,13 +107,22 @@ for (const width of [390, 900]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/tests/e2e/fixtures/incident-scene.html?type=${type}&responders=4`)
       const scene = page.getByRole('region', { name: 'Incident live status' })
-      const threat = scene.getByAltText(label, { exact: true })
+      const threat =
+        label === 'Raider'
+          ? scene.locator('canvas[data-raider]')
+          : scene.getByAltText(label, { exact: true })
       const dweller = scene.locator('.incident-responder img').first()
-      for (const image of [threat, dweller]) {
+      await expect(threat).toBeVisible()
+      if (label === 'Raider') {
+        await expect(threat).toHaveAttribute('data-clip', 'idle')
+      } else {
         await expect
-          .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+          .poll(() => threat.evaluate((element: HTMLImageElement) => element.naturalWidth))
           .toBeGreaterThan(0)
       }
+      await expect
+        .poll(() => dweller.evaluate((element: HTMLImageElement) => element.naturalWidth))
+        .toBeGreaterThan(0)
       const threatBox = (await threat.boundingBox())!
       const dwellerBox = (await dweller.boundingBox())!
       const ratio = threatBox.height / dwellerBox.height
@@ -127,9 +136,10 @@ test('remaining threat count sits above the threat actor', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=2')
   const scene = page.getByRole('region', { name: 'Incident live status' })
   const count = scene.locator('.threat-remaining')
-  const threat = scene.getByAltText('Raider', { exact: true })
+  const threat = scene.locator('canvas[data-raider]')
   await expect(count).toHaveText('6 remaining')
   await expect(threat).toBeVisible()
+  await expect(threat).toHaveAttribute('data-clip', 'idle')
 
   const countBox = (await count.boundingBox())!
   const threatBox = (await threat.boundingBox())!
@@ -158,7 +168,7 @@ for (const width of [390, 900]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=4')
     const scene = page.getByRole('region', { name: 'Incident live status' })
-    const pet = scene.getByAltText('Dogmeat, Preston’s pet', { exact: true })
+    const pet = scene.locator('canvas[data-pet="dog"]')
     await expect(pet).toBeVisible()
     await expect(scene.locator('.combat-pet .actor-ground-shadow')).toHaveCount(1)
     const motion = scene.locator('.incident-responder .combat-body').first()
@@ -170,3 +180,14 @@ for (const width of [390, 900]) {
     ).toBe('8px')
   })
 }
+
+test('reduced motion keeps raider fallback artwork instead of loading the rig', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=2')
+  const scene = page.getByRole('region', { name: 'Incident live status' })
+  const fallback = scene.getByAltText('Raider', { exact: true })
+  await expect(fallback).toBeVisible()
+  await expect(scene.locator('canvas[data-raider]')).toHaveClass(/invisible/)
+})

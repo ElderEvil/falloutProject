@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
-import { isFlyingPet } from '@/modules/pets/models/pet'
+import { isFlyingPet, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import type { components } from '@/core/types/api.generated'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import CombatantMotion from './CombatantMotion.vue'
-import type { PlayingCombatAction } from '../models/playback'
+import { combatActorClip, type PlayingCombatAction } from '../models/playback'
 
 const props = defineProps<{
   pet: components['schemas']['CombatPet']
@@ -18,6 +19,8 @@ const props = defineProps<{
 }>()
 const flying = computed(() => isFlyingPet(props.pet))
 const label = computed(() => `${props.pet.name}, ${props.ownerName}’s pet`)
+const model = computed(() => vaultPet(props.pet))
+const clip = computed(() => combatActorClip(props.action, props.phase, props.ownerId ?? '', true))
 const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.image_url)])
 </script>
 
@@ -34,21 +37,47 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
       :phase="phase"
       companion
     >
-      <img
-        v-if="url"
-        :src="url"
-        :alt="label"
-        class="size-full object-contain object-bottom drop-shadow-lg"
-        :class="{ '-scale-x-100': facing === 'left' }"
-        @error="onError"
-      />
-      <Icon
-        icon="lucide:paw-print"
-        v-else
-        v-bind="{ role: 'img', 'aria-label': label }"
-        class="size-full text-theme-primary/70"
-        :class="{ '-scale-x-100': facing === 'left' }"
-      />
+      <VaultActor
+        v-if="model"
+        :model="model"
+        :clip="clip"
+        :facing="facing"
+        :label="label"
+        variant="fill"
+      >
+        <img
+          v-if="url"
+          :src="url"
+          :alt="label"
+          class="size-full object-contain object-bottom drop-shadow-lg"
+          :class="{ '-scale-x-100': facing === 'left' }"
+          @error="onError"
+        />
+        <Icon
+          icon="lucide:paw-print"
+          v-else
+          v-bind="{ role: 'img', 'aria-label': label }"
+          class="size-full text-theme-primary/70"
+          :class="{ '-scale-x-100': facing === 'left' }"
+        />
+      </VaultActor>
+      <template v-else>
+        <img
+          v-if="url"
+          :src="url"
+          :alt="label"
+          class="size-full object-contain object-bottom drop-shadow-lg"
+          :class="{ '-scale-x-100': facing === 'left' }"
+          @error="onError"
+        />
+        <Icon
+          icon="lucide:paw-print"
+          v-else
+          v-bind="{ role: 'img', 'aria-label': label }"
+          class="size-full text-theme-primary/70"
+          :class="{ '-scale-x-100': facing === 'left' }"
+        />
+      </template>
     </CombatantMotion>
   </div>
 </template>

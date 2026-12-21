@@ -29,7 +29,7 @@ it('mounts three floors and twelve fallback residents without a backend', async 
   wrapper.unmount()
 })
 
-it('uses only full-figure thumbnails in the rooms and at the vault door', async () => {
+it('keeps the thumbnails until the two legendary residents and pets can render', async () => {
   const thumbnail_url = '/static/dweller_thumbnails/base/resident.webp'
   templates.mockResolvedValueOnce([
     { image_url: '/large.webp' },
@@ -42,6 +42,11 @@ it('uses only full-figure thumbnails in the rooms and at the vault door', async 
   for (const figure of figures) expect(figure.attributes('src')).toContain('/dweller_thumbnails/')
   expect(wrapper.get('[data-dweller-id="lab-1"] img').attributes('src')).toContain('/child/')
   expect(wrapper.get('[data-dweller-id="lab-7"] img').attributes('src')).toContain('Behemoth')
+  expect(wrapper.findAll('canvas[data-body]')).toHaveLength(2)
+  expect(
+    wrapper.get('[data-body="piper"]').element.parentElement?.querySelector('[data-pet="dog"]')
+  ).toBeTruthy()
+  expect(wrapper.find('[data-pet="cat"]').exists()).toBe(true)
   await wrapper
     .findAll('button')
     .find((b) => b.text() === 'Send to the wasteland')!

@@ -1,0 +1,123 @@
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { defineComponent, nextTick, provide, ref } from 'vue'
+import { mount, flushPromises } from '@vue/test-utils'
+import RoomIncidentLife from '@/modules/dwellers/components/RoomIncidentLife.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
+import type { RoomIncident } from '@/modules/dwellers/models/roomIncident'
+
+const incident = (overrides: Partial<RoomIncident> = {}): RoomIncident => ({
+  id: 'incident-1',
+  type: 'raider_attack',
+  room_id: 'r1',
+  status: 'active',
+  difficulty: 1,
+  progress: { current: 0, target: 90, label: '' },
+  rooms_affected: [],
+  enemies_defeated: 0,
+  unclaimed_loot: [],
+  ...overrides,
+})
+
+let frames = new Map<number, FrameRequestCallback>()
+let frameId = 0
+let timestamp = 0
+
+function installFrames() {
+  frames = new Map()
+  frameId = 0
+  timestamp = 0
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const id = ++frameId
+    frames.set(id, callback)
+    return id
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    frames.delete(id)
+  })
+}
+
+function tick(ms: number) {
+  timestamp += ms
+  const due = [...frames.values()]
+  frames.clear()
+  for (const callback of due) callback(timestamp)
+}
+
+function mountWithMotion(
+  value: RoomIncident,
+  motion: {
+    enabled: ReturnType<typeof ref<boolean>>
+    paused: ReturnType<typeof ref<boolean>>
+    speed: ReturnType<typeof ref<number>>
+  }
+) {
+  const Host = defineComponent({
+    setup() {
+      provide(vaultMotion, motion)
+      return { value }
+    },
+    template: '<RoomIncidentLife :incident="value" side="left" :nearby="false" />',
+    components: { RoomIncidentLife },
+  })
+  return mount(Host)
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('RoomIncidentLife', () => {
+  it('advances the raider entrance on playback time and respects pause and speed', async () => {
+    installFrames()
+    const motion = { enabled: ref(true), paused: ref(false), speed: ref(1) }
+    const wrapper = mountWithMotion(incident(), motion)
+    await flushPromises()
+    const clip = () => wrapper.findComponent(VaultActor).props('clip')
+    expect(clip()).toBe('special')
+
+    tick(0)
+    for (let i = 0; i < 10; i++) tick(100)
+    expect(clip()).toBe('special')
+
+    motion.paused.value = true
+    await nextTick()
+    expect(frames.size).toBe(0)
+    for (let i = 0; i < 50; i++) tick(100)
+    expect(clip()).toBe('special')
+
+    motion.paused.value = false
+    await nextTick()
+    expect(frames.size).toBeGreaterThan(0)
+    tick(0)
+    motion.speed.value = 2
+    for (let i = 0; i < 10; i++) tick(100)
+    expect(clip()).toBe('special')
+    for (let i = 0; i < 8; i++) tick(100)
+    await nextTick()
+    expect(clip()).toBe('special')
+    tick(100)
+    await nextTick()
+    expect(clip()).toBe('idle')
+    motion.speed.value = 1.5
+    await nextTick()
+    expect(wrapper.get('.incident-life').element.style.getPropertyValue('--tempo')).toBe('1.5')
+    wrapper.unmount()
+  })
+
+  it('keeps intrinsic artwork for non-raiders and a fixed rig box for raiders', async () => {
+    const creature = mount(RoomIncidentLife, {
+      props: { incident: incident({ type: 'radroach_infestation' }), side: 'left', nearby: false },
+    })
+    expect(creature.find('img.invader-art').exists()).toBe(true)
+    expect(creature.find('.invader-art--raider').exists()).toBe(false)
+    creature.unmount()
+
+    const raider = mount(RoomIncidentLife, {
+      props: { incident: incident(), side: 'left', nearby: false },
+    })
+    expect(raider.find('.invader-art--raider').exists()).toBe(true)
+    expect(raider.find('.invader-art--raider img').exists()).toBe(true)
+    raider.unmount()
+  })
+})

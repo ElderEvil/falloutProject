@@ -11,6 +11,7 @@ import {
 import { getStaticImageUrl } from '@/core/utils/image'
 import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 
 const props = withDefaults(
@@ -82,8 +83,32 @@ const activate = () => {
         :aria-label="buttonLabel"
         @click="activate"
       >
+        <template
+          v-if="
+            dweller &&
+            dweller.rarity === 'legendary' &&
+            ['adult', 'elder'].includes(dweller.age_group)
+          "
+        >
+          <VaultActor :model="name" clip="idle" facing="right" :label="name" variant="fill">
+            <DwellerPortrait
+              :thumbnail-url="dweller.thumbnail_url"
+              :alt="name"
+              image-class="scene-dweller-portrait h-full w-full"
+              prefer-thumbnail
+              :zoom="false"
+            >
+              <template #fallback
+                ><Icon
+                  icon="lucide:person-standing"
+                  class="scene-dweller-icon text-theme-primary"
+                  :ariaHidden="true"
+              /></template>
+            </DwellerPortrait>
+          </VaultActor>
+        </template>
         <DwellerPortrait
-          v-if="dweller"
+          v-else-if="dweller"
           :thumbnail-url="dweller.thumbnail_url"
           :alt="name"
           image-class="scene-dweller-portrait h-full w-full"

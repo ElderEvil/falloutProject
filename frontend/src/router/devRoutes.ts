@@ -42,6 +42,15 @@ const DEV_PAGES: DevPage[] = [
     component: () => import('@/modules/dwellers/dev/DwellerStudio.vue'),
   },
   {
+    path: 'dweller-motion-lab',
+    name: 'dweller-motion-lab',
+    title: 'Dweller motion lab',
+    description:
+      'Preview modular dwellers and all six pet species in motion. Change gear, expressions and pet breeds.',
+    group: 'Art and motion',
+    component: () => import('@/modules/dwellers/dev/views/RigbyStudyPreview.vue'),
+  },
+  {
     path: 'living-vault',
     name: 'living-vault-lab',
     title: 'Living vault',

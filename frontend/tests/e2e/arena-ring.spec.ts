@@ -115,6 +115,10 @@ for (const actor of ['Alpha', 'Bravo']) {
       .filter({ has: page.locator(`.fighter-meters span[title="${actor}"]`) })
     const body = fighter.locator('.combat-pet .combat-body')
     await expect(body).toHaveClass(/combat-body--attack/)
+    await expect(fighter.locator('.combat-pet canvas[data-pet]')).toHaveAttribute(
+      'data-clip',
+      'Fight_Attack'
+    )
     const movement = await body.evaluate((element) => {
       for (const animation of element.getAnimations()) {
         animation.pause()
@@ -160,9 +164,7 @@ for (const width of [390, 1280]) {
       await expect(pets).toHaveCount(2)
       const bounds = (await ring.boundingBox())!
       for (const pet of await pets.all()) {
-        await expect
-          .poll(() => pet.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
-          .toBeGreaterThan(0)
+        await expect(pet.locator('canvas[data-pet]')).toBeVisible()
         const box = (await pet.boundingBox())!
         const owner = (await pet.locator('..').boundingBox())!
         expect(Math.abs(box.y + box.height - owner.y - owner.height)).toBeLessThan(1)
@@ -327,3 +329,36 @@ for (const [creature, lift] of [
     expect(geometry.metersBottom).toBeLessThanOrEqual(geometry.imageTop + 0.1)
   })
 }
+
+test('raider creatures render animated rigs and keep their seeded silhouettes', async ({
+  page,
+}) => {
+  await servePlaceholderArt(page)
+  await page.goto('/tests/e2e/fixtures/arena-ring.html?enemy=raider&second=raider')
+  const ring = page.getByRole('region', { name: 'Arena ring' })
+  const raiders = ring.locator('canvas[data-raider]')
+  await expect(raiders).toHaveCount(2)
+  for (const raider of await raiders.all()) {
+    await expect(raider).toBeVisible()
+    await expect(raider).toHaveAttribute('data-clip', 'idle')
+    const box = (await raider.boundingBox())!
+    expect(box.width).toBeGreaterThan(20)
+    expect(box.height).toBeGreaterThan(20)
+  }
+})
+
+test('raider attackers switch to their equipped weapon clip', async ({ page }) => {
+  await servePlaceholderArt(page)
+  await page.goto('/tests/e2e/fixtures/arena-ring.html?enemy=raider&pet-attack=1&actor=raider%230')
+  const ring = page.getByRole('region', { name: 'Arena ring' })
+  const armed = ring.locator('canvas[data-raider="jinx"]')
+  await expect(armed).toBeVisible()
+  await expect(armed).toHaveAttribute('data-clip', 'attackRifle')
+
+  await page.goto(
+    '/tests/e2e/fixtures/arena-ring.html?enemy=raider&second=raider&pet-attack=1&actor=raider%231'
+  )
+  const melee = ring.locator('canvas[data-raider="gristle"]')
+  await expect(melee).toBeVisible()
+  await expect(melee).toHaveAttribute('data-clip', 'attack')
+})

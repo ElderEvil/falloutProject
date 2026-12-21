@@ -28,6 +28,13 @@ export const vaultMotion: InjectionKey<{
   speed: Ref<number>
 }> = Symbol('vaultMotion')
 
+// A departing Vue node may already be unmounted when the route starts.
+// Keep the walk renderer available as long as the source canvas is retained.
+export const travelRenderers = new WeakMap<
+  HTMLCanvasElement,
+  (copy: HTMLCanvasElement, options?: { stride?: number }) => (() => void) | undefined
+>()
+
 const outside = Symbol('wasteland')
 const roomBox = (avatar: HTMLElement | null) =>
   avatar?.closest('.room-content, section')?.getBoundingClientRect()
@@ -113,7 +120,7 @@ export function useDwellerTravel(
           const start = returning ? threshold : (startBox ?? inner)
           const end = endBox ?? (leaving ? threshold : inner)
           if (!start || !end) return
-          walk(id, inertCopy(traveller), start, end, to, door, leaving, sourceRoom)
+          walk(id, traveller, start, end, to, door, leaving, sourceRoom)
         })
       }
     }
@@ -121,7 +128,7 @@ export function useDwellerTravel(
 
   function walk(
     id: string,
-    ghost: HTMLElement,
+    traveller: HTMLElement,
     start: DOMRect,
     end: DOMRect,
     to: HTMLElement | null,
@@ -132,6 +139,20 @@ export function useDwellerTravel(
     // The walk lives in the grid's stacking context, so modals and the control bar paint over it.
     const scene = (to ?? door)?.closest<HTMLElement>('[data-vault-scene]')
     if (!scene) return
+    const ghost = inertCopy(traveller)
+    const stopActors: (() => void)[] = []
+    // Match the rig's stride cadence to the route's 230 px/s floor speed.
+    const stride = Math.max(1, Math.min(3, (230 * 0.933) / (0.9 * Math.max(24, start.height))))
+    const originals = traveller.querySelectorAll('canvas')
+    ghost.querySelectorAll('canvas').forEach((copy, index) => {
+      const source = originals[index]
+      if (!source?.dataset.clip) return
+      // cloneNode leaves the bitmap blank. Keep a frame while the walk loads.
+      copy.classList.remove('invisible')
+      copy.getContext('2d')?.drawImage(source, 0, 0)
+      const dispose = travelRenderers.get(source)?.(copy, { stride })
+      if (dispose) stopActors.push(dispose)
+    })
     const sceneOrigin = () => {
       const box = scene.getBoundingClientRect()
       return {
@@ -212,16 +233,23 @@ export function useDwellerTravel(
       sync(animation)
       return animation
     }
-    const image = ghost.querySelector<HTMLElement>('.portrait-clip-all, .portrait-fallback')
-    if (image) {
-      ghost.classList.add('walking')
-      image.style.transformOrigin = 'center bottom'
-      play(image, footfalls(points, start.height))
+    function faceTraveller(node: Element) {
       play(
-        image,
+        node,
         points.map(({ offset, face }) => ({ offset, scale: `${face} 1`, easing: 'steps(1, end)' }))
       )
     }
+    const image = ghost.querySelector<HTMLElement>(
+      '.portrait-clip-all, .portrait-fallback, canvas[data-body]:not(.invisible)'
+    )
+    const figure = ghost.querySelector<HTMLElement>('.dweller-figure') ?? image
+    if (image) {
+      ghost.classList.add('walking')
+      image.style.transformOrigin = 'center bottom'
+      if (!image.matches('canvas')) play(image, footfalls(points, start.height))
+    }
+    if (figure) faceTraveller(figure)
+    if (ghost.querySelector('canvas[data-pet]:not(.invisible)')) ghost.classList.add('walking')
     const cog = door?.querySelector('svg')
     if (cog) {
       const open = 'translateX(-85%) rotate(-135deg)'
@@ -315,6 +343,7 @@ export function useDwellerTravel(
     })
     observer.observe(document.body, { childList: true, subtree: true })
     function reveal() {
+      for (const dispose of stopActors.splice(0)) dispose()
       cancelAnimationFrame(follow)
       path?.remove()
       corridor.remove()

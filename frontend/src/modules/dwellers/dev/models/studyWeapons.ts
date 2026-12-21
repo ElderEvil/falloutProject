@@ -1,0 +1,37 @@
+// Pixel bounds in weapons.png, followed by the offset from the hand and rendered width.
+// A rifle's forward hand supports the barrel. Pistols pivot at the grip. Melee
+// sprites are vertical sheets held by their lower handle.
+function firearm(
+  label: string,
+  grip: 'pistol' | 'rifle' | 'melee',
+  rect: [number, number, number, number],
+  x: number,
+  y: number,
+  width: number
+) {
+  return { label, grip, rect, x, y, width, height: Math.round((width * rect[3]) / rect[2]) }
+}
+
+export const firearms = {
+  pistol: firearm('10mm pistol', 'pistol', [1255, 20, 164, 102], 20, 10, 72),
+  revolver: firearm('Revolver', 'pistol', [1271, 157, 148, 93], 21, 10, 68),
+  scopedRevolver: firearm('Scoped revolver', 'pistol', [1259, 264, 178, 113], 24, 11, 80),
+  laserPistol: firearm('Laser pistol', 'pistol', [1266, 1272, 173, 92], 23, 10, 77),
+  alienBlaster: firearm('Alien blaster', 'pistol', [1265, 862, 202, 130], 24, 12, 86),
+  rifle: firearm('Hunting rifle', 'rifle', [921, 238, 295, 84], -29, 3, 140),
+  assaultRifle: firearm('Assault rifle', 'rifle', [896, 134, 320, 87], -27, 3, 148),
+  sniperRifle: firearm('Sniper rifle', 'rifle', [522, 883, 345, 88], -26, 2, 160),
+  shotgun: firearm('Sawed-off shotgun', 'rifle', [902, 344, 312, 90], -28, 3, 138),
+  combatShotgun: firearm('Combat shotgun', 'rifle', [897, 888, 313, 77], -28, 3, 144),
+  leverAction: firearm('Lever-action rifle', 'rifle', [901, 537, 314, 86], -28, 3, 148),
+  laserRifle: firearm('Laser rifle', 'rifle', [509, 155, 309, 112], -27, 1, 143),
+  bat: firearm('Baseball bat', 'melee', [1485, 16, 44, 248], 10, 80, 36),
+  cleaver: firearm('Cleaver', 'melee', [1693, 76, 64, 179], 12, 52, 50),
+  sword: firearm('Sword', 'melee', [1499, 284, 84, 451], 10, 90, 40),
+  pipe: firearm('Pipe', 'melee', [1516, 939, 23, 212], 10, 82, 22),
+}
+
+export type StudyWeapon = 'none' | keyof typeof firearms
+export function isStudyWeapon(value: unknown): value is StudyWeapon {
+  return typeof value === 'string' && (value === 'none' || Object.hasOwn(firearms, value))
+}

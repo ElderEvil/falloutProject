@@ -262,6 +262,90 @@ it('lets dwellers wander their room only when the living vault is on', () => {
   expect(first).not.toBe(second)
 })
 
+it('wraps the portrait and pet in one facing wrapper and paces room strides', () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    {
+      ...alice,
+      rarity: 'legendary',
+      age_group: 'adult',
+      first_name: 'Sarah',
+      last_name: 'Lyons',
+      pet: { id: 'dog', name: 'Dogmeat', image_url: null },
+    },
+  ])
+  const wrapper = mountDwellers()
+  localStorage.removeItem('visual-effects:living-vault-choice')
+
+  const avatar = wrapper.get('[data-dweller-id="d1"]')
+  const figure = avatar.get('.dweller-figure')
+  expect(figure.find('canvas[data-pet="dog"]').exists()).toBe(true)
+  const style = avatar.attributes('style')
+  const stride = Number(/--wander-stride:\s*([\d.]+)/.exec(style)?.[1])
+  const duration = Number(/--wander-duration:\s*([\d.]+)s/.exec(style)?.[1])
+  expect(stride).toBeGreaterThan(0)
+  expect(stride).toBeLessThanOrEqual(0.9)
+  expect(duration).toBeGreaterThanOrEqual(4)
+  expect(duration).toBeLessThanOrEqual(6.4)
+})
+
+it('pulls the pet anchor inward and stills the stride when a narrow room has no spare margin', async () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    { ...alice, id: 'd1', first_name: 'Lou' },
+    {
+      ...alice,
+      id: 'd2',
+      first_name: 'Piper',
+      rarity: 'legendary',
+      age_group: 'adult',
+      pet: { id: 'dog', name: 'Dogmeat', image_url: null },
+    },
+  ])
+  const metrics = {
+    clientWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth'),
+    offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth'),
+    offsetLeft: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft'),
+  }
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return this.matches('.room-dwellers') ? 162 : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get() {
+      return this.matches('.dweller-avatar') ? 46 : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, 'offsetLeft', {
+    configurable: true,
+    get() {
+      return this.dataset.dwellerId === 'd2' ? 91 : 24
+    },
+  })
+  try {
+    const wrapper = mountDwellers()
+    await flushPromises()
+    await nextTick()
+    localStorage.removeItem('visual-effects:living-vault-choice')
+
+    const [, piper] = wrapper.findAll('.dweller-avatar')
+    expect(piper!.attributes('style')).toContain('--wander-span: 0px')
+    expect(piper!.attributes('style')).toContain('--wander-stride: 0.00')
+    const anchor = Number(/--pet-anchor:\s*([\d.]+)%/.exec(piper!.attributes('style')!)?.[1])
+    expect(anchor).toBeGreaterThan(0)
+    expect(anchor).toBeLessThan(62)
+  } finally {
+    localStorage.removeItem('visual-effects:living-vault-choice')
+    for (const [name, descriptor] of Object.entries(metrics)) {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+    }
+  }
+})
+
 it('keeps the same thumbnail and anchors the whole living figure to the floor', async () => {
   const thumbnail_url = '/static/dweller_thumbnails/base/standing.webp'
   setFilteredDwellers([{ ...alice, thumbnail_url }])
@@ -311,6 +395,7 @@ it('drops work to face an incident in the room, and only while it is being fough
   expect(band.attributes('style')).toContain('--threat-face: 1')
   expect(room.find('[data-activity]').exists()).toBe(false)
   expect(room.findAll('.invader')).toHaveLength(2)
+  expect(room.findAll('.invader canvas[data-raider]')).toHaveLength(2)
 
   // A fire next door only warms the room: nobody stops working.
   const nearby = mountRoom({

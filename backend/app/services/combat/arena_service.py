@@ -43,6 +43,7 @@ from app.services.combat.arena_participants import (
     dweller_participants,
     participant_out,
     persist_creature_hp,
+    pet_out,
 )
 from app.services.combat.attack_service import resolve_attacks
 from app.services.combat.weapon_skill import MAX_CHARGE
@@ -424,6 +425,7 @@ class ArenaService:
                     max_health=d.effective_max_health,
                     image_url=d.image_url,
                     thumbnail_url=d.thumbnail_url,
+                    pet=pet_out(d),
                     age_group=d.age_group.value if d.age_group else None,
                     race=(d.visual_attributes or {}).get("race"),
                 )
@@ -438,6 +440,7 @@ class ArenaService:
                     max_health=d.effective_max_health,
                     image_url=d.image_url,
                     thumbnail_url=d.thumbnail_url,
+                    pet=pet_out(d),
                     age_group=d.age_group.value,
                     race=(d.visual_attributes or {}).get("race"),
                     active_skill=active_skill_out(d),

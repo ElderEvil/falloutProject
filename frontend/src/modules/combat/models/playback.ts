@@ -1,6 +1,6 @@
 import type { CombatBeat } from '@fallout/rigby2d/renderer'
 import type { InjectionKey } from 'vue'
-import { isMeleeWeapon, meleeFamilies } from '@fallout/rigby2d/weapons'
+import { isMeleeWeapon, meleeFamilies, type StudyWeapon } from '@fallout/rigby2d/weapons'
 import type { RAIDER_WEAPONS } from '@/core/utils/creatureAssets'
 import type { components } from '@/core/types/api.generated'
 
@@ -29,8 +29,50 @@ export interface PlayingCombatAction extends CombatPlaybackEvent {
 
 export type { CombatBeat }
 export const combatBeat: InjectionKey<() => CombatBeat | undefined> = Symbol('combatBeat')
+export const isMeleeEffect = (effect: CombatEffect) =>
+  ['strike', 'thrust', 'punch', 'sweep'].includes(effect)
 export const windupMs = (event: PlayingCombatAction) => (event.action.skill ? 250 : 150)
 export const impactMs = (event: PlayingCombatAction) => (event.action.skill ? 300 : 200)
+
+// The sheet has fewer silhouettes than the item catalog. Prefer the equipped
+// family, then keep the right grip for variants and older snapshots.
+const familyWeapons = new Map<string, StudyWeapon>([
+  ['.44', 'revolver'],
+  ['scoped .44', 'scopedRevolver'],
+  ['alien blaster', 'alienBlaster'],
+  ['assault rifle', 'assaultRifle'],
+  ['bos assault rifle', 'assaultRifle'],
+  ['sniper rifle', 'sniperRifle'],
+  ['combat shotgun', 'combatShotgun'],
+  ['lever-action rifle', 'leverAction'],
+  ['butcher knife', 'cleaver'],
+  ['kitchen knife', 'cleaver'],
+  ['pool cue', 'pipe'],
+  ['power fist', 'none'],
+  ['gatling laser', 'gatlingLaser'],
+  ['ultracite gatling laser', 'gatlingLaser'],
+  ['fat man', 'fatMan'],
+  ['junk jet', 'junkJet'],
+])
+const skillWeapons: Record<CombatSkillIcon, StudyWeapon> = {
+  'gun-pistol': 'pistol',
+  'gun-rifle': 'rifle',
+  'gun-shotgun': 'shotgun',
+  'energy-pistol': 'laserPistol',
+  'energy-rifle': 'laserRifle',
+  'melee-blunt': 'bat',
+  'melee-edged': 'sword',
+  'melee-pointed': 'pipe',
+  'heavy-automatic': 'minigun',
+  'heavy-flamer': 'flamer',
+  'heavy-explosive': 'missile',
+  unarmed: 'none',
+}
+
+export function arenaWeapon(fighter: components['schemas']['ArenaFighter']) {
+  const icon = fighter.active_skill?.icon
+  return familyWeapons.get(fighter.weapon_family ?? '') ?? (icon ? skillWeapons[icon] : undefined)
+}
 
 function targetClip(
   event: PlayingCombatAction | null | undefined,

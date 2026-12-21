@@ -261,6 +261,8 @@ async def test_arena_fighter_includes_equipped_pet_appearance(async_session, are
     )
     view = await _view(async_session, arena_room)
     assert view.team_a[0].pet.name == "CX404"
+    assert next(d for d in view.candidates if d.id == str(fighter_a.id)).pet == view.team_a[0].pet
+    assert next(d for d in view.roster if d.id == str(fighter_a.id)).pet == view.team_a[0].pet
     assert view.team_a[0].pet.image_url == (image_url or "/static/pet_images/FOS CX404.png")
     assert (len(view.team_a), len(view.team_b), view.team_b[0].pet) == (1, 1, None)
 
@@ -1443,6 +1445,7 @@ async def test_skill_charge_persists_and_queued_attack_resolves_once(async_sessi
     view = await _view(async_session, arena_room)
     assert (view.team_a[0].active_skill.charge, view.team_a[0].active_skill.name) == (100, "Haymaker")
     assert view.team_a[0].active_skill.icon == "unarmed"
+    assert view.team_a[0].weapon_family is None
     before = fighter_b.health
     await service.queue_skill(async_session, arena_room.id, fighter_a.id, arena_room.vault_id)
     assert state.skill_charge[str(fighter_a.id)] == 0
@@ -1507,7 +1510,11 @@ async def test_active_skill_targeting_and_nonlethal_finish(
 ):
     for dweller in (fighter_a, fighter_b, fighter_c):
         dweller.room_id = arena_room.id
-    data = {"name": "Arena test weapon", "weapon_type": "gun", "weapon_subtype": "shotgun" if area else "rifle"}
+    data = {
+        "name": "Hardened combat shotgun" if area else "Hardened sniper rifle",
+        "weapon_type": "gun",
+        "weapon_subtype": "shotgun" if area else "rifle",
+    }
     fighter_a.weapon = build_weapon(data, "common")
     await async_session.commit()
     service = ArenaService()
@@ -1523,6 +1530,9 @@ async def test_active_skill_targeting_and_nonlethal_finish(
     state.skill_charge = {str(fighter_a.id): 100}
     state.fight_started_at = utcnow() - timedelta(seconds=60)
     await async_session.commit()
+    view = await _view(async_session, arena_room)
+    assert view.team_a[0].weapon_family == ("combat shotgun" if area else "sniper rifle")
+    assert view.team_b[1].weapon_family is None
     await service.queue_skill(async_session, arena_room.id, fighter_a.id, arena_room.vault_id)
     team_a, team_b = await service.get_teams(async_session, arena_room)
     team_a[0].power = 1000

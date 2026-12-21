@@ -372,6 +372,7 @@ const modeLabel = computed(
                 <Icon icon="lucide:paw-print" v-else class="size-12 text-theme-primary" />
                 <CombatPet
                   v-if="fighter.pet && !fighter.is_creature && !fighter.is_robot"
+                  arena
                   :pet="fighter.pet"
                   :owner-name="fighter.name"
                   :facing="team.side === 'B' ? 'left' : 'right'"

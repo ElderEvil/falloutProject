@@ -117,6 +117,7 @@ export function animateRig(
   const pose = new Pose(skeleton)
   const scale = size / height
   let previous = ''
+  let previousPhase: CombatBeat['phase'] | undefined
   let time = 0
   let lookup: TextureLookup | undefined
   const stop = shared.subscribe((dt) => {
@@ -126,18 +127,20 @@ export function animateRig(
       return
     }
     const { clip: requested, speed, beat } = state()
-    const animation = resolveAnimation(skeleton.animations, requested)
+    const guard = requested === 'guard'
+    const animation = resolveAnimation(skeleton.animations, guard ? 'attack' : requested)
     if (!animation) {
       ready?.(false)
       return
     }
-    const clip = animation.name
+    const clip = guard ? 'guard' : animation.name
     if (!speed && previous === clip) return
-    if (previous !== clip) time = 0
+    if (previous !== clip || previousPhase !== beat?.phase) time = 0
+    previousPhase = beat?.phase
     let sample = time % animation.duration
-    // CombatantMotion remounts the actor at impact. Start the second beat
-    // at contact even when the windup was shortened by accelerated playback.
-    if (beat && clip.startsWith('hit')) {
+    // The opening frame of the punch is the authored fists-up stance.
+    if (guard) sample = 0
+    else if (beat && (clip.startsWith('hit') || clip === 'Fight_Attack')) {
       sample = animation.duration * Math.min(1, time / beat.seconds)
     } else if (beat && (isMeleeAttack(clip) || clip === 'kick' || isSpecialistAttack(clip))) {
       const contact = isSpecialistAttack(clip)

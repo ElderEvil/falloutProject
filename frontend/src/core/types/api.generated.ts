@@ -6203,6 +6203,8 @@ export interface components {
             max_health: number;
             /** Power */
             power: number;
+            /** Weapon Family */
+            weapon_family?: string | null;
             active_skill?: components["schemas"]["ArenaActiveSkill"] | null;
             /**
              * Is Creature
@@ -6356,6 +6358,7 @@ export interface components {
             /** Race */
             race?: string | null;
             active_skill?: components["schemas"]["ArenaActiveSkill"] | null;
+            pet?: components["schemas"]["CombatPet"] | null;
             /** Room Id */
             room_id?: string | null;
             /** Room Name */

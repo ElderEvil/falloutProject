@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { servePlaceholderArt, serveStatic } from './support/api'
 
 test.beforeEach(async ({ page }) => {
@@ -366,38 +366,219 @@ test('raider attackers switch to their equipped weapon clip', async ({ page }) =
   await expect(melee).toHaveAttribute('data-clip', 'attackBat')
 })
 
+const setArenaBeat = (
+  page: Page,
+  phase: 'prepare' | 'impact' | null,
+  actor?: string,
+  effect?: string
+) =>
+  page.evaluate((detail) => window.dispatchEvent(new CustomEvent('arena-phase', { detail })), {
+    phase,
+    actor,
+    effect,
+  })
+
+test('arena dogs stand taller than cats with both pets planted on the floor', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pets')
+  const pets = page.locator('.combat-pet canvas')
+  await expect(pets).toHaveCount(2)
+  for (const species of ['dog', 'cat']) {
+    const canvas = page.locator(`canvas[data-pet="${species}"]`)
+    await expect(canvas).toBeVisible()
+    const pet = (await canvas.boundingBox())!
+    const owner = (await page.locator('[data-arena-actor]').filter({ has: canvas }).boundingBox())!
+    expect(pet.height / owner.height).toBeGreaterThan(species === 'dog' ? 0.6 : 0.4)
+    expect(pet.y + pet.height).toBeCloseTo(owner.y + owner.height, 0)
+  }
+})
+
+test('the cat runs with a melee fighter, pounces and settles beside its owner', async ({
+  page,
+}) => {
+  await page.goto('/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pets')
+  const cat = page.locator('.combat-pet').last()
+  const canvas = cat.locator('canvas')
+  await expect(canvas).toHaveAttribute('data-clip', 'Fight_Stand')
+  await setArenaBeat(page, 'prepare', 'Bravo', 'punch')
+  await expect(canvas).toHaveAttribute('data-clip', 'Run')
+  await setArenaBeat(page, 'impact', 'Bravo', 'punch')
+  await expect(canvas).toHaveAttribute('data-clip', 'Fight_Attack')
+  const peak = await cat.evaluate((el) => {
+    const effect = el.getAnimations()[0]?.effect
+    return effect instanceof KeyframeEffect ? effect.getKeyframes()[1].transform : null
+  })
+  expect(peak).toMatch(/translate\(-.+px, -/)
+  await setArenaBeat(page, null)
+  await expect(canvas).toHaveAttribute('data-clip', 'Fight_Stand')
+  await expect(cat).toHaveCSS('transform', 'none')
+})
+
+test('Aimed Shot locks onto the opposing fighter during windup only', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/arena-ring.html?mode=duel&live&skill-hit&icon=gun-rifle')
+  await expect(page.locator('[data-arena-actor]')).toHaveCount(2)
+  await setArenaBeat(page, 'prepare', 'Alpha', 'shot')
+  await expect(page.locator('[data-arena-actor="Bravo"] .skill-lock')).toBeVisible()
+  await expect(page.locator('.skill-lock')).toHaveCount(1)
+  await setArenaBeat(page, 'impact', 'Alpha', 'shot')
+  await expect(page.locator('.skill-lock')).toHaveCount(0)
+  await expect(page.locator('.skill-hit')).toHaveCount(1)
+})
+
+test('Cleave stops before the near opponent even when the far target is first', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/e2e/fixtures/arena-ring.html?live&pet-attack&enemy=raider&target=raider%230&second-target=radroach-swarm%231&skill-hit&icon=melee-edged&effect=sweep'
+  )
+  await expect(page.locator('.skill-hit')).toHaveCount(2)
+  const [actor, , far, near] = await page
+    .locator('[data-arena-actor]')
+    .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().x))
+  expect(actor).toBeLessThan(near)
+  expect(near).toBeLessThan(far)
+})
+
+test('Beam Sweep crosses each enemy in the action once, including left-facing fire', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/e2e/fixtures/arena-ring.html?live&pet-attack&actor=raider%230&enemy=raider&target=Alpha&second-target=Charlie&skill-hit&icon=energy-rifle&effect=pulse'
+  )
+  const rays = page.locator('.arena-tracer')
+  await expect(rays).toHaveCount(2)
+  for (const ray of await rays.all()) {
+    const angles = await ray.evaluate((el) => {
+      const effect = el.getAnimations()[0]?.effect
+      return effect instanceof KeyframeEffect
+        ? effect
+            .getKeyframes()
+            .map((frame) => Number(/rotate\(([^r]+)rad/.exec(String(frame.transform))?.[1]))
+        : []
+    })
+    expect(angles).toHaveLength(3)
+    expect(angles[0]).toBeGreaterThan(angles[1])
+    expect(angles[1]).toBeGreaterThan(angles[2])
+    expect(angles[0] - angles[2]).toBeLessThan(Math.PI / 2)
+  }
+})
+
+for (const [query, weapon, idle, attack, hit, effect] of [
+  ['weapon=sniper+rifle', 'sniperRifle', 'idleRifle', 'attackRifle', 'hitRifle', 'shot'],
+  ['weapon=pool+cue&grip=melee-blunt', 'pipe', 'idlePipe', 'attackPipe', 'hitMelee', 'thrust'],
+  ['grip=gun-pistol', 'pistol', 'idleGun', 'attackGun', 'hitGun', 'shot'],
+  ['grip=unarmed', null, 'guard', 'attack', 'hit', 'punch'],
+] as const) {
+  test(`Piper keeps her ${weapon ?? 'fists'} through an attack and a hit`, async ({ page }) => {
+    await page.goto(`/tests/e2e/fixtures/arena-ring.html?mode=duel&live&legendary&${query}`)
+    const actor = page.locator('canvas[data-body="Piper"]')
+    await expect(actor).toHaveAttribute('data-clip', idle)
+    const original = await actor.elementHandle()
+    for (const [phase, fighter, clip] of [
+      ['prepare', 'Alpha', attack],
+      ['impact', 'Alpha', attack],
+      [null, 'Alpha', idle],
+      ['impact', 'Bravo', hit],
+      [null, 'Bravo', idle],
+    ] as const) {
+      await setArenaBeat(page, phase, fighter, fighter === 'Alpha' ? effect : 'shot')
+      await expect(actor).toHaveAttribute('data-clip', clip)
+      expect(await actor.getAttribute('data-weapon')).toBe(weapon)
+      expect(await original.evaluate((el) => el.isConnected)).toBe(true)
+    }
+  })
+}
+
 for (const actor of ['Alpha', 'Bravo']) {
-  test(`Arena melee closes the gap and recovers in both directions — ${actor}`, async ({
-    page,
-  }) => {
+  test(`Arena melee stays in reach between turns — ${actor}`, async ({ page }) => {
     await page.setViewportSize({ width: actor === 'Alpha' ? 390 : 1280, height: 800 })
     await page.goto(
-      `/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pet-attack&actor=${actor}&effect=punch`
+      `/tests/e2e/fixtures/arena-ring.html?mode=duel&live&actor=${actor}&effect=punch`
     )
-    const result = await page
-      .locator('.fighter-portrait > .combatant-motion')
-      .evaluateAll((nodes, id) => {
-        const [a, b] = id === 'Alpha' ? nodes : nodes.reverse()
+    const enemy = actor === 'Alpha' ? 'Bravo' : 'Alpha'
+    const bodies = page.locator('.fighter-portrait > .combatant-motion')
+    await expect(bodies).toHaveCount(2)
+    const gap = () =>
+      bodies.evaluateAll(([a, b]) => {
         const center = (el: Element) => {
           const rect = el.getBoundingClientRect()
           return rect.x + rect.width / 2
         }
-        const gap = Math.abs(center(a.parentElement!) - center(b.parentElement!))
-        const seek = (ms: number) => {
-          for (const el of [a, b])
-            for (const animation of el.getAnimations()) {
-              animation.pause()
-              animation.currentTime = ms
-            }
-          return Math.abs(center(a) - center(b))
-        }
-        return { gap, contact: seek(0), recoil: seek(45), recovered: seek(200) }
-      }, actor)
-    expect(result.contact).toBeLessThan(result.gap / 2)
-    expect(result.recoil).toBeGreaterThan(result.contact)
-    expect(result.recovered).toBeCloseTo(result.gap, 0)
+        return Math.abs(center(a) - center(b))
+      })
+    const initial = await gap()
+    const meter = page.getByRole('progressbar', { name: `${actor} HP` })
+    const meterBox = await meter.boundingBox()
+    await setArenaBeat(page, 'prepare')
+    await expect.poll(gap).toBeLessThan(initial / 2)
+    await setArenaBeat(page, 'impact')
+    const recoil = await bodies.evaluateAll((nodes) => {
+      const seek = (ms: number) => {
+        for (const el of nodes)
+          for (const animation of el.getAnimations()) {
+            animation.pause()
+            animation.currentTime = ms
+          }
+        return Math.abs(
+          nodes[0].getBoundingClientRect().left - nodes[1].getBoundingClientRect().left
+        )
+      }
+      return { kick: seek(45), settled: seek(200) }
+    })
+    const contact = await gap()
+    expect(recoil.kick).toBeGreaterThan(recoil.settled)
+    expect(contact).toBeLessThan(initial / 2)
+    expect(contact).toBeGreaterThan(20)
+    await setArenaBeat(page, null)
+    expect(await gap()).toBeCloseTo(contact, 0)
+    expect(await meter.boundingBox()).toEqual(meterBox)
+    const marker = page.getByRole('button', { name: `Use Aimed Shot from ${enemy} on ${actor}` })
+    await expect(marker).toBeVisible()
+    await marker.click()
+    await expect(marker).toHaveCount(0)
+    expect(await gap()).toBeCloseTo(contact, 0)
+    await setArenaBeat(page, 'prepare')
+    expect(await gap()).toBeCloseTo(contact, 0)
+    await setArenaBeat(page, 'impact', enemy, 'beam')
+    const ray = page.locator('.arena-tracer')
+    await expect(ray).toHaveCount(1)
+    const span = await ray.evaluate((el) => {
+      const [animation] = el.getAnimations()
+      animation.pause()
+      animation.currentTime = 20
+      return el.getBoundingClientRect().width
+    })
+    expect(span).toBeGreaterThan(0)
+    expect(span).toBeLessThan(contact)
+    await setArenaBeat(page, null)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(gap).toBeCloseTo(initial, 0)
   })
 }
+
+test('two melee allies can engage the last enemy without standing on each other', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(
+    '/tests/e2e/fixtures/arena-ring.html?live&enemy=raider&pet-attack&effect=punch&target=raider%230&knocked-out=radroach-swarm%231'
+  )
+  const fighters = page.locator('[data-arena-actor]')
+  await expect(fighters).toHaveCount(4)
+  await setArenaBeat(page, 'impact', 'Charlie')
+  await setArenaBeat(page, null)
+  const [front, back, enemy] = await fighters.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const box = node.getBoundingClientRect()
+      return { x: box.left + box.width / 2, height: box.height }
+    })
+  )
+  expect(Math.abs(front.x - back.x)).toBeGreaterThan(front.height * 0.25)
+  for (const ally of [front, back]) {
+    expect(enemy.x - ally.x).toBeGreaterThan(0)
+    expect(enemy.x - ally.x).toBeLessThan(ally.height)
+  }
+})
 
 test('Arena energy shots connect the lanes without moving the shooter', async ({ page }) => {
   await page.goto(

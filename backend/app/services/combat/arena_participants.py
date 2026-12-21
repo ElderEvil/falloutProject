@@ -20,6 +20,7 @@ from app.services.combat.weapon_skill import MAX_CHARGE, weapon_skill
 from app.utils.combat import combat_power
 from app.utils.equipped import equipped_pet
 from app.utils.pet_assets import get_pet_image_url
+from app.utils.weapon_naming import family_key
 
 BASE_CHARGE_PER_SECOND = 2.0
 PERCEPTION_CHARGE_FACTOR = 0.4
@@ -132,10 +133,16 @@ def participant_out(participant: ArenaParticipant, state: ArenaState) -> ArenaFi
     )
 
 
+def pet_out(dweller: Dweller) -> CombatPet | None:
+    pet = equipped_pet(dweller)
+    return CombatPet(name=pet.name, image_url=pet.image_url or get_pet_image_url(pet.name)) if pet else None
+
+
 def fighter_view(participant: ArenaParticipant, charge: int = 0, queued: bool = False) -> ArenaFighter:
     """Common fighter presentation for arena rooms and expedition scenes."""
-    pet = equipped_pet(participant.dweller) if participant.dweller else None
+    weapon = participant.dweller.weapon if participant.dweller else None
     return ArenaFighter(
+        weapon_family=family_key(weapon.name) if weapon else None,
         active_skill=(
             active_skill_out(
                 participant.dweller,
@@ -159,5 +166,5 @@ def fighter_view(participant: ArenaParticipant, charge: int = 0, queued: bool = 
             participant.dweller.age_group.value if participant.dweller and participant.dweller.age_group else None
         ),
         race=((participant.dweller.visual_attributes or {}).get("race") if participant.dweller else None),
-        pet=CombatPet(name=pet.name, image_url=pet.image_url or get_pet_image_url(pet.name)) if pet else None,
+        pet=pet_out(participant.dweller) if participant.dweller else None,
     )

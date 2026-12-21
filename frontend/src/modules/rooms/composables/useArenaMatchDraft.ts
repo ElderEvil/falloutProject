@@ -290,6 +290,7 @@ export function useArenaMatchDraft(
       max_health: entry.max_health,
       power: null,
       active_skill: entry.active_skill ?? null,
+      pet: entry.pet,
       is_creature: false,
       is_robot: false,
       image_url: entry.image_url,

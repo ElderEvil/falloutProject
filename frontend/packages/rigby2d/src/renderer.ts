@@ -12,6 +12,8 @@ import {
 
 export type CombatBeat = { phase: 'prepare' | 'impact'; seconds: number }
 export type Expression = 'normal' | 'smile' | 'sad' | 'angry'
+export type ClipBounds = readonly number[]
+export type ClipTransform = { scale: number; x: number; y: number }
 export type PlaybackState = {
   expression?: Expression
   clip: string
@@ -33,6 +35,7 @@ function createStage() {
   const renderer = new WebGLRenderer(gl)
   const pages = new Map<AtlasPage, Promise<TextureLookup>>()
   const combined = new Map<string, Promise<TextureLookup>>()
+  const loose = new Map<string, Promise<TextureLookup>>()
   const textures = new Set<WebGLTexture>()
   const ticks = new Set<Tick>()
   let frame = 0
@@ -75,6 +78,37 @@ function createStage() {
     }
     return combined.get(id)!
   }
+  function looseTextures(images: Record<string, string>) {
+    const id = Object.entries(images)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([name, url]) => `${name}=${url}`)
+      .join('|')
+    if (!loose.has(id)) {
+      loose.set(
+        id,
+        Promise.all(
+          Object.entries(images).map(async ([name, url]) => {
+            const image = new Image()
+            image.crossOrigin = 'anonymous'
+            image.src = url
+            await image.decode()
+            if (stage?.surface !== surface) return () => null
+            const current = renderer.imageTextures({ [name]: image })
+            const entry = current(name)
+            if (entry) textures.add(entry.tex.texture)
+            return current
+          })
+        ).then((loaded) => (target: string) => {
+          for (const current of loaded) {
+            const entry = current(target)
+            if (entry) return entry
+          }
+          return null
+        })
+      )
+    }
+    return loose.get(id)!
+  }
   return {
     surface,
     renderer,
@@ -82,6 +116,7 @@ function createStage() {
     size,
     lookup,
     lookups,
+    looseTextures,
     subscribe(tick: Tick) {
       if (!ticks.size) frame = requestAnimationFrame(update)
       ticks.add(tick)
@@ -99,13 +134,44 @@ function createStage() {
 }
 let stage: ReturnType<typeof createStage>
 
+export function clipTransform(
+  bounds: ClipBounds | undefined,
+  scale: number,
+  size = 160,
+  pad = 4
+): ClipTransform {
+  const base = { scale, x: size / 2, y: pad }
+  if (!bounds) return base
+  const [minX, minY, maxX, maxY] = bounds
+  const left = base.x + minX * base.scale
+  const right = base.x + maxX * base.scale
+  const bottom = base.y + minY * base.scale
+  const top = base.y + maxY * base.scale
+  if (left >= pad && right <= size - pad && bottom >= pad && top <= size - pad) return base
+  const drawable = size - 2 * pad
+  const fit = Math.min(
+    scale,
+    drawable / Math.max(1e-6, maxX - minX),
+    drawable / Math.max(1e-6, maxY - minY)
+  )
+  return {
+    scale: fit,
+    x: size / 2 - ((minX + maxX) / 2) * fit,
+    y: pad - minY * fit,
+  }
+}
+
 export function resolveAnimation<T extends { name: string }>(animations: T[], clip: string) {
   return (
     animations.find((a) => a.name === clip) ??
     (clip.startsWith('attack') || clip === 'kick'
       ? animations.find((a) => a.name === 'attack')
       : undefined) ??
+    (clip === 'special' ? animations.find((a) => a.name === 'attack') : undefined) ??
     (clip.startsWith('hit') ? animations.find((a) => a.name === 'hit') : undefined) ??
+    (clip === 'walk'
+      ? animations.find((a) => ['run', 'Run', 'Walk'].includes(a.name))
+      : undefined) ??
     animations.find((a) => a.name === 'idle')
   )
 }
@@ -123,18 +189,20 @@ export function animateRig(
     pages: AtlasPage[]
     height: number
     sex: SourceSex
+    images?: Record<string, string>
+    framing?: Record<string, ClipBounds>
   },
   state: () => PlaybackState,
   ready?: (visible: boolean) => void
 ) {
-  const { skeleton, pages, height, sex } = rig
+  const { skeleton, pages, height, sex, images, framing } = rig
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
   const shared = (stage ??= createStage())
   if (!shared) return undefined
   const { gl, surface, renderer, size } = shared
   const pose = new Pose(skeleton)
-  const scale = size / height
+  const baseScale = size / height
   let previous = ''
   let previousPhase: CombatBeat['phase'] | undefined
   let time = 0
@@ -189,10 +257,11 @@ export function animateRig(
     }
     if (gesture) poseGesture(pose, skeleton, clip, time)
     time += dt * speed
+    const transform = clipTransform(framing?.[animation.name], baseScale, size)
     const root = pose.local[0]
-    root.x = size / 2
-    root.y = 4
-    root.scale_x = root.scale_y = scale
+    root.x = transform.x
+    root.y = transform.y
+    root.scale_x = root.scale_y = transform.scale
     pose.updateWorld(skeleton)
     const weapon = weaponSlot?.attachment
     if (
@@ -224,8 +293,14 @@ export function animateRig(
       ready?.(true)
     }
   })
-  shared
-    .lookups(pages)
+  const textures = images
+    ? Promise.all([shared.lookups(pages), shared.looseTextures(images)]).then(
+        ([atlas, loose]) =>
+          (name: string) =>
+            atlas(name) ?? loose(name)
+      )
+    : shared.lookups(pages)
+  textures
     .then(async (value) => {
       lookup = value
       // The base head stays visible while the optional expression atlas loads.

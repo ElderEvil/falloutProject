@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
 import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
-import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
+import { isCreatureRigKey, isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
 import type { PlaybackState } from '@fallout/rigby2d/renderer'
@@ -32,11 +32,14 @@ const canvas = ref<HTMLCanvasElement>()
 const visible = useElementVisibility(canvas)
 const reducedMotion = usePreferredReducedMotion()
 const ready = ref(false)
+const isCreature = computed(() => typeof props.model === 'string' && isCreatureRigKey(props.model))
 const modelKey = (model: typeof props.model | undefined) =>
   !model
     ? ''
     : typeof model === 'string'
-      ? `body:${model}`
+      ? isCreatureRigKey(model)
+        ? `creature:${model}`
+        : `body:${model}`
       : isRaiderLook(model)
         ? `raider:${model.variant}`
         : `pet:${model.species}:${model.coat}`
@@ -66,6 +69,7 @@ watch(
     })
     const owner = target.closest<HTMLElement>('.dweller-avatar') ?? target.parentElement!
     const pet = typeof model !== 'string' && !isRaiderLook(model) ? model : undefined
+    const creature = typeof model === 'string' && isCreatureRigKey(model) ? model : undefined
     const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))
     function state() {
       const speed = props.speed ?? pace()
@@ -118,7 +122,7 @@ watch(
       travelRenderers.set(target, (copy, options) =>
         animateVaultActor(copy, model, () =>
           withExpression({
-            clip: props.clip ?? (pet ? 'Walk' : 'walk'),
+            clip: props.clip ?? (pet ? 'Walk' : creature ? 'run' : 'walk'),
             speed: (props.speed ?? pace()) * (options?.stride ?? 1),
           })
         )
@@ -140,7 +144,12 @@ watch(
   }
 )
 
-const humanoid = computed(() => typeof props.model === 'string' || isRaiderLook(props.model))
+const humanoid = computed(
+  () => (typeof props.model === 'string' && !isCreature.value) || isRaiderLook(props.model)
+)
+const flipped = computed(
+  () => !!props.facing && props.facing === (isCreature.value ? 'right' : 'left')
+)
 const canvasClasses = computed(() => {
   if (props.variant === 'fill') {
     return humanoid.value
@@ -155,7 +164,8 @@ const canvasClasses = computed(() => {
 const modelAttrs = computed(() => {
   const model = props.model
   if (!model) return {}
-  if (typeof model === 'string') return { 'data-body': model }
+  if (typeof model === 'string')
+    return isCreatureRigKey(model) ? { 'data-creature': model } : { 'data-body': model }
   if (isRaiderLook(model)) return { 'data-raider': model.variant }
   return { 'data-pet': model.species }
 })
@@ -172,13 +182,14 @@ const modelAttrs = computed(() => {
     :aria-label="label"
     :aria-hidden="label ? undefined : 'true'"
     v-bind="modelAttrs"
-    :class="[canvasClasses, { invisible: !ready, '-scale-x-100': facing === 'left' }]"
+    :class="[canvasClasses, { invisible: !ready, '-scale-x-100': flipped }]"
   />
 </template>
 
 <style scoped>
 /* Match the extra drawing space around a melee swing, anchored at the feet. */
 canvas[data-body],
+canvas[data-creature],
 canvas[data-raider] {
   transform-origin: center bottom;
   transform: scale(var(--frame-scale, 1));

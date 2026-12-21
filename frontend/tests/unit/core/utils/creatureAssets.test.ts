@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   creatureSeed,
   getCreatureImagePath,
+  getCreatureRigKey,
   isRaiderLook,
   RAIDER_VARIANTS,
   raiderLookFor,
@@ -36,6 +37,16 @@ describe('getCreatureImagePath', () => {
 
   it('returns undefined for an unknown creature key', () => {
     expect(getCreatureImagePath('mystery-beast')).toBeUndefined()
+  })
+
+  it('resolves creature and arena catalog keys to the extracted rig key', () => {
+    expect(getCreatureRigKey('deathclaw')).toBe('deathclaw')
+    expect(getCreatureRigKey('radroach-swarm')).toBe('radroach')
+    expect(getCreatureRigKey('mole-rat-pack')).toBe('mole-rat')
+    expect(getCreatureRigKey('giant-radscorpion')).toBe('radscorpion')
+    expect(getCreatureRigKey('training-eyebot')).toBe('eyebot')
+    expect(getCreatureRigKey('glowing-ghoul')).toBeUndefined()
+    expect(getCreatureRigKey('bloatfly')).toBeUndefined()
   })
 
   it('uses the seeded raider variant for raider keys', () => {

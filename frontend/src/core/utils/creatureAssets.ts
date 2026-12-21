@@ -76,6 +76,35 @@ export const raiderVariantFromImage = (url?: string | null): RaiderVariant | und
     : undefined
 }
 
+// Creatures with an extracted APK rig. Keep in sync with
+// frontend/packages/rigby2d/assets/creatures/creatures.json.
+export const CREATURE_RIG_KEYS = [
+  'deathclaw',
+  'feral-ghoul',
+  'mole-rat',
+  'radscorpion',
+  'radroach',
+  'protectron',
+  'mr-handy',
+  'eyebot',
+] as const
+export type CreatureRigKey = (typeof CREATURE_RIG_KEYS)[number]
+const CREATURE_RIG_SET = new Set<string>(CREATURE_RIG_KEYS)
+export const isCreatureRigKey = (value: unknown): value is CreatureRigKey =>
+  typeof value === 'string' && CREATURE_RIG_SET.has(value)
+const CREATURE_RIG_ASPECTS: Record<CreatureRigKey, number> = {
+  deathclaw: 1.479592,
+  'feral-ghoul': 0.758297,
+  'mole-rat': 2.000021,
+  radscorpion: 1.44881,
+  radroach: 1.645947,
+  protectron: 0.616581,
+  'mr-handy': 0.932063,
+  eyebot: 0.980792,
+}
+export const getCreatureAspect = (key: string): number =>
+  isCreatureRigKey(key) ? CREATURE_RIG_ASPECTS[key] : 1
+
 export const CREATURE_ASSETS = (
   [
     { name: 'Deathclaw', key: 'deathclaw', modelScale: 1.5, arenaKey: 'deathclaw' },
@@ -156,6 +185,12 @@ const getCreatureAsset = (key: string) =>
 
 export const getCreatureImagePath = (key: string, seed = 0): string | undefined =>
   key === 'raider' || key === 'raider-gang' ? raiderVariantPath(seed) : getCreatureAsset(key)?.image
+
+/** Resolves an asset/arena catalog key (e.g. `radroach-swarm`) to its rig key. */
+export const getCreatureRigKey = (key: string): CreatureRigKey | undefined => {
+  const asset = getCreatureAsset(key)
+  return asset && isCreatureRigKey(asset.key) ? asset.key : undefined
+}
 
 export const getActorModelSizeClass = (scale: number): string =>
   MODEL_SIZE_CLASSES[scale as keyof typeof MODEL_SIZE_CLASSES] ?? MODEL_SIZE_CLASSES[1]

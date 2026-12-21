@@ -118,7 +118,7 @@ describe('RoomIncidentLife', () => {
     wrapper.unmount()
   })
 
-  it('articulates insects and keeps the static creature and raider fallbacks', async () => {
+  it('articulates insects and drives other rigged creatures with a static fallback', async () => {
     const creature = mount(RoomIncidentLife, {
       props: {
         incident: incident({ type: 'radroach_infestation' }),
@@ -130,7 +130,10 @@ describe('RoomIncidentLife', () => {
     const roach = creature.get('svg[data-creature="radroach"]')
     expect(roach.findAll('[data-leg]')).toHaveLength(6)
     await creature.setProps({ incident: incident({ type: 'mole_rat_attack' }) })
-    expect(creature.find('img.invader-art').exists()).toBe(true)
+    const box = creature.get('.invader-art--creature')
+    expect(box.attributes('style')).toContain('aspect-ratio')
+    expect(box.find('img').exists()).toBe(true)
+    expect(creature.find('canvas[data-creature="mole-rat"]').exists()).toBe(true)
     expect(creature.find('.invader-art--raider').exists()).toBe(false)
     creature.unmount()
 

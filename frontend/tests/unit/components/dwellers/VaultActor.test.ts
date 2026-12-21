@@ -41,7 +41,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mountActor(options: { provideMotion?: boolean } = {}) {
+function mountActor(options: { provideMotion?: boolean; model?: string; clip?: string } = {}) {
   const Host = defineComponent({
     components: { VaultActor },
     setup() {
@@ -52,10 +52,10 @@ function mountActor(options: { provideMotion?: boolean } = {}) {
           speed: ref(1),
         })
       }
-      return {}
+      return { model: options.model ?? 'piper', clip: options.clip }
     },
     template:
-      '<VaultActor model="piper" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
+      '<VaultActor :model="model" :clip="clip" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
   })
   return mount(Host, { attachTo: document.body })
 }
@@ -93,6 +93,38 @@ describe('VaultActor', () => {
     expect(wrapper.find('[data-fallback]').exists()).toBe(false)
     wrapper.unmount()
     expect(stop).toHaveBeenCalled()
+  })
+
+  it('drives a rigged creature and keeps the static fallback until the stage is ready', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor({
+      provideMotion: true,
+      model: 'feral-ghoul',
+      clip: 'attack',
+    })
+    await settle()
+
+    expect(animateVaultActor).toHaveBeenCalledTimes(1)
+    const [, model, state, ready] = animateVaultActor.mock.calls[0]!
+    expect(model).toBe('feral-ghoul')
+    expect(state().clip).toBe('attack')
+    expect(wrapper.find('[data-fallback]').exists()).toBe(true)
+    expect(wrapper.find('canvas[data-creature="feral-ghoul"]').classes()).toContain('invisible')
+    ready(true)
+    await nextTick()
+    expect(wrapper.find('[data-fallback]').exists()).toBe(false)
+    expect(wrapper.find('canvas[data-creature="feral-ghoul"]').classes()).not.toContain('invisible')
+    wrapper.unmount()
+  })
+
+  it('leaves generated creatures on the static fallback when they have no rig', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor({ provideMotion: true, model: 'yao-guai' })
+    await settle()
+
+    expect(wrapper.find('[data-fallback]').exists()).toBe(true)
+    expect(wrapper.find('canvas[data-creature]').exists()).toBe(false)
+    wrapper.unmount()
   })
 })
 

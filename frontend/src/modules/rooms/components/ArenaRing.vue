@@ -12,6 +12,7 @@ import {
   getCreatureImagePath,
   getCreatureHoverClass,
   getCreatureModelSizeClass,
+  getCreatureRigKey,
   raiderLookFor,
   RAIDER_WEAPONS,
   type RaiderLook,
@@ -140,6 +141,7 @@ const imageFor = (fighter: ArenaFighter) =>
     : getStaticImageUrl(getCreatureImagePath(creatureKeyOf(fighter.id), creatureSeed(fighter.id)))
 const raiderLook = (fighter: ArenaFighter): RaiderLook | undefined =>
   creatureKeyOf(fighter.id) === 'raider' ? raiderLookFor(creatureSeed(fighter.id)) : undefined
+const creatureRigKey = (fighter: ArenaFighter) => getCreatureRigKey(creatureKeyOf(fighter.id))
 const raiderClip = (fighter: ArenaFighter) => {
   const look = raiderLook(fighter)
   return look
@@ -435,17 +437,39 @@ const actionFor = (fighter: ArenaFighter) => {
                     />
                   </VaultActor>
                   <template v-else>
-                    <img
-                      v-if="imageFor(fighter)"
-                      :src="imageFor(fighter) ?? undefined"
-                      :alt="fighter.name"
-                      class="size-full object-contain drop-shadow-lg"
-                      :class="[
-                        getCreatureHoverClass(creatureKeyOf(fighter.id)),
-                        { '-scale-x-100': team.side === 'B' && fighter.is_robot },
-                      ]"
-                    />
-                    <Icon icon="lucide:paw-print" v-else class="size-full text-danger" />
+                    <VaultActor
+                      v-if="creatureRigKey(fighter)"
+                      :model="creatureRigKey(fighter)"
+                      :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                      :facing="team.side === 'B' && fighter.is_robot ? 'right' : 'left'"
+                      :label="fighter.name"
+                      variant="fill"
+                    >
+                      <img
+                        v-if="imageFor(fighter)"
+                        :src="imageFor(fighter) ?? undefined"
+                        :alt="fighter.name"
+                        class="size-full object-contain drop-shadow-lg"
+                        :class="[
+                          getCreatureHoverClass(creatureKeyOf(fighter.id)),
+                          { '-scale-x-100': team.side === 'B' && fighter.is_robot },
+                        ]"
+                      />
+                      <Icon icon="lucide:paw-print" v-else class="size-full text-danger" />
+                    </VaultActor>
+                    <template v-else>
+                      <img
+                        v-if="imageFor(fighter)"
+                        :src="imageFor(fighter) ?? undefined"
+                        :alt="fighter.name"
+                        class="size-full object-contain drop-shadow-lg"
+                        :class="[
+                          getCreatureHoverClass(creatureKeyOf(fighter.id)),
+                          { '-scale-x-100': team.side === 'B' && fighter.is_robot },
+                        ]"
+                      />
+                      <Icon icon="lucide:paw-print" v-else class="size-full text-danger" />
+                    </template>
                   </template>
                 </template>
                 <VaultActor

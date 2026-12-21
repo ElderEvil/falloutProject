@@ -647,3 +647,24 @@ it('renders raider opponents with the shared raider rig in setup', async () => {
     '/raider_images/variants/'
   )
 })
+
+it('renders rigged creatures in setup with their existing artwork as fallback', async () => {
+  const deathclaw = fighter('deathclaw', {
+    name: 'Deathclaw',
+    is_creature: true,
+    active_skill: null,
+  })
+  const wrapper = await mountPreview(
+    state({
+      mode: 'hunt',
+      team_a: [fighter('a')],
+      team_b: [deathclaw],
+      fighters: [fighter('a'), deathclaw],
+    })
+  )
+
+  expect(wrapper.find('.arena-preview canvas[data-creature="deathclaw"]').exists()).toBe(true)
+  expect(wrapper.find('.arena-preview img[alt="Deathclaw"]').attributes('src')).toContain(
+    '/assembled/deathclaw.webp'
+  )
+})

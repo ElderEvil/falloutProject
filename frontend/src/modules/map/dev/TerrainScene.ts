@@ -497,7 +497,7 @@ function buildCheckpointGeometry(): THREE.BufferGeometry {
   ])
 }
 
-interface DetailItem {
+export interface DetailItem {
   x: number
   y: number
   rotation: number
@@ -532,6 +532,185 @@ const DETAIL_KINDS = [
 ] as const
 
 type DetailKind = (typeof DETAIL_KINDS)[number]
+
+export interface DetailFootprint {
+  halfWidth: number
+  halfDepth: number
+}
+
+/** Conservative rotated footprints (local x = width, local z = depth) before instance scale. */
+export const DETAIL_FOOTPRINTS: Partial<Record<DetailKind, DetailFootprint>> = {
+  house: { halfWidth: 0.42, halfDepth: 0.38 },
+  shack: { halfWidth: 0.32, halfDepth: 0.28 },
+  watertower: { halfWidth: 0.37, halfDepth: 0.37 },
+  warehouse: { halfWidth: 0.62, halfDepth: 0.48 },
+  chimney: { halfWidth: 0.2, halfDepth: 0.2 },
+  tank: { halfWidth: 0.46, halfDepth: 0.34 },
+  mast: { halfWidth: 0.42, halfDepth: 0.26 },
+  tower: { halfWidth: 0.55, halfDepth: 0.42 },
+  ruin: { halfWidth: 0.52, halfDepth: 0.44 },
+  wreck: { halfWidth: 0.38, halfDepth: 0.2 },
+  fence: { halfWidth: 0.3, halfDepth: 0.08 },
+  stash: { halfWidth: 0.25, halfDepth: 0.2 },
+  diner: { halfWidth: 1.25, halfDepth: 0.78 },
+  billboard: { halfWidth: 0.82, halfDepth: 0.16 },
+  bubbleCar: { halfWidth: 0.64, halfDepth: 0.38 },
+  suburbBlock: { halfWidth: 1.56, halfDepth: 1.15 },
+  serviceStation: { halfWidth: 0.62, halfDepth: 0.42 },
+  pylon: { halfWidth: 0.42, halfDepth: 0.22 },
+}
+
+export interface RouteFootprintCorridor {
+  ax: number
+  ay: number
+  bx: number
+  by: number
+  clearance: number
+}
+
+export interface RouteFootprintZone {
+  x: number
+  y: number
+  radius: number
+}
+
+function roadFootprintClearance(route: TerrainRoute): number {
+  const style =
+    ROAD_CLASS_STYLES[routeRoadClass(route)] ?? ROAD_CLASS_STYLES.local ?? ROAD_CLASS_STYLES.highway
+  return (style?.casingWidth ?? 0.6) / 2 + 0.18
+}
+
+export function buildRouteFootprintCorridors(
+  roads: readonly TerrainRoute[],
+  rails: readonly TerrainRoute[],
+  routePieces: (
+    dense: [number, number][],
+    route: TerrainRoute
+  ) => readonly { kind: string; points: readonly [number, number][] }[]
+): { corridors: RouteFootprintCorridor[]; zones: RouteFootprintZone[] } {
+  const corridors: RouteFootprintCorridor[] = []
+  const zones: RouteFootprintZone[] = []
+  const addRoute = (route: TerrainRoute, clearance: number) => {
+    const dense = densify(route.points, 0.28)
+    for (let index = 1; index < dense.length; index++) {
+      const a = dense[index - 1]
+      const b = dense[index]
+      corridors.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], clearance })
+    }
+    for (const piece of routePieces(dense, route)) {
+      if (piece.kind === 'tunnel' || piece.kind === 'bridge') {
+        const first = piece.points[0]
+        const last = piece.points[piece.points.length - 1]
+        if (!first || !last) continue
+        const radius = piece.kind === 'tunnel' ? 2.1 : 1.45
+        zones.push({ x: first[0], y: first[1], radius }, { x: last[0], y: last[1], radius })
+      }
+    }
+  }
+  for (const route of roads) addRoute(route, roadFootprintClearance(route))
+  for (const route of rails) addRoute(route, 0.6)
+  return { corridors, zones }
+}
+
+function segmentIntersectsAabb(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  halfWidth: number,
+  halfDepth: number
+): boolean {
+  let tMin = 0
+  let tMax = 1
+  const dx = bx - ax
+  const dz = bz - az
+  if (Math.abs(dx) < 1e-9) {
+    if (ax < -halfWidth || ax > halfWidth) return false
+  } else {
+    let t1 = (-halfWidth - ax) / dx
+    let t2 = (halfWidth - ax) / dx
+    if (t1 > t2) [t1, t2] = [t2, t1]
+    tMin = Math.max(tMin, t1)
+    tMax = Math.min(tMax, t2)
+    if (tMin > tMax) return false
+  }
+  if (Math.abs(dz) < 1e-9) {
+    if (az < -halfDepth || az > halfDepth) return false
+  } else {
+    let t1 = (-halfDepth - az) / dz
+    let t2 = (halfDepth - az) / dz
+    if (t1 > t2) [t1, t2] = [t2, t1]
+    tMin = Math.max(tMin, t1)
+    tMax = Math.min(tMax, t2)
+    if (tMin > tMax) return false
+  }
+  return true
+}
+
+/**
+ * Checks a rotated, scaled footprint against densified road/rail corridors and
+ * bridge/portal exclusion zones. Local +x maps to (cos r, -sin r) in map x/y.
+ */
+export function footprintClearOfRoutes(
+  x: number,
+  y: number,
+  rotation: number,
+  kind: DetailKind,
+  scale: number,
+  corridors: readonly RouteFootprintCorridor[],
+  zones: readonly RouteFootprintZone[] = []
+): boolean {
+  const footprint = DETAIL_FOOTPRINTS[kind]
+  if (!footprint) return true
+  const halfWidth = footprint.halfWidth * scale
+  const halfDepth = footprint.halfDepth * scale
+  const maxRadius = Math.hypot(halfWidth, halfDepth)
+  const cos = Math.cos(rotation)
+  const sin = Math.sin(rotation)
+  const toLocal = (px: number, py: number): [number, number] => {
+    const dx = px - x
+    const dy = py - y
+    return [dx * cos - dy * sin, dx * sin + dy * cos]
+  }
+  for (const zone of zones) {
+    if (
+      Math.abs(zone.x - x) > maxRadius + zone.radius ||
+      Math.abs(zone.y - y) > maxRadius + zone.radius
+    ) {
+      continue
+    }
+    const [lx, lz] = toLocal(zone.x, zone.y)
+    const closestX = clamp(lx, -halfWidth, halfWidth)
+    const closestZ = clamp(lz, -halfDepth, halfDepth)
+    if (Math.hypot(lx - closestX, lz - closestZ) <= zone.radius) return false
+  }
+  for (const segment of corridors) {
+    const margin = maxRadius + segment.clearance
+    if (
+      x < Math.min(segment.ax, segment.bx) - margin ||
+      x > Math.max(segment.ax, segment.bx) + margin ||
+      y < Math.min(segment.ay, segment.by) - margin ||
+      y > Math.max(segment.ay, segment.by) + margin
+    ) {
+      continue
+    }
+    const [ax, az] = toLocal(segment.ax, segment.ay)
+    const [bx, bz] = toLocal(segment.bx, segment.by)
+    if (
+      segmentIntersectsAabb(
+        ax,
+        az,
+        bx,
+        bz,
+        halfWidth + segment.clearance,
+        halfDepth + segment.clearance
+      )
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 interface DetailSpec {
   kind: DetailKind
@@ -2270,52 +2449,40 @@ float terrainFbm(vec2 p) {
       }
     }
 
-    // Settlement structures may sit inside the endpoint road-mask clearing,
-    // so validate them against the actual road/rail corridors instead.
-    const routeSegments: {
-      ax: number
-      ay: number
-      bx: number
-      by: number
-      clearance: number
-    }[] = []
-    for (const route of terrainAtlas.roads) {
-      for (let index = 1; index < route.points.length; index++) {
-        const a = route.points[index - 1]
-        const b = route.points[index]
-        routeSegments.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], clearance: 0.55 })
+    // Structures and story assets validate rotated, scaled footprints against
+    // densified road/rail corridors plus bridge/portal clearance zones.
+    const { corridors: routeSegments, zones: clearanceZones } = buildRouteFootprintCorridors(
+      terrainAtlas.roads,
+      terrainAtlas.rails,
+      (dense, route) => this.routePieces(dense, route)
+    )
+    const footprintTerrainValid = (
+      x: number,
+      y: number,
+      rotation: number,
+      kind: DetailKind,
+      scale: number,
+      maxSlope: number
+    ): boolean => {
+      const footprint = DETAIL_FOOTPRINTS[kind]
+      if (!footprint) return terrainValid(x, y, maxSlope, false)
+      const halfWidth = footprint.halfWidth * scale
+      const halfDepth = footprint.halfDepth * scale
+      const cos = Math.cos(rotation)
+      const sin = Math.sin(rotation)
+      const offsets: [number, number][] = [
+        [0, 0],
+        [halfWidth, halfDepth],
+        [halfWidth, -halfDepth],
+        [-halfWidth, halfDepth],
+        [-halfWidth, -halfDepth],
+      ]
+      for (const [lx, lz] of offsets) {
+        const px = x + lx * cos + lz * sin
+        const py = y - lx * sin + lz * cos
+        if (!terrainValid(px, py, maxSlope + 0.04, false)) return false
       }
-    }
-    for (const route of terrainAtlas.rails) {
-      for (let index = 1; index < route.points.length; index++) {
-        const a = route.points[index - 1]
-        const b = route.points[index]
-        routeSegments.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], clearance: 0.65 })
-      }
-    }
-    const nearRouteCorridor = (x: number, y: number): boolean => {
-      for (const segment of routeSegments) {
-        const clearance = segment.clearance
-        if (
-          x < Math.min(segment.ax, segment.bx) - clearance ||
-          x > Math.max(segment.ax, segment.bx) + clearance ||
-          y < Math.min(segment.ay, segment.by) - clearance ||
-          y > Math.max(segment.ay, segment.by) + clearance
-        ) {
-          continue
-        }
-        const dx = segment.bx - segment.ax
-        const dy = segment.by - segment.ay
-        const lengthSquared = dx * dx + dy * dy
-        const t =
-          lengthSquared <= 0
-            ? 0
-            : clamp(((x - segment.ax) * dx + (y - segment.ay) * dy) / lengthSquared, 0, 1)
-        if (Math.hypot(x - (segment.ax + dx * t), y - (segment.ay + dy * t)) <= clearance) {
-          return true
-        }
-      }
-      return false
+      return true
     }
 
     for (const place of terrainAtlas.places) {
@@ -2329,22 +2496,22 @@ float terrainFbm(vec2 p) {
         maxSlope = 0.24,
         minSeparation = 0.42
       ): boolean => {
-        for (let attempt = 0; attempt < 18; attempt++) {
+        for (let attempt = 0; attempt < 40; attempt++) {
           const angle = rng() * tau
           const radius = minRadius + Math.sqrt(rng()) * (maxRadius - minRadius)
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
           if (x < 1 || x > 99 || y < 1 || y > 99) continue
-          if (!terrainValid(x, y, maxSlope, false) || nearRouteCorridor(x, y)) continue
+          const rotation = rng() * tau
+          const scale = scaleMin + rng() * (scaleMax - scaleMin)
+          const shade = rng()
+          if (!footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones)) {
+            continue
+          }
+          if (!footprintTerrainValid(x, y, rotation, kind, scale, maxSlope)) continue
           if (used.some(([ux, uy]) => Math.hypot(x - ux, y - uy) < minSeparation)) continue
           used.push([x, y])
-          buckets[kind].push({
-            x,
-            y,
-            rotation: rng() * tau,
-            scale: scaleMin + rng() * (scaleMax - scaleMin),
-            shade: rng(),
-          })
+          buckets[kind].push({ x, y, rotation, scale, shade })
           return true
         }
         return false
@@ -2362,16 +2529,16 @@ float terrainFbm(vec2 p) {
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
           if (x < 1 || x > 99 || y < 1 || y > 99) continue
-          if (!terrainValid(x, y, 0.3, false) || nearRouteCorridor(x, y)) continue
+          const rotation = -angle - Math.PI / 2
+          const scale = scaleMin + rng() * (scaleMax - scaleMin)
+          const shade = rng()
+          if (!footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones)) {
+            continue
+          }
+          if (!footprintTerrainValid(x, y, rotation, kind, scale, 0.3)) continue
           if (used.some(([ux, uy]) => Math.hypot(x - ux, y - uy) < 0.3)) continue
           used.push([x, y])
-          buckets[kind].push({
-            x,
-            y,
-            rotation: -angle - Math.PI / 2,
-            scale: scaleMin + rng() * (scaleMax - scaleMin),
-            shade: rng(),
-          })
+          buckets[kind].push({ x, y, rotation, scale, shade })
         }
       }
       if (place.role === 'vault') {
@@ -2416,8 +2583,8 @@ float terrainFbm(vec2 p) {
         tryPlace('tower', 0.4, 1.15, 0.75, 0.9, 0.2, 0.5)
         tryPlace('wreck', 0.5, 1.35, 0.8, 1.0, 0.26, 0.4)
       } else if (place.role === 'signal') {
-        tryPlace('mast', 0.1, 0.55, 1.05, 1.25, 0.28, 0.4)
-        tryPlace('house', 0.45, 1.05, 0.7, 0.85, 0.22, 0.45)
+        tryPlace('mast', 0.85, 1.45, 1.0, 1.18, 0.28, 0.45)
+        tryPlace('house', 0.55, 1.2, 0.7, 0.85, 0.22, 0.45)
         addRing('fence', 3, 1.05, 0.8, 0.95)
       } else if (place.role === 'ruin') {
         for (let index = 0; index < 3; index++) {
@@ -2616,7 +2783,7 @@ float terrainFbm(vec2 p) {
       footprintRadius: number
     ): boolean => {
       if (x < 2 || x > 98 || y < 2 || y > 98) return false
-      if (!terrainValid(x, y, maxSlope, true)) return false
+      if (!terrainValid(x, y, maxSlope, false)) return false
       if (footprintRadius >= 0.7) {
         const sample = footprintRadius * 0.62
         const offsets: [number, number][] = [
@@ -2626,7 +2793,7 @@ float terrainFbm(vec2 p) {
           [0, -sample],
         ]
         for (const [ox, oy] of offsets) {
-          if (!terrainValid(x + ox, y + oy, maxSlope + 0.04, true)) return false
+          if (!terrainValid(x + ox, y + oy, maxSlope + 0.04, false)) return false
         }
       }
       for (const place of terrainAtlas.places) {
@@ -2694,24 +2861,29 @@ float terrainFbm(vec2 p) {
       for (const distance of distances) {
         const base = routePointFrom(route, anchorId, distance)
         if (!base) continue
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const sideSign = trySide
-          trySide = -trySide
-          const x = base.x + base.nx * offset * sideSign
-          const y = base.y + base.ny * offset * sideSign
-          if (!storySpotFree(x, y, maxSlope, minPlaceDistance, footprint)) continue
-          storySpots.push({ x, y, radius: footprint })
-          clearNaturalAround(x, y, footprint * 0.9)
-          let rotation = -Math.atan2(base.dy, base.dx)
-          if (sideSign > 0) rotation += Math.PI
-          buckets[kind].push({
-            x,
-            y,
-            rotation,
-            scale: scaleMin + rng() * (scaleMax - scaleMin),
-            shade: rng(),
-          })
-          return true
+        for (const extraOffset of [0, 0.75, -0.35]) {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const sideSign = trySide
+            trySide = -trySide
+            const candidateOffset = offset + extraOffset
+            const x = base.x + base.nx * candidateOffset * sideSign
+            const y = base.y + base.ny * candidateOffset * sideSign
+            let rotation = -Math.atan2(base.dy, base.dx)
+            if (sideSign > 0) rotation += Math.PI
+            const scale = scaleMin + rng() * (scaleMax - scaleMin)
+            const shade = rng()
+            const effectiveFootprint = footprint * scale
+            if (!storySpotFree(x, y, maxSlope, minPlaceDistance, effectiveFootprint)) continue
+            if (
+              !footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones)
+            ) {
+              continue
+            }
+            storySpots.push({ x, y, radius: effectiveFootprint })
+            clearNaturalAround(x, y, effectiveFootprint * 0.85)
+            buckets[kind].push({ x, y, rotation, scale, shade })
+            return true
+          }
         }
       }
       return false
@@ -2738,9 +2910,9 @@ float terrainFbm(vec2 p) {
         }
       }
     }
-    // One ruined pre-war suburban block just outside each major town, preferring local roads.
-    for (const place of terrainAtlas.places) {
-      if (place.role !== 'major-town') continue
+    // Ruined pre-war suburban blocks sit just outside major towns, preferring local roads;
+    // if a constrained town corridor cannot fit one, fall back to an outlying settlement.
+    const placeSuburb = (place: TerrainPlace, distances: readonly number[]) => {
       const routes = roadsFromPlace(place.id).sort((left, right) => {
         const rank = (route: TerrainRoute) =>
           route.roadClass === 'local' ? 0 : route.roadClass === 'regional' ? 1 : 2
@@ -2752,17 +2924,29 @@ float terrainFbm(vec2 p) {
             'suburbBlock',
             route,
             place.id,
-            [5.4, 6.3, 7.2],
+            distances,
             2.9,
             0.2,
             3.2,
-            1.65,
+            1.58,
             1.06,
             1.18
           )
         ) {
-          break
+          return true
         }
+      }
+      return false
+    }
+    for (const place of terrainAtlas.places) {
+      if (place.role !== 'major-town') continue
+      placeSuburb(place, [4.8, 5.7, 6.6, 7.4])
+    }
+    if (buckets.suburbBlock.length < 3) {
+      for (const place of terrainAtlas.places) {
+        if (buckets.suburbBlock.length >= 3) break
+        if (place.role !== 'minor-settlement') continue
+        placeSuburb(place, [4.6, 5.5, 6.4])
       }
     }
     const placeRoadStoryCandidates = (
@@ -2806,19 +2990,19 @@ float terrainFbm(vec2 p) {
         if (!base) continue
         const x = base.x + base.nx * offset * candidate.side
         const y = base.y + base.ny * offset * candidate.side
-        if (!storySpotFree(x, y, maxSlope, minPlaceDistance, footprint)) continue
-        storySpots.push({ x, y, radius: footprint })
-        clearNaturalAround(x, y, footprint * 0.85)
         let rotation =
           rotationMode === 'panel' ? Math.atan2(base.dx, base.dy) : -Math.atan2(base.dy, base.dx)
         if (rotationMode === 'along' && rng() < 0.5) rotation += Math.PI
-        buckets[kind].push({
-          x,
-          y,
-          rotation,
-          scale: scaleMin + rng() * (scaleMax - scaleMin),
-          shade: rng(),
-        })
+        const scale = scaleMin + rng() * (scaleMax - scaleMin)
+        const shade = rng()
+        const effectiveFootprint = footprint * scale
+        if (!storySpotFree(x, y, maxSlope, minPlaceDistance, effectiveFootprint)) continue
+        if (!footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones)) {
+          continue
+        }
+        storySpots.push({ x, y, radius: effectiveFootprint })
+        clearNaturalAround(x, y, effectiveFootprint * 0.85)
+        buckets[kind].push({ x, y, rotation, scale, shade })
         placed++
       }
     }
@@ -2881,21 +3065,24 @@ float terrainFbm(vec2 p) {
     // A few bulbous wrecks also sit around the M7b service stations.
     for (const station of [...buckets.serviceStation]) {
       if (buckets.bubbleCar.length >= 12) break
-      for (let attempt = 0; attempt < 8; attempt++) {
+      for (let attempt = 0; attempt < 16; attempt++) {
         const angle = rng() * tau
         const distance = 1.5 + rng() * 0.55
         const x = station.x + Math.cos(angle) * distance
         const y = station.y + Math.sin(angle) * distance
-        if (!storySpotFree(x, y, 0.28, 1.9, 0.62)) continue
-        storySpots.push({ x, y, radius: 0.62 })
-        clearNaturalAround(x, y, 0.55)
-        buckets.bubbleCar.push({
-          x,
-          y,
-          rotation: rng() * tau,
-          scale: 0.98 + rng() * 0.18,
-          shade: rng(),
-        })
+        const rotation = rng() * tau
+        const scale = 0.98 + rng() * 0.18
+        const shade = rng()
+        const effectiveFootprint = 0.62 * scale
+        if (!storySpotFree(x, y, 0.28, 1.9, effectiveFootprint)) continue
+        if (
+          !footprintClearOfRoutes(x, y, rotation, 'bubbleCar', scale, routeSegments, clearanceZones)
+        ) {
+          continue
+        }
+        storySpots.push({ x, y, radius: effectiveFootprint })
+        clearNaturalAround(x, y, effectiveFootprint * 0.85)
+        buckets.bubbleCar.push({ x, y, rotation, scale, shade })
         break
       }
     }
@@ -3488,3 +3675,18 @@ function meshFromRibbons(
 }
 
 export { TerrainScene }
+
+/** Deterministic scatter snapshot for placement regression tests (no WebGL context). */
+export function collectDetailScatterData(): Record<string, DetailItem[]> {
+  const host: {
+    detailGroup: THREE.Group
+    detailSpecs: DetailSpec[]
+    riverSegments: RiverSegment[]
+    buildDetailScatter: () => void
+  } = Object.create(TerrainScene.prototype)
+  host.detailGroup = new THREE.Group()
+  host.detailSpecs = []
+  host.riverSegments = buildRiverSegments()
+  host.buildDetailScatter()
+  return Object.fromEntries(host.detailSpecs.map((spec) => [spec.kind, spec.items]))
+}

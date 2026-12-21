@@ -234,19 +234,27 @@ Files:
   that swaps the preview geometry, road mix and crossings, and show destination threat separately
   from road exposure; launching a playtest resets an incompatible site filter so its destination
   and waypoint stay visible. Selected marker labels outrank overlapping region labels.
-- M9a pre-war world storytelling pass: settlement structure kits now validate against actual
-  road/rail corridors instead of the endpoint road-mask disk, so M4/M7b houses, shacks, water
-  towers, warehouses, chimneys, tanks, fences and ruin clusters spawn around places again. A
-  separate seeded roadside story pass reuses M7b service stations, highway signs, lattice
-  pylons and wreck clusters while adding original 1950s retrofuturist silhouettes: three finned
-  streamline diners on major-town highway/regional approaches (cream body, aqua butterfly roof,
-  tail fin, starburst pylon), six faded double-faced optimistic billboards (sunburst, atom
-  orbit, rocket skyline, rust tears), twelve bulbous bubble-canopy car wrecks along highway and
-  regional shoulders plus station aprons, and three ruined suburban ranch blocks with pastel
-  roofs, carport, TV antenna, cul-de-sac crescent and roofless foundation stub. Hero footprints
-  clear natural scatter and stay offset from roads, pins, water and slopes so sightlines remain
-  readable; all remain fog-masked and gated by the Details layer. Visual acceptance was checked
-  with labels, markers and terminal UI hidden at overview and local close-ups.
+- M9a pre-war world storytelling pass: settlement structure kits validate rotated, scaled
+  footprints against densified road/rail corridors (real class widths) plus bridge/portal
+  clearance zones instead of the endpoint road-mask disk; corner cells also check water/slope.
+  M4/M7b houses, shacks, water towers, warehouses, chimneys, tanks, fences, ruins and all four
+  signal masts spawn around places again, with overlapping candidates rejected (reference seed:
+  10 houses, 17 shacks, 2 water towers, 1 industrial tower, 4 warehouses, 6 chimneys, 5 tanks,
+  32 ruins, 18 fence pieces, 4 masts). A separate seeded roadside story pass reuses M7b service
+  stations, highway signs, lattice pylons and wreck clusters while adding original 1950s
+  retrofuturist silhouettes: three finned streamline diners on major-town highway/regional
+  approaches (cream body, aqua butterfly roof, tail fin, starburst pylon), six faded
+  double-faced optimistic billboards (sunburst, atom orbit, rocket skyline, rust tears), twelve
+  bulbous bubble-canopy car wrecks along highway/regional shoulders plus station aprons, and
+  three ruined suburban ranch blocks (Bazaar/Rivet approaches plus a Cedar Pass outlying block)
+  with pastel roofs, carport, TV antenna, cul-de-sac crescent and roofless foundation stub.
+  Three service stations and four lattice pylons are seeded along highway/regional corridors
+  using the existing M7b assets. Hero footprints clear natural scatter and validate scaled
+  rotated extents against roads, pins, water and slopes so sightlines remain readable; all
+  remain fog-masked and gated by the Details layer. Deterministic scatter regression tests
+  cover rotated/scaled footprint rejection, portal zones, mast spawn and corridor clearance.
+  Visual acceptance was rechecked with labels, markers and terminal UI hidden at overview and
+  local close-ups.
 
 ### Prototype controls shown
 

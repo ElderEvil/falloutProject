@@ -5,6 +5,15 @@ import {
   STORY_GEOMETRY_BUILDERS,
   type StoryDetailKind,
 } from '@/modules/map/dev/terrainStory'
+import {
+  DETAIL_FOOTPRINTS,
+  buildRouteFootprintCorridors,
+  collectDetailScatterData,
+  footprintClearOfRoutes,
+  type RouteFootprintCorridor,
+  type RouteFootprintZone,
+} from '@/modules/map/dev/TerrainScene'
+import { terrainAtlas } from '@/modules/map/dev/terrainFixture'
 
 const EXPECTED_MIN_SIZE: Record<StoryDetailKind, { x: number; y: number; z: number }> = {
   diner: { x: 2.0, y: 1.1, z: 1.1 },
@@ -51,4 +60,77 @@ describe('M9a atomic-age roadside story geometry', () => {
       geometry.dispose()
     })
   }
+})
+
+describe('M9a deterministic scatter placement', () => {
+  it('rejects rotated, scaled footprints and portal zones that clip structures', () => {
+    const sideRoad: RouteFootprintCorridor[] = [{ ax: -4, ay: 0.6, bx: 4, by: 0.6, clearance: 0.2 }]
+    expect(footprintClearOfRoutes(0, 0, 0, 'house', 1, sideRoad)).toBe(true)
+    expect(footprintClearOfRoutes(0, 0, Math.PI / 2, 'house', 1, sideRoad)).toBe(false)
+    expect(footprintClearOfRoutes(0, 0, Math.PI / 2, 'house', 1.4, sideRoad)).toBe(false)
+    expect(footprintClearOfRoutes(0, 0.5, 0, 'house', 1, sideRoad)).toBe(false)
+
+    const portalZone: RouteFootprintZone[] = [{ x: 0.52, y: 0, radius: 0.2 }]
+    expect(footprintClearOfRoutes(0, 0, 0, 'house', 1, [], portalZone)).toBe(false)
+    expect(footprintClearOfRoutes(0, 0, 0, 'house', 1, [], [{ x: 0.9, y: 0, radius: 0.2 }])).toBe(
+      true
+    )
+  })
+
+  it('spawns seeded structures, signal masts and story assets clear of roads', () => {
+    const items = collectDetailScatterData()
+    expect(items.mast?.length).toBe(4)
+    expect(items.serviceStation?.length).toBe(3)
+    expect(items.pylon?.length).toBe(4)
+    expect(items.diner?.length).toBe(3)
+    expect(items.billboard?.length).toBe(6)
+    expect(items.bubbleCar?.length).toBe(12)
+    expect(items.suburbBlock?.length).toBe(3)
+    for (const kind of [
+      'house',
+      'shack',
+      'watertower',
+      'warehouse',
+      'chimney',
+      'tank',
+      'ruin',
+      'fence',
+    ] as const) {
+      expect(items[kind]?.length ?? 0).toBeGreaterThan(0)
+    }
+
+    const { corridors } = buildRouteFootprintCorridors(
+      terrainAtlas.roads,
+      terrainAtlas.rails,
+      () => []
+    )
+    const placedKinds = [
+      'house',
+      'shack',
+      'watertower',
+      'warehouse',
+      'chimney',
+      'tank',
+      'mast',
+      'tower',
+      'ruin',
+      'fence',
+      'stash',
+      'diner',
+      'billboard',
+      'bubbleCar',
+      'suburbBlock',
+      'serviceStation',
+      'pylon',
+    ] as const
+    for (const kind of placedKinds) {
+      expect(DETAIL_FOOTPRINTS[kind]).toBeDefined()
+      for (const item of items[kind] ?? []) {
+        expect(
+          footprintClearOfRoutes(item.x, item.y, item.rotation, kind, item.scale, corridors),
+          `${kind} at ${item.x.toFixed(2)}, ${item.y.toFixed(2)} overlaps a road corridor`
+        ).toBe(true)
+      }
+    }
+  })
 })

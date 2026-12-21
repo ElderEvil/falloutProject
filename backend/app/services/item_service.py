@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.crud.item_base import CRUDItem, get_item_vault_id, get_items_by_vault
+from app.crud.item_base import CRUDItem, get_item_vault_id, get_items_by_vault, lock_item
 from app.crud.junk import CRUDJunk
 from app.models.junk import Junk
 from app.models.outfit import Outfit
@@ -20,7 +20,7 @@ from app.schemas.outfit import OutfitCreate, OutfitUpdate
 from app.schemas.weapon import WeaponCreate, WeaponUpdate
 from app.services.vault_service import vault_service
 from app.utils.dweller_availability import require_vault_equipment_access
-from app.utils.exceptions import ensure_found
+from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException, ensure_found
 
 ItemModel = type[Weapon] | type[Outfit] | type[Junk]
 EquippableModel = type[Weapon] | type[Outfit] | type[Pet]
@@ -115,14 +115,27 @@ class ItemService:
 
     async def sell_item(self, db_session: AsyncSession, *, item_id: UUID, model: ItemModel) -> None:
         """Sell an item for caps: credit the owning vault, then delete the item in a single commit."""
-        item = await _crud_for(model).get_or_none(db_session, item_id)
-        item = ensure_found(item, model, identifier=item_id)
-
-        vault_id = await get_item_vault_id(db_session, item)
+        # Match vault maintenance's vault-before-item order. The initial read only locates
+        # the vault. Revalidate the storage and wearer after acquiring both locks.
+        candidate = await _crud_for(model).get(db_session, item_id)
+        storage_id = candidate.storage_id
+        vault_id = await get_item_vault_id(db_session, candidate)
         vault_id = ensure_found(vault_id, Vault, identifier="Unknown - item has no storage or dweller")
+        vault = await crud.vault.get_for_update(db_session, vault_id)
+        vault = ensure_found(vault, Vault, identifier=vault_id)
+        item = await lock_item(db_session, model, item_id)
+        if getattr(item, "dweller_id", None) is not None:
+            raise ResourceConflictException(detail="Cannot sell an equipped item. Unequip it first.")
+        if item.storage_id != storage_id:
+            raise ResourceNotFoundException(model, item_id)
+
+        if item.value is None:
+            raise ResourceConflictException(detail="Cannot sell an item without a value.")
 
         try:
-            credited = await self._credit_caps(db_session, vault_id, item.value)
+            credited = await vault_service.deposit_caps(
+                db_session=db_session, vault_obj=vault, amount=item.value, commit=False, emit_event=False
+            )
             await db_session.delete(item)
             await db_session.commit()
         except SQLAlchemyError:
@@ -143,8 +156,9 @@ class ItemService:
         then committed once here; the recipe-progress subscriber runs on its own session, so it
         must never observe a rolled-back scrap.
         """
-        item = await _crud_for(model).get_or_none(db_session, item_id)
-        item = ensure_found(item, model, identifier=item_id)
+        item = await lock_item(db_session, model, item_id)
+        if getattr(item, "dweller_id", None) is not None:
+            raise ResourceConflictException(detail="Cannot scrap an equipped item. Unequip it first.")
 
         vault_id = await get_item_vault_id(db_session, item)
         item_name = item.name
@@ -165,18 +179,6 @@ class ItemService:
                 {"item_name": item_name, "item_type": item_type, "rarity": rarity},
             )
         return junk_list
-
-    async def _credit_caps(self, db_session: AsyncSession, vault_id: UUID, value: int) -> int:
-        """Credit the sale value to the vault via VaultService without committing or emitting.
-
-        Returns the amount actually credited (part of the sell transaction).
-        """
-        vault = await crud.vault.get_or_none(db_session, vault_id, include_deleted=True)
-        vault = ensure_found(vault, Vault, identifier=vault_id)
-
-        return await vault_service.deposit_caps(
-            db_session=db_session, vault_obj=vault, amount=value, commit=False, emit_event=False
-        )
 
 
 item_service = ItemService()

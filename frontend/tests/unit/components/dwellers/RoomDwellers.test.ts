@@ -4,6 +4,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, nextTick, reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { AMBIENT_LINES } from '@/modules/social/models/ambient'
 import type { Relationship } from '@/modules/social/models/relationship'
@@ -420,7 +421,7 @@ it('cancels a shot when the front raider falls before contact', async () => {
     await nextTick()
     expect(room.findAll('.invader.down')).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(160)
-    expect(room.get('.invader:not(.down)').classes()).not.toContain('hit')
+    expect(room.get('.invader:not(.down)').getComponent(VaultActor).props('clip')).not.toBe('hit')
   } finally {
     vi.useRealTimers()
   }

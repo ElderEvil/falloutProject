@@ -10,6 +10,7 @@ import {
   type RaiderLook,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
+import VaultRoach from './VaultRoach.vue'
 import VaultActor from './VaultActor.vue'
 import { vaultMotion } from '../composables/useDwellerTravel'
 import {
@@ -85,7 +86,20 @@ function action(i: number) {
             <img :src="invader.url ?? undefined" alt="" draggable="false" />
           </VaultActor>
         </div>
-        <img v-else class="invader-art" :src="invader.url ?? undefined" alt="" draggable="false" />
+        <VaultRoach
+          v-else-if="creature === 'radroach'"
+          class="invader-art"
+          :biting="action(i).clip === 'attack'"
+          :alternate="i % 2 === 1"
+        />
+        <img
+          v-else
+          v-bind="{ 'data-creature': creature }"
+          class="invader-art"
+          :src="invader.url ?? undefined"
+          alt=""
+          draggable="false"
+        />
       </div>
     </div>
     <div v-else class="fire absolute inset-0" :class="fireIntensity(incident.progress)">
@@ -157,13 +171,42 @@ function action(i: number) {
 .invader.hit:not(.down) .invader-art {
   animation: struck calc(0.35s / var(--tempo)) ease-out var(--play);
 }
-.invader.attack:not(.down) img.invader-art {
-  animation: menace calc(0.8s / var(--tempo)) ease-in-out var(--play);
+.invader.attack:not(.down) .invader-art[data-creature] {
+  animation: windup calc(0.24s / var(--tempo)) ease-in-out var(--play);
 }
-img.invader-art {
+.invader-art[data-creature] {
+  bottom: 0;
+  height: auto;
+  max-height: 100%;
+  max-width: 125%;
   width: auto;
   object-fit: contain;
   object-position: center bottom;
+}
+svg.invader-art[data-creature] {
+  width: 115%;
+}
+.invader-art[data-creature='deathclaw'] {
+  max-width: 160%;
+}
+.invader-art[data-creature='mole-rat'] {
+  max-width: 140%;
+}
+.invader:first-child:has(.invader-art[data-creature]) {
+  z-index: 1;
+}
+.invader.attack:has(.invader-art[data-creature]) {
+  z-index: 2;
+}
+.invader.idle .invader-art[data-creature] {
+  animation: stalk calc(1.2s / var(--tempo)) ease-in-out infinite alternate var(--play);
+}
+.invader:nth-child(even).idle .invader-art[data-creature] {
+  animation-delay: calc(-0.7s / var(--tempo));
+}
+.invader.idle .invader-art[data-creature='radroach'] {
+  animation-name: skitter;
+  animation-duration: calc(0.65s / var(--tempo));
 }
 .invader-art--raider {
   aspect-ratio: 2 / 3;
@@ -264,9 +307,25 @@ img.invader-art {
     opacity: 0;
   }
 }
-@keyframes menace {
-  45% {
-    translate: calc(-50% + 22%) 0;
+@keyframes stalk {
+  to {
+    rotate: 3deg;
+  }
+}
+@keyframes skitter {
+  18%,
+  36% {
+    translate: -45% 0;
+  }
+  28%,
+  50% {
+    translate: -52% 0;
+  }
+}
+@keyframes windup {
+  75% {
+    rotate: -8deg;
+    translate: -56% 0;
   }
 }
 @keyframes struck {

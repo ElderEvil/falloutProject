@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
-import { isFlyingPet, vaultPet } from '@/modules/pets/models/pet'
+import { combatPetHeight, groundPetScale, isFlyingPet, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import type { components } from '@/core/types/api.generated'
@@ -41,15 +41,18 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
 <template>
   <div
     v-bind="{ 'data-species': model?.species }"
-    class="combat-pet pointer-events-none absolute z-10 aspect-[3/2] h-[35%]"
+    class="combat-pet pointer-events-none absolute z-10 aspect-[3/2] h-(--pet-height)"
+    :style="{ '--pet-height': `${combatPetHeight * 100}%` }"
     :class="[facing === 'left' ? 'right-0' : 'left-0', flying ? 'bottom-[40%]' : 'bottom-0']"
   >
     <CombatantMotion
-      :class="[
-        { 'actor-ground-shadow': !flying },
-        arena && model && !flying && 'origin-bottom',
-        arena && model && !flying && (model.species === 'dog' ? 'scale-185' : 'scale-130'),
-      ]"
+      :class="{
+        'actor-ground-shadow': !flying,
+        'origin-bottom scale-(--pet-scale)': arena && model && !flying,
+      }"
+      :style="
+        arena && model && !flying ? { '--pet-scale': groundPetScale(model.species) } : undefined
+      "
       :fighter-id="ownerId ?? ''"
       :facing="facing"
       :action="action"

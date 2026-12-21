@@ -541,6 +541,26 @@ def resolve_character(
     }
 
 
+# The source groups hats, helmets and even Ma June's hair under DwellerHelmet.
+# Resolve by sprite so both built-in and selectable helmets use the same rule.
+SEALED_HELMETS = {
+    "Pa_51_helmet",
+    "power_armor_helmet",
+    "Legate Helmet",
+    "ncr_ranger_helmet",
+    "hazmat_helmet",
+    "hazmat",
+}
+OPEN_HELMETS = {
+    "combat_hat",
+    "military",
+    "PaladinDanse_BOS_Hood",
+    "robco_rd_suit_helmet",
+    "VaultSecurityOutfit_Male_helmet",
+    "VaultSecurityOutfit_Female_helmet",
+}
+
+
 def build_head(
     recipe: dict[str, Any],
     pieces: dict[int, Piece],
@@ -583,7 +603,9 @@ def build_head(
     if layer == "headwear":
         canvas = Image.new("RGBA", canvas_size)
 
-    if hair_piece:
+    helmet = Path(recipe["helmet"].path).stem if recipe["helmet"] else None
+    sealed = helmet in SEALED_HELMETS
+    if hair_piece and not sealed and helmet not in OPEN_HELMETS:
         hair = tint(hair_sheet, recipe["hair_color"])
         mask_piece = recipe.get("helmet_mask")
         if mask_piece:
@@ -599,7 +621,7 @@ def build_head(
                 )
         canvas.alpha_composite(hair, (0, 0))
 
-    if recipe["facemask"]:
+    if recipe["facemask"] and not sealed:
         fm_piece = recipe["facemask"]
         fm_sheet = cache.setdefault(fm_piece.pid, piece_image(fm_piece, store))
         canvas.alpha_composite(fm_sheet, (0, 0))

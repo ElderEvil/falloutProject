@@ -1281,3 +1281,24 @@ it.each(['gristle', 'rook', 'brick', 'cutter'] as const)(
     }
   }
 )
+
+it.each(['male', 'female'] as const)('keeps hair under every %s helmet', (sex) => {
+  const wearers = ASSEMBLED_IDS.filter((id) => ASSEMBLED.characters[id].sex === sex)
+  // Identical layers share a rectangle. Open helmets retain glasses and beards.
+  const layers = (hat: string, ids = wearers) =>
+    new Set(ids.map((id) => REGIONS[`${id}-faces-${hat}`].rect.join(',')))
+  for (const [key, label] of Object.entries(ASSEMBLED.headwear)) {
+    if (!label.endsWith('helmet')) continue
+    const open = ['combat_armor', 'military', 'VaultSecurityOutfit_{sex}_helmet'].includes(key)
+    const ids = open ? wearers.filter((id) => !ASSEMBLED.characters[id].faceMask) : wearers
+    expect(layers(key, ids).size).toBe(1)
+  }
+  expect(layers('none').size).toBeGreaterThan(1)
+  expect(layers('cowboy_hat').size).toBeGreaterThan(1)
+})
+
+it('shares the original sealed power helmet across hairstyles', () => {
+  expect(REGIONS['sarah-lyons-faces-original'].rect).toEqual(
+    REGIONS['star-paladin-cross-faces-original'].rect
+  )
+})

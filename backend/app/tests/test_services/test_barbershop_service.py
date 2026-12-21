@@ -111,7 +111,7 @@ async def test_status_reports_built_unstaffed_barbershop(async_session: AsyncSes
     assert status.staffed is False
     assert (status.fee, status.skin_fee) == (350, 200)
     assert (status.hair_fee, status.skin_tones) == (150, ["Pale", "Tan", "Brown", "Ebony"])
-    assert status.hair_colors == ["blonde", "brunette", "black", "brown", "red", "gray"]
+    assert status.hair_colors == ["blonde", "brunette", "black", "brown", "red", "gray", "violet", "aurora"]
 
 
 async def test_require_available_rejects_missing_barbershop(async_session: AsyncSession, vault: Vault) -> None:
@@ -171,6 +171,7 @@ async def test_change_appearance_rejects_insufficient_caps(
         await _change(async_session, shop, dweller, "Tan", "black")
     await async_session.refresh(dweller)
     await async_session.refresh(vault)
+    assert dweller.visual_attributes is not None
     assert (dweller.visual_attributes["skin_tone"], vault.bottle_caps) == ("Pale", 50)
 
 
@@ -197,6 +198,8 @@ async def test_change_appearance_allows_gen_3_synth(
     response = await _change(async_session, shop, dweller, "Tan", "black")
     assert response.dweller.visual_attributes["skin_tone"] == "Tan"
     assert response.dweller.visual_attributes["hair_color"] == "black"
+    dyed = await _change(async_session, shop, dweller, "Tan", "aurora")
+    assert dyed.dweller.thumbnail_url.endswith("_HairAurora.webp")
 
 
 async def test_change_appearance_rejects_child(
@@ -230,3 +233,69 @@ async def test_change_appearance_requires_the_room_to_be_staffed(
     await _set_human(async_session, dweller)
     with pytest.raises(BarbershopRequiredException, match="this Barbershop"):
         await _change(async_session, room, dweller, "Tan", "black")
+
+
+@pytest.mark.parametrize("name", ["Piper", "Lucy_MacLean"])
+async def test_legendary_dye_and_restore(
+    async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault, name: str
+) -> None:
+    original = f"/static/legendary_dweller_images/FOS_Dw_{name}.png"
+    await _set_human(async_session, dweller, image_url=original, thumbnail_url=original)
+    dweller.visual_attributes = {"race": "human", "hair_color": "brown"}
+    await async_session.commit()
+    result = await _change(async_session, shop, dweller, "Pale", "Violet")
+    assert (result.fee, result.remaining_caps, result.portrait_updated) == (150, 350, True)
+    await async_session.refresh(dweller)
+    assert dweller.image_url == dweller.thumbnail_url == f"/static/legendary_dweller_images/violet/FOS_Dw_{name}.webp"
+    with pytest.raises(ContentNoChangeException):
+        await _change(async_session, shop, dweller, "Pale", "violet")
+    await _change(async_session, shop, dweller, "Pale", "Aurora")
+    restored = await _change(async_session, shop, dweller, "Pale", "Brown")
+    assert restored.dweller.image_url == restored.dweller.thumbnail_url == original
+    assert restored.remaining_caps == 50
+
+
+async def test_dye_rejects_custom_art_before_charging(
+    async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault
+) -> None:
+    url = "https://example.org/custom.png"
+    await _set_human(async_session, dweller, image_url=url, thumbnail_url=url)
+    with pytest.raises(ValidationException, match="portrait"):
+        await _change(async_session, shop, dweller, "Pale", "Aurora")
+    await async_session.refresh(funded)
+    assert funded.bottle_caps == 500
+    assert dweller.image_url == url
+
+
+@pytest.mark.parametrize("color", ["Violet", "Aurora"])
+async def test_adult_dye(async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault, color: str) -> None:
+    await _set_human(async_session, dweller)
+    result = await _change(async_session, shop, dweller, "Pale", color)
+    assert result.fee == 150
+    assert result.dweller.thumbnail_url.endswith(f"_Hair{color}.webp")
+    assert result.dweller.image_url.endswith(f"_Hair{color}.webp")
+
+
+async def test_dye_rollback(async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault) -> None:
+    from sqlalchemy import event
+
+    await _set_human(async_session, dweller)
+    original = dweller.image_url
+
+    def fail_on_dweller(session, *_args):
+        if dweller in session.dirty:
+            assert funded.bottle_caps == 350
+            raise RuntimeError("portrait flush failed")
+
+    event.listen(async_session.sync_session, "before_flush", fail_on_dweller)
+    try:
+        with pytest.raises(RuntimeError, match="portrait flush"):
+            await _change(async_session, shop, dweller, "Pale", "violet")
+    finally:
+        event.remove(async_session.sync_session, "before_flush", fail_on_dweller)
+    await async_session.refresh(funded)
+    await async_session.refresh(dweller)
+    assert funded.bottle_caps == 500
+    assert dweller.image_url == original
+    assert dweller.visual_attributes is not None
+    assert dweller.visual_attributes["hair_color"] == "blonde"

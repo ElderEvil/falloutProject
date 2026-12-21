@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from app import crud
+from app.core.enums import AgeGroupEnum
 from app.core.game_config import game_config
 from app.crud.vault import vault as vault_crud
 from app.models.dweller import Dweller
@@ -14,9 +15,11 @@ from app.schemas.barbershop import BarbershopChangeRequest, BarbershopChangeResp
 from app.schemas.dweller import DwellerUpdate
 from app.services.vault_service import vault_service
 from app.utils.dweller_assets import (
+    HAIR_DYES,
     HUMAN_PORTRAIT_HAIR_COLORS,
     HUMAN_PORTRAIT_SKIN_TONES,
     is_default_dweller_image,
+    portrait_skin,
 )
 from app.utils.exceptions import (
     AccessDeniedException,
@@ -26,6 +29,7 @@ from app.utils.exceptions import (
     ValidationException,
     ensure_found,
 )
+from app.utils.legendary_dweller_assets import legendary_dye_portrait
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -155,7 +159,9 @@ class BarbershopService:
         if not self._is_barbershop(room):
             raise ValidationException(detail="This room is not a Barbershop.")
 
-        dweller = await crud.dweller.get(db_session, dweller_id)
+        vault_id = ensure_found(room.vault_id, Vault, identifier=room.id)
+        vault = ensure_found(await vault_crud.get_for_update(db_session, vault_id), Vault, identifier=vault_id)
+        dweller = await crud.dweller.get_for_update(db_session, dweller_id)
         dweller = ensure_found(dweller, Dweller, identifier=dweller_id)
         if dweller.vault_id != room.vault_id:
             raise AccessDeniedException(detail="Dweller does not belong to this vault.")
@@ -173,7 +179,7 @@ class BarbershopService:
         current = dweller.visual_attributes or {}
         current_skin = current.get("skin_tone")
         current_hair = current.get("hair_color")
-        skin_changed = not (isinstance(current_skin, str) and current_skin.casefold() == skin_tone.casefold())
+        skin_changed = portrait_skin(current_skin) != skin_tone.casefold()
         hair_changed = not (isinstance(current_hair, str) and current_hair.casefold() == hair_color.casefold())
         if not skin_changed and not hair_changed:
             raise ContentNoChangeException(detail="The dweller already has that appearance.")
@@ -181,14 +187,16 @@ class BarbershopService:
         if not await self._is_staffed(db_session, room):
             raise BarbershopRequiredException(detail="Assign at least one dweller to this Barbershop first.")
 
-        vault_id = dweller.vault_id
-        vault_id = ensure_found(vault_id, Vault, identifier=dweller.id)
-        vault = await vault_crud.get_for_update(db_session, vault_id)
-        vault = ensure_found(vault, Vault, identifier=vault_id)
-
         custom_art = (dweller.image_url and not is_default_dweller_image(dweller.image_url)) or (
             dweller.thumbnail_url and not is_default_dweller_image(dweller.thumbnail_url)
         )
+        replacement = (
+            legendary_dye_portrait(dweller.image_url, hair_color)
+            if dweller.image_url == dweller.thumbnail_url
+            else None
+        )
+        if hair_color in HAIR_DYES and (dweller.age_group != AgeGroupEnum.ADULT or (custom_art and not replacement)):
+            raise ValidationException(detail="This portrait does not support gradient dyes.")
         fee = (game_config.barbershop.skin_change_cost if skin_changed else 0) + (
             game_config.barbershop.hair_change_cost if hair_changed else 0
         )
@@ -204,10 +212,13 @@ class BarbershopService:
             attributes = dict(current)
             attributes["skin_tone"] = skin_tone
             attributes["hair_color"] = hair_color
+            update = DwellerUpdate(visual_attributes=attributes)
+            if replacement:
+                update.image_url = update.thumbnail_url = replacement
             await crud.dweller.update(
                 db_session,
                 dweller.id,
-                DwellerUpdate(visual_attributes=attributes),
+                update,
                 commit=False,
             )
             await db_session.commit()
@@ -218,7 +229,7 @@ class BarbershopService:
         updated = await crud.dweller.get_full_info(db_session, dweller.id)
         return BarbershopChangeResponse(
             dweller=updated,
-            portrait_updated=not bool(custom_art),
+            portrait_updated=not custom_art or (replacement is not None and hair_changed),
             fee=fee,
             remaining_caps=remaining_caps,
         )

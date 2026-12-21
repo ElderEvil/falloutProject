@@ -347,6 +347,7 @@ const modeLabel = computed(
                 <VaultActor
                   v-else-if="!fighter.is_creature && !fighter.is_robot"
                   :model="fighter.name"
+                  :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
                   :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
                   :facing="team.side === 'B' ? 'left' : 'right'"
                   :label="fighter.name"

@@ -13,6 +13,7 @@
     "./motion": "./src/sourceMotion.ts",
     "./weapons": "./src/studyWeapons.ts",
     "./pets": "./src/petRig.ts",
+    "./dyes": "./assets/rigby/dyes.json",
     "./pet-looks": "./assets/pets/petLooks.json"
   }
 }

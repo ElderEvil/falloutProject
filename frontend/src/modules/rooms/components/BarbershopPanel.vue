@@ -24,6 +24,8 @@ import type { Room } from '../models/room'
 import {
   BARBERSHOP_HAIR_COLORS,
   BARBERSHOP_SKIN_TONES,
+  dyeLabels,
+  legendaryPreview,
   humanPortraitVariantUrls,
   normalizeHairColor,
   normalizeSkinTone,
@@ -91,6 +93,8 @@ const HAIR_SWATCH_CLASS: Record<string, string> = {
   Brown: 'bg-theme-primary/60',
   Red: 'bg-theme-primary/80',
   Gray: 'bg-theme-primary/30',
+  Violet: 'bg-linear-to-br from-dye-violet to-dye-magenta',
+  Aurora: 'bg-linear-to-br from-dye-blue via-dye-teal to-dye-green',
 }
 
 const swatchClass = (map: Record<string, string>, value: string): string =>
@@ -155,11 +159,17 @@ const skinToneOptions = computed(() => {
   return [...new Set(source.map((tone) => normalizeSkinTone(tone)))]
 })
 
+const legendaryUrl = computed(() =>
+  legendaryPreview(selectedDweller.value?.thumbnail_url, hairColor.value)
+)
 const hairColorOptions = computed(() => {
   const source = status.value?.hair_colors?.length
     ? status.value.hair_colors
     : BARBERSHOP_HAIR_COLORS
-  return [...new Set(source.map((color) => normalizeHairColor(color, 'adult')))]
+  return [...new Set(source.map((color) => normalizeHairColor(color, 'adult')))].filter(
+    (color) =>
+      !dyeLabels[color] || (!isElder.value && (isDefaultPortrait.value || legendaryUrl.value))
+  )
 })
 
 const variantUrls = computed(() => {
@@ -180,7 +190,7 @@ function withCacheBust(url: string | null | undefined, version: number): string 
 }
 
 const customPortraitUrl = computed(() =>
-  withCacheBust(selectedDweller.value?.thumbnail_url, portraitVersion.value)
+  withCacheBust(legendaryUrl.value ?? selectedDweller.value?.thumbnail_url, portraitVersion.value)
 )
 
 const previewImageUrl = computed(() =>
@@ -194,6 +204,15 @@ const previewThumbnailUrl = computed(() =>
     ? (variantUrls.value?.thumbnailUrl ?? selectedDweller.value?.thumbnail_url ?? null)
     : customPortraitUrl.value
 )
+
+const previewClient = computed(() => {
+  const client = selectedDweller.value
+  return client &&
+    hairChanged.value &&
+    (legendaryUrl.value || dyeLabels[hairColor.value] || dyeLabels[currentHairColor.value])
+    ? { ...client, thumbnail_url: previewThumbnailUrl.value }
+    : client
+})
 
 const capsSufficient = computed(() => (status.value?.vault_caps ?? 0) >= changeFee.value)
 
@@ -523,7 +542,7 @@ async function handleRegenerate(): Promise<void> {
       :room-units="room.size ?? room.size_min ?? 3"
       :dweller-capacity="1"
       :assigned-dwellers="barber ? [barber] : []"
-      :client-slot="selectedDweller"
+      :client-slot="previewClient"
       :selection-mode="true"
       :assign-enabled="!busy"
       :slot-id-prefix="`barbershop-${room.id}`"
@@ -783,10 +802,15 @@ async function handleRegenerate(): Promise<void> {
                 >{{ getDwellerDisplayName(selectedDweller) }}
               </p>
               <p class="text-[0.7rem] text-theme-primary/60">
-                {{ formatIdentityLabel(skinTone) }} skin · {{ formatIdentityLabel(hairColor) }} hair
+                {{ formatIdentityLabel(skinTone) }} skin ·
+                {{ dyeLabels[hairColor] ?? formatIdentityLabel(hairColor) }} hair
               </p>
               <p v-if="!isDefaultPortrait" class="text-[0.65rem] text-theme-primary/55">
-                Custom portrait preserved when saving.
+                {{
+                  legendaryUrl
+                    ? 'Standard colors restore the original portrait.'
+                    : 'Custom portrait preserved when saving.'
+                }}
               </p>
             </div>
           </div>
@@ -851,7 +875,7 @@ async function handleRegenerate(): Promise<void> {
                     :class="swatchClass(HAIR_SWATCH_CLASS, hair)"
                     aria-hidden="true"
                   />
-                  {{ formatIdentityLabel(hair) }}
+                  {{ dyeLabels[hair] ?? formatIdentityLabel(hair) }}
                 </Button>
               </div>
             </div>

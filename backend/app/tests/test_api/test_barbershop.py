@@ -70,7 +70,7 @@ async def test_read_barbershop_status(async_client, async_session, superuser_tok
     assert body["skin_fee"] == 200
     assert body["hair_fee"] == 150
     assert body["skin_tones"] == ["Pale", "Tan", "Brown", "Ebony"]
-    assert body["hair_colors"] == ["blonde", "brunette", "black", "brown", "red", "gray"]
+    assert body["hair_colors"] == ["blonde", "brunette", "black", "brown", "red", "gray", "violet", "aurora"]
 
 
 async def test_read_barbershop_status_rejects_other_rooms(

@@ -143,6 +143,7 @@ const answer = (id: string) => {
       >
         <VaultActor
           :model="dwellerName"
+          :portrait-url="dwellerThumbnailUrl"
           clip="idle"
           facing="right"
           :label="dwellerName"

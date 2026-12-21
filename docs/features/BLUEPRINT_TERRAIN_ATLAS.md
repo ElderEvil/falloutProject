@@ -1,8 +1,9 @@
 # Blueprint Terrain Atlas — realistic 3D terrain from pre-defined regions
 
-> **Status:** design proposal + dev-only prototype (`/dev/terrain-atlas`). No production map,
-> world snapshot, travel, fog or database contract has changed. Backend generator prototype
-> and the Three.js viewer are proof-of-concept only.
+> **Status:** design proposal + dev-only prototype (`/dev/terrain-atlas`) merged in #1983.
+> Visual expansion is frozen; the next step is gameplay integration to validate the map in use.
+> No production map, world snapshot, travel, fog or database contract has changed yet. Backend
+> generator prototype and the Three.js viewer remain proof-of-concept only.
 
 Supersedes, if approved: [World Generation Contract](WORLD_GENERATION_CONTRACT.md),
 [World generator v2](WORLD_GENERATION_V2.md) and [Map roads and railroads](MAP_ROADS_DESIGN.md).
@@ -534,6 +535,43 @@ Cutover/rollout: new generator/snapshot version behind flag (`features.terrain_a
 authored anchors by normalized name; in-flight runs finish on persisted routes; no user/vault/
 inventory deletion. After playtest and one clean release remove old generator/roads/plate tooling
 and archive superseded docs.
+
+## Gameplay integration (next PR, draft)
+
+**Freeze visual expansion.** #1983 has enough scenery (terrain, water/rivers, roads/rail, bridges,
+tunnels, fog, markers, settlements, story landmarks, vault hatches, Red Rocket and exports) to test
+the real question: whether using the 3D atlas for exploration and travel decisions is readable and
+fun. Do not add new detail kits, Blender assets or visual polish unless a measured playtest blocker
+requires it.
+
+### Playtest hypothesis
+
+A player on a real vault can open the 3D atlas, understand where known and unknown places sit
+against terrain and roads, choose a destination, see a trustworthy route/travel preview and invoke
+the existing dispatch action without falling back to the 2D plate. Measure:
+
+- time and misclicks to find a known clearable/tradeable place and preview its route;
+- whether relief, rivers and generated roads help or obscure route/ETA/danger understanding;
+- whether selection, marker labels, fog reveal and dispatch/return updates keep context;
+- qualitative rating: would they choose the 3D atlas over the existing map for this action?
+
+### Bounded slice order
+
+1. **Real dataset seam:** inject the terrain dataset into the renderer instead of module-level dev
+   fixture imports; adapt the backend-owned world snapshot and vault map into that dataset with
+   explicit place/route/fog mapping. Keep the fixture as the dev renderer fixture only.
+2. **Feature-gated live read path:** render real vault places, known/fog state, roads and terrain on
+   the gameplay map route behind a dark flag, keeping the current production map as fallback and
+   reusing existing marker selection, filter and detail-panel semantics.
+3. **Action loop:** route preview, ETA/danger and dispatch/return interactions use the same existing
+   backend services and persisted routes; no server authority changes beyond the snapshot version
+   needed to serve the atlas data.
+4. **Playtest evidence:** record the hypothesis measurements on a standard vault playthrough; only
+   then decide bundled production cutover/LOD/fallback work or further visual changes.
+
+Explicit non-goals for the first gameplay PR: runtime Blender assets, new scenery variants,
+chunked LOD optimisation unless it blocks playtest, authoring UI, roster/quests redesign and
+retiring the existing production map.
 
 ## Feature intake
 

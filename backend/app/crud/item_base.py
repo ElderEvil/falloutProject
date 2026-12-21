@@ -18,6 +18,7 @@ from app.utils.exceptions import (
     ContentNoChangeException,
     InvalidItemAssignmentException,
     ResourceConflictException,
+    ResourceNotFoundException,
     ValidationException,
     ensure_found,
 )
@@ -60,6 +61,14 @@ async def get_items_by_vault[ItemT: (Weapon, Outfit, Pet)](
         query = query.limit(limit)
     result = await db_session.execute(query)
     return list(result.scalars().all())
+
+
+async def lock_item[ItemT: Weapon | Outfit | Pet | Junk](
+    db_session: AsyncSession, model: type[ItemT], item_id: UUID
+) -> ItemT:
+    """Recheck the row after waiting, even when access checks populated the identity map."""
+    item = await db_session.get(model, item_id, with_for_update=True, populate_existing=True)
+    return ensure_found(item, model, identifier=item_id)
 
 
 async def get_item_vault_id(db_session: AsyncSession, item: Weapon | Outfit | Junk | Pet) -> UUID | None:
@@ -195,8 +204,10 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
                 detail=f"Only adult dwellers can use equipment; {dweller.first_name} is still a {dweller.age_group.value}."
             )
 
-        item = await db_session.get(self.model, item_id)
-        item = ensure_found(item, self.model, identifier=item_id)
+        item = await lock_item(db_session, self.model, item_id)
+        item_vault_id = await get_item_vault_id(db_session, item)
+        if item_vault_id is not None and item_vault_id != dweller.vault_id:
+            raise ResourceNotFoundException(self.model, item_id)
         if item.dweller_id is not None and item.dweller_id != dweller_id:
             raise ResourceConflictException(
                 detail=f"{self.model.__name__} {item_id} is already equipped by another dweller."

@@ -27,6 +27,7 @@ LEGENDARY_DWELLER_IMAGE_FILES = {
     "james": "FOS_Dw_James.png",
     "jericho": "FOS_Dw_Jericho.png",
     "legate": "FOS_Dw_Legate.png",
+    "liam binet": "FOS_Dw_Liam_Binet.png",
     "luc the human": "FOS_Dw_Luc_the_Human.png",
     "lucas simms": "FOS_Dw_Lucas_Simms.png",
     "lucy maclean": "FOS_Dw_Lucy_MacLean.png",

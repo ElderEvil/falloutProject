@@ -33,6 +33,7 @@ SUPPORTED_LEGENDARY_NAMES: set[str] = {
     "harkness",
     "james",
     "jericho",
+    "liam binet",
     "lucas simms",
     "madison li",
     "owyn lyons",

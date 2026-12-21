@@ -1283,6 +1283,54 @@ it.each(['gristle', 'rook', 'brick', 'cutter'] as const)(
   }
 )
 
+it.each(['violet', 'aurora'] as const)(
+  'keeps Piper’s %s hair on the headwear layer across expressions',
+  (dye) => {
+    const rig = createStudySkeleton('piper', false, undefined, undefined, 'live', dye)
+    const pose = new Pose(rig)
+    pose.reset(rig)
+    const head = rig.slots.findIndex((slot) => slot.name === 'head')
+    const hair = rig.slots.findIndex((slot) => slot.name === 'headwear')
+    pose.attachment[hair] = 'original'
+    for (const emotion of ['smile', 'angry']) {
+      pose.attachment[head] = emotion
+      expect(pose.slotAttachment(rig, head)?.image).toBe('piper-faces-' + emotion)
+      expect(pose.slotAttachment(rig, hair)?.image).toBe('piper-dye-' + dye)
+    }
+    expect(REGIONS['piper-dye-' + dye].page).toBe(dye + '.webp')
+  }
+)
+
+it.each([
+  ['butch-modular', 'violet', 12],
+  ['butch-modular', undefined, 12],
+  ['piper', 'aurora', 0],
+  ['paladin', undefined, 12],
+  ['dr.-henry', undefined, 12],
+  ['paladin-danse', undefined, 0],
+] as const)('aligns the live hairline for %s (%s) without shifting the jaw', (body, dye, lift) => {
+  const rig = createStudySkeleton(body, false, undefined, undefined, 'live', dye)
+  rig.animations.length = 0
+  const { json } = writeSkeletonJson(rig)
+  const skins = json.skins as Array<{
+    name: string
+    attachments: Record<string, Record<string, { vertices: number[] }>>
+  }>
+  const slots = skins.find((skin) => skin.name === 'default')!.attachments
+  const hair = slots.headwear!.original!.vertices
+  const face = slots.head!.normal!.vertices
+  expect(hair.slice(0, 8).map((v, i) => Math.round(v - face[i]!))).toEqual([
+    0,
+    0,
+    0,
+    lift,
+    0,
+    lift,
+    0,
+    0,
+  ])
+})
+
 it.each(['male', 'female'] as const)('keeps hair under every %s helmet', (sex) => {
   const wearers = ASSEMBLED_IDS.filter((id) => ASSEMBLED.characters[id].sex === sex)
   // Identical layers share a rectangle. Open helmets retain glasses and beards.

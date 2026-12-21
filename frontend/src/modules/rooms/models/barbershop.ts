@@ -1,3 +1,4 @@
+import portraits from '@fallout/rigby2d/dyes'
 import type { components } from '@/core/types/api.generated'
 
 export type BarbershopStatus = components['schemas']['BarbershopStatus']
@@ -13,6 +14,8 @@ export const BARBERSHOP_HAIR_COLORS = [
   'Brown',
   'Red',
   'Gray',
+  'Violet',
+  'Aurora',
 ] as const
 
 const SKIN_TONE_BY_KEY: Record<string, string> = {
@@ -32,6 +35,19 @@ const HAIR_COLOR_BY_KEY: Record<string, string> = {
   brown: 'Brown',
   red: 'Red',
   gray: 'Gray',
+  violet: 'Violet',
+  aurora: 'Aurora',
+}
+
+export const dyeLabels: Record<string, string> = { Violet: 'Nuka Violet', Aurora: 'Rad Aurora' }
+
+export function legendaryPreview(url: string | null | undefined, hair: string) {
+  const match = url?.match(
+    /^\/static\/legendary_dweller_images\/(?:(?:violet|aurora)\/)?(FOS_Dw_\w+)\.(?:webp|png)$/
+  )
+  if (!match || !Object.hasOwn(portraits, match[1])) return null
+  const file = dyeLabels[hair] ? `${hair.toLowerCase()}/${match[1]}.webp` : `${match[1]}.png`
+  return '/static/legendary_dweller_images/' + file
 }
 
 const GENDER_BY_KEY: Record<string, string> = {

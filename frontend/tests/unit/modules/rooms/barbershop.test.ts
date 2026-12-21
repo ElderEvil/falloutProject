@@ -17,6 +17,8 @@ describe('barbershop presets', () => {
       'Brown',
       'Red',
       'Gray',
+      'Violet',
+      'Aurora',
     ])
   })
 

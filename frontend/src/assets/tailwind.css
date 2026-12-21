@@ -4,6 +4,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
+    /* Fixed Barbershop dye pigments, independent of terminal theme. */
+    --color-dye-violet: #440769;
+    --color-dye-magenta: #c30e5c;
+    --color-dye-blue: #083668;
+    --color-dye-teal: #008c7e;
+    --color-dye-green: #0b9a61;
+
     --animate-reward-reveal: reward-reveal 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
     /* ============================================
      FALLOUT SHELTER DESIGN SYSTEM

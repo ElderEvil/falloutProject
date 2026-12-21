@@ -89,6 +89,7 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
       >
         <VaultActor
           :model="dwellerName"
+          :portrait-url="thumbnailUrl ?? imageUrl"
           clip="idle"
           facing="right"
           :label="dwellerName"

@@ -1,6 +1,9 @@
 import petsUrl from '../assets/pets/pets.webp'
 import { petRegions } from './petRig'
 import { firearms, meleeFamilies } from './studyWeapons'
+import dyes from '../assets/rigby/dyes.json'
+import violetUrl from '../assets/rigby/violet.webp'
+import auroraUrl from '../assets/rigby/aurora.webp'
 import facesUrl from '../assets/rigby/faces.webp'
 import femaleOutfitsUrl from '../assets/rigby/outfits-female.webp'
 import outfitsUrl from '../assets/rigby/outfits.webp'
@@ -97,6 +100,8 @@ export const ATLAS_IMAGES = {
   'weapons.png': weaponsUrl,
   'characters.webp': charactersUrl,
   'faces.webp': facesUrl,
+  'violet.webp': violetUrl,
+  'aurora.webp': auroraUrl,
   'outfits.webp': outfitsUrl,
   'outfits-female.webp': femaleOutfitsUrl,
 }
@@ -145,6 +150,9 @@ function regionsFor(prefix: string, parts: Record<string, Rect>, page: Region['p
   return Object.entries(parts).map(([part, rect]) => [`${prefix}-${part}`, { page, rect }] as const)
 }
 export const REGIONS: Record<string, Region> = Object.fromEntries([
+  ...Object.values(dyes).flatMap(({ key, rect }) =>
+    ['violet', 'aurora'].map((dye) => [`${key}-dye-${dye}`, { page: dye + '.webp', rect }])
+  ),
   ...petRegions,
   ...castRegions,
   ...portraitRegions('amata'),
@@ -595,7 +603,8 @@ export function createStudySkeleton(
   portrait = false,
   look?: StudyLook,
   tools?: RobotTools,
-  mode: 'lab' | 'live' = 'lab'
+  mode: 'lab' | 'live' = 'lab',
+  dye?: 'violet' | 'aurora'
 ): Skeleton {
   if (body === 'snip-snip')
     return legendaryRig(
@@ -859,6 +868,24 @@ export function createStudySkeleton(
     'head'
   )
   if (assembled && !look && mode === 'live') {
+    const headwear = bound('head')
+    if (!female && assembled.hair && !assembled.helmet) {
+      const { vertices } = headwear
+      // Male head quads run bottom left, top left, top right, bottom right.
+      // Split at the brow so glasses and facial hair stay on the face.
+      if (assembled.faceMask) {
+        const brow = (q: number[]) => {
+          const at = (top: number, bottom: number) => q[top] + 0.45 * (q[bottom] - q[top])
+          return [at(2, 0), at(3, 1), at(4, 6), at(5, 7)]
+        }
+        headwear.uvs = [...headwear.uvs, ...brow(headwear.uvs)]
+        vertices.push(...brow(vertices))
+        headwear.triangles = [0, 4, 5, 0, 5, 3, 4, 1, 2, 4, 2, 5]
+      }
+      vertices[3] += 12
+      vertices[5] += 12
+    }
+    const dyedHair = `${body}-dye-${dye}`
     // The expression sheet separates the face from the character's headwear.
     for (const emotion of ['normal', 'smile', 'sad', 'angry']) {
       defaults.head[emotion] = { ...bound('head'), path: `${body}-faces-${emotion}` }
@@ -868,8 +895,11 @@ export function createStudySkeleton(
       'head',
       {
         original: {
-          ...bound('head'),
-          path: `${body}-faces-${assembled.helmet ? 'original' : 'none'}`,
+          ...headwear,
+          path:
+            dye && REGIONS[dyedHair]
+              ? dyedHair
+              : `${body}-faces-${assembled.helmet ? 'original' : 'none'}`,
         },
       },
       null

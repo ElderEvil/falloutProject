@@ -14,6 +14,7 @@ const props = defineProps<{
   model?: string | PetLook | RaiderLook
   fighting?: boolean
   happiness?: number
+  portraitUrl?: string | null
   weapon?: StudyWeapon
   clip?: string
   roomBeat?: PlaybackState['beat']
@@ -52,8 +53,9 @@ watch(
     () => modelKey(props.model),
     () => reducedMotion.value === 'reduce',
     enabled,
+    () => props.portraitUrl,
   ],
-  async ([target, shown, weapon, key, reduced, active], previous, cleanup) => {
+  async ([target, shown, weapon, key, reduced, active, portraitUrl], previous, cleanup) => {
     const model = props.model
     if (!target || !shown || !model || reduced || !active) {
       ready.value = false
@@ -120,11 +122,17 @@ watch(
             }
           : playback
       travelRenderers.set(target, (copy, options) =>
-        animateVaultActor(copy, model, () =>
-          withExpression({
-            clip: props.clip ?? (pet ? 'Walk' : creature ? 'run' : 'walk'),
-            speed: (props.speed ?? pace()) * (options?.stride ?? 1),
-          })
+        animateVaultActor(
+          copy,
+          model,
+          () =>
+            withExpression({
+              clip: props.clip ?? (pet ? 'Walk' : creature ? 'run' : 'walk'),
+              speed: (props.speed ?? pace()) * (options?.stride ?? 1),
+            }),
+          undefined,
+          undefined,
+          portraitUrl
         )
       )
       stop = animateVaultActor(
@@ -134,7 +142,8 @@ watch(
         (value) => {
           if (!cancelled) ready.value = value
         },
-        weapon
+        weapon,
+        portraitUrl
       )
       if (!stop) ready.value = false
     } catch (error) {

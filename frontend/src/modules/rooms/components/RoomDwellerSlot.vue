@@ -90,7 +90,14 @@ const activate = () => {
             ['adult', 'elder'].includes(dweller.age_group)
           "
         >
-          <VaultActor :model="name" clip="idle" facing="right" :label="name" variant="fill">
+          <VaultActor
+            :model="name"
+            :portrait-url="dweller.thumbnail_url"
+            clip="idle"
+            facing="right"
+            :label="name"
+            variant="fill"
+          >
             <DwellerPortrait
               :thumbnail-url="dweller.thumbnail_url"
               :alt="name"

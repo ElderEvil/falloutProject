@@ -1,0 +1,78 @@
+{
+  "FOS_Dw_Amata": {
+    "key": "amata",
+    "rect": [0, 0, 136, 128]
+  },
+  "FOS_Dw_Betty": {
+    "key": "betty",
+    "rect": [144, 0, 136, 128]
+  },
+  "FOS_Dw_Bittercup": {
+    "key": "bittercup",
+    "rect": [288, 0, 136, 128]
+  },
+  "FOS_Dw_Butch": {
+    "key": "butch-modular",
+    "rect": [432, 0, 115, 111]
+  },
+  "FOS_Dw_Chet": {
+    "key": "chet",
+    "rect": [576, 0, 115, 111]
+  },
+  "FOS_Dw_Cooper_Howard": {
+    "key": "cooper-howard",
+    "rect": [720, 0, 115, 111]
+  },
+  "FOS_Dw_Desdemona": {
+    "key": "desdemona",
+    "rect": [864, 0, 136, 128]
+  },
+  "FOS_Dw_Hank": {
+    "key": "hank",
+    "rect": [1008, 0, 115, 111]
+  },
+  "FOS_Dw_Harkness": {
+    "key": "harkness",
+    "rect": [0, 136, 115, 111]
+  },
+  "FOS_Dw_James": {
+    "key": "james",
+    "rect": [144, 136, 115, 111]
+  },
+  "FOS_Dw_Lucy_MacLean": {
+    "key": "lucy-maclean",
+    "rect": [288, 136, 136, 128]
+  },
+  "FOS_Dw_Madison_Li": {
+    "key": "madison-li",
+    "rect": [432, 136, 136, 128]
+  },
+  "FOS_Dw_Maximus": {
+    "key": "maximus",
+    "rect": [576, 136, 115, 111]
+  },
+  "FOS_Dw_Moira_Brown": {
+    "key": "moira-brown",
+    "rect": [720, 136, 136, 128]
+  },
+  "FOS_Dw_Moldaver": {
+    "key": "moldaver",
+    "rect": [864, 136, 136, 128]
+  },
+  "FOS_Dw_Norm": {
+    "key": "norm",
+    "rect": [1008, 136, 115, 111]
+  },
+  "FOS_Dw_Paladin": {
+    "key": "paladin",
+    "rect": [0, 272, 115, 111]
+  },
+  "FOS_Dw_Piper": {
+    "key": "piper",
+    "rect": [144, 272, 136, 128]
+  },
+  "FOS_Dw_Scribe_Valdez": {
+    "key": "scribe-valdez",
+    "rect": [288, 272, 136, 128]
+  }
+}

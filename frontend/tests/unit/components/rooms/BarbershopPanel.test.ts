@@ -98,7 +98,7 @@ const status = (overrides: Partial<BarbershopStatus> = {}): BarbershopStatus => 
   hair_fee: 150,
   vault_caps: 1000,
   skin_tones: ['Pale', 'Tan', 'Brown', 'Ebony'],
-  hair_colors: ['blonde', 'brunette', 'black', 'brown', 'red', 'gray'],
+  hair_colors: ['blonde', 'brunette', 'black', 'brown', 'red', 'gray', 'violet', 'aurora'],
   ...overrides,
 })
 
@@ -483,6 +483,23 @@ describe('BarbershopPanel', () => {
     expect(applyCaps).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [true, '/static/dweller_thumbnails/base/FOS_Dw_Default_Human_Female.webp', 'HairAurora.webp'],
+    [false, '/static/legendary_dweller_images/FOS_Dw_Piper.png', '/aurora/FOS_Dw_Piper.webp'],
+    [
+      false,
+      '/static/legendary_dweller_images/violet/FOS_Dw_Lucy_MacLean.webp',
+      '/aurora/FOS_Dw_Lucy_MacLean.webp',
+    ],
+  ] as const)('previews both dyes on %s %s', async (standard, url, expected) => {
+    const wrapper = mountPanel([dweller({ is_default_portrait: standard, thumbnail_url: url })])
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nuka Violet')
+    await wrapper.get('[data-value="Aurora"]').trigger('click')
+    expect(feeText(wrapper)).toBe('150 caps')
+    expect(portraitSrc(wrapper)).toContain(expected)
+  })
+
   it('preserves custom art and reports it after a real change', async () => {
     const custom = dweller({
       is_default_portrait: false,
@@ -500,6 +517,7 @@ describe('BarbershopPanel', () => {
     const wrapper = mountPanel([custom])
     await flushPromises()
 
+    expect(wrapper.find('[data-value="Aurora"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Custom portrait preserved when saving.')
 
     await wrapper.get('[data-testid="barbershop-skin-swatch"][data-value="Ebony"]').trigger('click')

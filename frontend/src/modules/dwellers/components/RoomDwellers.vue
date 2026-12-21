@@ -564,6 +564,7 @@ const handleDragEnd = () => {
               >
                 <VaultActor
                   :model="getDwellerDisplayName(dweller).trim().toLowerCase()"
+                  :portrait-url="dweller.thumbnail_url"
                   :happiness="dweller.happiness"
                   :fighting="fighting"
                   v-bind="defenderAction(index)"

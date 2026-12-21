@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from app.utils.dweller_assets import HAIR_DYES
+
 LEGENDARY_DWELLER_IMAGE_FILES = {
     "76 overseer": "FOS_Dw_76_Overseer.png",
     "abraham washington": "FOS_Dw_Abraham_Washington.png",
@@ -68,3 +70,23 @@ def get_legendary_dweller_image_url(name: str | None) -> str | None:
     filename = LEGENDARY_DWELLER_IMAGE_FILES.get(name.strip().casefold()) if name else None
     filename = filename or _FALLBACK_IMAGE_FILE
     return f"/static/legendary_dweller_images/{filename}" if (_IMAGE_DIR / filename).exists() else None
+
+
+def _portrait_sets() -> dict[str, dict[str, str]]:
+    sets = {}
+    for filename in LEGENDARY_DWELLER_IMAGE_FILES.values():
+        variants = {dye: f"{dye}/{Path(filename).stem}.webp" for dye in HAIR_DYES}
+        variants["original"] = filename
+        if all((_IMAGE_DIR / path).is_file() for path in variants.values()):
+            urls = {key: f"/static/legendary_dweller_images/{path}" for key, path in variants.items()}
+            sets.update(dict.fromkeys(urls.values(), urls))
+    return sets
+
+
+_PORTRAIT_SETS = _portrait_sets()
+
+
+def legendary_dye_portrait(url: str | None, color: str) -> str | None:
+    """Only switch between known variants of the same curated portrait."""
+    variants = _PORTRAIT_SETS.get(url or "")
+    return variants.get(color, variants["original"]) if variants else None

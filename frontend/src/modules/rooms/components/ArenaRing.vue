@@ -475,6 +475,7 @@ const actionFor = (fighter: ArenaFighter) => {
                 <VaultActor
                   v-else
                   :model="fighter.name"
+                  :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
                   :weapon="
                     fixedControls && state.fight_started && !state.match_done
                       ? arenaWeapon(fighter)

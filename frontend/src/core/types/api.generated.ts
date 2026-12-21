@@ -14830,6 +14830,11 @@ export interface components {
                 number,
                 number
             ][];
+            /**
+             * Tunnel
+             * @description A straight bore through rock; omitted for open road
+             */
+            tunnel?: boolean | null;
         };
         /**
          * WorldRoadsRead

@@ -243,6 +243,30 @@ describe('AtlasRoads', () => {
     expect(wrapper.findAll('polyline')).toHaveLength(0)
   })
 
+  it('draws a tunnel as a dashed bore between portals, never as open road', () => {
+    const world = snapshot()
+    world.roads!.segments.push({
+      id: 'bore',
+      kind: 'highway',
+      tunnel: true,
+      points: [
+        [40, 40],
+        [50, 40],
+      ],
+    })
+    const wrapper = mount(AtlasRoads, {
+      props: { snapshot: world, explored: new Uint8Array([1, 0, 0, 0]), zoom: 4 },
+    })
+
+    const highway = wrapper.find('[data-layer="highway"]')
+    expect(highway.findAll('[data-role="tunnel"]')).toHaveLength(1)
+    expect(highway.find('[data-role="tunnel-portals"]').attributes('d')).toMatch(/^M.*Q.*M.*Q/)
+    // Open-road passes keep only the open highway.
+    expect(highway.findAll('[data-role="road"]')).toHaveLength(1)
+    expect(highway.findAll('[data-role="casing"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-role="route-shield"]')).toHaveLength(1)
+  })
+
   it('lays a bridge where a road crosses a river, under the fog clip', () => {
     const world = snapshot()
     world.river_courses = [

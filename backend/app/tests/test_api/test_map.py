@@ -110,6 +110,8 @@ async def test_world_roads_api_is_authenticated_and_reads_the_persisted_layer(
     assert data["terrain"] == snapshot.terrain
     assert data["roads"]["base_checksum"] == data["snapshot_checksum"]
     assert set(data["roads"]) == {"version", "base_checksum", "checksum", "segments"}
+    assert data["roads"]["segments"]
+    assert all("tunnel" not in segment for segment in data["roads"]["segments"])
     snapshot.roads = None
     await async_session.commit()
     response = await async_client.get("/map/world", headers=superuser_token_headers)

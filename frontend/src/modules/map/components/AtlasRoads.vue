@@ -92,9 +92,30 @@ interface RoadSegment {
   bridges: RiverCrossing[]
 }
 
+interface RoadTunnel {
+  id: string
+  points: string
+  /** Both portal arches, each bulging into the rock. */
+  portals: string
+}
+
 interface RoadLayer {
   kind: 'railroad' | 'country' | 'highway'
+  /** Open road: every pass, bridge, shield and decay mark. */
   segments: RoadSegment[]
+  /** Straight bores through high ground, drawn as a dashed line between portals. */
+  tunnels: RoadTunnel[]
+}
+
+/** An arch at each end of a tunnel, as wide as the road casing, bulging into the bore. */
+function tunnelPortals(line: [number, number][], width: number): string {
+  const [a, b] = [line[0], line[line.length - 1]]
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+  const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+  const r = width / 2 + 0.15
+  const arch = ([x, y]: [number, number], s: number) =>
+    `M${x - uy * r} ${y + ux * r}Q${x + s * ux * 2 * r} ${y + s * uy * 2 * r} ${x + uy * r} ${y - ux * r}`
+  return arch(a, 1) + arch(b, -1)
 }
 
 /** Deterministic per-segment wear, so the same snapshot always looks the same. */
@@ -118,15 +139,18 @@ const layers = computed<RoadLayer[]>(() => {
   const bridges = riverCrossings(lines, rivers)
   const segments = roads.segments.map((road, index) => ({
     kind: road.kind,
+    tunnel: road.tunnel === true,
     id: road.id,
     condition: conditionFor(road.id),
     // Geometry (including rounding) is backend-owned. No client smoothing.
     points: lines[index].map(([x, y]) => `${x},${y}`).join(' '),
-    bridges: bridges[index],
+    bridges: road.tunnel ? [] : bridges[index],
+    portals: road.tunnel ? tunnelPortals(lines[index], PASSES[road.kind].casing.width) : '',
   }))
   return (['railroad', 'country', 'highway'] as const).map((kind) => ({
     kind,
-    segments: segments.filter((road) => road.kind === kind),
+    segments: segments.filter((road) => road.kind === kind && !road.tunnel),
+    tunnels: segments.filter((road) => road.kind === kind && road.tunnel),
   }))
 })
 
@@ -426,6 +450,29 @@ const exploredClip = computed(() => {
                 stroke-dasharray="0.7 0.9"
                 class="stroke-terrain-road-paint"
                 v-bind="{ 'data-role': 'highway-dashes' }"
+              />
+            </template>
+          </g>
+          <g
+            v-if="layer.tunnels.length"
+            :clip-path="fogClip"
+            stroke-linecap="butt"
+            v-bind="{ 'data-role': 'tunnels' }"
+          >
+            <template v-for="road in layer.tunnels" :key="road.id">
+              <polyline
+                :points="road.points"
+                :stroke-width="PASSES[layer.kind].core.width"
+                stroke-dasharray="0.6 0.45"
+                :opacity="0.8"
+                class="stroke-terrain-ink"
+                v-bind="{ 'data-role': 'tunnel' }"
+              />
+              <path
+                :d="road.portals"
+                stroke-width="0.22"
+                class="stroke-terrain-road-paint"
+                v-bind="{ 'data-role': 'tunnel-portals' }"
               />
             </template>
           </g>

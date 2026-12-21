@@ -39,6 +39,11 @@ export function isElevator(room: Room | null): boolean {
   return room?.name.toLowerCase() === 'elevator'
 }
 
+/** A corridor reserves a slot for a later room; it holds nobody and rounds no queue. */
+export function isCorridor(room: Room | null): boolean {
+  return room?.name.toLowerCase() === 'corridor'
+}
+
 /** The Barbershop is matched by exact name, mirroring the backend predicate (not its `misc.` category). */
 export function isBarbershop(room: Room | null): boolean {
   return room?.name.toLowerCase() === 'barbershop'
@@ -117,6 +122,9 @@ export function getRoomDetailParts(
   // The arena detail renders its own preview + fight state instead of the
   // generic sections, and always wins: an incident never overrides it.
   if (room.category.toLowerCase() === 'arena') return ['arena']
+
+  // A corridor has no crew or upgrades — only the convert action.
+  if (isCorridor(room)) return ['preview', 'info', 'actions']
 
   // A live incident is room *state*, not room type: it replaces every generic
   // section with the combat overlay (scene + log + responder action).

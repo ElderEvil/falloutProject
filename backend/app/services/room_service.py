@@ -411,6 +411,8 @@ class RoomService:
                 capacity = crud.room.evaluate_capacity_formula(
                     room_template.capacity_formula, room_template.tier, room_template.size_min
                 )
+            if room_rules.is_corridor(room_template.name):
+                capacity = 0
             room_data = RoomCreate(
                 vault_id=room_request.vault_id,
                 name=room_template.name,
@@ -735,6 +737,170 @@ class RoomService:
                 id=room.id,
                 obj_in=RoomUpdate(room_style=style, image_url=image_url),
             )
+
+    async def convert_room(self, db_session: AsyncSession, room_id: UUID, target_name: str) -> Room:
+        """Turn a corridor into the room it reserved the slot for, in place."""
+        try:
+            room = await crud.room.get(db_session, room_id)
+            async with vault_placement_guard(
+                db_session,
+                room.vault_id,
+                conflict_detail=f"Vault {room.vault_id} is already being built in — try again",
+            ):
+                await db_session.refresh(room)
+                return await self._convert_locked_transaction(db_session, room, target_name)
+        except ValueError as e:
+            raise VaultOperationException(detail=str(e)) from e
+
+    async def _convert_locked_transaction(self, db_session: AsyncSession, room: Room, target_name: str) -> Room:
+        """Validate the target at the corridor's anchor, charge the difference and merge like a build."""
+        if not room_rules.is_corridor(room.name):
+            raise VaultOperationException(detail="Only a corridor can be converted.")
+
+        template = game_data_store.get_room(target_name)
+        if template is None or template.name.lower() in {"vault door", "corridor"}:
+            raise VaultOperationException(detail=f"Room cannot be built: {target_name}")
+        if room.coordinate_x is None or room.coordinate_y is None:
+            raise VaultOperationException(detail="This corridor has no grid position.")
+        coordinate_x, coordinate_y = room.coordinate_x, room.coordinate_y
+
+        vault = await crud.vault.get(db_session, id=room.vault_id)
+        target_size = template.size_min
+        capacity = template.capacity
+        if template.capacity_formula:
+            capacity = crud.room.evaluate_capacity_formula(template.capacity_formula, template.tier, target_size)
+        output = template.output
+        if template.output_formula:
+            output = crud.room.evaluate_output_formula(template.output_formula, template.tier, target_size)
+        target = RoomCreate(
+            vault_id=vault.id,
+            name=template.name,
+            category=template.category,
+            ability=template.ability,
+            population_required=template.population_required,
+            base_cost=template.base_cost,
+            incremental_cost=template.incremental_cost,
+            t2_upgrade_cost=template.t2_upgrade_cost,
+            t3_upgrade_cost=template.t3_upgrade_cost,
+            capacity=capacity,
+            output=output,
+            size_min=template.size_min,
+            size_max=template.size_max,
+            size=target_size,
+            tier=template.tier,
+            coordinate_x=coordinate_x,
+            coordinate_y=coordinate_y,
+            image_url=get_room_image_url(template.name, tier=template.tier, size=target_size),
+            capacity_formula=template.capacity_formula,
+            output_formula=template.output_formula,
+        )
+
+        if target.category == RoomTypeEnum.PRODUCTION and crud.room.requires_recalculation(target):
+            production_capacity_fields(target.ability)
+        if not await vault_service.is_enough_dwellers(
+            db_session=db_session, vault_id=vault.id, population_required=target.population_required
+        ):
+            raise InsufficientResourcesException(resource_name="dwellers", resource_amount=target.population_required)
+
+        await room_rules.validate_build_placement(
+            db_session,
+            vault.id,
+            target.name,
+            target.coordinate_x,
+            target.coordinate_y,
+            target_size,
+            tier=target.tier,
+            exclude_room_id=room.id,
+            require_adjacency=False,
+        )
+
+        merge_preview = await self.merge_adjacent_rooms(db_session=db_session, candidate=target, dry_run=True)
+        if not merge_preview.merged:
+            await crud.room.check_is_unique_room(db_session=db_session, obj_in=target)
+
+        price = await crud.room.get_room_build_price(db_session=db_session, room_in=target)
+        refund = room_rules.room_refund(room)
+        credited = 0
+        if price >= refund:
+            await vault_service.withdraw_caps(
+                db_session=db_session, vault_obj=vault, amount=price - refund, commit=False
+            )
+        else:
+            credited = await vault_service.deposit_caps(
+                db_session=db_session,
+                vault_obj=vault,
+                amount=refund - price,
+                track_earnings=False,
+                commit=False,
+                emit_event=False,
+            )
+
+        converted = await crud.room.update(
+            db_session,
+            id=room.id,
+            obj_in=RoomUpdate(
+                name=target.name,
+                category=target.category,
+                ability=target.ability,
+                population_required=target.population_required,
+                base_cost=target.base_cost,
+                incremental_cost=target.incremental_cost,
+                t2_upgrade_cost=target.t2_upgrade_cost,
+                t3_upgrade_cost=target.t3_upgrade_cost,
+                capacity=capacity,
+                output=output,
+                size_min=target.size_min,
+                size_max=target.size_max,
+                size=target_size,
+                tier=target.tier,
+                image_url=target.image_url,
+                room_style="default",
+            ),
+            commit=False,
+        )
+        converted.refund_caps = None
+        converted.rush_stacks = 0
+        converted.last_rush_at = None
+        db_session.add(converted)
+
+        if crud.room.requires_recalculation(converted):
+            await vault_service.recalculate_vault_attributes(
+                db_session=db_session,
+                vault_obj=vault,
+                room_obj=converted,
+                action=RoomActionEnum.BUILD,
+                previous_capacity=0,
+                commit=False,
+            )
+
+        await db_session.commit()
+        await db_session.refresh(converted)
+        if credited > 0:
+            await event_bus.emit(
+                GameEvent.RESOURCE_COLLECTED,
+                vault.id,
+                {"resource_type": "caps", "amount": credited},
+            )
+
+        result = converted
+        merge_result = await self.merge_adjacent_rooms(db_session, candidate=converted)
+        if merge_result.merged and merge_result.room is not None:
+            if crud.room.requires_recalculation(merge_result.room):
+                await vault_service.recalculate_vault_attributes(
+                    db_session=db_session,
+                    vault_obj=vault,
+                    room_obj=merge_result.room,
+                    action=RoomActionEnum.BUILD,
+                    previous_capacity=merge_result.previous_capacity,
+                )
+            result = merge_result.room
+
+        await event_bus.emit(
+            GameEvent.ROOM_BUILT,
+            vault.id,
+            {"room_type": result.name, "tier": result.tier, "room_id": str(result.id)},
+        )
+        return result
 
     async def _upgrade_locked_transaction(self, db_session: AsyncSession, room: Room) -> Room:
         """Apply the tier change and fuse any adjacent identical room while the lock is held."""

@@ -5,6 +5,9 @@ need an elevator on their level. D0: only outermost non-elevator rooms on a leve
 destroyed. D1: an elevator that is the only access to its level cannot be destroyed.
 D2: an elevator with another directly below cannot be destroyed.
 
+A corridor reserves its whole 3-unit build slot for collision and adjacency while its
+footprint stays 1 unit, so the row stays buildable past it.
+
 Build violations raise VaultOperationException (API → 400); destroy violations raise
 ValueError (room_service.destroy_room → 400).
 """
@@ -16,16 +19,23 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.game_config import game_config
+from app.core.grid_config import UNITS_PER_ROOM
 from app.models.room import Room, RoomBase
 from app.utils.exceptions import VaultOperationException
 
 ELEVATOR = "elevator"
+CORRIDOR = "corridor"
 RADIO_STUDIO = "Radio studio"
 
 
 def is_elevator(room_name: str | None) -> bool:
     """Case-insensitive elevator name check."""
     return room_name is not None and room_name.strip().lower() == ELEVATOR
+
+
+def is_corridor(room_name: str | None) -> bool:
+    """Case-insensitive corridor name check."""
+    return room_name is not None and room_name.strip().lower() == CORRIDOR
 
 
 async def validate_build_placement(
@@ -36,6 +46,9 @@ async def validate_build_placement(
     coordinate_y: int,
     size: int,
     tier: int | None = None,
+    *,
+    exclude_room_id: UUID | None = None,
+    require_adjacency: bool = True,
 ) -> None:
     """Enforce R1 (elevator stacking), R2 (level access), and footprint rules."""
     if is_elevator(room_name):
@@ -57,7 +70,15 @@ async def validate_build_placement(
                 )
             )
         await _validate_footprint(
-            db_session, vault_id, room_name, coordinate_x, coordinate_y, size, tier=tier, require_adjacency=False
+            db_session,
+            vault_id,
+            room_name,
+            coordinate_x,
+            coordinate_y,
+            size,
+            tier=tier,
+            require_adjacency=False,
+            exclude_room_id=exclude_room_id,
         )
         return
 
@@ -79,7 +100,17 @@ async def validate_build_placement(
                 )
             )
 
-    await _validate_footprint(db_session, vault_id, room_name, coordinate_x, coordinate_y, size, tier=tier)
+    await _validate_footprint(
+        db_session,
+        vault_id,
+        room_name,
+        coordinate_x,
+        coordinate_y,
+        size,
+        tier=tier,
+        require_adjacency=require_adjacency,
+        exclude_room_id=exclude_room_id,
+    )
 
 
 def _room_span(room: Room) -> tuple[int, int]:
@@ -88,6 +119,14 @@ def _room_span(room: Room) -> tuple[int, int]:
         raise VaultOperationException(detail=f"Room {room.name} has no grid position.")
     size = room.size if room.size is not None else room.size_min
     return start, start + size - 1
+
+
+def _occupancy_span(room: Room) -> tuple[int, int]:
+    """Span the room reserves on its row: a corridor holds its whole build slot."""
+    start, end = _room_span(room)
+    if is_corridor(room.name):
+        return start, start + UNITS_PER_ROOM - 1
+    return start, end
 
 
 async def _validate_footprint(
@@ -99,22 +138,27 @@ async def _validate_footprint(
     size: int,
     tier: int | None = None,
     require_adjacency: bool = True,
+    exclude_room_id: UUID | None = None,
 ) -> None:
     """Reject overlapping footprints and rooms that touch nothing on their level."""
-    rooms_on_level = list(
-        (
-            await db_session.exec(
-                select(Room).where(
-                    and_(
-                        col(Room.vault_id) == vault_id,
-                        col(Room.coordinate_y) == coordinate_y,
-                        col(Room.coordinate_x).is_not(None),
+    rooms_on_level = [
+        room
+        for room in (
+            (
+                await db_session.exec(
+                    select(Room).where(
+                        and_(
+                            col(Room.vault_id) == vault_id,
+                            col(Room.coordinate_y) == coordinate_y,
+                            col(Room.coordinate_x).is_not(None),
+                        )
                     )
                 )
-            )
-        ).all()
-        or []
-    )
+            ).all()
+            or []
+        )
+        if room.id != exclude_room_id
+    ]
 
     expansion = next(
         (
@@ -125,14 +169,14 @@ async def _validate_footprint(
         None,
     )
     start = coordinate_x
-    end = coordinate_x + size - 1
+    end = coordinate_x + (UNITS_PER_ROOM if is_corridor(room_name) else size) - 1
     if expansion is not None:
         end = _room_span(expansion)[1] + size
 
     for room in rooms_on_level:
         if room is expansion:
             continue
-        room_start, room_end = _room_span(room)
+        room_start, room_end = _occupancy_span(room)
         if start <= room_end and room_start <= end:
             raise VaultOperationException(
                 detail=(f"Cannot build {room_name} at ({coordinate_x}, {coordinate_y}): overlaps {room.name}.")
@@ -142,7 +186,7 @@ async def _validate_footprint(
         return
 
     touches_existing = any(
-        _room_span(room)[1] + 1 == start or end + 1 == _room_span(room)[0] for room in rooms_on_level
+        _occupancy_span(room)[1] + 1 == start or end + 1 == _occupancy_span(room)[0] for room in rooms_on_level
     )
     if not touches_existing:
         raise VaultOperationException(
@@ -155,7 +199,7 @@ async def _validate_footprint(
 
 def validate_row_end_destroy(room: Room, rooms: list[Room]) -> None:
     """Only the outermost room on either side of a floor may be demolished."""
-    if is_elevator(room.name) or room.coordinate_x is None:
+    if is_elevator(room.name) or is_corridor(room.name) or room.coordinate_x is None:
         return
     start, end = _room_span(room)
     spans = [

@@ -31,6 +31,13 @@ return postings, and historical incident references follow the resulting rooms.
 Splitting does not immediately invoke automatic merging; subsequent construction
 or upgrades retain their existing automatic merge behavior.
 
+A corridor is a 1-unit reservation built at a room-slot anchor for 100 caps (plus 25 per existing
+segment) that holds the whole 3-unit slot for placement: rooms may be built past it, but it cannot
+merge, house dwellers, rush or host an incident, and it may be demolished from anywhere in its row.
+Converting it in place with `POST /rooms/{id}/convert` charges the target room's build price less the
+corridor's 50% refund, expands the same row to the target's `size_min`, re-evaluates the target's
+capacity/output formula and runs the usual merge and vault-attribute recalculation passes.
+
 ## Tick cadence by owner activity
 
 A vault ticks every round (`tick_interval`, 60 s) while its owner was seen in the last `idle_after_hours` (24 h),

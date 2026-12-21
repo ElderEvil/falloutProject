@@ -26,6 +26,19 @@
     "size_max": 1
   },
   {
+    "name": "Corridor",
+    "category": "Misc.",
+    "ability": null,
+    "population_required": null,
+    "base_cost": 100,
+    "incremental_cost": 25,
+    "t2_upgrade_cost": null,
+    "t3_upgrade_cost": null,
+    "capacity_formula": null,
+    "size_min": 1,
+    "size_max": 1
+  },
+  {
     "name": "Living room",
     "category": "Capacity",
     "ability": "Charisma",

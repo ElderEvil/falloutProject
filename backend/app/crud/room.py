@@ -265,6 +265,7 @@ class CRUDRoom(CRUDBase[Room, RoomCreate, RoomUpdate]):
                 (Room.vault_id == vault_id)
                 & (Dweller.room_id.is_not(None))
                 & (Room.name != "Elevator")
+                & (Room.name != "Corridor")
                 & (Room.category != RoomTypeEnum.ARENA)  # An arena hosts matches, not incidents
                 & (Room.category != RoomTypeEnum.RESPONSE)  # A management surface, not a combat destination
             )
@@ -283,6 +284,7 @@ class CRUDRoom(CRUDBase[Room, RoomCreate, RoomUpdate]):
             & (Room.coordinate_x.is_not(None))
             & (Room.coordinate_y.is_not(None))
             & (Room.name != "Elevator")
+            & (Room.name != "Corridor")
             & (Room.category != RoomTypeEnum.ARENA)  # An arena hosts matches, not incidents
             & (Room.category != RoomTypeEnum.RESPONSE)  # A management surface, not a combat destination
             & (

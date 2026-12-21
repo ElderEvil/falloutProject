@@ -62,3 +62,11 @@ class RoomMerge(SQLModel):
     model_config = SQLModelConfig(extra="forbid")
 
     other_room_id: UUID
+
+
+class RoomConvert(SQLModel):
+    """The room a corridor should become."""
+
+    model_config = SQLModelConfig(extra="forbid")
+
+    name: str = Field(min_length=3, max_length=32)

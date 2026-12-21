@@ -154,9 +154,12 @@ function handleDragLeave(event: DragEvent): void {
         decoding="async"
         @error="imageFailed"
       />
-      <!-- 1-unit cells (elevator etc.): icon only, no text -->
+      <!-- 1-unit cells (elevator, corridor): icon only, no text -->
       <div v-if="isSmallCell" class="small-cell-icon">
-        <Icon icon="mdi:elevator" class="small-cell-icon-svg" />
+        <Icon
+          :icon="room.name.toLowerCase() === 'corridor' ? 'mdi:door-open' : 'mdi:elevator'"
+          class="small-cell-icon-svg"
+        />
       </div>
       <!-- Regular rooms: compact single-line overlay -->
       <TooltipLabel v-else :label="cellTitle">

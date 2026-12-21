@@ -260,21 +260,22 @@ Files:
   local close-ups.
 - M9b post-war settlement life pass: expanded coverage pass guarantees per-role kit minimums
   (major towns >=4 houses, >=2 shacks, 1 water tower; minor settlements >=3 shacks, house,
-  water tower, tank; industry >=2 warehouses, 2 chimneys, 2 tanks, 1 tower; signals mast+house;
-  ruins 2 ruins+wreck; cache stash) over a 1-5.2 unit search radius. Reference seed now carries
-  25 houses, 34 shacks, 12 water towers, 10 warehouses, 10 chimneys, 19 tanks, 5 industrial
-  towers, 36 ruins, 34 wrecks, 18 fence pieces and 4 signal masts. Distinct seeded surroundings:
-  36 corrugated scrap-wall segments form broken fortified rings around major towns and minor
-  settlements (respecting road gates and sightlines); 7 brahmin pens sit around rural Divide /
-  Juniper / Saltmarsh / Ashen settlements; 4 irrigated crop plots with scarecrow rise in the
-  Divide; 6 salvage yards and 3 container/gantry freight depots occupy Stackyards and Rust
-  Valley industrial/settlement edges. All use instanced detail meshes under the Details/fog
-  masks, add no interactive pins, validate rotated/scaled footprints against corridor + portal
-  zones, and a global exact rotated-footprint pass clears trees/bushes/rocks/dead trees inside
-  every placed structure/story footprint (including suburban corners). Deterministic scatter
-  tests assert minimum coverage, real bridge/portal-zone clearance, zero vegetation inside
-  footprints, and seeded placement counts; visual acceptance rechecked clean vs overlays at
-  overview and local close-ups.
+  water tower, tank; industry >=2 warehouses, 2 chimneys, 2 tanks; signals mast+house; ruins 2
+  ruins+wreck; cache stash) over a 1-5.2 unit search radius. Reference seed now carries 25
+  houses, 34 shacks, 12 water towers, 10 warehouses, 10 chimneys, 18 tanks, 35 ruins, 30 wrecks,
+  14 fence pieces and 4 signal masts. Distinct seeded surroundings: 36 corrugated scrap-wall
+  segments form broken fortified rings around major towns and minor settlements (respecting road
+  gates and sightlines); 6 brahmin pens sit around rural Divide / Juniper / Saltmarsh / Ashen
+  settlements; 3 irrigated crop plots with scarecrow hug Divide riverbanks just outside the
+  river-bank clearance; 5 salvage yards and 4 container/gantry freight depots occupy Stackyards
+  and Rust Valley industrial/settlement edges. All use instanced detail meshes under the
+  Details/fog masks, add no interactive pins, validate rotated/scaled footprints against road,
+  rail, bridge/tunnel-portal and river corridors (river ribbon half-width + 0.18 bank margin),
+  and a global exact rotated-footprint pass clears trees/bushes/rocks/dead trees inside every
+  placed structure/story footprint (including suburban corners). Deterministic scatter tests
+  assert minimum coverage, actual bridge/portal-zone clearance, dry-land river clearance,
+  riverbank farm placement, zero vegetation inside footprints, and seeded placement counts;
+  visual acceptance rechecked clean vs overlays at overview and local close-ups.
 
 ### Prototype controls shown
 

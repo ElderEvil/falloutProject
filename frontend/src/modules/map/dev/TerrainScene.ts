@@ -560,10 +560,10 @@ export const DETAIL_FOOTPRINTS: Partial<Record<DetailKind, DetailFootprint>> = {
   suburbBlock: { halfWidth: 1.56, halfDepth: 1.15 },
   serviceStation: { halfWidth: 0.62, halfDepth: 0.42 },
   pylon: { halfWidth: 0.42, halfDepth: 0.22 },
-  scrapWall: { halfWidth: 0.52, halfDepth: 0.16 },
+  scrapWall: { halfWidth: 0.52, halfDepth: 0.2 },
   brahminPen: { halfWidth: 0.58, halfDepth: 0.42 },
   farmPlot: { halfWidth: 0.72, halfDepth: 0.55 },
-  salvageYard: { halfWidth: 0.84, halfDepth: 0.64 },
+  salvageYard: { halfWidth: 0.84, halfDepth: 0.67 },
   freightDepot: { halfWidth: 1.0, halfDepth: 0.62 },
 }
 
@@ -579,6 +579,19 @@ export interface RouteFootprintZone {
   x: number
   y: number
   radius: number
+}
+
+export const RIVER_BANK_MARGIN = 0.18
+
+/** Dry-land footprints also avoid river ribbon centerlines plus their half-width and bank margin. */
+export function buildRiverFootprintCorridors(): RouteFootprintCorridor[] {
+  return buildRiverSegments().map((segment) => ({
+    ax: segment.ax,
+    ay: segment.ay,
+    bx: segment.bx,
+    by: segment.by,
+    clearance: segment.half + RIVER_BANK_MARGIN,
+  }))
 }
 
 function roadFootprintClearance(route: TerrainRoute): number {
@@ -2463,11 +2476,13 @@ float terrainFbm(vec2 p) {
 
     // Structures and story assets validate rotated, scaled footprints against
     // densified road/rail corridors plus bridge/portal clearance zones.
-    const { corridors: routeSegments, zones: clearanceZones } = buildRouteFootprintCorridors(
+    const { corridors: transportCorridors, zones: clearanceZones } = buildRouteFootprintCorridors(
       terrainAtlas.roads,
       terrainAtlas.rails,
       (dense, route) => this.routePieces(dense, route)
     )
+    const riverCorridors = buildRiverFootprintCorridors()
+    const routeSegments = [...transportCorridors, ...riverCorridors]
     const footprintTerrainValid = (
       x: number,
       y: number,
@@ -3205,7 +3220,6 @@ float terrainFbm(vec2 p) {
         { kind: 'warehouse', want: 2 },
         { kind: 'chimney', want: 2 },
         { kind: 'tank', want: 2 },
-        { kind: 'tower', want: 1 },
       ],
       signal: [
         { kind: 'mast', want: 1 },
@@ -3270,14 +3284,45 @@ float terrainFbm(vec2 p) {
       }
     }
 
-    // Divide farm plots and rural brahmin pens.
+    // Divide farm plots hug riverbanks just outside the river-bank clearance so
+    // they stay close to irrigation water without overlapping the channel.
+    const placeFarmNearWater = (place: TerrainPlace, wanted: number) => {
+      let farmCount = 0
+      for (const river of riverCorridors) {
+        if (farmCount >= wanted) break
+        const dx = river.bx - river.ax
+        const dy = river.by - river.ay
+        const length = Math.hypot(dx, dy)
+        if (length <= 0) continue
+        const midX = (river.ax + river.bx) / 2
+        const midY = (river.ay + river.by) / 2
+        if (Math.hypot(midX - place.x, midY - place.y) > 28) continue
+        for (let attempt = 0; attempt < 3 && farmCount < wanted; attempt++) {
+          const scale = 0.96 + rng() * 0.16
+          const rotation = -Math.atan2(dy, dx) + (rng() - 0.5) * 0.25
+          const offset = river.clearance + 0.55 * scale + 0.06 + rng() * 0.45
+          const riverSide = rng() < 0.5 ? 1 : -1
+          const t = 0.15 + rng() * 0.7
+          const px = river.ax + dx * t
+          const py = river.ay + dy * t
+          const x = px + (-dy / length) * offset * riverSide
+          const y = py + (dx / length) * offset * riverSide
+          const placeDistance = Math.hypot(x - place.x, y - place.y)
+          if (placeDistance < 2.2 || placeDistance > 11.5) continue
+          if (this.regionAtMap(x, y) !== 'divide') continue
+          const shade = rng()
+          if (!settlementSpotFree(x, y, rotation, 'farmPlot', scale, 0.2, 2.1)) continue
+          registerSettlementItem('farmPlot', x, y, rotation, scale, shade)
+          farmCount += 1
+        }
+      }
+      return farmCount
+    }
     const ruralRegions = new Set(['divide', 'juniper', 'saltmarsh', 'ashen'])
     for (const place of terrainAtlas.places) {
       if (place.regionId !== 'divide') continue
       if (place.role !== 'major-town' && place.role !== 'minor-settlement') continue
-      for (let index = 0; index < 2; index++) {
-        placeNearPlace(place, 'farmPlot', 0.95, 1.12, 2.4, 4.2, 0.2, 2.1, 55)
-      }
+      placeFarmNearWater(place, 2)
     }
     for (const place of terrainAtlas.places) {
       if (!ruralRegions.has(place.regionId)) continue
@@ -3319,13 +3364,13 @@ float terrainFbm(vec2 p) {
     // and existing structures with seeded breaks for gates and sightlines.
     for (const place of terrainAtlas.places) {
       if (place.role !== 'major-town' && place.role !== 'minor-settlement') continue
-      const target = place.role === 'major-town' ? 7 : 4
+      const target = place.role === 'major-town' ? 8 : 4
       const angleOffset = rng() * tau
       let wallCount = 0
-      for (let step = 0; step < target * 8 && wallCount < target; step++) {
+      for (let step = 0; step < target * 12 && wallCount < target; step++) {
         const angle =
-          angleOffset + ((step % (target * 2)) / (target * 2)) * tau + (rng() - 0.5) * 0.18
-        const radii = [2.35, 2.75, 3.15, 3.55, 3.95]
+          angleOffset + ((step % (target * 2)) / (target * 2)) * tau + (rng() - 0.5) * 0.2
+        const radii = [2.35, 2.75, 3.15, 3.55, 3.95, 4.35, 4.75]
         for (const radius of radii) {
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
@@ -3990,6 +4035,7 @@ interface DetailScatterHost {
   detailGroup: THREE.Group
   detailSpecs: DetailSpec[]
   riverSegments: RiverSegment[]
+  regionPolygons: TerrainAtlasRegionPolygon[]
   buildDetailScatter: () => void
   routePieces(dense: [number, number][], route: TerrainRoute): RoutePiece[]
 }
@@ -3999,6 +4045,10 @@ function createDetailScatterHost(): DetailScatterHost {
   host.detailGroup = new THREE.Group()
   host.detailSpecs = []
   host.riverSegments = buildRiverSegments()
+  host.regionPolygons = terrainAtlas.regions.map((region) => ({
+    id: region.id,
+    polygon: region.polygon,
+  }))
   return host
 }
 
@@ -4015,7 +4065,13 @@ export function buildDetailRouteFootprintData(): {
   zones: RouteFootprintZone[]
 } {
   const host = createDetailScatterHost()
-  return buildRouteFootprintCorridors(terrainAtlas.roads, terrainAtlas.rails, (dense, route) =>
-    host.routePieces(dense, route)
+  const transport = buildRouteFootprintCorridors(
+    terrainAtlas.roads,
+    terrainAtlas.rails,
+    (dense, route) => host.routePieces(dense, route)
   )
+  return {
+    corridors: [...transport.corridors, ...buildRiverFootprintCorridors()],
+    zones: transport.zones,
+  }
 }

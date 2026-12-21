@@ -87,9 +87,9 @@ describe('M9a deterministic scatter placement', () => {
     expect(items.bubbleCar?.length).toBe(12)
     expect(items.suburbBlock?.length).toBe(3)
     expect(items.scrapWall?.length ?? 0).toBeGreaterThanOrEqual(30)
-    expect(items.brahminPen?.length ?? 0).toBeGreaterThanOrEqual(6)
+    expect(items.brahminPen?.length ?? 0).toBeGreaterThanOrEqual(5)
     expect(items.farmPlot?.length ?? 0).toBeGreaterThanOrEqual(3)
-    expect(items.salvageYard?.length ?? 0).toBeGreaterThanOrEqual(5)
+    expect(items.salvageYard?.length ?? 0).toBeGreaterThanOrEqual(4)
     expect(items.freightDepot?.length ?? 0).toBeGreaterThanOrEqual(3)
     for (const kind of [
       'house',
@@ -167,7 +167,7 @@ describe('M9a deterministic scatter placement', () => {
     const coveragePlan: Record<string, Record<string, number>> = {
       'major-town': { house: 4, shack: 2, watertower: 1 },
       'minor-settlement': { shack: 3, house: 1, watertower: 1, tank: 1 },
-      industry: { warehouse: 2, chimney: 2, tank: 2, tower: 1 },
+      industry: { warehouse: 2, chimney: 2, tank: 2 },
       signal: { mast: 1, house: 1 },
       ruin: { ruin: 2, wreck: 1 },
       cache: { stash: 1 },

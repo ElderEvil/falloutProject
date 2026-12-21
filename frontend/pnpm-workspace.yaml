@@ -66,7 +66,7 @@ dedupePeerDependents: true
 shamefullyHoist: false
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0
-  vite-plus: 1.9.0
+  vite-plus: 1.10.0
   # vitest itself is NOT a direct dep: it comes bundled with vite-plus
   # (vite-plus pins it exactly). These two release in lockstep with vitest
   # and must be bumped to match whenever vite-plus bumps its bundled vitest.

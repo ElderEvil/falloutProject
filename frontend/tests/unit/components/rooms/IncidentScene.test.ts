@@ -423,3 +423,12 @@ it('animates the raider threat with a raider rig while keeping fallback artwork'
   expect(wrapper.find('canvas[data-raider]').exists()).toBe(true)
   expect(wrapper.get('img[alt="Raider"]').attributes('src')).toContain('/raider_images/variants/')
 })
+
+it('drives creature threats with their extracted rig and keeps the static image fallback', () => {
+  const wrapper = mountScene({ incident: incident({ type: 'deathclaw_attack' }) })
+
+  expect(wrapper.find('canvas[data-creature="deathclaw"]').exists()).toBe(true)
+  expect(wrapper.get('img[alt="Deathclaw"]').attributes('src')).toContain(
+    '/assembled/deathclaw.webp'
+  )
+})

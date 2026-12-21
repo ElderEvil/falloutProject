@@ -4,8 +4,10 @@ import {
   RAIDER_WEAPONS,
   raiderWeaponKind,
   creatureSeed,
+  getCreatureAspect,
   getCreatureImagePath,
   getCreatureModelSizeClass,
+  getCreatureRigKey,
   raiderLookFor,
   type RaiderLook,
 } from '@/core/utils/creatureAssets'
@@ -36,9 +38,12 @@ const invaders = computed(() => {
   const key = creature.value
   if (!key) return []
   const seed = creatureSeed(props.incident.id)
+  const rig = getCreatureRigKey(key)
   const pack = Array.from({ length: invaderCount(props.incident.difficulty) }, (_, i) => ({
     url: getStaticImageUrl(getCreatureImagePath(key, seed + i)),
     raider: (key === 'raider' ? raiderLookFor(seed + i) : undefined) as RaiderLook | undefined,
+    creature: rig,
+    aspect: rig ? getCreatureAspect(rig) : undefined,
   }))
   // The first slot faces the defenders. Keep ranged attackers behind it.
   const ranged = (member: (typeof pack)[number]) =>
@@ -92,6 +97,20 @@ function action(i: number) {
           :biting="action(i).clip === 'attack'"
           :alternate="i % 2 === 1"
         />
+        <div
+          v-else-if="invader.creature"
+          class="invader-art invader-art--creature"
+          :style="{ aspectRatio: invader.aspect }"
+        >
+          <VaultActor :model="invader.creature" v-bind="action(i)" facing="left" variant="fill">
+            <img
+              :src="invader.url ?? undefined"
+              alt=""
+              draggable="false"
+              class="size-full object-contain object-bottom"
+            />
+          </VaultActor>
+        </div>
         <img
           v-else
           v-bind="{ 'data-creature': creature }"
@@ -219,6 +238,19 @@ svg.invader-art[data-creature] {
 }
 .invader-art :deep(canvas) {
   object-position: center bottom;
+}
+.invader-art--creature {
+  container-type: size;
+}
+.invader-art--creature :deep(canvas) {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: max(100cqw, 100cqh);
+  height: max(100cqw, 100cqh);
+  max-width: none;
+  max-height: none;
+  translate: -50% -50%;
 }
 /* Beaten invaders keel over and fade; the rest fight on. */
 .invader.down .invader-art {

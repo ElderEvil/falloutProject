@@ -1079,8 +1079,9 @@ it.each(['piper', 'jericho'] as const)(
   }
 )
 
-it('round-trips each firearm with its sprite and grip-specific clips', () => {
-  for (const [id, gun] of Object.entries(firearms)) {
+it.each(Object.entries(firearms))(
+  'round-trips %s with its sprite and grip-specific clips',
+  (id, gun) => {
     if (!isStudyWeapon(id)) throw new Error(id)
     const original = createStudySkeleton('piper')
     original.slots.find((s) => s.name === 'weapon')!.attachment = id
@@ -1107,7 +1108,7 @@ it('round-trips each firearm with its sprite and grip-specific clips', () => {
       expect(equipmentClip(clip, id)).toBe(clip + suffix)
     }
   }
-})
+)
 
 it.each(PET_SPECIES)('round-trips every %s coat and source motion', (species) => {
   const sources = new Set<string>()

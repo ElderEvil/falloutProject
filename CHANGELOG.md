@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.153.1 (2026-12-21)
+
+### Bug Fixes
+
+* **items:** reject cross-vault equip and equipped-item sell/scrap ([#2000](https://github.com/ElderEvil/falloutProject/issues/2000)) fa8e9bf, closes #1967 #1968
+
 ## 3.153.0 (2026-12-21)
 
 ### Features

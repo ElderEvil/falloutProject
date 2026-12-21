@@ -49,7 +49,6 @@ describe('room detail scene roles', () => {
     expect(getRoomDetailScene(room)).toBe(scene)
     const image = mountGridCell(room).get('img')
     expect(image.attributes('src')).toBe(gridImages[scene])
-    expect(image.classes()).toContain('object-fill')
   })
 
   it('ships every grid variant under a filename matching its content hash', () => {

@@ -29,6 +29,8 @@ import PageHeader from '@/core/components/common/PageHeader.vue'
 import ComponentLoader from '@/core/components/common/ComponentLoader.vue'
 import { Skeleton } from '@/core/components/ui/skeleton'
 import { Button } from '@/core/components/ui/button'
+import { Input } from '@/core/components/ui/input'
+import { filterDwellersByName } from '../utils/rosterSearch'
 import HappinessDashboard from '@/modules/vault/components/HappinessDashboard.vue'
 import {
   useDwellerStore,
@@ -91,8 +93,12 @@ const livingDwellers = computed(() =>
   dwellerStore.allDwellers.filter((dweller) => dweller.status !== 'dead')
 )
 
+const nameQuery = ref('')
+const displayedDwellers = computed(() =>
+  filterDwellersByName(dwellerStore.dwellers, nameQuery.value)
+)
 const shownCount = computed(() =>
-  isDeadFilter.value ? dwellerDeathStore.deadDwellers.length : dwellerStore.dwellers.length
+  isDeadFilter.value ? dwellerDeathStore.deadDwellers.length : displayedDwellers.value.length
 )
 
 // Applied here rather than on mount so the filter panel can validate a deep-linked race
@@ -696,6 +702,14 @@ const handleViewLowHappiness = () => {
           <div class="list-toolbar">
             <DwellerDisplayControls :show-view="true" />
             <div class="flex items-center gap-3">
+              <Input
+                v-if="!isDeadFilter"
+                v-model="nameQuery"
+                class="w-44"
+                placeholder="Search name..."
+                aria-label="Search dwellers by name"
+                :maxlength="64"
+              />
               <Button
                 v-if="hasDeparted"
                 variant="outline"
@@ -727,7 +741,7 @@ const handleViewLowHappiness = () => {
             />
             <DwellersList
               v-else
-              :dwellers="dwellerStore.dwellers"
+              :dwellers="displayedDwellers"
               :has-active-filters="hasActiveFilters"
               :is-loading="dwellerStore.isLoading"
               :rooms="roomStore.rooms"

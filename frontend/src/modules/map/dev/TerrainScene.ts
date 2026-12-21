@@ -8,6 +8,7 @@ import {
   type TerrainPlace,
   type TerrainRoute,
 } from './terrainFixture'
+import { SETTLEMENT_DETAIL_KINDS, SETTLEMENT_GEOMETRY_BUILDERS } from './terrainSettlement'
 import {
   STORY_DETAIL_KINDS,
   STORY_GEOMETRY_BUILDERS,
@@ -529,6 +530,7 @@ const DETAIL_KINDS = [
   'pylon',
   'checkpoint',
   ...STORY_DETAIL_KINDS,
+  ...SETTLEMENT_DETAIL_KINDS,
 ] as const
 
 type DetailKind = (typeof DETAIL_KINDS)[number]
@@ -558,6 +560,11 @@ export const DETAIL_FOOTPRINTS: Partial<Record<DetailKind, DetailFootprint>> = {
   suburbBlock: { halfWidth: 1.56, halfDepth: 1.15 },
   serviceStation: { halfWidth: 0.62, halfDepth: 0.42 },
   pylon: { halfWidth: 0.42, halfDepth: 0.22 },
+  scrapWall: { halfWidth: 0.52, halfDepth: 0.16 },
+  brahminPen: { halfWidth: 0.58, halfDepth: 0.42 },
+  farmPlot: { halfWidth: 0.72, halfDepth: 0.55 },
+  salvageYard: { halfWidth: 0.84, halfDepth: 0.64 },
+  freightDepot: { halfWidth: 1.0, halfDepth: 0.62 },
 }
 
 export interface RouteFootprintCorridor {
@@ -2342,6 +2349,11 @@ float terrainFbm(vec2 p) {
       billboard: [],
       bubbleCar: [],
       suburbBlock: [],
+      scrapWall: [],
+      brahminPen: [],
+      farmPlot: [],
+      salvageYard: [],
+      freightDepot: [],
     }
     const roadMask = new Uint8Array(count)
     const placeMask = new Uint8Array(count)
@@ -3087,6 +3099,292 @@ float terrainFbm(vec2 p) {
       }
     }
 
+    // M9b post-war settlement life: dense reuse of the existing structure kit
+    // plus scrap walls, brahmin pens, Divide farm plots and Stackyards/Rust
+    // salvage/freight yards. Everything is instanced detail, seeded and clear of
+    // roads, pins, story landmarks and each other.
+    const kindRadius = (kind: DetailKind, scale: number): number => {
+      const footprint = DETAIL_FOOTPRINTS[kind]
+      return footprint ? Math.hypot(footprint.halfWidth, footprint.halfDepth) * scale : 0.35
+    }
+    const occupied: {
+      kind: DetailKind
+      x: number
+      y: number
+      rotation: number
+      scale: number
+      radius: number
+    }[] = []
+    for (const kind of DETAIL_KINDS) {
+      if (!DETAIL_FOOTPRINTS[kind]) continue
+      for (const item of buckets[kind]) {
+        occupied.push({ ...item, kind, radius: kindRadius(kind, item.scale) })
+      }
+    }
+    const settlementSpotFree = (
+      x: number,
+      y: number,
+      rotation: number,
+      kind: DetailKind,
+      scale: number,
+      maxSlope: number,
+      minPlaceDistance: number
+    ): boolean => {
+      if (x < 2 || x > 98 || y < 2 || y > 98) return false
+      if (!footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones)) {
+        return false
+      }
+      if (!footprintTerrainValid(x, y, rotation, kind, scale, maxSlope)) return false
+      const radius = kindRadius(kind, scale)
+      for (const place of terrainAtlas.places) {
+        if (Math.hypot(x - place.x, y - place.y) < minPlaceDistance) return false
+      }
+      for (const spot of storySpots) {
+        if (Math.hypot(x - spot.x, y - spot.y) < radius + spot.radius + 0.12) return false
+      }
+      for (const item of occupied) {
+        if (Math.hypot(x - item.x, y - item.y) < radius + item.radius + 0.1) return false
+      }
+      for (const [ux, uy] of usedRoadside) {
+        if (Math.hypot(x - ux, y - uy) < radius + 0.45) return false
+      }
+      return true
+    }
+    const registerSettlementItem = (
+      kind: DetailKind,
+      x: number,
+      y: number,
+      rotation: number,
+      scale: number,
+      shade: number
+    ) => {
+      buckets[kind].push({ x, y, rotation, scale, shade })
+      occupied.push({ kind, x, y, rotation, scale, radius: kindRadius(kind, scale) })
+    }
+    const placeNearPlace = (
+      place: TerrainPlace,
+      kind: DetailKind,
+      scaleMin: number,
+      scaleMax: number,
+      minRadius: number,
+      maxRadius: number,
+      maxSlope: number,
+      minPlaceDistance: number,
+      attempts: number,
+      tangent = false
+    ): boolean => {
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        const angle = rng() * tau
+        const radius = minRadius + Math.sqrt(rng()) * (maxRadius - minRadius)
+        const x = place.x + Math.cos(angle) * radius
+        const y = place.y + Math.sin(angle) * radius
+        const rotation = tangent ? -angle - Math.PI / 2 : rng() * tau
+        const scale = scaleMin + rng() * (scaleMax - scaleMin)
+        const shade = rng()
+        if (settlementSpotFree(x, y, rotation, kind, scale, maxSlope, minPlaceDistance)) {
+          registerSettlementItem(kind, x, y, rotation, scale, shade)
+          return true
+        }
+      }
+      return false
+    }
+
+    const coveragePlan: Partial<Record<string, { kind: DetailKind; want: number }[]>> = {
+      'major-town': [
+        { kind: 'house', want: 4 },
+        { kind: 'shack', want: 2 },
+        { kind: 'watertower', want: 1 },
+      ],
+      'minor-settlement': [
+        { kind: 'shack', want: 3 },
+        { kind: 'house', want: 1 },
+        { kind: 'watertower', want: 1 },
+        { kind: 'tank', want: 1 },
+      ],
+      industry: [
+        { kind: 'warehouse', want: 2 },
+        { kind: 'chimney', want: 2 },
+        { kind: 'tank', want: 2 },
+        { kind: 'tower', want: 1 },
+      ],
+      signal: [
+        { kind: 'mast', want: 1 },
+        { kind: 'house', want: 1 },
+      ],
+      ruin: [
+        { kind: 'ruin', want: 2 },
+        { kind: 'wreck', want: 1 },
+      ],
+      cache: [{ kind: 'stash', want: 1 }],
+    }
+    const coverageScale: Partial<Record<DetailKind, [number, number]>> = {
+      house: [0.8, 1.15],
+      shack: [0.85, 1.2],
+      watertower: [0.78, 0.98],
+      warehouse: [0.9, 1.1],
+      mast: [1.0, 1.18],
+      tank: [0.85, 1.1],
+      chimney: [0.85, 1.15],
+      tower: [0.78, 0.95],
+      ruin: [0.85, 1.25],
+      wreck: [0.8, 1.05],
+      stash: [0.9, 1.1],
+    }
+    const coverageSlope: Partial<Record<DetailKind, number>> = {
+      warehouse: 0.3,
+      watertower: 0.3,
+      house: 0.28,
+      shack: 0.28,
+      tank: 0.28,
+      chimney: 0.3,
+      tower: 0.3,
+      mast: 0.32,
+      ruin: 0.3,
+      wreck: 0.3,
+      stash: 0.32,
+    }
+    for (const place of terrainAtlas.places) {
+      const plan = coveragePlan[place.role]
+      if (!plan) continue
+      for (const entry of plan) {
+        const scaleRange = coverageScale[entry.kind] ?? [0.9, 1.1]
+        const maxSlope = coverageSlope[entry.kind] ?? 0.24
+        let present = buckets[entry.kind].filter(
+          (item) => Math.hypot(item.x - place.x, item.y - place.y) < 3.1
+        ).length
+        while (present < entry.want) {
+          const placed = placeNearPlace(
+            place,
+            entry.kind,
+            scaleRange[0],
+            scaleRange[1],
+            1.0,
+            5.2,
+            maxSlope,
+            1.15,
+            260
+          )
+          if (!placed) break
+          present += 1
+        }
+      }
+    }
+
+    // Divide farm plots and rural brahmin pens.
+    const ruralRegions = new Set(['divide', 'juniper', 'saltmarsh', 'ashen'])
+    for (const place of terrainAtlas.places) {
+      if (place.regionId !== 'divide') continue
+      if (place.role !== 'major-town' && place.role !== 'minor-settlement') continue
+      for (let index = 0; index < 2; index++) {
+        placeNearPlace(place, 'farmPlot', 0.95, 1.12, 2.4, 4.2, 0.2, 2.1, 55)
+      }
+    }
+    for (const place of terrainAtlas.places) {
+      if (!ruralRegions.has(place.regionId)) continue
+      const ruralPen =
+        place.role === 'minor-settlement' ||
+        (place.role === 'major-town' &&
+          (place.regionId === 'divide' || place.regionId === 'juniper'))
+      if (!ruralPen) continue
+      placeNearPlace(place, 'brahminPen', 0.95, 1.15, 2.5, 4.1, 0.22, 2.2, 55)
+    }
+
+    // Stackyards and Rust Valley salvage yards + freight infrastructure.
+    for (const place of terrainAtlas.places) {
+      if (place.regionId !== 'rust' && place.regionId !== 'stackyards') continue
+      if (
+        place.role !== 'major-town' &&
+        place.role !== 'minor-settlement' &&
+        place.role !== 'industry'
+      ) {
+        continue
+      }
+      placeNearPlace(place, 'salvageYard', 0.92, 1.08, 2.6, 4.2, 0.24, 2.3, 55)
+    }
+    const freightPlaceIds = [
+      'stackyards-industry-01',
+      'bazaar',
+      'rust-major-town-01',
+      'foundry',
+      'rust-industry-01',
+      'stackyards-minor-settlement-01',
+    ]
+    for (const id of freightPlaceIds) {
+      const place = terrainAtlas.places.find((entry) => entry.id === id)
+      if (!place) continue
+      placeNearPlace(place, 'freightDepot', 0.9, 1.06, 3.0, 4.9, 0.22, 2.8, 70)
+    }
+
+    // Partial fortified scrap-wall rings around settlements, woven around roads
+    // and existing structures with seeded breaks for gates and sightlines.
+    for (const place of terrainAtlas.places) {
+      if (place.role !== 'major-town' && place.role !== 'minor-settlement') continue
+      const target = place.role === 'major-town' ? 7 : 4
+      const angleOffset = rng() * tau
+      let wallCount = 0
+      for (let step = 0; step < target * 8 && wallCount < target; step++) {
+        const angle =
+          angleOffset + ((step % (target * 2)) / (target * 2)) * tau + (rng() - 0.5) * 0.18
+        const radii = [2.35, 2.75, 3.15, 3.55, 3.95]
+        for (const radius of radii) {
+          const x = place.x + Math.cos(angle) * radius
+          const y = place.y + Math.sin(angle) * radius
+          const rotation = -angle - Math.PI / 2
+          const scale = 0.94 + rng() * 0.24
+          const shade = rng()
+          if (!settlementSpotFree(x, y, rotation, 'scrapWall', scale, 0.27, 1.65)) continue
+          registerSettlementItem('scrapWall', x, y, rotation, scale, shade)
+          wallCount += 1
+          break
+        }
+      }
+    }
+
+    // Global exact rotated-footprint vegetation clearing: remove trees, bushes,
+    // rocks and dead trees inside any placed structure/story footprint.
+    const footprintItems: {
+      x: number
+      y: number
+      cos: number
+      sin: number
+      halfWidth: number
+      halfDepth: number
+      maxRadius: number
+    }[] = []
+    for (const kind of DETAIL_KINDS) {
+      const footprint = DETAIL_FOOTPRINTS[kind]
+      if (!footprint) continue
+      for (const item of buckets[kind]) {
+        const halfWidth = footprint.halfWidth * item.scale + 0.14
+        const halfDepth = footprint.halfDepth * item.scale + 0.14
+        footprintItems.push({
+          x: item.x,
+          y: item.y,
+          cos: Math.cos(item.rotation),
+          sin: Math.sin(item.rotation),
+          halfWidth,
+          halfDepth,
+          maxRadius: Math.hypot(halfWidth, halfDepth),
+        })
+      }
+    }
+    const outsideAllFootprints = (item: DetailItem): boolean => {
+      for (const footprint of footprintItems) {
+        const dx = item.x - footprint.x
+        const dy = item.y - footprint.y
+        if (dx * dx + dy * dy > footprint.maxRadius * footprint.maxRadius) continue
+        const localX = dx * footprint.cos - dy * footprint.sin
+        const localZ = dx * footprint.sin + dy * footprint.cos
+        if (Math.abs(localX) <= footprint.halfWidth && Math.abs(localZ) <= footprint.halfDepth) {
+          return false
+        }
+      }
+      return true
+    }
+    for (const kind of ['tree', 'bush', 'rock', 'deadTree'] as const) {
+      buckets[kind] = buckets[kind].filter(outsideAllFootprints)
+    }
+
     const geometries: Record<DetailKind, THREE.BufferGeometry> = {
       tree: buildTreeGeometry(),
       bush: buildBushGeometry(),
@@ -3114,16 +3412,28 @@ float terrainFbm(vec2 p) {
       billboard: STORY_GEOMETRY_BUILDERS.billboard(),
       bubbleCar: STORY_GEOMETRY_BUILDERS.bubbleCar(),
       suburbBlock: STORY_GEOMETRY_BUILDERS.suburbBlock(),
+      scrapWall: SETTLEMENT_GEOMETRY_BUILDERS.scrapWall(),
+      brahminPen: SETTLEMENT_GEOMETRY_BUILDERS.brahminPen(),
+      farmPlot: SETTLEMENT_GEOMETRY_BUILDERS.farmPlot(),
+      salvageYard: SETTLEMENT_GEOMETRY_BUILDERS.salvageYard(),
+      freightDepot: SETTLEMENT_GEOMETRY_BUILDERS.freightDepot(),
     }
     const white = new THREE.Color(0xffffff)
     for (const kind of DETAIL_KINDS) {
       const items = buckets[kind]
       if (items.length === 0) continue
       const storyKind = kind === 'diner' || kind === 'billboard' || kind === 'bubbleCar'
+      const freightKind = kind === 'salvageYard' || kind === 'freightDepot'
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: storyKind ? 0.72 : kind === 'rock' || kind === 'ruin' ? 0.98 : 0.9,
-        metalness: storyKind ? 0.12 : 0.02,
+        roughness: storyKind
+          ? 0.72
+          : freightKind
+            ? 0.78
+            : kind === 'rock' || kind === 'ruin'
+              ? 0.98
+              : 0.9,
+        metalness: storyKind ? 0.12 : freightKind ? 0.1 : 0.02,
       })
       const mesh = new THREE.InstancedMesh(geometries[kind], material, items.length)
       mesh.name = `detail-${kind}`
@@ -3676,17 +3986,36 @@ function meshFromRibbons(
 
 export { TerrainScene }
 
-/** Deterministic scatter snapshot for placement regression tests (no WebGL context). */
-export function collectDetailScatterData(): Record<string, DetailItem[]> {
-  const host: {
-    detailGroup: THREE.Group
-    detailSpecs: DetailSpec[]
-    riverSegments: RiverSegment[]
-    buildDetailScatter: () => void
-  } = Object.create(TerrainScene.prototype)
+interface DetailScatterHost {
+  detailGroup: THREE.Group
+  detailSpecs: DetailSpec[]
+  riverSegments: RiverSegment[]
+  buildDetailScatter: () => void
+  routePieces(dense: [number, number][], route: TerrainRoute): RoutePiece[]
+}
+
+function createDetailScatterHost(): DetailScatterHost {
+  const host: DetailScatterHost = Object.create(TerrainScene.prototype)
   host.detailGroup = new THREE.Group()
   host.detailSpecs = []
   host.riverSegments = buildRiverSegments()
+  return host
+}
+
+/** Deterministic scatter snapshot for placement regression tests (no WebGL context). */
+export function collectDetailScatterData(): Record<string, DetailItem[]> {
+  const host = createDetailScatterHost()
   host.buildDetailScatter()
   return Object.fromEntries(host.detailSpecs.map((spec) => [spec.kind, spec.items]))
+}
+
+/** Corridor + actual bridge/tunnel portal zones used by the seeded scatter. */
+export function buildDetailRouteFootprintData(): {
+  corridors: RouteFootprintCorridor[]
+  zones: RouteFootprintZone[]
+} {
+  const host = createDetailScatterHost()
+  return buildRouteFootprintCorridors(terrainAtlas.roads, terrainAtlas.rails, (dense, route) =>
+    host.routePieces(dense, route)
+  )
 }

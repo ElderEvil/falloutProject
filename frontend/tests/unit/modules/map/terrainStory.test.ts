@@ -7,7 +7,7 @@ import {
 } from '@/modules/map/dev/terrainStory'
 import {
   DETAIL_FOOTPRINTS,
-  buildRouteFootprintCorridors,
+  buildDetailRouteFootprintData,
   collectDetailScatterData,
   footprintClearOfRoutes,
   type RouteFootprintCorridor,
@@ -86,6 +86,11 @@ describe('M9a deterministic scatter placement', () => {
     expect(items.billboard?.length).toBe(6)
     expect(items.bubbleCar?.length).toBe(12)
     expect(items.suburbBlock?.length).toBe(3)
+    expect(items.scrapWall?.length ?? 0).toBeGreaterThanOrEqual(30)
+    expect(items.brahminPen?.length ?? 0).toBeGreaterThanOrEqual(6)
+    expect(items.farmPlot?.length ?? 0).toBeGreaterThanOrEqual(3)
+    expect(items.salvageYard?.length ?? 0).toBeGreaterThanOrEqual(5)
+    expect(items.freightDepot?.length ?? 0).toBeGreaterThanOrEqual(3)
     for (const kind of [
       'house',
       'shack',
@@ -99,11 +104,8 @@ describe('M9a deterministic scatter placement', () => {
       expect(items[kind]?.length ?? 0).toBeGreaterThan(0)
     }
 
-    const { corridors } = buildRouteFootprintCorridors(
-      terrainAtlas.roads,
-      terrainAtlas.rails,
-      () => []
-    )
+    const { corridors, zones } = buildDetailRouteFootprintData()
+    expect(zones.length).toBeGreaterThan(0)
     const placedKinds = [
       'house',
       'shack',
@@ -122,14 +124,62 @@ describe('M9a deterministic scatter placement', () => {
       'suburbBlock',
       'serviceStation',
       'pylon',
+      'scrapWall',
+      'brahminPen',
+      'farmPlot',
+      'salvageYard',
+      'freightDepot',
     ] as const
     for (const kind of placedKinds) {
       expect(DETAIL_FOOTPRINTS[kind]).toBeDefined()
       for (const item of items[kind] ?? []) {
         expect(
-          footprintClearOfRoutes(item.x, item.y, item.rotation, kind, item.scale, corridors),
-          `${kind} at ${item.x.toFixed(2)}, ${item.y.toFixed(2)} overlaps a road corridor`
+          footprintClearOfRoutes(item.x, item.y, item.rotation, kind, item.scale, corridors, zones),
+          `${kind} at ${item.x.toFixed(2)}, ${item.y.toFixed(2)} overlaps a road corridor or portal`
         ).toBe(true)
+      }
+    }
+
+    const naturalKinds = ['tree', 'bush', 'rock', 'deadTree'] as const
+    for (const kind of placedKinds) {
+      const footprint = DETAIL_FOOTPRINTS[kind]!
+      for (const placed of items[kind] ?? []) {
+        const cos = Math.cos(placed.rotation)
+        const sin = Math.sin(placed.rotation)
+        const halfWidth = footprint.halfWidth * placed.scale
+        const halfDepth = footprint.halfDepth * placed.scale
+        for (const naturalKind of naturalKinds) {
+          for (const natural of items[naturalKind] ?? []) {
+            const dx = natural.x - placed.x
+            const dy = natural.y - placed.y
+            if (Math.hypot(dx, dy) > Math.hypot(halfWidth, halfDepth) + 0.2) continue
+            const localX = dx * cos - dy * sin
+            const localZ = dx * sin + dy * cos
+            expect(
+              Math.abs(localX) <= halfWidth + 0.08 && Math.abs(localZ) <= halfDepth + 0.08,
+              `${naturalKind} inside ${kind} at ${placed.x.toFixed(2)}, ${placed.y.toFixed(2)}`
+            ).toBe(false)
+          }
+        }
+      }
+    }
+
+    const coveragePlan: Record<string, Record<string, number>> = {
+      'major-town': { house: 4, shack: 2, watertower: 1 },
+      'minor-settlement': { shack: 3, house: 1, watertower: 1, tank: 1 },
+      industry: { warehouse: 2, chimney: 2, tank: 2, tower: 1 },
+      signal: { mast: 1, house: 1 },
+      ruin: { ruin: 2, wreck: 1 },
+      cache: { stash: 1 },
+    }
+    for (const place of terrainAtlas.places) {
+      const plan = coveragePlan[place.role]
+      if (!plan) continue
+      for (const [kind, want] of Object.entries(plan)) {
+        const have = (items[kind] ?? []).filter(
+          (item) => Math.hypot(item.x - place.x, item.y - place.y) < 5.2
+        ).length
+        expect(have, `${place.id} lacks ${kind}`).toBeGreaterThanOrEqual(want)
       }
     }
   })

@@ -74,6 +74,10 @@ Files:
 - `frontend/src/modules/map/dev/terrainStory.ts` — original atomic-age roadside geometry
   builders (finned streamline diner, double-faced optimistic billboard, bulbous bubble-canopy
   car wreck, ruined ranch-house suburban block) merged from painted primitives.
+- `frontend/src/modules/map/dev/terrainSettlement.ts` — original post-war settlement life
+  geometry builders (corrugated scrap-wall segment, brahmin pen with two-headed stock, irrigated
+  Divide farm plot with scarecrow, salvage yard with A-frame hoist, container/gantry freight
+  depot) merged from painted primitives.
 - `frontend/src/modules/map/dev/RealisticTerrainPreview.vue` + `terrainFixture.ts` — dev view and
   decoded fixture/helpers; route registered in `router/devRoutes.ts`.
 
@@ -238,9 +242,8 @@ Files:
   footprints against densified road/rail corridors (real class widths) plus bridge/portal
   clearance zones instead of the endpoint road-mask disk; corner cells also check water/slope.
   M4/M7b houses, shacks, water towers, warehouses, chimneys, tanks, fences, ruins and all four
-  signal masts spawn around places again, with overlapping candidates rejected (reference seed:
-  10 houses, 17 shacks, 2 water towers, 1 industrial tower, 4 warehouses, 6 chimneys, 5 tanks,
-  32 ruins, 18 fence pieces, 4 masts). A separate seeded roadside story pass reuses M7b service
+  signal masts spawn around places again, with overlapping candidates rejected (M9b's coverage
+  pass below expands these further). A separate seeded roadside story pass reuses M7b service
   stations, highway signs, lattice pylons and wreck clusters while adding original 1950s
   retrofuturist silhouettes: three finned streamline diners on major-town highway/regional
   approaches (cream body, aqua butterfly roof, tail fin, starburst pylon), six faded
@@ -255,6 +258,23 @@ Files:
   cover rotated/scaled footprint rejection, portal zones, mast spawn and corridor clearance.
   Visual acceptance was rechecked with labels, markers and terminal UI hidden at overview and
   local close-ups.
+- M9b post-war settlement life pass: expanded coverage pass guarantees per-role kit minimums
+  (major towns >=4 houses, >=2 shacks, 1 water tower; minor settlements >=3 shacks, house,
+  water tower, tank; industry >=2 warehouses, 2 chimneys, 2 tanks, 1 tower; signals mast+house;
+  ruins 2 ruins+wreck; cache stash) over a 1-5.2 unit search radius. Reference seed now carries
+  25 houses, 34 shacks, 12 water towers, 10 warehouses, 10 chimneys, 19 tanks, 5 industrial
+  towers, 36 ruins, 34 wrecks, 18 fence pieces and 4 signal masts. Distinct seeded surroundings:
+  36 corrugated scrap-wall segments form broken fortified rings around major towns and minor
+  settlements (respecting road gates and sightlines); 7 brahmin pens sit around rural Divide /
+  Juniper / Saltmarsh / Ashen settlements; 4 irrigated crop plots with scarecrow rise in the
+  Divide; 6 salvage yards and 3 container/gantry freight depots occupy Stackyards and Rust
+  Valley industrial/settlement edges. All use instanced detail meshes under the Details/fog
+  masks, add no interactive pins, validate rotated/scaled footprints against corridor + portal
+  zones, and a global exact rotated-footprint pass clears trees/bushes/rocks/dead trees inside
+  every placed structure/story footprint (including suburban corners). Deterministic scatter
+  tests assert minimum coverage, real bridge/portal-zone clearance, zero vegetation inside
+  footprints, and seeded placement counts; visual acceptance rechecked clean vs overlays at
+  overview and local close-ups.
 
 ### Prototype controls shown
 

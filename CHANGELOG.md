@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.154.0 (2026-12-21)
+
+### Features
+
+* **arena:** keep melee fighters engaged and show weapons, pets and skill targets ([#2007](https://github.com/ElderEvil/falloutProject/issues/2007)) 605b316
+
 ## 3.153.4 (2026-12-21)
 
 ### Code Refactoring

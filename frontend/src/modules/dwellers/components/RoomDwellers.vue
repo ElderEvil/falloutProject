@@ -16,6 +16,8 @@ import RoomIncidentLife from './RoomIncidentLife.vue'
 import { entrySide, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
 import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
+import VaultActor from './VaultActor.vue'
+import { vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
@@ -231,31 +233,47 @@ const handleDragEnd = () => {
             isApprentice(dweller) ? `, apprentice in ${apprenticeLabel(dweller)}` : ''
           }${dweller.pet ? `, pet ${dweller.pet.name}` : ''}`"
         >
-          <DwellerPortrait
-            :thumbnail-url="dweller.thumbnail_url"
-            :alt="getDwellerDisplayName(dweller)"
-            :full-figure="livingVault"
-            :image-class="livingVault ? 'size-full' : 'avatar-image'"
-            fallback-class="h-10 w-10 icon-primary"
-          />
+          <VaultActor
+            :model="
+              livingVault &&
+              dweller.rarity === 'legendary' &&
+              ['adult', 'elder'].includes(dweller.age_group)
+                ? getDwellerDisplayName(dweller).trim().toLowerCase()
+                : undefined
+            "
+            :fighting="fighting"
+          >
+            <DwellerPortrait
+              :thumbnail-url="dweller.thumbnail_url"
+              :alt="getDwellerDisplayName(dweller)"
+              :full-figure="livingVault"
+              :image-class="livingVault ? 'size-full' : 'avatar-image'"
+              fallback-class="h-10 w-10 icon-primary"
+            />
+          </VaultActor>
           <div class="dweller-level">{{ dweller.level }}</div>
           <span v-if="isApprentice(dweller)" class="apprentice-badge" aria-hidden="true">
             <Icon icon="mdi:school-outline" />
           </span>
-          <span
+          <VaultActor
             v-if="dweller.pet"
-            class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
-            aria-hidden="true"
+            :model="livingVault ? vaultPet(dweller.pet) : undefined"
+            :fighting="fighting"
           >
-            <img
-              v-if="petImageUrl(dweller.pet) && !failedPetImages.has(dweller.pet.id)"
-              :src="petImageUrl(dweller.pet) ?? undefined"
-              class="size-full object-cover"
-              alt=""
-              @error="failedPetImages.add(dweller.pet.id)"
-            />
-            <Icon icon="lucide:paw-print" v-else class="dweller-pet-fallback size-3" />
-          </span>
+            <span
+              class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
+              aria-hidden="true"
+            >
+              <img
+                v-if="petImageUrl(dweller.pet) && !failedPetImages.has(dweller.pet.id)"
+                :src="petImageUrl(dweller.pet) ?? undefined"
+                class="size-full object-cover"
+                alt=""
+                @error="failedPetImages.add(dweller.pet.id)"
+              />
+              <Icon icon="lucide:paw-print" v-else class="dweller-pet-fallback size-3" />
+            </span>
+          </VaultActor>
         </div>
       </TooltipTrigger>
       <TooltipContent>
@@ -480,6 +498,19 @@ const handleDragEnd = () => {
 }
 .room-dwellers--living [data-activity='look'] > :first-child {
   animation-name: look, dweller-stride;
+}
+
+.room-dwellers--living .dweller-avatar.dweller-avatar--figure > canvas[data-body],
+.room-dwellers--living .dweller-avatar > canvas[data-pet] {
+  animation: dweller-face calc(var(--wander-duration) / var(--speed)) steps(1, end)
+    calc(var(--wander-delay) / var(--speed)) infinite var(--play);
+}
+.room-dwellers--living .dweller-avatar:is(:hover, :focus-visible) > canvas {
+  animation-play-state: paused;
+}
+.room-dwellers[data-scene='fight'] .dweller-avatar.dweller-avatar--figure > canvas {
+  scale: var(--threat-face) 1;
+  animation: none;
 }
 
 /* Incident: hold ground facing the threat, lean into the fight and take hits. */

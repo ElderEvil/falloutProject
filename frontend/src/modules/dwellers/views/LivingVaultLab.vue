@@ -118,11 +118,39 @@ const residents = [
     12,
     'base/FOS_Dw_Default_SuperMutant_Male_Behemoth',
   ],
-  ['Ivy', 'Medbay', 'adult', 'human', null, 26],
-  ['Jay', 'Living Quarters', 'adult', 'human', null, 29],
+  ['Piper', 'Medbay', 'adult', 'human', null, 26],
+  ['Amata', 'Living Quarters', 'adult', 'human', null, 29],
   ['Kit', 'Weight Room', 'adult', 'human', null, 32],
   ['Lou', 'Storage', 'adult', 'synth', 'gen_3', 35, 'base/FOS_Dw_Default_Synth_Female_Gen3'],
 ] as const
+function companion(name: string): NonNullable<DwellerShort['pet']> {
+  return {
+    id: name,
+    name,
+    rarity: 'legendary',
+    description: null,
+    created_at: '2026-01-01',
+    updated_at: '2026-01-01',
+    effect: {
+      strength: 0,
+      perception: 0,
+      endurance: 0,
+      charisma: 0,
+      intelligence: 0,
+      agility: 0,
+      luck: 0,
+      max_health: 0,
+      damage_pct: 0,
+      incident_response_pct: 0,
+      radiation_resist_pct: 0,
+      happiness: 0,
+      caps_pct: 0,
+      xp_pct: 0,
+      training_speed_pct: 0,
+      twin_chance_pct: 0,
+    },
+  }
+}
 const roster = ref<DwellerShort[]>(
   residents.map(([first_name, room_id, age_group, race, state_of_being, level], i) => ({
     id: `lab-${i}`,
@@ -135,7 +163,13 @@ const roster = ref<DwellerShort[]>(
     thumbnail_url: null,
     status: 'working',
     gender: 'female',
-    rarity: 'common',
+    rarity: first_name === 'Piper' || first_name === 'Amata' ? 'legendary' : 'common',
+    pet:
+      first_name === 'Piper'
+        ? companion('Dogmeat')
+        : first_name === 'Amata'
+          ? companion('Mr. Pebbles')
+          : null,
     health: 100,
     max_health: 100,
     effective_max_health: 100,

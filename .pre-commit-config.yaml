@@ -8,9 +8,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-added-large-files
-        # Curated audio and checked map plates (scripts/world_plate.py) are
+        # Curated audio, map plates and the named Rigby atlases and motion data are
         # legitimately large; the guard is for accidental blobs elsewhere.
-        exclude: ^frontend/(public/audio/.*\.(mp3|wav)|src/assets/map/plate-[0-9a-f]+\.webp)$
+        exclude: ^frontend/(public/audio/.*\.(mp3|wav)|src/assets/map/plate-[0-9a-f]+\.webp|src/modules/dwellers/dev/assets/(rigby/(characters\.json|(characters|faces|outfits|outfits-female)\.webp|weapons\.png)|legendary/cast\.webp|pets/pets\.json))$
       - id: check-json
       - id: check-toml
       - id: check-yaml

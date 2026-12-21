@@ -1,0 +1,141 @@
+import { Pose, WebGLRenderer, parseAtlas, type TextureLookup } from '../../../../vendor/rigby2d'
+import {
+  ASSEMBLED,
+  ASSEMBLED_IDS,
+  REGIONS,
+  ATLAS_IMAGES,
+  atlasPage,
+  createStudySkeleton,
+} from '../dev/models/rigbyStudy'
+import { petRig, type PetLook } from '../dev/models/petRig'
+
+type Page = keyof typeof ATLAS_IMAGES
+type Tick = (seconds: number) => void
+
+// One offscreen context for the entire vault. Each resident keeps a small 2D
+// canvas so clipping, travel, hover and stacking remain owned by the room.
+function createStage() {
+  const surface = document.createElement('canvas')
+  const size = 160
+  surface.width = surface.height = size
+  const gl = surface.getContext('webgl', { premultipliedAlpha: false })
+  if (!gl) return undefined
+  const renderer = new WebGLRenderer(gl)
+  const pages = new Map<Page, Promise<TextureLookup>>()
+  const textures = new Set<WebGLTexture>()
+  const ticks = new Set<Tick>()
+  let frame = 0
+  let last = 0
+  function update(now: number) {
+    if (now - last >= 50) {
+      for (const tick of ticks) tick(Math.min(now - last, 100) / 1000)
+      last = now
+    }
+    if (ticks.size) frame = requestAnimationFrame(update)
+  }
+  async function load(page: Page) {
+    const image = new Image()
+    image.src = ATLAS_IMAGES[page]
+    await image.decode()
+    if (stage?.surface !== surface) return () => null
+    const text = atlasPage(page)
+    const lookup = renderer.atlasTextures(parseAtlas(text), { [page]: image })
+    const entry = lookup(Object.keys(REGIONS).find((key) => REGIONS[key]?.page === page)!)
+    if (entry) textures.add(entry.tex.texture)
+    return lookup
+  }
+  return {
+    surface,
+    renderer,
+    gl,
+    size,
+    lookup(page: Page) {
+      if (!pages.has(page)) pages.set(page, load(page))
+      return pages.get(page)!
+    },
+    subscribe(tick: Tick) {
+      if (!ticks.size) frame = requestAnimationFrame(update)
+      ticks.add(tick)
+      return () => {
+        ticks.delete(tick)
+        if (ticks.size) return
+        cancelAnimationFrame(frame)
+        for (const texture of textures) gl.deleteTexture(texture)
+        renderer.dispose()
+        gl.getExtension('WEBGL_lose_context')?.loseContext()
+        stage = undefined
+      }
+    },
+  }
+}
+let stage: ReturnType<typeof createStage>
+
+// Alternate names used by the vault's legendary templates.
+const aliases = new Map([
+  ['colonel autumn', 'augustus autumn'],
+  ['dr. li', 'madison li'],
+  ['elder lyons', 'owyn lyons'],
+])
+
+export function animateVaultActor(
+  canvas: HTMLCanvasElement,
+  model: string | PetLook,
+  state: () => { clip: string; speed: number },
+  ready?: (visible: boolean) => void
+) {
+  const body =
+    typeof model === 'string'
+      ? model === 'snip snip'
+        ? 'snip-snip'
+        : ASSEMBLED_IDS.find(
+            (id) => ASSEMBLED.characters[id].name.toLowerCase() === (aliases.get(model) ?? model)
+          )
+      : undefined
+  if (!body && typeof model === 'string') return undefined
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  const shared = (stage ??= createStage())
+  if (!shared) return undefined
+  const { gl, surface, renderer, size } = shared
+  const robot = body === 'snip-snip'
+  const skeleton = typeof model === 'string' ? createStudySkeleton(body!) : petRig(model)
+  const pose = new Pose(skeleton)
+  const scale = size / (robot ? 300 : body ? 390 : 460)
+  let previous = ''
+  let time = 0
+  let lookup: TextureLookup | undefined
+  const stop = shared.subscribe((dt) => {
+    if (!lookup) return
+    if (gl.isContextLost()) {
+      ready?.(false)
+      return
+    }
+    const { clip, speed } = state()
+    if (!speed && previous === clip) return
+    if (previous !== clip) time = 0
+    const animation = skeleton.animations.find((a) => a.name === clip)!
+    pose.reset(skeleton)
+    pose.apply(skeleton, animation, time % animation.duration, 1)
+    time += dt * speed
+    const root = pose.local[0]
+    root.x = size / 2
+    root.y = 4
+    root.scale_x = root.scale_y = scale
+    pose.updateWorld(skeleton)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    renderer.begin(size, size, { x: size / 2, y: size / 2, zoom: 1 })
+    renderer.drawSkeleton(skeleton, pose, lookup)
+    renderer.end()
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(surface, 0, 0, canvas.width, canvas.height)
+    if (previous !== clip) {
+      previous = canvas.dataset.clip = clip
+      ready?.(true)
+    }
+  })
+  shared
+    .lookup(robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp')
+    .then((value) => (lookup = value))
+    .catch((error) => console.warn('Vault artwork unavailable', error))
+  return stop
+}

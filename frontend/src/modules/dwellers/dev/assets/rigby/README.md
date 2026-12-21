@@ -1,0 +1,219 @@
+# Rigby2D dweller study
+
+Preview: `/dev/dweller-motion-lab` (development only, no login or backend required).
+Start from `frontend/` with:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec vp dev --port 5174 --strictPort
+```
+
+The existing generated API types are used; no backend contracts changed.
+
+## Cats and dogs
+
+Open [Cat](http://localhost:5174/dev/dweller-motion-lab?pet=cat) or
+[Dog](http://localhost:5174/dev/dweller-motion-lab?pet=dog), or choose **Pets**.
+Each species has seven selectable coats from its first texture page. The names describe
+the artwork. The dog coat determines whether the ears use the floppy or upright motion set.
+Idle includes standing, sad, combat stance and 11 idle variations. Attack has three variants.
+Walk and Run use the original 30 Hz clips. The lab repeats each action for inspection.
+
+Export Rig JSON, Atlas and pet artwork together. The JSON contains 19 clips for the selected
+coat. Rebuild the pet assets from the project root with
+`uv run --with UnityPy --with numpy --with pillow python scripts/extract_pet_motion.py`.
+The importer reads the supplied 2.8.0 bundle and projects joint rotations into the screen plane,
+preserving the skinned mesh weights and bind poses.
+
+## Modular roster
+
+Open [the motion lab](http://localhost:5174/dev/dweller-motion-lab) or
+[Wilzig](http://localhost:5174/dev/dweller-motion-lab?dweller=wilzig).
+The Character picker lists each of the 53 dwellers once. Previous and Next wrap through the
+alphabetical list and keep the current phase. Crowd shows 36 poses of the selected character.
+The 52 humanoids have expression, outfit, headwear and weapon controls. Snip Snip uses three
+robot layers with independent left tool and saw arm toggles.
+
+### Motion data
+
+`scripts/extract_fallout_dweller_motion.py` reads the local Fallout Shelter 2.8.0
+OBB bundle (`data.unity3d`) and writes `../legendary/clips.json` and
+`../legendary/controllers.json`.
+
+- `clips.json` holds 17 legacy clips per gender, sampled at 30 fps exactly like
+  the source `AnimationClip` keys. Each row stores projected root X/Y, torso and
+  head angles, then thigh, shin, foot, upper arm and forearm angles for the near
+  side followed by the far side.
+- `controllers.json` holds the real `AnimationController` state tables for
+  `Prefab_Dweller_Man_Avatar` (240 states / 324 events) and
+  `Prefab_Dweller_Woman_Avatar` (242 states / 319 events), including wrap mode,
+  crossfade duration and timed event callbacks.
+
+| Source clip key | AnimationController state | Legacy clip                                                       | Man / Woman frames |
+| --------------- | ------------------------- | ----------------------------------------------------------------- | -----------------: |
+| idle            | Idle                      | ANI_Dweller_{Man,Woman}_Idle                                      |            47 / 47 |
+| walk            | Walking                   | ANI_Dweller_{Man,Woman}_Walk02                                    |            28 / 28 |
+| run             | Running                   | ANI_Dweller_{Man,Woman}_Run                                       |            17 / 21 |
+| attack          | FightFist                 | ANI_Dweller_{Man,Woman}_Fight_Punch                               |            65 / 68 |
+| attackGun       | FightGun                  | ANI_Dweller_{Man,Woman}_Fight_Gun                                 |            27 / 27 |
+| attackRifle     | FightRifle                | ANI_Dweller_{Man,Woman}_Fight_Rifle                               |            30 / 30 |
+| idleGun         | FightIdleGun              | ANI_Dweller_Man_Fight_Gun_idle / ANI_Dweller_Woman_Fight_Gun_Idle |            23 / 31 |
+| walkGun         | FightWalkGun              | ANI_Dweller_{Man,Woman}_Fight_Gun_Walk                            |            29 / 29 |
+| idleRifle       | FightIdleRifle            | ANI_Dweller_{Man,Woman}_Fight_Rifle_Idle                          |            31 / 23 |
+| walkRifle       | FightWalkRifle            | ANI_Dweller_{Man,Woman}_Fight_Rifle_Walk                          |            30 / 30 |
+| runGun          | FightRunningGun           | ANI_Dweller_{Man,Woman}_Fight_Gun_Run                             |            23 / 21 |
+| runRifle        | FightRunningRifle         | ANI_Dweller_{Man,Woman}_Fight_Rifle_Run                           |            22 / 22 |
+| dance           | Dancing                   | ANI_Dweller_{Man,Woman}_Working_Dancing                           |            64 / 50 |
+| sit             | WorkingSit                | ANI_Dweller_{Man,Woman}_Working_Sit                               |            32 / 42 |
+| work            | WorkingHammering          | ANI_Dweller_{Man,Woman}_Working_Hammering                         |          103 / 104 |
+| hit             | FistHit                   | ANI_Dweller_{Man,Woman}_Fight_Punch_Reaction                      |            42 / 38 |
+| talk            | Talking                   | ANI_Dweller_{Man,Woman}_Working_Talking                           |          144 / 146 |
+
+Equipping a weapon switches the Idle/Walk/Run/Attack clocks to the matching armed
+source state (`FightIdleGun`, `FightWalkGun`, `FightRunningGun`, `FightGun`, etc.)
+instead of overriding an arm pose. Equipment bodies also expose the extracted
+Dance, Sit, Work, Hit and Talk clips as preview loops; their work/chair props are
+not drawn and Hit repeats until more one-shot playback semantics are added. The
+preview also shows the active FOS state, clip, wrap mode, 0.1 s blend and timed
+event cues from the controller table.
+
+The round-trip projection uses the XY plane at 150 pixels per source unit
+(effective 100 pixels per model unit including the prefab 1.5 root scale), with
+image Y pointing down. The exported runtime appends the opening pose to close
+each loop.
+
+### Artwork and export
+
+`../legendary/cast.json` contains attachment pivots in 160 × 300 portrait coordinates.
+Each entry owns five consecutive cells of `cast.webp`, read across 21 columns in the order
+far arm, far leg, near leg, chest with head, near arm. Snip Snip uses only the first three slots.
+Keep the catalog and texture in the same order. Export the selected JSON and atlas with
+`cast.webp`. The browser study uses Rigby2D and requires no Unity installation.
+
+Only Snip Snip uses this sheet in the lab. The original cast order still resolves numbered
+links such as `?dweller=card-52` to their modular characters.
+
+## Butch walk
+
+Open [Butch](http://localhost:5174/dev/dweller-motion-lab?dweller=butch) for the traveling walk.
+Toggle **Travel** to inspect it in place. The 28 intervals cover 0.9333 seconds
+(`ANI_Dweller_Man_Walk02`). To reproduce travel outside the lab, advance the root
+160 rig units per cycle in the facing direction; the preview supplies horizontal
+movement and wraps offscreen.
+
+Butch uses the `L_Butch` preset. The original travel study is archived in `docs/assets/dweller-rig/`.
+
+## Artwork
+
+The preview uses the generated WebP pages, `weapons.png` and `../legendary/cast.webp`. These are the
+original sheet references for the weapon page and earlier experiments.
+
+| Local page         | Original filename                                         | SHA-256                                                          |
+| ------------------ | --------------------------------------------------------- | ---------------------------------------------------------------- |
+| outfits.png        | Mobile - Fallout Shelter - Items - Male Outfits.png       | 6512282686049253ee024121f0d6f8e329064a3e65cfa0c732f392f0e8b8a875 |
+| outfits-female.png | Mobile - Fallout Shelter - Items - Female Outfits.png     | af363a80dd9caf5704910caee7bb0a2bd46b04995dcad39774deb107113710c2 |
+| accessories.png    | Mobile - Fallout Shelter - Items - Outfit Accessories.png | a21934bedb21372637a6dc049024161db2ce8dc585c2118a13900af7394c75ac |
+| weapons.png        | Mobile - Fallout Shelter - Items - Weapons and Items.png  | 5e1673111962eefef52f85f7941a222cf3429be5ba70afa9f712a8e75fa4cffe |
+
+`necks.png` is a three-cell skin-tone underlay drawn behind the torso collar and head to close the
+transparent neck gap on the male, female and Butch equipment rigs.
+
+`../chet-head.webp` is the existing experimental cutout of Chet. See its adjacent README for source
+and extraction details. `../amata-head.png` is cropped from Amata's legendary-dweller card in
+`/home/elder/Downloads/fallout-asset-batch/fos_legendary.png` (SHA-256
+`f443dcd5ba8714c2d579478841eb205765248fa1a0d251f82227e5a8b26eb522`); the crop keeps the head and
+neck and stops above the Vault 101 collar.
+
+### Assembled modular characters
+
+`scripts/build_dweller_assets.py` joins the official Fallout Shelter 2.8.0 APK pieces into complete
+rigged characters and writes the generated files beside the pages above:
+
+- `characters.webp` — lossless packed atlas of original body parts, heads, hands and optional coat panels.
+- `faces.webp` — expressions, hair and headwear overlays.
+- `outfits.webp` and `outfits-female.webp` — alternate outfits with matching gloves and skin tones.
+- `characters.json` — per-character rectangles, palette, provenance, source bones, local vertices and UVs.
+
+The recipes live in `scripts/dweller_characters.json`. Fifty entries resolve APK presets by
+`UniqueDwellerData` name. S. Lyons Cross and Star Paladin Cross share the same preset.
+Gentleman and Red use explicit pieces matched to their cards. A recipe can also override `outfit`, `hair`, `body`,
+`helmet`, `helmetMask`, `faceMask`, `glovesOpen`, `glovesFist`, `skin`, `hairColor`, `sex` or
+`expression`. Add an entry and rerun:
+
+```sh
+uv run --with UnityPy --with pillow --with numpy python scripts/build_dweller_assets.py \
+  --out frontend/src/modules/dwellers/dev/assets/rigby
+```
+
+The default `--bundle` points at the local extracted APK (`data.unity3d`). The builder reads the
+male and female avatar meshes from their skinned renderers. It projects each quad onto the
+512×256 sheet using the mesh UVs. Inverse bind matrices locate the joint centres. Local positions
+are relative to pelvis height, with the longitudinal axis of each limb expressed as a fraction of
+the distance to its child joint. This lets the same attachments fit the equipment skeleton.
+
+The builder assigns connected artwork to the matching UV region and falls back to the tinted
+body for uncovered slots. It checks coverage at both ends of the arm segments and at each wrist.
+The thigh, shin and foot use the complete source quads. The thigh draws over the shin
+and the shin draws over the foot, preserving details that cross a joint.
+Boots follow their animated ankles and coat panels follow the two skirt joints.
+The generated files must be rebuilt together. A new sheet layout or source mesh topology
+requires checking the importer. Face layers still follow the shared head canvas conventions.
+
+Walk and Run use half the original vertical pelvis travel, including armed variants.
+Each boot has support points derived from its opaque pixels. A two-bone solve bends the knee
+when a rotated boot crosses the floor, preserving the ankle's horizontal position and shoe angle.
+Toggle **Original APK stride** to compare the extracted tracks at the current playback phase.
+The selected motion is included in the exported JSON.
+
+The lab opens on Piper. The builder packs expression and hair/headwear layers separately,
+deduplicates identical textures and uses the same head mesh for both layers. An opaque helmet
+can hide an expression. Choose No headwear to inspect it.
+
+Outfit and Headwear are independent. For a complete set, select the matching helmet in
+Headwear. The builder resolves these helmets from outfit references in the bundle.
+`../../models/studyWeapons.ts` defines the weapon sheet bounds, grip, scale and hand offset.
+The grip determines which source clips play for idle, walk, run and attack.
+
+Use `?dweller=piper`, `?dweller=butch`, `?dweller=amata`, `?dweller=lucy` or `?dweller=snip-snip`.
+The modular rigs use `../legendary/avatarMotion.json`, generated by
+`scripts/extract_fallout_dweller_motion.py` alongside the simpler motion banks. The extractor
+samples all 17 avatar joints at 30 Hz. Each track contains local X and Y in units of resting
+pelvis height, then rotation in degrees. Constant channels store one value. Bone lengths and
+the torso and skirt offsets come from each prefab's bind pose. The lab still supplies weapon
+art, grip offsets and hand pose selection. `?dweller=legendary&cast=red`
+opens modular Red.
+
+## What is exercised
+
+- The real Rigby2D v0.3.0 runtime, pinned in `frontend/vendor/rigby2d` with upstream licenses.
+- Seventeen avatar joints, separate draw-order slots, 18 alternate outfits, 12 headwear choices and 12 firearms.
+- 52 modular humanoids generated by
+  `scripts/build_dweller_assets.py` into packed atlases with tinted skin/hair, composited head
+  layers, uncovered-slot body fallbacks and optional coat panels.
+- Idle/walk/attack, pause, scrub, speed, mirroring, joint overlay, and 36 independently posed actors.
+- Skin swapping without changing the current pose or animation phase.
+- JSON serialization and parsing through the actual runtime, including on the Reload button.
+- CPU update/draw-submission measurements. These are **not GPU time or an FPS guarantee**.
+- Pausing animation when the document is hidden; reduced-motion users start with playback paused.
+
+## Limits and export
+
+The modular humanoids use the extracted male and female avatar tracks. The controller tables are in `controllers.json`. The lab exposes locomotion,
+armed locomotion, attacks and selected loops and reactions. Expressions are manually selected.
+Cloth simulation, audio, automatic lip sync and gameplay event delivery are outside the preview.
+
+Export Rig JSON and Atlas separately and place them alongside `characters.webp`, `faces.webp`,
+`outfits.webp`, `outfits-female.webp`, `weapons.png` and `cast.webp`.
+Runtime JSON round-trip is tested. Importing/editing the complete bundle in the external Rigby2D
+editor is **not yet verified**.
+
+## Living Vault
+
+The vault loads the renderer on demand for visible legendary residents and assigned cats
+and dogs. One WebGL canvas draws the actors at up to 20 frames per second. The room
+canvases share it and follow the vault's pause and speed controls. The motion lab controls
+stay on the development route.
+
+The vault uses the original outfits and unarmed clips. Pet artwork uses the nearest
+available coat. Unsupported residents and pets retain their portraits and badges, as
+do players using reduced motion or browsers without WebGL. No save data changes.

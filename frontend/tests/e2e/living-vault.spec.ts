@@ -31,8 +31,8 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
     room('Medbay', 0, 1, 6),
   ]
   const roster = [
-    { age_group: 'child' },
-    { age_group: 'adult' },
+    { age_group: 'child', pet: { id: 'c', name: 'Mr. Pebbles' } },
+    { age_group: 'adult', rarity: 'legendary', pet: { id: 'd', name: 'Dogmeat (Fallout 4)' } },
     { visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth' } },
   ].map((data, i) =>
     makeDweller({
@@ -90,7 +90,7 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
   }, livingVault)
   await openAs(page, '/vault/vault-1', {
     token: 'deterministic-e2e-token',
-    settle: !incidents.length,
+    settle: false,
   })
 }
 
@@ -110,6 +110,13 @@ test('the actual vault starts with scaled figures and routes a move through the 
   )
   expect(child! / adult!).toBeCloseTo(0.6, 1)
   expect(mutant! / adult!).toBeCloseTo(1.3, 1)
+  const dog = figure(1).locator('canvas[data-pet="dog"]')
+  await expect(figure(0).locator('canvas[data-pet="cat"]')).toBeVisible()
+  await expect(figure(1).locator('canvas[data-body]')).toBeVisible()
+  await expect(dog).toBeVisible()
+  const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  const initial = await petFrame()
+  await expect.poll(petFrame).not.toBe(initial)
   const desktop = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
   const fits = await page.locator('.room-grid [data-dweller-id]').evaluateAll((avatars) =>
@@ -130,6 +137,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
   await page.getByRole('heading', { name: 'Medbay' }).click()
   const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
   await expect(ghost).toBeVisible()
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walk')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
   const ride = await ghost.evaluate((el) => {
     const shaft = document.querySelector('[data-shaft]')!.getBoundingClientRect()
     // The copy sits at scene coordinates; shift it back to the viewport to meet the shaft.
@@ -164,7 +173,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
         const tick = () => {
           if (el.isConnected) {
             last = el.getBoundingClientRect().bottom
-            return requestAnimationFrame(tick)
+            requestAnimationFrame(tick)
+            return
           }
           resolve([
             last,
@@ -215,6 +225,8 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
     .locator('.room-dwellers')
     .filter({ has: page.locator('[data-dweller-id="d1"]') })
   await expect(diner).toHaveAttribute('data-scene', 'fight')
+  await expect(diner.locator('[data-pet="dog"]')).toHaveAttribute('data-clip', 'Fight_Attack')
+  await expect(diner.locator('[data-body]')).toHaveAttribute('data-clip', 'attack')
   const raiders = diner.locator('.invader')
   await expect(raiders).toHaveCount(2)
   // Raiders share an adult's scale, so they stand about as tall as the adult resident.
@@ -229,9 +241,21 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
 
 test('with the living vault off a raided room keeps only its badge', async ({ page }) => {
   await openVault(page, [raid], false)
+  await expect(page.locator('.dweller-pet')).toHaveCount(2)
+  await expect(page.locator('.dweller-avatar canvas')).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: 'Fight raider attack in Diner', exact: true })
   ).toBeVisible()
   await expect(page.locator('.incident-life')).toHaveCount(0)
   await expect(page.locator('[data-scene="fight"]')).toHaveCount(0)
+})
+
+test('reduced motion keeps the assigned pets and portraits without loading rigs', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openVault(page)
+  await expect(page.locator('.dweller-pet')).toHaveCount(2)
+  await expect(page.locator('.dweller-avatar canvas')).toHaveCount(0)
+  await expect(page.locator('.dweller-avatar img')).toHaveCount(3)
 })

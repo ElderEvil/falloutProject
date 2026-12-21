@@ -81,18 +81,13 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
         return list((await db_session.execute(select(self.model.id).where(self.model.deleted_at.is_(None)))).scalars())
 
     async def lock_for_update(self, db_session: AsyncSession, vault_id: UUID) -> Vault:
-        """Lock a vault row and return its current committed state.
+        """Lock an active vault row and return its current committed state.
 
         Spending services (crafting) serialize here so two concurrent requests cannot both
         validate the same caps and materials.
         """
-        result = await db_session.execute(
-            select(self.model)
-            .where(self.model.id == vault_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        return result.scalars().one()
+        vault = await self.get_for_update(db_session, vault_id)
+        return ensure_found(vault if vault and not vault.is_deleted else None, self.model, identifier=vault_id)
 
     async def lock_for_no_key_update(self, db_session: AsyncSession, vault_id: UUID) -> Vault:
         """Lock a vault row FOR NO KEY UPDATE and return its current committed state.

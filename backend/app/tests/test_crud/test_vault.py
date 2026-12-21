@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -15,7 +17,7 @@ from app.services.room_service import RoomService
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import create_fake_vault
-from app.utils.exceptions import ValidationException
+from app.utils.exceptions import ResourceNotFoundException, ValidationException
 from app.utils.place_seed import get_seeded_vault_numbers
 
 _STORAGE = {
@@ -221,3 +223,11 @@ async def test_backfilling_merged_capacity_rooms_keeps_vault_totals_current(asyn
     assert survivor.size == 6, "the two rooms fused"
     assert survivor.capacity == 18, "the survivor follows 2*S/3*(L+4)-2 at S=6, not blank"
     assert refreshed_vault.population_max == 18, "the vault replaces the fused rooms' 16 with the survivor's 18"
+
+
+@pytest.mark.parametrize("missing", [True, False], ids=["missing", "soft-deleted"])
+async def test_vault_lock_requires_active_vault(async_session, vault, missing):
+    vault.soft_delete()
+    await async_session.commit()
+    with pytest.raises(ResourceNotFoundException):
+        await crud.vault.lock_for_update(async_session, uuid4() if missing else vault.id)

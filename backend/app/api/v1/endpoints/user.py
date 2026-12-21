@@ -60,16 +60,14 @@ async def update_user_me(
     *,
     db_session: DBSession,
     username: Annotated[str | None, Body()] = None,
-    password: Annotated[str | None, Body()] = None,
     email: Annotated[EmailStr | None, Body()] = None,
     user: CurrentActiveUser,
 ) -> User:
-    """Update current user."""
+    """Update current user's username or email. Passwords change only through PUT /auth/change-password."""
     return await user_service.update_account(
         db_session,
         user,
         username=username,
-        password=password,
         email=email,
     )
 

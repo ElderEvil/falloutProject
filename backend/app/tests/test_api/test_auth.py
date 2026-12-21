@@ -233,6 +233,24 @@ async def test_full_change_password_flow(
     assert "access_token" in new_login_response.json()
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        ("put", "auth/change-password", {"current_password": "PlaceholderPassword1!", "new_password": "x" * 129}),
+        ("post", "auth/reset-password", {"token": "irrelevant", "new_password": "x" * 129}),
+    ],
+)
+async def test_password_setters_cap_new_password_at_128(
+    async_client: AsyncClient, verified_user, method: str, path: str, payload: dict[str, str]
+):
+    user, password = verified_user
+    _, headers = await _login(async_client, user.email, password)
+
+    response = await async_client.request(method, path, headers=headers, json=payload)
+
+    assert response.status_code == 422
+
+
 @pytest.mark.parametrize("payload", [{"sub": str(uuid4()), "exp": 1}, {"sub": "not-a-uuid"}, {}])
 async def test_invalid_access_credentials_request_reauthentication(async_client: AsyncClient, payload: dict):
     token = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)

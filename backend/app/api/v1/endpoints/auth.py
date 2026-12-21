@@ -92,7 +92,7 @@ async def forgot_password(
 @router.post("/reset-password", response_model=MessageResponse)
 async def reset_password(
     token: Annotated[str, Body()],
-    new_password: Annotated[str, Body(min_length=8)],
+    new_password: Annotated[str, Body(min_length=8, max_length=128)],
     db_session: DBSession,
     redis_client: Annotated[Redis, Depends(get_redis_client)],
 ) -> MessageResponse:
@@ -116,7 +116,7 @@ async def reset_password(
 @router.put("/change-password", response_model=MessageResponse)
 async def change_password(
     current_password: Annotated[str, Body()],
-    new_password: Annotated[str, Body(min_length=8)],
+    new_password: Annotated[str, Body(min_length=8, max_length=128)],
     user: CurrentActiveUser,
     db_session: DBSession,
     redis_client: Annotated[Redis, Depends(get_redis_client)],

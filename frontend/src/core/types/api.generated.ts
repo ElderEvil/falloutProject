@@ -5009,7 +5009,7 @@ export interface paths {
         get: operations["read_user_me_api_v1_users_me_get"];
         /**
          * Update User Me
-         * @description Update current user.
+         * @description Update current user's username or email. Passwords change only through PUT /auth/change-password.
          */
         put: operations["update_user_me_api_v1_users_me_put"];
         post?: never;
@@ -6642,8 +6642,6 @@ export interface components {
         Body_update_user_me_api_v1_users_me_put: {
             /** Username */
             username?: string | null;
-            /** Password */
-            password?: string | null;
             /** Email */
             email?: string | null;
         };

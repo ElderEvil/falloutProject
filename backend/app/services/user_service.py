@@ -74,15 +74,11 @@ class UserService:
         user: User,
         *,
         username: str | None = None,
-        password: str | None = None,
         email: EmailStr | None = None,
     ) -> User:
         """Validate and persist every supplied account change in one transaction."""
         locked_user = await crud.user.get_for_update(db_session, user.id)
         locked_user = ensure_found(locked_user, User, identifier=str(user.id))
-
-        if password is not None and not 8 <= len(password) <= 128:
-            raise ValidationException("Password must be between 8 and 128 characters.")
 
         username_change = await self._validate_username_change(db_session, locked_user, username)
 
@@ -102,8 +98,6 @@ class UserService:
             locked_user.email_changed_at = changed_at
             verification_token = security.create_email_verification_token(str(locked_user.id))
             locked_user.email_verification_token = verification_token
-        if password is not None:
-            locked_user.hashed_password = security.get_password_hash(password)
 
         try:
             await db_session.commit()

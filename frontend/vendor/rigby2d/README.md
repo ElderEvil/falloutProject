@@ -6,5 +6,5 @@ Only reachable modules are included. Unused constants and an unused parameter bi
 
 MIT OR Apache-2.0; both upstream licenses are included. No upstream demo artwork is included.
 
-The Living Vault loads this runtime on demand. The development motion lab also uses it.
+Only the development motion and vault labs use this runtime. Production builds exclude it.
 `index.d.ts` describes the API surface used by both views.

@@ -110,13 +110,9 @@ test('the actual vault starts with scaled figures and routes a move through the 
   )
   expect(child! / adult!).toBeCloseTo(0.6, 1)
   expect(mutant! / adult!).toBeCloseTo(1.3, 1)
-  const dog = figure(1).locator('canvas[data-pet="dog"]')
-  await expect(figure(0).locator('canvas[data-pet="cat"]')).toBeVisible()
-  await expect(figure(1).locator('canvas[data-body]')).toBeVisible()
-  await expect(dog).toBeVisible()
-  const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
-  const initial = await petFrame()
-  await expect.poll(petFrame).not.toBe(initial)
+  await expect(page.locator('.dweller-avatar canvas')).toHaveCount(0)
+  await expect(page.locator('.dweller-pet')).toHaveCount(2)
+  await expect(figure(1).locator('img')).toBeVisible()
   const desktop = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
   const fits = await page.locator('.room-grid [data-dweller-id]').evaluateAll((avatars) =>
@@ -137,8 +133,7 @@ test('the actual vault starts with scaled figures and routes a move through the 
   await page.getByRole('heading', { name: 'Medbay' }).click()
   const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
   await expect(ghost).toBeVisible()
-  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walk')
-  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('.dweller-pet')).toBeVisible()
   const ride = await ghost.evaluate((el) => {
     const shaft = document.querySelector('[data-shaft]')!.getBoundingClientRect()
     // The copy sits at scene coordinates; shift it back to the viewport to meet the shaft.
@@ -225,8 +220,7 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
     .locator('.room-dwellers')
     .filter({ has: page.locator('[data-dweller-id="d1"]') })
   await expect(diner).toHaveAttribute('data-scene', 'fight')
-  await expect(diner.locator('[data-pet="dog"]')).toHaveAttribute('data-clip', 'Fight_Attack')
-  await expect(diner.locator('[data-body]')).toHaveAttribute('data-clip', 'attack')
+  await expect(diner.locator('.dweller-avatar canvas')).toHaveCount(0)
   const raiders = diner.locator('.invader')
   await expect(raiders).toHaveCount(2)
   // Raiders share an adult's scale, so they stand about as tall as the adult resident.
@@ -258,4 +252,43 @@ test('reduced motion keeps the assigned pets and portraits without loading rigs'
   await expect(page.locator('.dweller-pet')).toHaveCount(2)
   await expect(page.locator('.dweller-avatar canvas')).toHaveCount(0)
   await expect(page.locator('.dweller-avatar img')).toHaveCount(3)
+})
+
+test('the dev lab plays the resident and pet clips and preserves incident outcomes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1500, height: 1100 })
+  await page.goto('/dev/living-vault')
+  const body = page.locator('canvas[data-body="piper"]')
+  const dog = page.locator('canvas[data-pet="dog"]')
+  await expect(body).toBeVisible()
+  await expect(page.locator('canvas[data-pet="cat"]')).toBeVisible()
+  await expect(dog).toBeVisible()
+  await expect(body).toHaveCSS('animation-name', /^dweller-face[^,]*$/)
+  await expect(dog).toHaveCSS('animation-name', /^dweller-face/)
+  const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  const initial = await petFrame()
+  await expect.poll(petFrame).not.toBe(initial)
+  for (const [button, animation] of [
+    ['Resolve', 'cheer'],
+    ['Fail', 'slump'],
+  ] as const) {
+    await page.getByRole('button', { name: 'raider attack', exact: true }).click()
+    await expect(dog).toHaveAttribute('data-clip', 'Fight_Attack')
+    await expect(body).toHaveAttribute('data-clip', 'attack')
+    await page.getByRole('button', { name: button, exact: true }).click()
+    await expect(body).toHaveCSS('animation-name', new RegExp(animation), { timeout: 1200 })
+  }
+})
+
+test('the dev lab keeps both walk clips during a room transfer', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 1100 })
+  await page.goto('/dev/living-vault')
+  await expect(page.locator('canvas[data-body="amata"]')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Dweller', exact: true }).click()
+  await page.getByRole('option', { name: /Amata/ }).click()
+  await page.getByRole('button', { name: 'Move to room' }).click()
+  const ghost = page.locator('[data-vault-scene] [inert].walking')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walk')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
 })

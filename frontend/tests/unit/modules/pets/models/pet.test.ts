@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { isFlyingPet, vaultPet } from '@/modules/pets/models/pet'
+import { isFlyingPet } from '@/modules/pets/models/pet'
 
 describe('flying pet presentation', () => {
   it.each([
@@ -31,14 +31,4 @@ describe('flying pet presentation', () => {
       expect(isFlyingPet({ name, image_url: null })).toBe(false)
     }
   )
-})
-
-it('matches named companions by catalog artwork and leaves unsupported pets alone', () => {
-  expect(
-    vaultPet({ name: 'Rex', image_url: '/static/pet_images/FOS%20German%20Shepherd.png?rev=1' })
-  ).toEqual({ species: 'dog', coat: 1 })
-  expect(vaultPet({ name: 'Stubbs', image_url: null })?.species).toBe('cat')
-  expect(vaultPet({ name: 'CX404' })?.species).toBe('dog')
-  expect(vaultPet({ name: 'Vault-Tec Parrot' })).toBeUndefined()
-  expect(vaultPet({ name: 'Baby Deathclaw' })).toBeUndefined()
 })

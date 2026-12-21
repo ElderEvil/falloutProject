@@ -1,3 +1,4 @@
+import { vaultPet } from '@/modules/dwellers/dev/models/vaultPet'
 import {
   coats,
   petMotion,
@@ -1012,4 +1013,14 @@ it.each(['cat', 'dog'] as const)('round-trips every %s coat and source motion', 
     }
   }
   expect(sources.size).toBe(species === 'cat' ? 19 : 38)
+})
+
+it('matches named companions by catalog artwork and leaves unsupported pets alone', () => {
+  expect(
+    vaultPet({ name: 'Rex', image_url: '/static/pet_images/FOS%20German%20Shepherd.png?rev=1' })
+  ).toEqual({ species: 'dog', coat: 1 })
+  expect(vaultPet({ name: 'Stubbs', image_url: null })?.species).toBe('cat')
+  expect(vaultPet({ name: 'CX404' })?.species).toBe('dog')
+  expect(vaultPet({ name: 'Vault-Tec Parrot' })).toBeUndefined()
+  expect(vaultPet({ name: 'Baby Deathclaw' })).toBeUndefined()
 })

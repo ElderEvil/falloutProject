@@ -207,13 +207,12 @@ Export Rig JSON and Atlas separately and place them alongside `characters.webp`,
 Runtime JSON round-trip is tested. Importing/editing the complete bundle in the external Rigby2D
 editor is **not yet verified**.
 
-## Living Vault
+## Development vault preview
 
-The vault loads the renderer on demand for visible legendary residents and assigned cats
-and dogs. One WebGL canvas draws the actors at up to 20 frames per second. The room
-canvases share it and follow the vault's pause and speed controls. The motion lab controls
-stay on the development route.
+Open `/dev/living-vault` to try Piper and Amata with companions. The development
+fixture uses the room slots to preview the original outfits, unarmed actions and the
+nearest available pet coats. One WebGL canvas draws visible actors at up to 20 frames
+per second. The preview follows the existing room controls and travel routes.
 
-The vault uses the original outfits and unarmed clips. Pet artwork uses the nearest
-available coat. Unsupported residents and pets retain their portraits and badges, as
-do players using reduced motion or browsers without WebGL. No save data changes.
+The regular vault uses its existing portraits and pet badges. Production builds exclude
+both development routes, the Rigby2D renderer and the extracted assets.

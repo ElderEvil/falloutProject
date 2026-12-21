@@ -1,4 +1,4 @@
-import { Pose, WebGLRenderer, parseAtlas, type TextureLookup } from '../../../../vendor/rigby2d'
+import { Pose, WebGLRenderer, parseAtlas, type TextureLookup } from '../../../../../vendor/rigby2d'
 import {
   ASSEMBLED,
   ASSEMBLED_IDS,
@@ -6,8 +6,8 @@ import {
   ATLAS_IMAGES,
   atlasPage,
   createStudySkeleton,
-} from '../dev/models/rigbyStudy'
-import { petRig, type PetLook } from '../dev/models/petRig'
+} from './rigbyStudy'
+import { petRig, type PetLook } from './petRig'
 
 type Page = keyof typeof ATLAS_IMAGES
 type Tick = (seconds: number) => void

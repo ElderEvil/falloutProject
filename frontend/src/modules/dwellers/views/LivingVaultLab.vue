@@ -16,6 +16,12 @@ import images from '@/modules/rooms/models/roomGridImages.json'
 import { readDwellerTemplates } from '../api/management'
 import { IncidentStatus, IncidentType } from '@/modules/combat/models/incident'
 import { invaderCount, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
+import { Icon } from '@iconify/vue/offline'
+import { getDwellerDisplayName } from '../models/dweller'
+import VaultActor from '../dev/components/VaultActor.vue'
+import { previewTravel } from '../dev/models/previewTravel'
+import { vaultPet } from '../dev/models/vaultPet'
+import DwellerPortrait from '../components/DwellerPortrait.vue'
 import RoomDwellers from '../components/RoomDwellers.vue'
 import { useDwellerTravel } from '../composables/useDwellerTravel'
 import type { DwellerShort } from '../models/dweller'
@@ -207,7 +213,7 @@ const debug = ref(false)
 const reduced = ref(false)
 const { prefersReducedMotion } = useVisualEffects()
 const enabled = computed(() => !reduced.value && !prefersReducedMotion.value)
-useDwellerTravel(roster, enabled, { paused, speed, debug })
+useDwellerTravel(roster, enabled, { paused, speed, debug, previewTravel })
 const chosen = ref(roster.value[0]!.id)
 const selected = computed(() => roster.value.find((d) => d.id === chosen.value)!)
 const destination = ref('Medbay')
@@ -376,7 +382,34 @@ function randomMoves(count: number) {
                     : null
                 "
                 :aftermath="aftermath?.roomId === cell.name ? aftermath : null"
-              />
+              >
+                <template #figure="{ dweller, fighting, living }">
+                  <VaultActor
+                    :model="
+                      living && dweller.rarity === 'legendary'
+                        ? getDwellerDisplayName(dweller).toLowerCase()
+                        : undefined
+                    "
+                    :fighting="fighting"
+                  >
+                    <DwellerPortrait
+                      :thumbnail-url="dweller.thumbnail_url"
+                      :alt="getDwellerDisplayName(dweller)"
+                      :full-figure="living"
+                      :image-class="living ? 'size-full' : 'avatar-image'"
+                      fallback-class="h-10 w-10 icon-primary"
+                    />
+                  </VaultActor>
+                </template>
+                <template #pet="{ pet, fighting, living }">
+                  <VaultActor :model="living ? vaultPet(pet) : undefined" :fighting="fighting">
+                    <Icon
+                      icon="lucide:paw-print"
+                      class="dweller-pet pointer-events-none absolute top-0 left-0 size-3 text-theme-primary"
+                    />
+                  </VaultActor>
+                </template>
+              </RoomDwellers>
             </template>
           </section>
         </div>

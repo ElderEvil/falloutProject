@@ -11,12 +11,30 @@ from typing import Any
 
 import numpy as np
 from build_dweller_assets import MeshHandler, load_bundle
-from extract_fallout_dweller_clip_library import finite_curves
-from extract_fallout_dweller_motion import eval_keys, q_rotate
+from extract_fallout_dweller_motion import eval_keys, extract_curves, q_rotate
 from PIL import Image
 
 FPS = 30
 OUT = Path("frontend/src/modules/dwellers/dev/assets/pets")
+
+
+def finite_curves(clip: Any) -> dict[str, Any]:
+    """Keep non-finite Unity tangents from propagating through Hermite interpolation."""
+    curves = extract_curves(clip)
+    for channels in curves.values():
+        for _, frames in channels.values():
+            frames[:] = [
+                (
+                    time,
+                    *(
+                        tuple(v if math.isfinite(v) else 0.0 for v in vector)
+                        for vector in vectors
+                    ),
+                )
+                for time, *vectors in frames
+                if math.isfinite(time)
+            ]
+    return curves
 
 
 def sample(

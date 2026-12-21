@@ -20,6 +20,11 @@ interface Controls {
   paused?: Ref<boolean>
   speed?: Ref<number>
   debug?: Ref<boolean>
+  previewTravel?: (
+    source: HTMLElement,
+    copy: HTMLElement,
+    face: (node: Element) => void
+  ) => () => void
 }
 
 export const vaultMotion: InjectionKey<{
@@ -27,13 +32,6 @@ export const vaultMotion: InjectionKey<{
   paused: Ref<boolean>
   speed: Ref<number>
 }> = Symbol('vaultMotion')
-
-// A departing Vue node may already be unmounted when the route starts.
-// Keep the walk renderer available as long as the source canvas is retained.
-export const travelRenderers = new WeakMap<
-  HTMLCanvasElement,
-  (copy: HTMLCanvasElement) => (() => void) | undefined
->()
 
 const outside = Symbol('wasteland')
 const roomBox = (avatar: HTMLElement | null) =>
@@ -140,15 +138,6 @@ export function useDwellerTravel(
     const scene = (to ?? door)?.closest<HTMLElement>('[data-vault-scene]')
     if (!scene) return
     const ghost = inertCopy(traveller)
-    const stopActors: (() => void)[] = []
-    const originals = traveller.querySelectorAll('canvas')
-    ghost.querySelectorAll('canvas').forEach((copy, index) => {
-      // cloneNode leaves the bitmap blank. Keep a frame while the walk loads.
-      const source = originals[index]
-      copy.getContext('2d')?.drawImage(source, 0, 0)
-      const dispose = travelRenderers.get(source)?.(copy)
-      if (dispose) stopActors.push(dispose)
-    })
     const sceneOrigin = () => {
       const box = scene.getBoundingClientRect()
       return {
@@ -229,21 +218,21 @@ export function useDwellerTravel(
       sync(animation)
       return animation
     }
-    const image = ghost.querySelector<HTMLElement>(
-      '.portrait-clip-all, .portrait-fallback, [data-body]:not(.invisible)'
-    )
+    function faceTraveller(node: Element) {
+      play(
+        node,
+        points.map(({ offset, face }) => ({ offset, scale: `${face} 1`, easing: 'steps(1, end)' }))
+      )
+    }
+    const stopPreview = import.meta.env.DEV
+      ? controls.previewTravel?.(traveller, ghost, faceTraveller)
+      : undefined
+    const image = ghost.querySelector<HTMLElement>('.portrait-clip-all, .portrait-fallback')
     if (image) {
       ghost.classList.add('walking')
       image.style.transformOrigin = 'center bottom'
-      if (!image.matches('canvas')) play(image, footfalls(points, start.height))
-      const facing = points.map(({ offset, face }) => ({
-        offset,
-        scale: `${face} 1`,
-        easing: 'steps(1, end)',
-      }))
-      play(image, facing)
-      const pet = ghost.querySelector('canvas[data-pet]')
-      if (pet) play(pet, facing)
+      play(image, footfalls(points, start.height))
+      faceTraveller(image)
     }
     const cog = door?.querySelector('svg')
     if (cog) {
@@ -311,11 +300,11 @@ export function useDwellerTravel(
         const spans = next === undefined ? [0, 2, 4].map((n) => on + pulse * n) : [on]
         play(
           lamp,
-          spans.flatMap((pulseStart) => [
-            { offset: Math.min(1, pulseStart), opacity: 0 },
-            { offset: Math.min(1, pulseStart), opacity: 1 },
-            { offset: Math.min(1, next ?? pulseStart + pulse), opacity: 1 },
-            { offset: Math.min(1, next ?? pulseStart + pulse), opacity: 0 },
+          spans.flatMap((start) => [
+            { offset: Math.min(1, start), opacity: 0 },
+            { offset: Math.min(1, start), opacity: 1 },
+            { offset: Math.min(1, next ?? start + pulse), opacity: 1 },
+            { offset: Math.min(1, next ?? start + pulse), opacity: 0 },
           ])
         )
       })
@@ -338,7 +327,7 @@ export function useDwellerTravel(
     })
     observer.observe(document.body, { childList: true, subtree: true })
     function reveal() {
-      for (const dispose of stopActors.splice(0)) dispose()
+      stopPreview?.()
       cancelAnimationFrame(follow)
       path?.remove()
       corridor.remove()

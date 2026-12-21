@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { inject, ref, watch } from 'vue'
 import { useElementVisibility } from '@vueuse/core'
-import type { PetLook } from '../dev/models/petRig'
-import { vaultMotion, travelRenderers } from '../composables/useDwellerTravel'
+import type { PetLook } from '../models/petRig'
+import { travelRenderers } from '../models/previewTravel'
+import { vaultMotion } from '../../composables/useDwellerTravel'
 
 const props = defineProps<{ model?: string | PetLook; fighting: boolean }>()
 const motion = inject(vaultMotion, null)

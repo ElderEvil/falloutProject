@@ -66,6 +66,11 @@ def test_variants_resolve_to_family_icons() -> None:
         assert get_weapon_image_url(name) == f"/static/weapon_images/{filename}"
 
 
+def test_liam_binet_has_a_classic_portrait() -> None:
+    filename = LEGENDARY_DWELLER_IMAGE_FILES["liam binet"]
+    assert (LEGENDARY_DIR / "classic" / filename).is_file()
+
+
 def test_legendary_portraits_are_complete_and_distinct() -> None:
     for dweller in game_data_store.dwellers:
         full = f"{dweller.first_name} {dweller.last_name or ''}".strip().casefold()

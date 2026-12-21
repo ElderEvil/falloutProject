@@ -266,12 +266,12 @@ img.invader-art {
 }
 @keyframes menace {
   45% {
-    translate: 22% 0;
+    translate: calc(-50% + 22%) 0;
   }
 }
 @keyframes struck {
   20% {
-    translate: -12% 0;
+    translate: calc(-50% - 12%) 0;
     filter: brightness(1.65);
   }
 }

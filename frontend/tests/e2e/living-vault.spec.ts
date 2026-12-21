@@ -308,6 +308,14 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
           if (pixels[i]! > 200 && pixels[i + 1]! < 70 && pixels[i + 3]! > 150) return true
         return false
       })
+      // Recoil moves away from the defenders relative to the centered artwork.
+      const recoil = await page.waitForFunction(() => {
+        const art = document.querySelector('.invader.hit .invader-art')
+        if (!art) return false
+        const offset = parseFloat(getComputedStyle(art).translate)
+        return offset !== -50 && offset
+      })
+      expect(await recoil.jsonValue()).toBeLessThan(-50)
       const raiders = page.locator('.invader canvas[data-raider]')
       await expect(raiders.first()).toHaveAttribute('data-clip', /^attack/)
       await expect(body).toHaveAttribute('data-clip', 'hitGun')
@@ -555,5 +563,6 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await expect(actor('piper')).toHaveAttribute('data-clip', 'victory')
   await expect(actor('piper')).toHaveAttribute('data-expression', 'smile')
   await page.getByRole('button', { name: 'Tier 3' }).click()
+  await expect(page.getByRole('button', { name: 'Tier 3', pressed: true })).toBeVisible()
   await expect.poll(async () => (await panel.boundingBox())?.x).not.toBe(station!.x)
 })

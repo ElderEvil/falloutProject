@@ -335,6 +335,7 @@ function randomMoves(count: number) {
         <Button
           v-for="level in [1, 2, 3]"
           :key="`tier-${level}`"
+          :aria-pressed="tier === level"
           :variant="tier === level ? 'default' : 'outline'"
           size="sm"
           @click="tier = level"

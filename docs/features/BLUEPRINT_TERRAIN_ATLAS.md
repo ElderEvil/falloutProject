@@ -285,8 +285,9 @@ Files:
   Terrain vertex colors add localized ash/scorch halos, concentric blast rings and a glassy
   trinitite core at Glasslight Crater while leaving healthy green valleys and snowy peaks clean.
   Water vertices carry `aContamination` into the shader for sickly green/turquoise toxic water,
-  scum flecks and glow near industrial runoff; river ribbon vertices are tinted downstream of
-  hazard zones. 49 seeded ash piles and 15 toxic runoff pools sit around hazard sites (clear of
+  scum flecks and glow near industrial runoff; river ribbon vertices are tinted where they pass
+  near hazard zones (proximity-based dispatch, not simulated flow). 49 seeded ash piles and 15
+  toxic runoff pools sit around hazard sites (clear of
   roads, rails, portals, rivers, structures and story landmarks, clearing natural scatter
   beneath them). Living trees in high contamination (>0.24) convert to dead trees, bushes
   (>0.34) drop out, and extra charred snags spawn around hazard zones, while the clinic valley

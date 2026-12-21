@@ -574,7 +574,7 @@ export const DETAIL_FOOTPRINTS: Partial<Record<DetailKind, DetailFootprint>> = {
   salvageYard: { halfWidth: 0.84, halfDepth: 0.67 },
   freightDepot: { halfWidth: 1.0, halfDepth: 0.62 },
   ashPile: { halfWidth: 0.48, halfDepth: 0.4 },
-  toxicPool: { halfWidth: 0.58, halfDepth: 0.42 },
+  toxicPool: { halfWidth: 0.62, halfDepth: 0.42 },
 }
 
 export interface RouteFootprintCorridor {

@@ -426,6 +426,23 @@ describe('blueprint terrain fixture', () => {
     const peakX = ((peakIndex % terrainAtlas.width) / terrainAtlas.width) * 100
     const peakY = (Math.floor(peakIndex / terrainAtlas.width) / terrainAtlas.height) * 100
     expect(environmentalHazardAt(peakX, peakY)).toBeLessThan(0.15)
+    const hazardRoute = (id: string, x: number, y: number): TerrainRoute => ({
+      id,
+      kind: 'road',
+      roadClass: 'local',
+      from: 'test-from',
+      to: 'test-to',
+      length: 2,
+      points: [
+        [x - 1, y],
+        [x + 1, y],
+      ],
+      bridges: [],
+      tunnels: [],
+    })
+    expect(routeDanger(hazardRoute('test-crater-route', crater.x, crater.y))).toBeGreaterThan(
+      routeDanger(hazardRoute('test-clinic-route', clinic.x, clinic.y)) + 0.3
+    )
   })
 
   it('exposes one filter entry for every site category used by places', () => {

@@ -9,7 +9,7 @@ import pytest
 from app import crud
 from app.api.v1.endpoints.user import import_my_avatar
 from app.core.config import settings
-from app.core.security import create_access_token
+from app.core.security import create_access_token, verify_password
 from app.crud.game_state import game_state_crud
 from app.schemas.user import UserCreate
 from app.services import avatar_import_service
@@ -301,14 +301,20 @@ async def test_update_me_applies_username_and_email_together(async_client, async
     assert stored.username == new_username
 
 
-@pytest.mark.parametrize("password", ["short", "x" * 129])
-async def test_update_me_rejects_passwords_outside_policy(async_client, async_session, password):
-    token_headers, _ = await create_isolated_user_with_token(async_client, async_session)
+async def test_update_me_cannot_change_password(async_client, async_session):
+    """Account updates carry no password field; only /auth/change-password may replace the hash."""
+    token_headers, user_data = await create_isolated_user_with_token(async_client, async_session)
+    new_password = "AttackerPassword123!"
 
-    response = await async_client.put("/users/me", json={"password": password}, headers=token_headers)
+    response = await async_client.put("/users/me", json={"password": new_password}, headers=token_headers)
 
-    assert response.status_code == 400
-    assert "8 and 128" in response.json()["detail"]
+    assert response.status_code == 200
+    stored = await crud.user.get_by_email(db_session=async_session, email=user_data["email"])
+    assert stored is not None
+    assert stored.hashed_password is not None
+    assert verify_password(user_data["password"], stored.hashed_password)
+    relogin = await async_client.post("auth/login", data={"username": user_data["email"], "password": new_password})
+    assert relogin.status_code == 400
 
 
 @pytest.mark.parametrize(

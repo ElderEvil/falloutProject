@@ -57,6 +57,7 @@ TUNNELS = 3
 MAX_BORE = 10.0
 BORE_GROUND = 170
 BORE_GAIN = 0.35
+_WATER = frozenset({"water"})
 
 
 @dataclass(frozen=True)
@@ -92,8 +93,8 @@ def _intersects(a: Point, b: Point, left: float, top: float, right: float, botto
     return True
 
 
-def road_segment_clear(terrain: list[str], width: int, height: int, a: Point, b: Point) -> bool:
-    """Check the entire segment and highway casing, not just sampled center points."""
+def _segment_clear(terrain: list[str], width: int, height: int, a: Point, b: Point, blocked: frozenset[str]) -> bool:
+    """Check the entire segment and casing radius against the given blocked terrain."""
     radius = ROAD_RADIUS
     if any(not radius <= value <= 100 - radius for value in (*a, *b)):
         return False
@@ -102,11 +103,16 @@ def road_segment_clear(terrain: list[str], width: int, height: int, a: Point, b:
         for x in range(
             max(0, int((min(a[0], b[0]) - radius) / sx)), min(width, int((max(a[0], b[0]) + radius) / sx) + 1)
         ):
-            if terrain[y * width + x] in BLOCKED and _intersects(
+            if terrain[y * width + x] in blocked and _intersects(
                 a, b, x * sx - radius, y * sy - radius, (x + 1) * sx + radius, (y + 1) * sy + radius
             ):
                 return False
     return True
+
+
+def road_segment_clear(terrain: list[str], width: int, height: int, a: Point, b: Point) -> bool:
+    """Check the entire segment and highway casing, not just sampled center points."""
+    return _segment_clear(terrain, width, height, a, b, BLOCKED)
 
 
 def _step_cost(cell: int, neighbor: int, terrain: list[str], width: int, elevation: list[int] | None) -> float:
@@ -381,7 +387,13 @@ def generate_roads(
             or not {entry, exit_} <= land
         ):
             return None
-        return (entry, exit_) if _distance(center(entry), center(exit_)) <= MAX_BORE else None
+        if _distance(center(entry), center(exit_)) > MAX_BORE:
+            return None
+        # Snapping the portals to their cell centres moves the chord off the hub line;
+        # reject it when that persisted bore would cross water (mountains are the point).
+        if not _segment_clear(terrain, width, height, center(entry), center(exit_), _WATER):
+            return None
+        return entry, exit_
 
     def approach(portal: int) -> list[int]:
         """A road from a portal to the nearest network vertex, trimmed where it joins."""
@@ -390,6 +402,7 @@ def generate_roads(
         return path[: next(i for i, cell in enumerate(path) if cell in network) + 1] if path else []
 
     bores: set[int] = set()  # indices into raw: straight tunnels, drawn and travelled as they are
+    used_portals: set[tuple[int, int]] = set()
     if plan is not None:
         for start, goal in sorted(
             ((a, b) for i, a in enumerate(hubs) for b in hubs[i + 1 :]),
@@ -399,6 +412,9 @@ def generate_roads(
                 break
             if (cut := portals(center(start), center(goal))) is None:
                 continue
+            portal_pair = (min(cut), max(cut))
+            if portal_pair in used_portals:
+                continue
             around = cost(route(start, goal))
             sides = [route(start, cut[0]), route(cut[1], goal)]
             # Underground the road runs level: the bore costs its length in cells.
@@ -407,6 +423,7 @@ def generate_roads(
                 continue
             # Both approaches find the network as it stood, so neither portal mistakes the bore for its road.
             approaches = [approach(portal) for portal in cut]
+            used_portals.add(portal_pair)
             bores.add(len(raw))
             raw.append(("highway", list(cut)))
             network.update(cut)

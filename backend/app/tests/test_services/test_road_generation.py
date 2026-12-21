@@ -243,6 +243,40 @@ def test_a_highway_bores_through_a_thin_range_instead_of_going_around():
     assert {(ax, ay), (bx, by)} <= open_points
 
 
+def test_a_bore_never_crosses_water_missed_by_the_hub_line():
+    size = 80
+    terrain = ["wasteland"] * (size * size)
+    for y in range(3, 77):
+        for x in range(39, 44):
+            terrain[y * size + x] = "mountains"
+    terrain[30 * size + 41] = "water"
+    plan = RoadPlan(elevation=[20] * (size * size), hubs=[(25.625, 38.125), (75.625, 39.375)], stops=[])
+    roads = generate_roads(terrain=terrain, width=size, height=size, seed=SEED, base_checksum="bore-water", plan=plan)
+
+    assert [road for road in roads.segments if road.tunnel] == []
+    for road in roads.segments:
+        assert all(road_segment_clear(terrain, size, size, a, b) for a, b in pairwise(road.points))
+
+
+def test_a_bore_pair_is_only_emitted_once():
+    size = 40
+    terrain = ["mountains" if x == 20 and 3 <= y <= 36 else "wasteland" for y in range(size) for x in range(size)]
+    plan = RoadPlan(elevation=[20] * (size * size), hubs=[(25.0, 50.0), (30.0, 50.0), (70.0, 50.0)], stops=[])
+    roads = generate_roads(terrain=terrain, width=size, height=size, seed=SEED, base_checksum="bore-dedup", plan=plan)
+
+    tunnels = [road for road in roads.segments if road.tunnel]
+    assert len(tunnels) == 1
+
+
+def test_open_roads_omit_the_tunnel_field():
+    from app.schemas.world_snapshot import WorldRoadRead
+
+    open_road = WorldRoadRead(id="road-1", kind="highway", points=[(1.0, 2.0), (3.0, 4.0)])
+    bore = WorldRoadRead(id="road-2", kind="highway", points=[(1.0, 2.0), (3.0, 4.0)], tunnel=True)
+    assert "tunnel" not in open_road.model_dump(mode="json")
+    assert bore.model_dump(mode="json")["tunnel"] is True
+
+
 def _access_road_for(origin):
     # One country backbone (0-100 units, all land) that a spur may join.
     return _spur(origin)

@@ -8,9 +8,11 @@ import { Progress } from '@/core/components/ui/progress'
 
 interface CombatantAction {
   name: string
+  description?: string
   icon?: SkillIconKey | null
   charge: number
   queued: boolean
+  executing?: boolean
   pending: boolean
   enabled: boolean
 }
@@ -20,6 +22,7 @@ interface Props {
   health: number
   maxHealth: number
   tone?: 'success' | 'danger'
+  fixed?: boolean
   action?: CombatantAction | null
 }
 
@@ -38,24 +41,26 @@ const actionDisabled = computed(
   () =>
     !props.action ||
     !props.action.enabled ||
+    props.action.executing === true ||
     props.action.queued ||
     props.action.pending ||
     props.action.charge < 100 ||
     props.health <= 0
 )
 
-const actionPulsing = computed(
-  () =>
-    !!props.action &&
-    props.action.enabled &&
-    !props.action.queued &&
-    !props.action.pending &&
-    props.action.charge >= 100
-)
+const chargeLabel = computed(() => {
+  if (props.health <= 0) return 'KO'
+  if (props.action?.executing) return 'In use'
+  if (props.action?.queued) return 'Queued'
+  if (props.action?.pending) return 'Sending…'
+  if (!actionDisabled.value) return 'Ready'
+  return `${props.action?.charge ?? 0}%`
+})
 </script>
 
 <template>
   <div
+    :class="{ 'lg:grid lg:grid-cols-2 lg:items-center lg:gap-x-1': fixed && action }"
     class="combatant-meters w-full rounded border border-theme-primary/30 bg-black/80 p-1 backdrop-blur-sm"
   >
     <span
@@ -63,8 +68,15 @@ const actionPulsing = computed(
       :title="name"
       >{{ name }}</span
     >
+    <div
+      v-if="fixed"
+      class="text-center text-[10px] leading-4 tabular-nums text-foreground sm:text-xs"
+    >
+      {{ health }}/{{ maxHealth }} HP
+    </div>
     <div class="flex min-h-4 items-center gap-1">
       <Icon
+        v-if="!fixed"
         icon="lucide:heart"
         class="size-3 shrink-0 fill-danger text-danger"
         :ariaHidden="true"
@@ -83,13 +95,32 @@ const actionPulsing = computed(
       variant="ghost"
       size="xs"
       class="min-h-4 h-auto w-full justify-start gap-1 p-0 text-left hover:bg-transparent disabled:cursor-default"
-      :class="{ 'animate-pulse motion-reduce:animate-none': actionPulsing }"
+      :class="{
+        'animate-pulse motion-reduce:animate-none': !fixed && !actionDisabled,
+        'min-h-11 flex-col justify-center gap-0.5 disabled:opacity-100 lg:col-start-2 lg:row-start-1 lg:row-span-3':
+          fixed,
+        'bg-theme-primary text-black hover:bg-theme-primary/80': fixed && !actionDisabled,
+        'text-warning': fixed && (action.queued || action.executing),
+      }"
+      :title="
+        fixed
+          ? `${action.name} · ${action.description ?? 'Queues for the next team turn'}`
+          : undefined
+      "
+      :aria-description="fixed ? action.description : undefined"
       :disabled="actionDisabled"
-      :aria-label="`Use ${action.name} for ${name}, ${action.charge}% charged${action.queued ? ', queued' : ''}`"
+      :aria-label="`Use ${action.name} for ${name}, ${action.charge}% charged${action.executing ? ', in use' : action.queued ? ', queued' : ''}`"
       @click="emit('skill')"
     >
-      <CombatSkillIcon :icon="action.icon" class="size-3.5 shrink-0 text-theme-primary" />
+      <template v-if="fixed">
+        <span class="block max-w-full truncate text-[11px]">{{ action.name }}</span>
+        <span class="flex items-center gap-1 text-xs"
+          ><CombatSkillIcon :icon="action.icon" class="size-3.5" />{{ chargeLabel }}</span
+        >
+      </template>
+      <CombatSkillIcon v-else :icon="action.icon" class="size-3.5 shrink-0 text-theme-primary" />
       <Progress
+        v-if="!fixed"
         size="xs"
         tone="warning"
         :model-value="action.charge"

@@ -1,4 +1,9 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+
+async function chooseMotion(page: Page, label: string, option: string) {
+  await page.getByRole('combobox', { name: label, exact: true }).click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+}
 
 test('equipment and exported rigs remain playable', async ({ page }) => {
   const errors: string[] = []
@@ -190,6 +195,13 @@ test('plays mapped work, dance, reaction and armed-run source clips', async ({ p
   await page.getByRole('combobox', { name: 'Weapon', exact: true }).click()
   await page.getByRole('option', { name: 'Hunting rifle', exact: true }).click()
   await expect(page.getByText('FightRunningRifle →')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Weapon', exact: true }).click()
+  await page.getByRole('option', { name: 'Baseball bat', exact: true }).click()
+  await expect(page.getByText('FightBaseballRun →')).toBeVisible()
+  await page.getByRole('button', { name: 'Attack', exact: true }).click()
+  await expect(page.getByText('FightBaseball →')).toBeVisible()
+  await chooseMotion(page, 'Attack motion', 'FightBaseball2')
+  await expect(page.getByText('FightBaseball2 →')).toBeVisible()
 })
 
 test('selects every rig from one character list', async ({ page }) => {
@@ -296,11 +308,11 @@ test('assembled characters deep-link and swap through the equipment rig', async 
   const pistol = await frame()
   await page.getByRole('combobox', { name: 'Weapon', exact: true }).click()
   await page.getByRole('option', { name: 'Alien blaster', exact: true }).click()
-  await expect(page.getByText('FightGun →')).toBeVisible()
+  await expect(page.getByText('FightInstitutePistol →')).toBeVisible()
   await expect.poll(frame).not.toBe(pistol)
   await page.getByRole('combobox', { name: 'Weapon', exact: true }).click()
   await page.getByRole('option', { name: 'Laser rifle', exact: true }).click()
-  await expect(page.getByText('FightRifle →')).toBeVisible()
+  await expect(page.getByText('FightInstituteRifle →')).toBeVisible()
   const armed = await frame()
   await page.getByRole('button', { name: 'Reload exported rig' }).click()
   await expect(
@@ -455,4 +467,44 @@ test('macaw, mini deathclaw, rollerbrain, and drone render their own rigs', asyn
   await click('Run')
   await expect(page.getByText(/Drone_Walk_Fly/)).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('previews kick and hit reactions, holds a fallen pose and replays it', async ({ page }) => {
+  await page.goto('/dev/dweller-motion-lab?dweller=piper')
+  const stage = page.getByTestId('rigby-stage')
+  await expect(stage).toHaveAttribute('data-ready', 'true')
+  await page.getByRole('button', { name: 'Attack', exact: true }).click()
+  await chooseMotion(page, 'Attack motion', 'Kick')
+  await expect(page.getByText('FightNoWeapon →')).toBeVisible()
+  await page.getByRole('button', { name: 'Hit', exact: true }).click()
+  await chooseMotion(page, 'Reaction', 'MeleeHit')
+  await expect(page.getByText('MeleeHit →')).toBeVisible()
+  await chooseMotion(page, 'Reaction', 'Dead2')
+  await expect(stage).toHaveAttribute('data-phase', '1.000')
+  await page.getByRole('button', { name: 'Play animation' }).click()
+  await expect(stage).not.toHaveAttribute('data-phase', '1.000')
+  await expect(stage).toHaveAttribute('data-phase', '1.000')
+})
+
+test('specialist motion persists across actions and resets on changing equipment', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-motion-lab?dweller=piper')
+  await expect(page.getByTestId('rigby-stage')).toHaveAttribute('data-ready', 'true')
+  const family = page.getByRole('combobox', { name: 'Specialist motion' })
+  await chooseMotion(page, 'Specialist motion', 'PlasmaThrower')
+  for (const [action, suffix] of [
+    ['Idle', 'Idle'],
+    ['Walk', 'Walk'],
+    ['Run', 'Run'],
+    ['Attack', ''],
+  ]) {
+    await page.getByRole('button', { name: action, exact: true }).click()
+    await expect(page.getByText(`FightPlasmaThrower${suffix} →`)).toBeVisible()
+  }
+  await page.getByRole('combobox', { name: 'Weapon', exact: true }).click()
+  await page.getByRole('option', { name: 'Laser pistol', exact: true }).click()
+  await expect(family).toHaveText('Match equipment')
+  await expect(page.getByText('FightInstitutePistol →')).toBeVisible()
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef, watchEffect } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Input } from '@/core/components/ui/input'
@@ -10,7 +10,7 @@ import {
   getCreatureImagePath,
   getCreatureHoverClass,
   raiderLookFor,
-  raiderWeaponKind,
+  RAIDER_WEAPONS,
   type RaiderLook,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -34,6 +34,7 @@ const props = withDefaults(
   defineProps<{
     match: ArenaMatchDraft
     sceneImageUrl?: string | null
+    skillsEnabled?: boolean
     pendingSkills?: Set<string>
     attackingTeam?: 'A' | 'B' | null
     attackingFighterId?: string | null
@@ -44,6 +45,7 @@ const props = withDefaults(
   }>(),
   {
     sceneImageUrl: null,
+    skillsEnabled: true,
     pendingSkills: () => new Set<string>(),
     attackingTeam: null,
     attackingFighterId: null,
@@ -91,8 +93,10 @@ const activateSlot = async (side: ArenaTeamSide, index: number) => {
     if (slot) props.match.togglePicker(slot)
   }
   await nextTick()
-  if (props.match.openPicker) fighterPicker.value?.querySelector('input')?.focus()
-  else if (props.match.creaturePickerOpen)
+  if (props.match.openPicker) {
+    fighterPicker.value?.querySelector('input')?.focus({ preventScroll: true })
+    fighterPicker.value?.scrollIntoView?.({ block: 'nearest' })
+  } else if (props.match.creaturePickerOpen)
     opponentPicker.value?.querySelector<HTMLButtonElement>('.picker-option')?.focus()
 }
 const clearSlot = async (side: ArenaTeamSide, index: number, fighter: ArenaSlotFighter) => {
@@ -118,7 +122,7 @@ const raiderClip = (fighter: ArenaSlotFighter) => {
         props.activeAction,
         props.combatPhase,
         fighter.id,
-        raiderWeaponKind(look.variant)
+        RAIDER_WEAPONS[look.variant]
       )
     : undefined
 }
@@ -144,9 +148,14 @@ const selectDweller = (entry: ArenaRosterEntry) => {
   if (props.match.openPicker) props.match.selectFighter(props.match.openPicker, entry)
   void closePickers()
 }
+const transferNames = computed(() =>
+  props.match.candidates
+    .filter(({ id }) => props.match.newcomers.includes(id))
+    .map(({ name }) => name)
+    .join(', ')
+)
 const assignmentLabel = (entry: ArenaRosterEntry) =>
-  entry.room_id === state.value?.room_id ||
-  props.match.roster.some((dweller) => dweller.id === entry.id)
+  props.match.assignedIds.has(entry.id)
     ? 'In Arena'
     : entry.room_name
       ? `${entry.room_name} → Arena`
@@ -158,6 +167,38 @@ const selectOpponent = (creature: ArenaCreature) => {
 const emptySilhouetteUrl = getStaticImageUrl(
   '/static/dweller_images/base/FOS_Dw_Default_Human_Male.webp'
 )
+const fighterName = (id: string) =>
+  props.match.teamFighters.find((fighter) => fighter.id === id)?.name
+const lastImpact = shallowRef<PlayingCombatAction>()
+watchEffect(() => {
+  if (!props.match.isFighting || props.match.countdown) lastImpact.value = undefined
+  else if (props.combatPhase === 'impact' && props.activeAction)
+    lastImpact.value = props.activeAction
+})
+// Area attacks store a separate journal message for each hit. Keep both amounts visible.
+const areaHit = computed(() => {
+  const action = lastImpact.value?.action
+  if (!state.value || props.combatPhase === 'prepare' || !action || action.targets.length < 2)
+    return null
+  // Match the mirrored Team B meters without mutating the event used by playback.
+  const { team_a, team_b } = state.value
+  const order = [...team_a, ...[...team_b].reverse()].map(({ id }) => id)
+  const targets = [...action.targets].sort(
+    (a, b) => order.indexOf(a.target_id) - order.indexOf(b.target_id)
+  )
+  return { ...action, targets }
+})
+const feedback = computed(() => {
+  if (props.match.countdown) return 'Get ready'
+  const action = props.combatPhase === 'prepare' ? props.activeAction?.action : areaHit.value
+  if (action)
+    return [action.skill || 'Attacking', fighterName(action.actor_id)].filter(Boolean).join(' · ')
+  return (
+    lastImpact.value?.message ||
+    props.skillBurst?.message ||
+    'Tap a ready skill to queue it for the next team turn.'
+  )
+})
 const modeLabel = computed(
   () =>
     props.match.modeOptions.find((option) => option.value === props.match.mode)?.label ?? 'Arena'
@@ -194,9 +235,11 @@ const modeLabel = computed(
     </nav>
     <ArenaRing
       v-if="match.isFighting && state"
+      fixed-controls
       :state="state"
       :scene-image-url="sceneImageUrl"
-      :skill-enabled="match.countdown === 0"
+      :skill-enabled="skillsEnabled && match.countdown === 0"
+      :status-label="attackingTeam ? `TEAM ${attackingTeam} · ATTACK` : undefined"
       :pending-skills="pendingSkills"
       :attacking-team="attackingTeam"
       :attacking-fighter-id="attackingFighterId"
@@ -308,12 +351,11 @@ const modeLabel = computed(
                   :label="fighter.name"
                   variant="fill"
                 >
-                  <div class="size-full">
+                  <div class="size-full" :class="{ '-scale-x-100': team.side === 'B' }">
                     <DwellerPortrait
                       :image-url="fighter.image_url"
                       :thumbnail-url="fighter.thumbnail_url"
                       :alt="fighter.name"
-                      :class="{ '-scale-x-100': team.side === 'B' }"
                       :zoom="false"
                       image-class="size-full object-contain drop-shadow-lg"
                       ><template #fallback
@@ -434,7 +476,8 @@ const modeLabel = computed(
     >
       <div class="mb-2 flex items-center justify-between gap-2">
         <label class="flex flex-1 flex-col gap-1 text-xs text-muted-foreground"
-          >Choose a dweller<Input
+          >Team {{ match.slotKeysA.includes(match.openPicker) ? 'A' : 'B' }} · Choose a
+          dweller<Input
             v-model="search"
             type="search"
             placeholder="Search dwellers…"
@@ -466,7 +509,9 @@ const modeLabel = computed(
           /><span class="flex min-w-0 flex-col"
             ><span class="truncate text-xs">{{ entry.name }}</span
             ><span class="text-[10px] text-muted-foreground"
-              >Lv {{ entry.level }} · {{ entry.health }} / {{ entry.max_health }} HP</span
+              >Lv {{ entry.level }} · {{ entry.health }} / {{ entry.max_health }} HP{{
+                entry.active_skill ? ` · ${entry.active_skill.name}` : ''
+              }}</span
             ><span class="text-[10px] text-theme-primary/80">{{
               assignmentLabel(entry)
             }}</span></span
@@ -540,31 +585,48 @@ const modeLabel = computed(
           >{{ preset.name }}</Button
         >
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p role="status" class="text-xs text-muted-foreground">
-          {{ match.canStart ? `${modeLabel} · Teams ready` : match.needsLabel }}
-        </p>
+      <div class="flex items-start justify-between gap-3">
+        <div role="status" class="min-w-0 flex-1 text-xs text-muted-foreground wrap-anywhere">
+          <span v-if="!match.canStart" class="block">{{ match.needsLabel }}</span>
+          <details v-if="transferNames && !match.overCapacity" class="text-warning">
+            <summary class="cursor-pointer py-1">
+              {{ match.newcomers.length }}
+              {{ match.newcomers.length === 1 ? 'dweller' : 'dwellers' }} will move to the Arena on
+              start
+            </summary>
+            {{ transferNames }}
+          </details>
+          <span v-else-if="match.canStart">{{ modeLabel }} · Teams ready</span>
+        </div>
         <Button :disabled="!match.canStart || match.isStarting" @click="match.startFight()">{{
           match.isStarting ? 'Starting…' : 'START FIGHT'
         }}</Button>
       </div>
-      <p
-        v-if="match.candidates.some((entry) => entry.room_id !== state?.room_id)"
-        class="text-[10px] text-muted-foreground"
+    </div>
+    <div v-if="match.isFighting" class="mt-2 flex min-h-12 items-start justify-between gap-2">
+      <div
+        role="status"
+        class="flex min-h-12 min-w-0 items-center gap-2 text-xs"
+        :class="{ 'text-warning': skillBurst }"
       >
-        New fighters move to the Arena when the match starts.
-      </p>
-    </div>
-    <div v-if="match.isFighting" class="mt-2 flex justify-end">
+        <CombatSkillIcon v-if="skillBurst" :icon="skillBurst.icon" class="size-5" />
+        <details v-if="areaHit" :key="lastImpact?.id" class="group min-w-0">
+          <summary class="cursor-pointer">
+            <span
+              class="inline-block max-w-[calc(100%-1.25rem)] truncate align-top group-open:whitespace-normal"
+              >{{ feedback }}</span
+            >
+            <span v-for="hit in areaHit.targets" :key="hit.target_id" class="flex gap-1">
+              <span class="truncate group-open:whitespace-normal">{{
+                fighterName(hit.target_id) ?? 'Opponent'
+              }}</span>
+              <span class="shrink-0 tabular-nums"> −{{ hit.damage }}</span>
+            </span>
+          </summary>
+        </details>
+        <span v-else class="max-h-[3lh] overflow-y-auto wrap-anywhere">{{ feedback }}</span>
+      </div>
       <Button variant="destructive" size="sm" @click="emit('stop')">STOP FIGHT</Button>
-    </div>
-    <div
-      v-if="skillBurst"
-      :key="skillBurst.id"
-      role="status"
-      class="absolute inset-x-4 top-1/2 z-30 flex -translate-y-1/2 items-center justify-center gap-2 rounded border border-warning/40 bg-black/85 px-3 py-2 text-center text-xs font-semibold text-warning"
-    >
-      <CombatSkillIcon :icon="skillBurst.icon" class="size-5" />{{ skillBurst.message }}
     </div>
   </div>
 </template>

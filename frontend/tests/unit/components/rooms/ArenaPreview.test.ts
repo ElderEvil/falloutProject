@@ -104,6 +104,7 @@ const controller: ArenaRoomController = {
   roomState: computed(() => stateRef.value),
   isLoading: ref(false),
   loadFailed: ref(false),
+  skillsEnabled: ref(true),
   pendingSkills: ref(new Set<string>()),
   damageNumbers: ref<Array<{ id: number; fighterId: string; amount: number }>>([]),
   attackingTeam: ref<'A' | 'B' | null>(null),
@@ -216,6 +217,40 @@ describe('ArenaPreview', () => {
     expect(startButton(wrapper).attributes('disabled')).toBeUndefined()
     expect(controller.startFight).not.toHaveBeenCalled()
     expect(arenaStoreMock.setFighters).not.toHaveBeenCalled()
+  })
+
+  it('defaults to Arena residents across modes and warns only for selected transfers', async () => {
+    const roster = ['a', 'b', 'c', 'd'].map((id) => rosterEntry(id))
+    const outsider = rosterEntry('visitor', 'Lucy')
+    const initial = state({
+      fighter_a_id: null,
+      fighter_b_id: null,
+      team_a: [],
+      team_b: [],
+      fighters: [],
+      roster,
+      candidates: [outsider, ...roster],
+    })
+    const wrapper = await mountPreview(initial)
+    expect(currentMatch.draft).toEqual({ a: 'a', b: 'b', c: null, d: null })
+    expect(currentMatch.canStart).toBe(true)
+    expect(currentMatch.pickerOptions('a').map(({ id }) => id)).toEqual(['a', 'c', 'd', 'visitor'])
+    expect(wrapper.text()).not.toContain('move to the Arena')
+    currentMatch.selectMode('brawl')
+    expect(currentMatch.draft).toEqual({ a: 'a', b: 'b', c: 'c', d: 'd' })
+    currentMatch.selectMode('training')
+    expect(currentMatch.draft).toEqual({ a: 'a', b: null, c: 'c', d: null })
+    currentMatch.clearFighter('a')
+    currentMatch.selectFighter('c', outsider)
+    stateRef.value = { ...initial }
+    await flushPromises()
+    expect(currentMatch.draft).toEqual({ a: null, b: null, c: 'visitor', d: null })
+    expect(wrapper.text()).toContain('Lucy')
+    expect(wrapper.text()).toContain('move to the Arena')
+    expect(wrapper.text().indexOf('move to the Arena')).toBeLessThan(
+      wrapper.text().indexOf('START FIGHT')
+    )
+    expect(controller.startFight).not.toHaveBeenCalled()
   })
 
   it('retains a local lineup when starting is rejected', async () => {
@@ -339,6 +374,57 @@ describe('ArenaPreview', () => {
 
     expect(wrapper.findAll('.arena-empty-slot')).toHaveLength(2)
     expect(wrapper.findAll('.arena-dweller-silhouette')).toHaveLength(2)
+  })
+
+  it('reveals the result at impact and keeps it readable through recovery', async () => {
+    await mountPreview(state({ fight_started: true }))
+    const activeAction: import('@/modules/combat/models/playback').PlayingCombatAction = {
+      id: 'skill-1',
+      message: 'Lucy deals 12 damage to Maximus',
+      action: {
+        actor_id: 'a',
+        actor_body: 'human',
+        effect: 'beam',
+        skill: 'Aimed Shot',
+        targets: [{ target_id: 'b', body: 'human', damage: 12 }],
+      },
+    }
+    const wrapper = mount(ArenaPreview, {
+      props: {
+        match: currentMatch,
+        activeAction,
+        attackingTeam: 'A',
+        attackingFighterId: 'a',
+        combatPhase: 'prepare',
+      },
+    })
+    expect(wrapper.text()).not.toContain('12 damage')
+    expect(wrapper.text()).not.toContain('NEXT · TEAM')
+    expect(wrapper.get('.fighter-meters').text()).toContain('In use')
+    await wrapper.setProps({ combatPhase: 'impact' })
+    expect(wrapper.text()).toContain(activeAction.message)
+    await wrapper.setProps({ activeAction: null, combatPhase: null, attackingTeam: null })
+    expect(wrapper.text()).toContain(activeAction.message)
+  })
+
+  it('keeps one skill control per fighter off the actors and shows HP and queue state', async () => {
+    const room = state({
+      mode: 'brawl',
+      fight_started: true,
+      team_a: [fighter('Lucy'), fighter('Maximus')],
+      team_b: [fighter('Sarah'), fighter('Cooper')],
+    })
+    const wrapper = await mountPreview(room)
+    expect(wrapper.findAll('.arena-ring button')).toHaveLength(4)
+    expect(wrapper.find('.ring-fighter button').exists()).toBe(false)
+    const lucy = wrapper.get('button[aria-label^="Use Aimed Shot for Lucy"]')
+    expect(lucy.text()).toContain('Ready')
+    expect(wrapper.get('.fighter-meters').text()).toContain('80/100')
+    room.team_a[0].active_skill!.queued = true
+    stateRef.value = { ...room }
+    await flushPromises()
+    expect(lucy.text()).toContain('Queued')
+    expect(lucy.attributes('disabled')).toBeDefined()
   })
 
   it('keeps setup activation read-only and forwards it during the fight', async () => {

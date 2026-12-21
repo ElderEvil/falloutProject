@@ -19,7 +19,7 @@ import {
   getCreatureImagePath,
   getCreatureModelSizeClass,
   raiderLookFor,
-  raiderWeaponKind,
+  RAIDER_WEAPONS,
   type RaiderLook,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -166,7 +166,7 @@ const raiderClip = computed(() =>
         activeAction.value,
         combatPhase.value,
         'threat',
-        raiderWeaponKind(raiderLook.value.variant)
+        RAIDER_WEAPONS[raiderLook.value.variant]
       )
     : undefined
 )

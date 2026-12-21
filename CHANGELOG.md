@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.158.0 (2026-12-21)
+
+### Features
+
+* **animation:** align vault creature strikes and restore pet proportions 4cc74f1
+* **animation:** align vault creature strikes and restore pet proportions ([#2013](https://github.com/ElderEvil/falloutProject/issues/2013)) cbaffb2
+
+### Bug Fixes
+
+* **dwellers:** return room assignment on dweller detail a4c1059
+* **dwellers:** return room assignment on dweller detail ([#2006](https://github.com/ElderEvil/falloutProject/issues/2006)) 18bb873
+
 ## 3.157.0 (2026-12-21)
 
 ### Features

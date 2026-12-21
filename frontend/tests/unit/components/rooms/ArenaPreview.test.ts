@@ -407,7 +407,7 @@ describe('ArenaPreview', () => {
     expect(wrapper.text()).toContain(activeAction.message)
   })
 
-  it('keeps one skill control per fighter off the actors and shows HP and queue state', async () => {
+  it('pairs ready skills with enemies and keeps HP and queue state in the fixed controls', async () => {
     const room = state({
       mode: 'brawl',
       fight_started: true,
@@ -415,14 +415,17 @@ describe('ArenaPreview', () => {
       team_b: [fighter('Sarah'), fighter('Cooper')],
     })
     const wrapper = await mountPreview(room)
-    expect(wrapper.findAll('.arena-ring button')).toHaveLength(4)
-    expect(wrapper.find('.ring-fighter button').exists()).toBe(false)
+    expect(wrapper.findAll('.fighter-meters button')).toHaveLength(4)
+    const target = 'button[aria-label="Use Aimed Shot from Lucy on Sarah"]'
+    await wrapper.get(target).trigger('click')
+    expect(emitted).toContainEqual({ event: 'skill', args: ['Lucy'] })
     const lucy = wrapper.get('button[aria-label^="Use Aimed Shot for Lucy"]')
     expect(lucy.text()).toContain('Ready')
     expect(wrapper.get('.fighter-meters').text()).toContain('80/100')
     room.team_a[0].active_skill!.queued = true
     stateRef.value = { ...room }
     await flushPromises()
+    expect(wrapper.find(target).exists()).toBe(false)
     expect(lucy.text()).toContain('Queued')
     expect(lucy.attributes('disabled')).toBeDefined()
   })

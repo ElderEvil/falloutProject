@@ -5,11 +5,13 @@ import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
 import type { PetLook } from '@fallout/rigby2d/pets'
+import type { StudyWeapon } from '@fallout/rigby2d/weapons'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
 const props = defineProps<{
   model?: string | PetLook | RaiderLook
   fighting?: boolean
+  weapon?: StudyWeapon
   clip?: string
   speed?: number
   facing?: 'left' | 'right'
@@ -36,8 +38,15 @@ const modelKey = (model: typeof props.model | undefined) =>
         : `pet:${model.species}:${model.coat}`
 
 watch(
-  [canvas, visible, () => modelKey(props.model), () => reducedMotion.value === 'reduce', enabled],
-  async ([target, shown, , reduced, active], _, cleanup) => {
+  [
+    canvas,
+    visible,
+    () => props.weapon,
+    () => modelKey(props.model),
+    () => reducedMotion.value === 'reduce',
+    enabled,
+  ],
+  async ([target, shown, weapon, , reduced, active], _, cleanup) => {
     const model = props.model
     ready.value = false
     if (!target || !shown || !model || reduced || !active) return
@@ -100,9 +109,15 @@ watch(
           speed: (props.speed ?? pace()) * (options?.stride ?? 1),
         }))
       )
-      stop = animateVaultActor(target, model, state, (value) => {
-        ready.value = value
-      })
+      stop = animateVaultActor(
+        target,
+        model,
+        state,
+        (value) => {
+          ready.value = value
+        },
+        weapon
+      )
     } catch (error) {
       console.warn('Vault animation unavailable', error)
     }

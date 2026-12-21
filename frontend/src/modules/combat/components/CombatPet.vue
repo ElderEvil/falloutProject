@@ -7,30 +7,49 @@ import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import type { components } from '@/core/types/api.generated'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import CombatantMotion from './CombatantMotion.vue'
-import { combatActorClip, type PlayingCombatAction } from '../models/playback'
+import { combatActorClip, isMeleeEffect, type PlayingCombatAction } from '../models/playback'
 
 const props = defineProps<{
   pet: components['schemas']['CombatPet']
   ownerName: string
   facing: 'left' | 'right'
   ownerId?: string
+  ownerDown?: boolean
+  arena?: boolean
   action?: PlayingCombatAction | null
   phase?: 'prepare' | 'impact' | null
 }>()
 const flying = computed(() => isFlyingPet(props.pet))
 const label = computed(() => `${props.pet.name}, ${props.ownerName}’s pet`)
 const model = computed(() => vaultPet(props.pet))
-const clip = computed(() => combatActorClip(props.action, props.phase, props.ownerId ?? '', true))
+const clip = computed(() => {
+  const owner = props.ownerId ?? ''
+  if (!props.arena || !props.ownerId) return combatActorClip(props.action, props.phase, owner, true)
+  if (props.ownerDown) return 'Stand_Sad'
+  const action = props.action?.action
+  if (!props.action?.accelerated && action?.actor_id === owner) {
+    if (props.phase === 'prepare' && !flying.value) {
+      return isMeleeEffect(action.effect) ? 'Run' : 'Fight_Stand'
+    }
+    return 'Fight_Attack'
+  }
+  return model.value?.species === 'drone' ? 'Idle01' : 'Fight_Stand'
+})
 const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.image_url)])
 </script>
 
 <template>
   <div
+    v-bind="{ 'data-species': model?.species }"
     class="combat-pet pointer-events-none absolute z-10 aspect-[3/2] h-[35%]"
     :class="[facing === 'left' ? 'right-0' : 'left-0', flying ? 'bottom-[40%]' : 'bottom-0']"
   >
     <CombatantMotion
-      :class="{ 'actor-ground-shadow': !flying }"
+      :class="[
+        { 'actor-ground-shadow': !flying },
+        arena && model && !flying && 'origin-bottom',
+        arena && model && !flying && (model.species === 'dog' ? 'scale-185' : 'scale-130'),
+      ]"
       :fighter-id="ownerId ?? ''"
       :facing="facing"
       :action="action"

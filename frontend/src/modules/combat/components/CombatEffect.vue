@@ -27,7 +27,25 @@ defineProps<{
     stroke-width="3"
     aria-hidden="true"
   >
-    <template v-if="preparing">
+    <g v-if="skill && !preparing && effect === 'sweep'" class="skill-blade">
+      <path d="M-20 87Q15 -20 126 19Q24 6 -20 87Z" fill="currentColor" />
+      <path d="M-4 96Q23 23 108 29" stroke-width="2" />
+    </g>
+    <g v-else-if="skill && !preparing && effect === 'thrust'" class="skill-blade">
+      <path d="M-25 50 63 44 45 34 120 50 45 66 63 56Z" fill="currentColor" />
+      <path d="M27 36H-2m29 28H7" stroke-width="2" />
+    </g>
+    <g
+      v-else-if="skill && !preparing && (effect === 'strike' || effect === 'punch')"
+      class="skill-blow"
+    >
+      <path
+        d="M50 25 71 0 67 32 99 23 78 47 107 64 70 61 75 95 51 70 30 102 32 68 1 82 21 52 -9 31 29 36 25 4Z"
+        fill="currentColor"
+      />
+      <path d="M28 45 53 54 69 33 62 53 76 57 50 63Z" fill="white" stroke="none" />
+    </g>
+    <template v-else-if="preparing">
       <circle v-if="['beam', 'pulse', 'flame'].includes(effect)" cx="60" cy="50" r="15" />
       <path
         v-else-if="['shot', 'burst', 'blast', 'debris'].includes(effect)"
@@ -111,6 +129,14 @@ defineProps<{
   color: var(--color-warning);
   stroke: currentColor;
   stroke-width: 4;
+}
+.skill-blade {
+  color: white;
+  filter: drop-shadow(0 0 4px var(--color-info));
+}
+.skill-blow {
+  color: var(--color-warning);
+  filter: drop-shadow(0 0 3px var(--color-danger));
 }
 .combat-effect--prepare {
   animation: combat-effect-prepare 150ms ease-out both;

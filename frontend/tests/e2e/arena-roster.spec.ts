@@ -10,6 +10,7 @@ for (const width of [1280, 390]) {
       id: `dweller-${i}`,
       name,
       level: i + 3,
+      pet: i === 2 ? { name: 'CX404', image_url: '/static/pet_images/FOS CX404.png' } : null,
       health: 80 - i * 30,
       max_health: 100,
       room_id: i === 2 ? 'arena-1' : null,
@@ -85,6 +86,7 @@ for (const width of [1280, 390]) {
         .getByRole('button', { name: 'Select fighter 1 for Team A', exact: true })
         .getByRole('img', { name: 'Cooper Howard' })
     ).toBeVisible()
+    await expect(dialog.locator('.combat-pet canvas[data-pet="dog"]')).toBeVisible()
     await expect(bench).toHaveCount(0)
     for (const [side, name] of [
       ['A', names[0]],
@@ -232,7 +234,9 @@ test('a queued area skill reports both targets without a second tap', async ({ p
   await expect(skill).toBeEnabled()
   const ring = page.getByRole('region', { name: 'Arena ring' })
   const initialTop = (await ring.boundingBox())!.y
-  await skill.click()
+  const marker = ring.getByRole('button', { name: /^Use Barrage from Lucy .* on Sarah/ })
+  await marker.click()
+  await expect(marker).toHaveCount(0)
   await expect(skill).toContainText('Queued')
   await expect(skill).toBeDisabled()
   stage = 'impact'

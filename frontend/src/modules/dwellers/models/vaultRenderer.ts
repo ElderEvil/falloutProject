@@ -1,3 +1,5 @@
+import { equipmentClip, type SpecialistFamily } from '@fallout/rigby2d/motion'
+import { firearms, type StudyWeapon } from '@fallout/rigby2d/weapons'
 import {
   ASSEMBLED,
   ASSEMBLED_IDS,
@@ -24,11 +26,41 @@ function resolveBody(model: string): AssembledBody | 'snip-snip' | undefined {
   return ASSEMBLED_IDS.find((id) => ASSEMBLED.characters[id].name.toLowerCase() === name)
 }
 
+const heavyClips: Partial<Record<StudyWeapon, SpecialistFamily>> = {
+  minigun: 'Minigun',
+  gatlingLaser: 'Gatlin',
+  missile: 'Missile',
+  fatMan: 'FatMan',
+  flamer: 'Flamer',
+  junkJet: 'JunkJet',
+}
+
+// Reactions follow the grip of the person struck, independent of the incoming shot.
+function equippedClip(clip: string, weapon: StudyWeapon) {
+  if (weapon === 'none') {
+    if (clip === 'idle') return 'guard'
+    if (clip.startsWith('hit')) return 'hit'
+    if (clip.startsWith('attack')) return 'attack'
+    return clip
+  }
+  const grip = firearms[weapon].grip
+  if (clip.startsWith('hit'))
+    return grip === 'melee' ? 'hitMelee' : grip === 'rifle' ? 'hitRifle' : 'hitGun'
+  if (clip.startsWith('attack')) return equipmentClip('attack', weapon, heavyClips[weapon])
+  if (clip !== 'idle') return clip
+  return grip === 'melee'
+    ? equipmentClip('idle', weapon)
+    : grip === 'rifle'
+      ? 'idleRifle'
+      : 'idleGun'
+}
+
 export function animateVaultActor(
   canvas: HTMLCanvasElement,
   model: string | PetLook | RaiderLook,
   state: () => PlaybackState,
-  ready?: (visible: boolean) => void
+  ready?: (visible: boolean) => void,
+  weapon?: StudyWeapon
 ) {
   const raider = isRaiderLook(model)
   const body = typeof model === 'string' ? resolveBody(model) : undefined
@@ -44,10 +76,22 @@ export function animateVaultActor(
   const pages: AtlasPage[] = raider
     ? raiderAtlasPages(model)
     : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
+  const hand = skeleton.slots.find((slot) => slot.name === 'weapon')
+  const equipped = hand && weapon
+  if (hand && equipped && equipped !== 'none') {
+    hand.attachment = equipped
+    pages.push('weapons.png')
+    canvas.dataset.weapon = equipped
+  } else delete canvas.dataset.weapon
   return animateRig(
     canvas,
     { skeleton, pages, height: robot ? 300 : body || raider ? 390 : 460, sex },
-    state,
+    equipped
+      ? () => {
+          const playback = state()
+          return { ...playback, clip: equippedClip(playback.clip, equipped) }
+        }
+      : state,
     ready
   )
 }

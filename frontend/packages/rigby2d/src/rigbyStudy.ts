@@ -229,10 +229,7 @@ const meleeGrip = (clip: SourceClip) =>
 // and armed idle poses, alongside their original motion bank.
 const liveClips = sourceClips.filter((clip) => {
   if (isSpecialistClip(clip))
-    return (
-      isSpecialistAttack(clip) &&
-      !['attackBigGun', 'attackFatMan', 'attackPlasmaThrower'].includes(clip)
-    )
+    return isSpecialistAttack(clip) && !['attackBigGun', 'attackPlasmaThrower'].includes(clip)
   if (!meleeGrip(clip)) return !clip.startsWith('dead')
   return (
     clip.startsWith('idle') ||
@@ -480,15 +477,16 @@ function buildAvatarAnimations(
       }
     }
     const chain = ['pelvis', 'torso', 'backArm', 'backForearm', 'backHand']
-    const weapon = meleeGrip(clip)
-      ? [-90]
-      : keys(tracks.pelvis[2]).map(
-          (_, i) =>
-            -chain.reduce((sum, name) => {
-              const turns = tracks[name][2]
-              return sum + turns[i % turns.length]
-            }, 0)
-        )
+    const weapon =
+      meleeGrip(clip) || clip === 'hitMelee'
+        ? [-90]
+        : keys(tracks.pelvis[2]).map(
+            (_, i) =>
+              -chain.reduce((sum, name) => {
+                const turns = tracks[name][2]
+                return sum + turns[i % turns.length]
+              }, 0)
+          )
     bones.weapon = { rotate: unwrap(weapon).map((angle, i) => ({ time: i / 30, angle })) }
     const animation: AnimationJson = { bones }
     setHandPose(clip, animation)

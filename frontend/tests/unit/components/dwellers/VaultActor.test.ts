@@ -109,11 +109,15 @@ describe('VaultActor', () => {
     expect(model).toBe('feral-ghoul')
     expect(state().clip).toBe('attack')
     expect(wrapper.find('[data-fallback]').exists()).toBe(true)
-    expect(wrapper.find('canvas[data-creature="feral-ghoul"]').classes()).toContain('invisible')
+    expect(wrapper.find('canvas[data-creature="feral-ghoul"]').attributes('aria-hidden')).toBe(
+      'true'
+    )
     ready(true)
     await nextTick()
     expect(wrapper.find('[data-fallback]').exists()).toBe(false)
-    expect(wrapper.find('canvas[data-creature="feral-ghoul"]').classes()).not.toContain('invisible')
+    expect(
+      wrapper.find('canvas[data-creature="feral-ghoul"]').attributes('aria-hidden')
+    ).toBeUndefined()
     wrapper.unmount()
   })
 

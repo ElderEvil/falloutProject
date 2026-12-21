@@ -180,7 +180,7 @@ const modelAttrs = computed(() => {
     height="160"
     :role="label ? 'img' : undefined"
     :aria-label="label"
-    :aria-hidden="label ? undefined : 'true'"
+    :aria-hidden="ready && label ? undefined : 'true'"
     v-bind="modelAttrs"
     :class="[canvasClasses, { invisible: !ready, '-scale-x-100': flipped }]"
   />

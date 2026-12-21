@@ -1,6 +1,6 @@
 {
   "name": "frontend",
-  "version": "3.153.3",
+  "version": "3.153.4",
   "private": true,
   "type": "module",
   "scripts": {

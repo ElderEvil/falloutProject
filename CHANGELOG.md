@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.153.4 (2026-12-21)
+
+### Code Refactoring
+
+* **animation:** extract Rigby2D into a private frontend workspace package ([#2004](https://github.com/ElderEvil/falloutProject/issues/2004)) 34aaf9c
+
 ## 3.153.3 (2026-12-21)
 
 ### Bug Fixes

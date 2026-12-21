@@ -140,6 +140,7 @@ export const ROOM_AMBIENCE_MANIFEST = {
   'outfit workshop': '/audio/ambience/outfit-workshop.mp3',
   'weapon workshop': '/audio/ambience/weapon-workshop.mp3',
   barbershop: '/audio/ambience/barbershop.mp3',
+  corridor: '/audio/ambience/elevator.mp3',
   elevator: '/audio/ambience/elevator.mp3',
   'vault door': '/audio/ambience/vault-door.mp3',
   diner: '/audio/ambience/diner.mp3',

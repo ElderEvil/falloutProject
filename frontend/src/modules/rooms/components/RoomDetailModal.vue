@@ -7,6 +7,7 @@ import {
   hasPart,
   producesResources,
   craftingItemType,
+  isCorridor,
   isElevator,
   type RoomPart,
 } from '../models/roomParts'
@@ -100,6 +101,7 @@ const themeSelectorEnabled = computed(
 const { availableThemes } = useRoomThemes(props.vaultId, themeSelectorEnabled)
 // Elevators keep one static slot for future transit display — no assignment.
 const isElevatorRoom = computed(() => isElevator(props.room))
+const isCorridorRoom = computed(() => isCorridor(props.room))
 
 // Composables
 const {
@@ -126,7 +128,9 @@ watch([() => props.modelValue, () => props.room?.id], () => {
 const { filter: dwellerStore } = useDwellerStore()
 const vaultDwellers = computed(() => dwellerStore.dwellers)
 
-const sceneCapacity = computed(() => (isElevatorRoom.value ? 1 : dwellerCapacity.value))
+const sceneCapacity = computed(() =>
+  isElevatorRoom.value ? 1 : isCorridorRoom.value ? 0 : dwellerCapacity.value
+)
 
 // What the assignment picker needs to know before it can call a slot free.
 const workerCount = computed(() => assignedDwellers.value.filter((d) => !d.apprentice_stat).length)
@@ -142,6 +146,7 @@ const { resourceIcon, roomImageUrl, roomGridImageUrl, productionInfo } = useRoom
 
 const {
   isUpgrading,
+  isConverting,
   isDestroying,
   destroyTitle,
   showDestroyConfirmation,
@@ -156,6 +161,7 @@ const {
   upgradeInfo,
   isVaultDoor,
   handleUpgrade,
+  handleConvert,
   handleDestroy,
 } = useRoomUpgrade(
   roomRef,
@@ -312,8 +318,8 @@ onUnmounted(() => {
             :room-units="roomUnits"
             :dweller-capacity="sceneCapacity"
             :assigned-dwellers="assignedDwellers"
-            :show-apprentice-slot="producesResources(room) && !isElevatorRoom"
-            :assign-enabled="!isElevatorRoom"
+            :show-apprentice-slot="producesResources(room) && !isElevatorRoom && !isCorridorRoom"
+            :assign-enabled="!isElevatorRoom && !isCorridorRoom"
             :room-style="supportsRoomStyles(room) ? roomStyle(room) : null"
             :available-themes="availableThemes"
             :room-tier="room.tier"
@@ -431,9 +437,11 @@ onUnmounted(() => {
             :is-upgrading="isUpgrading"
             :is-destroying="isDestroying"
             :is-remodeling="isRemodeling"
+            :is-converting="isConverting"
             :is-vault-door="isVaultDoor"
             :assigned-dweller-count="assignedDwellers.length"
             @upgrade="handleUpgrade"
+            @convert="handleConvert"
             @destroy="handleDestroy"
             @split="handleRemodel()"
             @merge="handleRemodel"

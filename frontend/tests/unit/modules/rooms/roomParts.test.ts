@@ -4,6 +4,7 @@ import {
   findProductionRoom,
   getRoomDetailParts,
   isBarbershop,
+  isCorridor,
   isCraftingRoom,
   isElevator,
   isOverseersOffice,
@@ -71,6 +72,7 @@ describe('getRoomDetailParts', () => {
       'preview,info,training,dwellerList,actions',
     ],
     ['a radio room', radio(), 'preview,info,radioStats,dwellerList,actions,radioControls'],
+    ['a corridor', room({ name: 'Corridor', category: 'misc.', ability: null }), 'preview,info,actions'],
     [
       'the Barbershop',
       room({ name: 'Barbershop', category: 'misc.', ability: 'charisma' }),
@@ -188,6 +190,12 @@ describe('special room predicates', () => {
       [room({ name: 'Elevators' })],
     ],
     [
+      'matches corridors exactly',
+      isCorridor,
+      [room({ name: 'Corridor' }), room({ name: 'corridor' })],
+      [room({ name: 'Corridors' })],
+    ],
+    [
       'detects response rooms by category, not name',
       isResponseStation,
       [room({ category: 'response', name: 'Response Station' }), room({ category: 'RESPONSE' })],
@@ -206,6 +214,7 @@ describe('special room predicates', () => {
     ['producesResources', producesResources],
     ['isTrainingRoom', isTrainingRoom],
     ['isElevator', isElevator],
+    ['isCorridor', isCorridor],
     ['isResponseStation', isResponseStation],
     ['isCraftingRoom', isCraftingRoom],
   ] as const)('%s rejects a missing room', (_name, predicate) => {

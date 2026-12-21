@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoomStore } from '../stores/room'
+import { isCorridor } from '../models/roomParts'
 import {
   isRoomAtRowEnd,
   canRemodelRoom,
@@ -9,6 +10,14 @@ import {
 } from '../utils/room'
 import { Icon } from '@iconify/vue/offline'
 import type { Room } from '../models/room'
+import type { AcceptableValue } from 'reka-ui'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/core/components/ui/select'
 import { Button } from '@/core/components/ui/button'
 import {
   Tooltip,
@@ -30,6 +39,7 @@ interface Props {
   isUpgrading: boolean
   isDestroying: boolean
   isRemodeling?: boolean
+  isConverting?: boolean
   isVaultDoor: boolean
   assignedDwellerCount: number
   disabled?: boolean
@@ -37,8 +47,23 @@ interface Props {
 
 const props = defineProps<Props>()
 const roomStore = useRoomStore()
+const isCorridorRoom = computed(() => isCorridor(props.room))
+// A corridor is exempt from the row-end rule and reserves its slot for conversion.
 const isInnerRoom = computed(
-  () => props.room.name.toLowerCase() !== 'elevator' && !isRoomAtRowEnd(roomStore.rooms, props.room)
+  () =>
+    !isCorridorRoom.value &&
+    props.room.name.toLowerCase() !== 'elevator' &&
+    !isRoomAtRowEnd(roomStore.rooms, props.room)
+)
+
+const convertTarget = ref('')
+const updateConvertTarget = (value: AcceptableValue) => {
+  convertTarget.value = typeof value === 'string' ? value : ''
+}
+const convertTargets = computed(() =>
+  roomStore.availableRooms.filter(
+    (room) => room.name !== 'Corridor' && room.name.toLowerCase() !== 'vault door'
+  )
 )
 
 // The backend refuses to split the unique Radio studio, so never offer it.
@@ -50,7 +75,12 @@ const canSplit = computed(
 )
 const mergeCandidates = computed(() => getMergeCandidates(roomStore.rooms, props.room))
 const busy = computed(
-  () => props.disabled || props.isUpgrading || props.isDestroying || props.isRemodeling
+  () =>
+    props.disabled ||
+    props.isUpgrading ||
+    props.isDestroying ||
+    props.isRemodeling ||
+    props.isConverting
 )
 
 const emit = defineEmits<{
@@ -59,6 +89,7 @@ const emit = defineEmits<{
   unassignAll: []
   split: []
   merge: [otherRoomId: string]
+  convert: [targetName: string]
 }>()
 </script>
 
@@ -70,7 +101,7 @@ const emit = defineEmits<{
     </h3>
     <div class="actions-grid">
       <Button
-        v-if="upgradeInfo?.canUpgrade"
+        v-if="!isCorridorRoom && upgradeInfo?.canUpgrade"
         @click="emit('upgrade')"
         :disabled="busy"
         variant="secondary"
@@ -84,7 +115,7 @@ const emit = defineEmits<{
         <span class="cost-badge shrink-0">{{ upgradeInfo.upgradeCost }} caps</span>
       </Button>
       <Button
-        v-else-if="upgradeInfo && upgradeInfo.maxTier > 1"
+        v-else-if="!isCorridorRoom && upgradeInfo && upgradeInfo.maxTier > 1"
         disabled
         variant="secondary"
         size="sm"
@@ -95,6 +126,7 @@ const emit = defineEmits<{
       </Button>
 
       <Button
+        v-if="!isCorridorRoom"
         @click="emit('unassignAll')"
         :disabled="busy || assignedDwellerCount === 0"
         variant="secondary"
@@ -104,6 +136,33 @@ const emit = defineEmits<{
         <Icon icon="mdi:account-remove" class="h-4 w-4" />
         Unassign All Dwellers
       </Button>
+
+      <template v-if="isCorridorRoom">
+        <Select
+          :model-value="convertTarget"
+          :disabled="busy"
+          @update:model-value="updateConvertTarget"
+        >
+          <SelectTrigger class="action-btn" aria-label="Room to convert this corridor into">
+            <SelectValue placeholder="Choose a room…" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="target in convertTargets" :key="target.name" :value="target.name">
+              {{ target.name }} ({{ target.base_cost }} caps)
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Button
+          :disabled="busy || !convertTarget"
+          @click="emit('convert', convertTarget)"
+          variant="secondary"
+          size="sm"
+          class="action-btn justify-start"
+        >
+          <Icon icon="mdi:door-open" class="h-4 w-4" />
+          Convert Corridor
+        </Button>
+      </template>
 
       <Button
         v-if="canSplit"

@@ -31,6 +31,7 @@ export function useRoomUpgrade(
   } = useRoomDestroy()
 
   const isUpgrading = ref(false)
+  const isConverting = ref(false)
   const justUpgraded = ref(false)
   const isRemodeling = ref(false)
   const remodelTitle = ref('')
@@ -134,6 +135,28 @@ export function useRoomUpgrade(
     })
   }
 
+  const handleConvert = async (targetName: string) => {
+    if (!room.value || !authStore.token || isConverting.value) return
+    const vaultId = route.params.id
+    if (!vaultId || typeof vaultId !== 'string') {
+      actionError.value = 'No vault ID available'
+      return
+    }
+    isConverting.value = true
+    actionError.value = null
+    try {
+      await roomStore.convertRoom(room.value.id, targetName, vaultId)
+      toast.success(`Corridor converted to ${targetName}.`)
+      emitRoomUpdated()
+      emitClose()
+    } catch (error) {
+      actionError.value = getErrorMessage(error)
+      notifyErrorOnce(error, actionError.value)
+    } finally {
+      isConverting.value = false
+    }
+  }
+
   const handleRemodel = async (otherRoomId?: string) => {
     if (!room.value || !authStore.token || isRemodeling.value || showRemodelConfirmation.value)
       return
@@ -160,6 +183,7 @@ export function useRoomUpgrade(
 
   return {
     isUpgrading,
+    isConverting,
     isRemodeling,
     remodelTitle,
     showRemodelConfirmation,
@@ -175,6 +199,7 @@ export function useRoomUpgrade(
     upgradeInfo,
     isVaultDoor: isVaultDoorRoom,
     handleUpgrade,
+    handleConvert,
     handleDestroy,
   }
 }

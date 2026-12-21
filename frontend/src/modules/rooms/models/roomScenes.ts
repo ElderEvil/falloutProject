@@ -1,4 +1,5 @@
 import type { Room } from './room'
+import { isCorridor } from './roomParts'
 import gridImages from './roomGridImages.json'
 
 /** Curated backgrounds shared by room previews and grid cells. */
@@ -18,6 +19,7 @@ type SceneRoom = Pick<Room, 'name' | 'category' | 'tier'> & Partial<Pick<Room, '
 
 export function getRoomDetailScene(room: SceneRoom | null): string | null {
   if (!room || ![1, 2, 3].includes(room.tier)) return null
+  if (isCorridor(room)) return '/assets/room-scenes/corridor-v1.webp'
   if (room.category.toLowerCase() === 'response')
     return RESPONSE_DETAIL_SCENES[room.size ?? room.size_min ?? 3] ?? null
   return room.name.trim().toLowerCase() === 'arena' && room.category.toLowerCase() === 'arena'

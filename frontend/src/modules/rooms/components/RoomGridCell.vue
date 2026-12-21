@@ -7,6 +7,7 @@ import type { Incident, IncidentAftermath } from '@/modules/combat/models/incide
 import type { Room } from '../models/room'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl } from '@/core/utils/image'
+import { isCorridor } from '../models/roomParts'
 import { getRoomDetailScene, getRoomGridScene } from '../models/roomScenes'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { getRoomSegmentCount } from '../utils/room'
@@ -149,14 +150,18 @@ function handleDragLeave(event: DragEvent): void {
         :src="roomImageUrl"
         :alt="room.name"
         class="room-background-image"
+        :class="isCorridor(room) ? 'object-fill' : 'object-cover'"
         draggable="false"
         :fetchpriority="room.name.trim().toLowerCase() === 'vault door' ? 'high' : 'auto'"
         decoding="async"
         @error="imageFailed"
       />
-      <!-- 1-unit cells (elevator etc.): icon only, no text -->
+      <!-- 1-unit cells (elevator, corridor): icon only, no text -->
       <div v-if="isSmallCell" class="small-cell-icon">
-        <Icon icon="mdi:elevator" class="small-cell-icon-svg" />
+        <Icon
+          :icon="room.name.toLowerCase() === 'corridor' ? 'mdi:door-open' : 'mdi:elevator'"
+          class="small-cell-icon-svg"
+        />
       </div>
       <!-- Regular rooms: compact single-line overlay -->
       <TooltipLabel v-else :label="cellTitle">
@@ -278,7 +283,6 @@ function handleDragLeave(event: DragEvent): void {
   left: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
   z-index: 0;
   pointer-events: none;
   -webkit-user-drag: none;

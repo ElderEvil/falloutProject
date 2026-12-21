@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -193,6 +193,16 @@ async def _caps(session: AsyncSession, vault: Vault) -> int:
     return vault.bottle_caps
 
 
+async def _credit_caps_out_of_band(session: AsyncSession, vault: Vault, amount: int) -> None:
+    """Simulate another transaction crediting caps after this session loaded the vault row."""
+    await session.execute(
+        update(Vault)
+        .where(Vault.id == vault.id)
+        .values(bottle_caps=vault.bottle_caps + amount)
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def _dweller(session: AsyncSession, vault: Vault, room: Room, **stats: Any) -> Any:
     dweller = await crud.dweller.create(
         session, obj_in=DwellerCreate(vault_id=vault.id, **create_rush_dweller_payload(**stats))
@@ -231,6 +241,44 @@ def _stub_room_template():
 
 
 # _build merge scenarios
+
+
+async def test_build_spends_from_the_locked_vault_row(async_session, rich_vault):
+    await _elevator(async_session, rich_vault, 0, coordinate_x=0)
+    rich_vault.bottle_caps = 5_000
+    async_session.add(rich_vault)
+    await async_session.commit()
+    await async_session.refresh(rich_vault)
+    payload = _pc(rich_vault, coordinate_x=1, coordinate_y=0)
+    price = await crud.room.get_room_build_price(db_session=async_session, room_in=payload)
+    await _credit_caps_out_of_band(async_session, rich_vault, 700)
+    await _build(async_session, payload)
+    assert await _caps(async_session, rich_vault) == 5_000 + 700 - price
+
+
+async def test_upgrade_spends_from_the_locked_vault_row(async_session, rich_vault):
+    room = await _room(async_session, rich_vault, coordinate_x=0)
+    rich_vault.bottle_caps = 5_000
+    async_session.add(rich_vault)
+    await async_session.commit()
+    await async_session.refresh(rich_vault)
+    cost = room.t2_upgrade_cost * room.segment_count
+    await _credit_caps_out_of_band(async_session, rich_vault, 700)
+    await _upgrade(async_session, room.id)
+    assert await _caps(async_session, rich_vault) == 5_000 + 700 - cost
+
+
+async def test_destroy_refunds_from_the_locked_vault_row(async_session, rich_vault):
+    room = await _room(async_session, rich_vault, coordinate_x=7)
+    rich_vault.bottle_caps = 5_000
+    async_session.add(rich_vault)
+    await async_session.commit()
+    await async_session.refresh(rich_vault)
+    refund = room_refund(room)
+    assert refund > 0
+    await _credit_caps_out_of_band(async_session, rich_vault, 700)
+    await room_service.destroy_room(async_session, room.id)
+    assert await _caps(async_session, rich_vault) == 5_000 + 700 + refund
 
 
 async def test_build_merges_adjacent_room_on_right(async_session, rich_vault):

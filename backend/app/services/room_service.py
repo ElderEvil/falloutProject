@@ -456,7 +456,7 @@ class RoomService:
 
     async def _build_locked_transaction(self, *, db_session: AsyncSession, obj_in: RoomCreate) -> tuple[Room, bool]:
         """Build a room from a full create payload, merging into an adjacent identical room."""
-        vault = await crud.vault.get(db_session, id=obj_in.vault_id)
+        vault = await crud.vault.lock_for_update(db_session, obj_in.vault_id)
 
         if obj_in.size_min is None or obj_in.size_min < 1:
             msg = f"Invalid room size: {obj_in.size_min}. Size must be at least 1."
@@ -632,7 +632,7 @@ class RoomService:
 
     async def _destroy_transaction(self, db_session: AsyncSession, room_id: UUID) -> Room:
         room = await crud.room.get(db_session, room_id)
-        vault = await crud.vault.get(db_session, id=room.vault_id)
+        vault = await crud.vault.lock_for_update(db_session, room.vault_id)
 
         if room.name.lower() == "vault door":
             msg = "Cannot destroy the vault door. It is a critical structure and must remain in place."
@@ -764,7 +764,7 @@ class RoomService:
             raise VaultOperationException(detail="This corridor has no grid position.")
         coordinate_x, coordinate_y = room.coordinate_x, room.coordinate_y
 
-        vault = await crud.vault.get(db_session, id=room.vault_id)
+        vault = await crud.vault.lock_for_update(db_session, room.vault_id)
         target_size = template.size_min
         capacity = template.capacity
         if template.capacity_formula:
@@ -904,8 +904,6 @@ class RoomService:
 
     async def _upgrade_locked_transaction(self, db_session: AsyncSession, room: Room) -> Room:
         """Apply the tier change and fuse any adjacent identical room while the lock is held."""
-        vault = await crud.vault.get(db_session, id=room.vault_id)
-
         max_tier = room.max_tier
 
         if room.tier >= max_tier:
@@ -920,6 +918,7 @@ class RoomService:
             msg = f"No upgrade cost defined for room {room.name} at tier {room.tier}"
             raise ValueError(msg)
 
+        vault = await crud.vault.lock_for_update(db_session, room.vault_id)
         await vault_service.withdraw_caps(db_session=db_session, vault_obj=vault, amount=upgrade_cost, commit=False)
 
         if room.refund_caps is not None:

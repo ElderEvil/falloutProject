@@ -3,9 +3,11 @@
 from uuid import UUID
 
 import pytest
+from sqlalchemy import update
 
 from app import crud
 from app.models.room import Room
+from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomBuild, RoomCreate
 from app.services.room_assignment_policy import validate_room_assignment
@@ -79,6 +81,25 @@ async def test_conversion_charges_target_price_minus_corridor_refund(async_sessi
     assert converted.capacity
     assert converted.output
     assert await _caps(async_session, vault) == before - (100 - refund)
+
+
+async def test_conversion_charges_from_the_locked_vault_row(async_session, vault):
+    await _rich_vault(async_session, vault)
+    await _seed(async_session, vault, "Elevator", coordinate_x=0)
+    await _seed(async_session, vault, "Power Generator", coordinate_x=1, capacity=30, output=10)
+    corridor = await _build(async_session, vault, "Corridor", x=4)
+    refund = room_refund(corridor)
+    before = await _caps(async_session, vault)
+    await async_session.execute(
+        update(Vault)
+        .where(Vault.id == vault.id)
+        .values(bottle_caps=before + 700)
+        .execution_options(synchronize_session=False)
+    )
+
+    await room_service.convert_room(async_session, corridor.id, "Diner")
+
+    assert await _caps(async_session, vault) == before + 700 - (100 - refund)
 
 
 async def test_conversion_merges_with_an_adjacent_identical_room(async_session, vault):

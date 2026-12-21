@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
   biomeBytes,
   elevationBytes,
@@ -9,6 +8,12 @@ import {
   type TerrainPlace,
   type TerrainRoute,
 } from './terrainFixture'
+import {
+  STORY_DETAIL_KINDS,
+  STORY_GEOMETRY_BUILDERS,
+  mergePainted,
+  paintGeometry,
+} from './terrainStory'
 
 const WORLD_SIZE = 100
 const HALF = WORLD_SIZE / 2
@@ -179,26 +184,6 @@ function seededRandom(seed: string): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-}
-
-function paintGeometry(source: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
-  const geometry = source.index ? source.toNonIndexed() : source.clone()
-  const count = geometry.getAttribute('position').count
-  const paint = new THREE.Color(color)
-  const colors = new Float32Array(count * 3)
-  for (let index = 0; index < count; index++) {
-    colors[index * 3] = paint.r
-    colors[index * 3 + 1] = paint.g
-    colors[index * 3 + 2] = paint.b
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  return geometry
-}
-
-function mergePainted(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false)
-  if (!merged) throw new Error('Unable to merge detail geometry')
-  return merged
 }
 
 function buildTreeGeometry(): THREE.BufferGeometry {
@@ -543,6 +528,7 @@ const DETAIL_KINDS = [
   'highwaySign',
   'pylon',
   'checkpoint',
+  ...STORY_DETAIL_KINDS,
 ] as const
 
 type DetailKind = (typeof DETAIL_KINDS)[number]
@@ -2173,6 +2159,10 @@ float terrainFbm(vec2 p) {
       highwaySign: [],
       pylon: [],
       checkpoint: [],
+      diner: [],
+      billboard: [],
+      bubbleCar: [],
+      suburbBlock: [],
     }
     const roadMask = new Uint8Array(count)
     const placeMask = new Uint8Array(count)
@@ -2280,6 +2270,54 @@ float terrainFbm(vec2 p) {
       }
     }
 
+    // Settlement structures may sit inside the endpoint road-mask clearing,
+    // so validate them against the actual road/rail corridors instead.
+    const routeSegments: {
+      ax: number
+      ay: number
+      bx: number
+      by: number
+      clearance: number
+    }[] = []
+    for (const route of terrainAtlas.roads) {
+      for (let index = 1; index < route.points.length; index++) {
+        const a = route.points[index - 1]
+        const b = route.points[index]
+        routeSegments.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], clearance: 0.55 })
+      }
+    }
+    for (const route of terrainAtlas.rails) {
+      for (let index = 1; index < route.points.length; index++) {
+        const a = route.points[index - 1]
+        const b = route.points[index]
+        routeSegments.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], clearance: 0.65 })
+      }
+    }
+    const nearRouteCorridor = (x: number, y: number): boolean => {
+      for (const segment of routeSegments) {
+        const clearance = segment.clearance
+        if (
+          x < Math.min(segment.ax, segment.bx) - clearance ||
+          x > Math.max(segment.ax, segment.bx) + clearance ||
+          y < Math.min(segment.ay, segment.by) - clearance ||
+          y > Math.max(segment.ay, segment.by) + clearance
+        ) {
+          continue
+        }
+        const dx = segment.bx - segment.ax
+        const dy = segment.by - segment.ay
+        const lengthSquared = dx * dx + dy * dy
+        const t =
+          lengthSquared <= 0
+            ? 0
+            : clamp(((x - segment.ax) * dx + (y - segment.ay) * dy) / lengthSquared, 0, 1)
+        if (Math.hypot(x - (segment.ax + dx * t), y - (segment.ay + dy * t)) <= clearance) {
+          return true
+        }
+      }
+      return false
+    }
+
     for (const place of terrainAtlas.places) {
       const used: [number, number][] = []
       const tryPlace = (
@@ -2297,7 +2335,7 @@ float terrainFbm(vec2 p) {
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
           if (x < 1 || x > 99 || y < 1 || y > 99) continue
-          if (!terrainValid(x, y, maxSlope)) continue
+          if (!terrainValid(x, y, maxSlope, false) || nearRouteCorridor(x, y)) continue
           if (used.some(([ux, uy]) => Math.hypot(x - ux, y - uy) < minSeparation)) continue
           used.push([x, y])
           buckets[kind].push({
@@ -2324,7 +2362,7 @@ float terrainFbm(vec2 p) {
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
           if (x < 1 || x > 99 || y < 1 || y > 99) continue
-          if (!terrainValid(x, y, 0.3)) continue
+          if (!terrainValid(x, y, 0.3, false) || nearRouteCorridor(x, y)) continue
           if (used.some(([ux, uy]) => Math.hypot(x - ux, y - uy) < 0.3)) continue
           used.push([x, y])
           buckets[kind].push({
@@ -2557,6 +2595,311 @@ float terrainFbm(vec2 p) {
       }
     }
 
+    // M9a pre-war atomic-age roadside story: diners, faded optimistic
+    // billboards, bulbous car wrecks and ruined suburban blocks. Placed on a
+    // separate seeded pass after the M7b scatter so existing details keep their
+    // layout, and validated clear of roads, places and sightline footprints.
+    const storySpots: { x: number; y: number; radius: number }[] = []
+    const clearNaturalAround = (x: number, y: number, radius: number) => {
+      const keep = (item: DetailItem) => Math.hypot(x - item.x, y - item.y) >= radius
+      buckets.tree = buckets.tree.filter(keep)
+      buckets.bush = buckets.bush.filter(keep)
+      buckets.rock = buckets.rock.filter(keep)
+      buckets.deadTree = buckets.deadTree.filter(keep)
+      buckets.wreck = buckets.wreck.filter(keep)
+    }
+    const storySpotFree = (
+      x: number,
+      y: number,
+      maxSlope: number,
+      minPlaceDistance: number,
+      footprintRadius: number
+    ): boolean => {
+      if (x < 2 || x > 98 || y < 2 || y > 98) return false
+      if (!terrainValid(x, y, maxSlope, true)) return false
+      if (footprintRadius >= 0.7) {
+        const sample = footprintRadius * 0.62
+        const offsets: [number, number][] = [
+          [sample, 0],
+          [-sample, 0],
+          [0, sample],
+          [0, -sample],
+        ]
+        for (const [ox, oy] of offsets) {
+          if (!terrainValid(x + ox, y + oy, maxSlope + 0.04, true)) return false
+        }
+      }
+      for (const place of terrainAtlas.places) {
+        if (Math.hypot(x - place.x, y - place.y) < minPlaceDistance) return false
+      }
+      const usedClearance = footprintRadius >= 0.9 ? 1.2 : 0.55
+      for (const [ux, uy] of usedRoadside) {
+        if (Math.hypot(x - ux, y - uy) < footprintRadius + usedClearance) return false
+      }
+      return !storySpots.some(
+        (spot) => Math.hypot(x - spot.x, y - spot.y) < footprintRadius + spot.radius
+      )
+    }
+    const roadClassOrder: Record<string, number> = { highway: 0, regional: 1, local: 2 }
+    const roadsFromPlace = (placeId: string) =>
+      terrainAtlas.roads
+        .filter(
+          (route) => route.kind === 'road' && (route.from === placeId || route.to === placeId)
+        )
+        .sort(
+          (left, right) =>
+            (roadClassOrder[left.roadClass ?? 'local'] ?? 3) -
+            (roadClassOrder[right.roadClass ?? 'local'] ?? 3)
+        )
+    const routePointFrom = (route: TerrainRoute, anchorId: string | null, distance: number) => {
+      const points =
+        anchorId !== null && route.to === anchorId ? [...route.points].reverse() : route.points
+      let remaining = distance
+      for (let index = 1; index < points.length; index++) {
+        const a = points[index - 1]
+        const b = points[index]
+        const dx = b[0] - a[0]
+        const dy = b[1] - a[1]
+        const length = Math.hypot(dx, dy)
+        if (length <= 0) continue
+        if (remaining > length) {
+          remaining -= length
+          continue
+        }
+        const t = remaining / length
+        return {
+          x: a[0] + dx * t,
+          y: a[1] + dy * t,
+          dx,
+          dy,
+          nx: -dy / length,
+          ny: dx / length,
+        }
+      }
+      return null
+    }
+    const placeStoryAlongRoute = (
+      kind: 'diner' | 'suburbBlock',
+      route: TerrainRoute,
+      anchorId: string,
+      distances: readonly number[],
+      offset: number,
+      maxSlope: number,
+      minPlaceDistance: number,
+      footprint: number,
+      scaleMin: number,
+      scaleMax: number
+    ): boolean => {
+      let trySide = 1
+      for (const distance of distances) {
+        const base = routePointFrom(route, anchorId, distance)
+        if (!base) continue
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const sideSign = trySide
+          trySide = -trySide
+          const x = base.x + base.nx * offset * sideSign
+          const y = base.y + base.ny * offset * sideSign
+          if (!storySpotFree(x, y, maxSlope, minPlaceDistance, footprint)) continue
+          storySpots.push({ x, y, radius: footprint })
+          clearNaturalAround(x, y, footprint * 0.9)
+          let rotation = -Math.atan2(base.dy, base.dx)
+          if (sideSign > 0) rotation += Math.PI
+          buckets[kind].push({
+            x,
+            y,
+            rotation,
+            scale: scaleMin + rng() * (scaleMax - scaleMin),
+            shade: rng(),
+          })
+          return true
+        }
+      }
+      return false
+    }
+    // One finned roadside diner on the highway/regional approach to each major town.
+    for (const place of terrainAtlas.places) {
+      if (place.role !== 'major-town') continue
+      for (const route of roadsFromPlace(place.id)) {
+        if (
+          placeStoryAlongRoute(
+            'diner',
+            route,
+            place.id,
+            [3.5, 4.6, 5.8, 7.0],
+            2.55,
+            0.22,
+            3.5,
+            1.35,
+            1.16,
+            1.28
+          )
+        ) {
+          break
+        }
+      }
+    }
+    // One ruined pre-war suburban block just outside each major town, preferring local roads.
+    for (const place of terrainAtlas.places) {
+      if (place.role !== 'major-town') continue
+      const routes = roadsFromPlace(place.id).sort((left, right) => {
+        const rank = (route: TerrainRoute) =>
+          route.roadClass === 'local' ? 0 : route.roadClass === 'regional' ? 1 : 2
+        return rank(left) - rank(right)
+      })
+      for (const route of routes) {
+        if (
+          placeStoryAlongRoute(
+            'suburbBlock',
+            route,
+            place.id,
+            [5.4, 6.3, 7.2],
+            2.9,
+            0.2,
+            3.2,
+            1.65,
+            1.06,
+            1.18
+          )
+        ) {
+          break
+        }
+      }
+    }
+    const placeRoadStoryCandidates = (
+      kind: 'billboard' | 'bubbleCar' | 'serviceStation' | 'pylon',
+      routeFilter: (route: TerrainRoute) => boolean,
+      minLength: number,
+      candidatesPerRoute: (length: number) => number,
+      offset: number,
+      maxSlope: number,
+      scaleMin: number,
+      scaleMax: number,
+      rotationMode: 'panel' | 'along',
+      minPlaceDistance: number,
+      footprint: number,
+      maxCount: number
+    ) => {
+      const candidates: { route: TerrainRoute; distance: number; side: number }[] = []
+      for (const route of terrainAtlas.roads) {
+        if (route.kind !== 'road' || !routeFilter(route)) continue
+        if (route.length < minLength) continue
+        const perRouteCount = candidatesPerRoute(route.length)
+        const span = route.length / perRouteCount
+        for (let index = 0; index < perRouteCount; index++) {
+          candidates.push({
+            route,
+            distance: span * (index + 0.3 + rng() * 0.4),
+            side: rng() < 0.5 ? 1 : -1,
+          })
+        }
+      }
+      for (let index = candidates.length - 1; index > 0; index--) {
+        const swapIndex = Math.floor(rng() * (index + 1))
+        const swap = candidates[index]
+        candidates[index] = candidates[swapIndex]
+        candidates[swapIndex] = swap
+      }
+      let placed = 0
+      for (const candidate of candidates) {
+        if (placed >= maxCount) break
+        const base = routePointFrom(candidate.route, null, candidate.distance)
+        if (!base) continue
+        const x = base.x + base.nx * offset * candidate.side
+        const y = base.y + base.ny * offset * candidate.side
+        if (!storySpotFree(x, y, maxSlope, minPlaceDistance, footprint)) continue
+        storySpots.push({ x, y, radius: footprint })
+        clearNaturalAround(x, y, footprint * 0.85)
+        let rotation =
+          rotationMode === 'panel' ? Math.atan2(base.dx, base.dy) : -Math.atan2(base.dy, base.dx)
+        if (rotationMode === 'along' && rng() < 0.5) rotation += Math.PI
+        buckets[kind].push({
+          x,
+          y,
+          rotation,
+          scale: scaleMin + rng() * (scaleMax - scaleMin),
+          shade: rng(),
+        })
+        placed++
+      }
+    }
+    placeRoadStoryCandidates(
+      'serviceStation',
+      isHighwayOrRegional,
+      6,
+      () => 1,
+      2.15,
+      0.22,
+      0.96,
+      1.08,
+      'along',
+      2.8,
+      0.95,
+      3
+    )
+    placeRoadStoryCandidates(
+      'pylon',
+      isHighway,
+      6,
+      () => 1,
+      1.9,
+      0.3,
+      0.9,
+      1.04,
+      'along',
+      2.0,
+      0.6,
+      4
+    )
+    placeRoadStoryCandidates(
+      'billboard',
+      isHighwayOrRegional,
+      4.5,
+      () => 1,
+      3.0,
+      0.22,
+      1.14,
+      1.3,
+      'panel',
+      2.8,
+      1.2,
+      6
+    )
+    placeRoadStoryCandidates(
+      'bubbleCar',
+      isHighwayOrRegional,
+      4,
+      (length) => (length >= 20 ? 2 : 1),
+      1.78,
+      0.25,
+      1.02,
+      1.22,
+      'along',
+      2.1,
+      0.68,
+      9
+    )
+    // A few bulbous wrecks also sit around the M7b service stations.
+    for (const station of [...buckets.serviceStation]) {
+      if (buckets.bubbleCar.length >= 12) break
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const angle = rng() * tau
+        const distance = 1.5 + rng() * 0.55
+        const x = station.x + Math.cos(angle) * distance
+        const y = station.y + Math.sin(angle) * distance
+        if (!storySpotFree(x, y, 0.28, 1.9, 0.62)) continue
+        storySpots.push({ x, y, radius: 0.62 })
+        clearNaturalAround(x, y, 0.55)
+        buckets.bubbleCar.push({
+          x,
+          y,
+          rotation: rng() * tau,
+          scale: 0.98 + rng() * 0.18,
+          shade: rng(),
+        })
+        break
+      }
+    }
+
     const geometries: Record<DetailKind, THREE.BufferGeometry> = {
       tree: buildTreeGeometry(),
       bush: buildBushGeometry(),
@@ -2580,15 +2923,20 @@ float terrainFbm(vec2 p) {
       highwaySign: buildHighwaySignGeometry(),
       pylon: buildPylonGeometry(),
       checkpoint: buildCheckpointGeometry(),
+      diner: STORY_GEOMETRY_BUILDERS.diner(),
+      billboard: STORY_GEOMETRY_BUILDERS.billboard(),
+      bubbleCar: STORY_GEOMETRY_BUILDERS.bubbleCar(),
+      suburbBlock: STORY_GEOMETRY_BUILDERS.suburbBlock(),
     }
     const white = new THREE.Color(0xffffff)
     for (const kind of DETAIL_KINDS) {
       const items = buckets[kind]
       if (items.length === 0) continue
+      const storyKind = kind === 'diner' || kind === 'billboard' || kind === 'bubbleCar'
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: kind === 'rock' || kind === 'ruin' ? 0.98 : 0.9,
-        metalness: 0.02,
+        roughness: storyKind ? 0.72 : kind === 'rock' || kind === 'ruin' ? 0.98 : 0.9,
+        metalness: storyKind ? 0.12 : 0.02,
       })
       const mesh = new THREE.InstancedMesh(geometries[kind], material, items.length)
       mesh.name = `detail-${kind}`

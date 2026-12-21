@@ -70,7 +70,10 @@ Files:
   sweeps (`--size 0` runs the full blueprint grid).
 - `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
   roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
-  marker projection).
+  marker projection, seeded structure/roadside scatter and fog-culled instanced details).
+- `frontend/src/modules/map/dev/terrainStory.ts` — original atomic-age roadside geometry
+  builders (finned streamline diner, double-faced optimistic billboard, bulbous bubble-canopy
+  car wreck, ruined ranch-house suburban block) merged from painted primitives.
 - `frontend/src/modules/map/dev/RealisticTerrainPreview.vue` + `terrainFixture.ts` — dev view and
   decoded fixture/helpers; route registered in `router/devRoutes.ts`.
 
@@ -231,6 +234,19 @@ Files:
   that swaps the preview geometry, road mix and crossings, and show destination threat separately
   from road exposure; launching a playtest resets an incompatible site filter so its destination
   and waypoint stay visible. Selected marker labels outrank overlapping region labels.
+- M9a pre-war world storytelling pass: settlement structure kits now validate against actual
+  road/rail corridors instead of the endpoint road-mask disk, so M4/M7b houses, shacks, water
+  towers, warehouses, chimneys, tanks, fences and ruin clusters spawn around places again. A
+  separate seeded roadside story pass reuses M7b service stations, highway signs, lattice
+  pylons and wreck clusters while adding original 1950s retrofuturist silhouettes: three finned
+  streamline diners on major-town highway/regional approaches (cream body, aqua butterfly roof,
+  tail fin, starburst pylon), six faded double-faced optimistic billboards (sunburst, atom
+  orbit, rocket skyline, rust tears), twelve bulbous bubble-canopy car wrecks along highway and
+  regional shoulders plus station aprons, and three ruined suburban ranch blocks with pastel
+  roofs, carport, TV antenna, cul-de-sac crescent and roofless foundation stub. Hero footprints
+  clear natural scatter and stay offset from roads, pins, water and slopes so sightlines remain
+  readable; all remain fog-masked and gated by the Details layer. Visual acceptance was checked
+  with labels, markers and terminal UI hidden at overview and local close-ups.
 
 ### Prototype controls shown
 

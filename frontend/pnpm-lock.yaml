@@ -40,6 +40,9 @@ importers:
 
   .:
     dependencies:
+      '@fallout/rigby2d':
+        specifier: workspace:*
+        version: link:packages/rigby2d
       '@iconify/vue':
         specifier: 5.0.6
         version: 5.0.6(vue@3.5.47(typescript@6.0.3))
@@ -179,6 +182,8 @@ importers:
       vue-tsc:
         specifier: ^3.4.1
         version: 3.4.1(typescript@6.0.3)
+
+  packages/rigby2d: {}
 
 packages:
 

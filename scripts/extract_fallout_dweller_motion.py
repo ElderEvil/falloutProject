@@ -3,16 +3,16 @@
 
 Reads the local Android APK data bundle and writes the shared motion assets:
 
-- ``frontend/src/modules/dwellers/dev/assets/legendary/clips.json``
-- ``frontend/src/modules/dwellers/dev/assets/legendary/controllers.json``
-- ``frontend/src/modules/dwellers/dev/assets/legendary/avatarMotion.json``
+- ``frontend/packages/rigby2d/assets/legendary/clips.json``
+- ``frontend/packages/rigby2d/assets/legendary/controllers.json``
+- ``frontend/packages/rigby2d/assets/legendary/avatarMotion.json``
 
 Requires UnityPy (``python -m pip install UnityPy``) and the extracted APK/OBB
 directory containing ``merged/assets/bin/Data/data.unity3d``.  Example:
 
     /tmp/opencode/upy/bin/python scripts/extract_fallout_dweller_motion.py \
         --bundle /home/elder/Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d \
-        --out frontend/src/modules/dwellers/dev/assets/legendary
+        --out frontend/packages/rigby2d/assets/legendary
 """
 
 from __future__ import annotations
@@ -596,9 +596,7 @@ def main():
         "--bundle",
         default="/home/elder/Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d",
     )
-    parser.add_argument(
-        "--out", default="frontend/src/modules/dwellers/dev/assets/legendary"
-    )
+    parser.add_argument("--out", default="frontend/packages/rigby2d/assets/legendary")
     args = parser.parse_args()
 
     env = UnityPy.load(args.bundle)

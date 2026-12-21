@@ -272,15 +272,7 @@ export class AnimationState {
       }
       for (let i = 0; i < chain.length; i++) {
         const current = chain[i]
-        applyEntry(
-          sk,
-          pose,
-          current,
-          alphas[i],
-          i > 0,
-          i > 0 ? base : null,
-          current === selected
-        )
+        applyEntry(sk, pose, current, alphas[i], i > 0, i > 0 ? base : null, current === selected)
       }
     }
     pose.updateWorld(sk)

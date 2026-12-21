@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { Pose, readSkeletonJson } from '../../../../../vendor/rigby2d'
+import { Pose, readSkeletonJson } from '@fallout/rigby2d'
 // @ts-expect-error - vendored JS modules do not publish declarations for these internals
-import { AnimationState } from '../../../../../vendor/rigby2d/core/state.js'
+import { AnimationState } from '../../../../../packages/rigby2d/runtime/core/state.js'
 // @ts-expect-error - vendored JS modules do not publish declarations for these internals
 import {
   addActorToStage,
   poseActor,
   readScene,
   ScenePlayer,
-} from '../../../../../vendor/rigby2d/core/scene.js'
+} from '../../../../../packages/rigby2d/runtime/core/scene.js'
 
 const json = (overrides: Record<string, unknown> = {}) => ({
   skeleton: { spine: '3.8' },

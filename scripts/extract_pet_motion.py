@@ -1,4 +1,4 @@
-"""Build the dev motion lab's pet rigs and complete coat catalog from the APK.
+"""Build the shared Rigby2D pet rigs and complete coat catalog from the APK.
 
 Reads the supplied Fallout Shelter 2.8.0 Unity bundle and extracts every pet
 species that has an animated rig (cat, dog, macaw, mini deathclaw, rollerbrain
@@ -6,7 +6,7 @@ and floating drone), every breed/coat piece from the PetPiece atlas metadata,
 all legacy clips, and the skinned meshes.
 
     uv run --with UnityPy --with numpy --with pillow python scripts/extract_pet_motion.py
-    cd frontend && pnpm exec vp fmt src/modules/dwellers/dev/assets/pets/pets.json src/modules/dwellers/dev/assets/pets/petLooks.json
+    cd frontend && pnpm exec vp fmt packages/rigby2d/assets/pets/pets.json packages/rigby2d/assets/pets/petLooks.json
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from extract_fallout_dweller_motion import eval_keys, extract_curves, q_rotate
 from PIL import Image
 
 FPS = 30
-OUT = Path("frontend/src/modules/dwellers/dev/assets/pets")
+OUT = Path("frontend/packages/rigby2d/assets/pets")
 SHEET_COLUMNS = 8
 SHEET_CELL = (512, 256)
 SHEET_HEIGHT = 2048

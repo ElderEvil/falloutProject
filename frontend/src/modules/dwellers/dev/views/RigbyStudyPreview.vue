@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@/core/components/ui/select'
 import { Icon } from '@iconify/vue/offline'
-import { writeSkeletonJson } from '../../../../../vendor/rigby2d'
+import { writeSkeletonJson } from '@fallout/rigby2d'
 import RigbyStudyStage from '../components/RigbyStudyStage.vue'
 import {
   ASSEMBLED,
@@ -30,9 +30,9 @@ import {
   type ModularBody,
   type StudyClip,
   type StudyWeapon,
-} from '../models/rigbyStudy'
+} from '@fallout/rigby2d/dwellers'
 
-import { firearms, isStudyWeapon } from '../models/studyWeapons'
+import { firearms, isStudyWeapon } from '@fallout/rigby2d/weapons'
 import {
   coats,
   petClipKey,
@@ -44,8 +44,8 @@ import {
   speciesLabels,
   type PetSpecies,
   type PetLook,
-} from '../models/petRig'
-import { cast } from '../models/legendaryRig'
+} from '@fallout/rigby2d/pets'
+import { cast } from '@fallout/rigby2d/cast'
 import {
   controllerState,
   meleeAttacks,
@@ -55,7 +55,7 @@ import {
   equipmentClip,
   sourceDuration,
   type SourceEvent,
-} from '../models/sourceMotion'
+} from '@fallout/rigby2d/motion'
 
 const iconAttrs: Record<string, string> = { 'data-icon': 'inline-start' }
 const params = new URLSearchParams(location.search)

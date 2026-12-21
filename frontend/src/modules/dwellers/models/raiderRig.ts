@@ -1,5 +1,6 @@
+import type { AtlasPage } from '@fallout/rigby2d/renderer'
 import { RAIDER_WEAPONS, type RaiderLook, type RaiderVariant } from '@/core/utils/creatureAssets'
-import { bodySex, createStudySkeleton, type AssembledBody } from './rigbyStudy'
+import { bodySex, createStudySkeleton, type AssembledBody } from '@fallout/rigby2d/dwellers'
 
 type RaiderRigLook = {
   body: AssembledBody
@@ -37,7 +38,7 @@ export function raiderRig(look: RaiderLook) {
   return skeleton
 }
 
-export function raiderAtlasPages(look: RaiderLook): string[] {
+export function raiderAtlasPages(look: RaiderLook): AtlasPage[] {
   const body = raiderBody(look.variant)
   return [
     'faces.webp',

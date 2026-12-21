@@ -17,10 +17,10 @@
     "test": "vp test",
     "test:run": "vp test run",
     "test:coverage": "vp test run --coverage",
-    "lint": "vp lint src tests --report-unused-disable-directives",
-    "lint:fix": "vp lint src tests --fix",
-    "format": "vp fmt src",
-    "format:check": "vp fmt src --check",
+    "lint": "vp lint src packages/rigby2d/src tests --report-unused-disable-directives",
+    "lint:fix": "vp lint src packages/rigby2d/src tests --fix",
+    "format": "vp fmt src packages/rigby2d/src",
+    "format:check": "vp fmt src packages/rigby2d/src --check",
     "typecheck": "vue-tsc --noEmit -p tsconfig.app.json",
     "e2e": "playwright install chromium && playwright test",
     "e2e:a11y": "PW_SKIP_BACKEND=1 playwright test tests/e2e/accessibility.spec.ts",
@@ -30,6 +30,7 @@
     "perf:ui": "pnpm run perf:ui:check && pnpm run build && node scripts/run-ui-performance.mjs"
   },
   "dependencies": {
+    "@fallout/rigby2d": "workspace:*",
     "@iconify/vue": "5.0.6",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-notification": "2.8.1",

@@ -320,8 +320,14 @@ See [`STYLEGUIDE.md`](./STYLEGUIDE.md) for the complete design system documentat
 
 ## 📁 Project Structure
 
+The frontend is a pnpm workspace. Its private [@fallout/rigby2d package](../../frontend/packages/rigby2d/README.md)
+provides the shared WebGL renderer, rigs and motion data. Install dependencies once from
+`frontend/`. The application and dev labs use the same workspace package.
+
 ```
 frontend/
+├── packages/
+│   └── rigby2d/             # Runtime, animation code and atlases
 ├── src/
 │   ├── assets/              # Styles and static assets
 │   │   ├── tailwind.css    # TailwindCSS with @theme tokens
@@ -348,7 +354,7 @@ frontend/
 ├── package.json           # Dependencies
 ├── pnpm-lock.yaml        # Lockfile
 ├── vite.config.ts        # Vite+ configuration (lint + fmt source of truth)
-├── pnpm-workspace.yaml   # pnpm workspace settings (release-age policy)
+├── pnpm-workspace.yaml   # Workspace packages and dependency policy
 ├── tsconfig.json         # TypeScript configuration
 └── tsconfig.app.json     # Application typecheck configuration
 ```

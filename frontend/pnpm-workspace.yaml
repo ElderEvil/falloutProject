@@ -1,3 +1,6 @@
+packages:
+  - packages/*
+
 # === SUPPLY CHAIN SECURITY ===
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:

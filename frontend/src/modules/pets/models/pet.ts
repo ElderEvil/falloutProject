@@ -1,6 +1,6 @@
 import type { components } from '@/core/types/api.generated'
-import type { PetLook } from '@/modules/dwellers/dev/models/petRig'
-import petLooks from '@/modules/dwellers/dev/assets/pets/petLooks.json'
+import type { PetLook } from '@fallout/rigby2d/pets'
+import petLooks from '@fallout/rigby2d/pet-looks'
 
 // Pet types derived from the generated API schema — never hand-defined.
 export type Pet = components['schemas']['PetRead']

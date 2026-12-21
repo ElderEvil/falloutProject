@@ -1,5 +1,6 @@
+import type { CombatBeat } from '@fallout/rigby2d/renderer'
 import type { InjectionKey } from 'vue'
-import { isMeleeWeapon, meleeFamilies } from '@/modules/dwellers/dev/models/studyWeapons'
+import { isMeleeWeapon, meleeFamilies } from '@fallout/rigby2d/weapons'
 import type { RAIDER_WEAPONS } from '@/core/utils/creatureAssets'
 import type { components } from '@/core/types/api.generated'
 
@@ -26,7 +27,7 @@ export interface PlayingCombatAction extends CombatPlaybackEvent {
   rate?: number
 }
 
-export type CombatBeat = { phase: 'prepare' | 'impact'; seconds: number }
+export type { CombatBeat }
 export const combatBeat: InjectionKey<() => CombatBeat | undefined> = Symbol('combatBeat')
 export const windupMs = (event: PlayingCombatAction) => (event.action.skill ? 250 : 150)
 export const impactMs = (event: PlayingCombatAction) => (event.action.skill ? 300 : 200)

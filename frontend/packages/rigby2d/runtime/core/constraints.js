@@ -261,7 +261,15 @@ export function constraintActive(sk, c) {
  * Applies the constraint timelines of `anim` at `time` to `states`, blended by `alpha`.
  * With `fadeOmitted`, channels the animation does not key blend toward setup values.
  */
-export function applyConstraintTimelines(list, states, anim, time, alpha, fadeOmitted = false, omittedStates = null) {
+export function applyConstraintTimelines(
+  list,
+  states,
+  anim,
+  time,
+  alpha,
+  fadeOmitted = false,
+  omittedStates = null
+) {
   const extra = anim.extra ?? {}
   list.forEach((c, i) => {
     const state = states[i]

@@ -2,6 +2,8 @@ import { Pose, WebGLRenderer, parseAtlas, type TextureLookup } from '../../../..
 import {
   ASSEMBLED,
   ASSEMBLED_IDS,
+  bodySex,
+  type AssembledBody,
   REGIONS,
   ATLAS_IMAGES,
   atlasPage,
@@ -9,7 +11,14 @@ import {
 } from '../dev/models/rigbyStudy'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { petRig, type PetLook } from '../dev/models/petRig'
-import { raiderAtlasPages, raiderRig } from '../dev/models/raiderRig'
+import type { CombatBeat } from '@/modules/combat/models/playback'
+import {
+  isMeleeAttack,
+  meleeContact,
+  isSpecialistAttack,
+  specialistContact,
+} from '../dev/models/sourceMotion'
+import { raiderAtlasPages, raiderBody, raiderRig } from '../dev/models/raiderRig'
 
 type Page = keyof typeof ATLAS_IMAGES
 type Tick = (seconds: number) => void
@@ -98,17 +107,28 @@ const aliases = new Map([
   ['elder lyons', 'owyn lyons'],
 ])
 
-function resolveBody(model: string): string | undefined {
+function resolveBody(model: string): AssembledBody | 'snip-snip' | undefined {
   const key = model.trim().toLowerCase()
   if (key === 'snip snip') return 'snip-snip'
   const name = aliases.get(key) ?? key
   return ASSEMBLED_IDS.find((id) => ASSEMBLED.characters[id].name.toLowerCase() === name)
 }
 
+export function resolveAnimation<T extends { name: string }>(animations: T[], clip: string) {
+  return (
+    animations.find((a) => a.name === clip) ??
+    (clip.startsWith('attack') || clip === 'kick'
+      ? animations.find((a) => a.name === 'attack')
+      : undefined) ??
+    (clip.startsWith('hit') ? animations.find((a) => a.name === 'hit') : undefined) ??
+    animations.find((a) => a.name === 'idle')
+  )
+}
+
 export function animateVaultActor(
   canvas: HTMLCanvasElement,
   model: string | PetLook | RaiderLook,
-  state: () => { clip: string; speed: number },
+  state: () => { clip: string; speed: number; beat?: CombatBeat },
   ready?: (visible: boolean) => void
 ) {
   const raider = isRaiderLook(model)
@@ -120,9 +140,10 @@ export function animateVaultActor(
   if (!shared) return undefined
   const { gl, surface, renderer, size } = shared
   const robot = body === 'snip-snip'
+  const sex = bodySex(raider ? raiderBody(model.variant) : (body ?? 'male'))
   const skeleton =
     typeof model === 'string'
-      ? createStudySkeleton(body! as Parameters<typeof createStudySkeleton>[0])
+      ? createStudySkeleton(body!, false, undefined, undefined, 'live')
       : raider
         ? raiderRig(model)
         : petRig(model)
@@ -140,12 +161,32 @@ export function animateVaultActor(
       ready?.(false)
       return
     }
-    const { clip, speed } = state()
+    const { clip: requested, speed, beat } = state()
+    const animation = resolveAnimation(skeleton.animations, requested)
+    if (!animation) {
+      ready?.(false)
+      return
+    }
+    const clip = animation.name
     if (!speed && previous === clip) return
     if (previous !== clip) time = 0
-    const animation = skeleton.animations.find((a) => a.name === clip)!
+    let sample = time % animation.duration
+    // CombatantMotion remounts the actor at impact. Start the second beat
+    // at contact even when the windup was shortened by accelerated playback.
+    if (beat && clip.startsWith('hit')) {
+      sample = animation.duration * Math.min(1, time / beat.seconds)
+    } else if (beat && (isMeleeAttack(clip) || clip === 'kick' || isSpecialistAttack(clip))) {
+      const contact = isSpecialistAttack(clip)
+        ? specialistContact(sex, clip)
+        : meleeContact(sex, clip)
+      const progress = Math.min(1, time / beat.seconds)
+      sample =
+        beat.phase === 'prepare'
+          ? contact * progress
+          : contact + (animation.duration - contact) * progress
+    }
     pose.reset(skeleton)
-    pose.apply(skeleton, animation, time % animation.duration, 1)
+    pose.apply(skeleton, animation, sample, 1)
     time += dt * speed
     const root = pose.local[0]
     root.x = size / 2

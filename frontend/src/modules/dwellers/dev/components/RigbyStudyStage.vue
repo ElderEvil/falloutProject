@@ -17,13 +17,12 @@ import {
   stride,
   createStudySkeleton,
   type ModularBody,
-  type StudyClip,
   type StudyLook,
   type StudyWeapon,
 } from '../models/rigbyStudy'
 import type { RobotTools } from '../models/legendaryRig'
 import { petRig, type PetLook } from '../models/petRig'
-import { equipmentClip } from '../models/sourceMotion'
+import type { SourceClip } from '../models/sourceMotion'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 
 const props = defineProps<{
@@ -33,7 +32,7 @@ const props = defineProps<{
   tools?: RobotTools
   weapon: StudyWeapon
   look?: StudyLook
-  clip: StudyClip
+  clip: SourceClip
   phase: number
   cycle?: number
   mirrored: boolean
@@ -164,9 +163,11 @@ watchEffect(() => {
     const floor =
       props.mode === 'crowd' ? height - (Math.floor(actorIndex / columns) + 1) * 132 : 72
     pose.reset(skeleton)
-    const animationName = props.petClip ?? equipmentClip(props.clip, props.weapon)
+    const animationName = props.petClip ?? props.clip
     const animation = skeleton.animations.find((a) => a.name === animationName)!
-    const phase = (props.phase + (props.mode === 'crowd' ? actorIndex / 36 : 0)) % 1
+    const phase = animationName.startsWith('dead')
+      ? props.phase
+      : (props.phase + (props.mode === 'crowd' ? actorIndex / 36 : 0)) % 1
     pose.apply(skeleton, animation, phase * animation.duration, 1)
     const root = pose.local[0]!
     root.x = cx

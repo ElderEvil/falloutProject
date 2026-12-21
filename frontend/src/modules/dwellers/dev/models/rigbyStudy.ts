@@ -1,6 +1,6 @@
 import petsUrl from '../assets/pets/pets.webp'
 import { petRegions } from './petRig'
-import { firearms } from './studyWeapons'
+import { firearms, meleeFamilies } from './studyWeapons'
 import facesUrl from '../assets/rigby/faces.webp'
 import femaleOutfitsUrl from '../assets/rigby/outfits-female.webp'
 import outfitsUrl from '../assets/rigby/outfits.webp'
@@ -9,7 +9,18 @@ import { cast, castRegions, legendaryRig, type RobotTools } from './legendaryRig
 import castUrl from '../assets/legendary/cast.webp'
 import { portraitRig, portraitRegions } from './portraitRig'
 import { Pose, readSkeletonJson, type Skeleton } from '../../../../../vendor/rigby2d'
-import { flattenAttackOverhead, sourceDuration, sourceRows, type SourceClip } from './sourceMotion'
+import {
+  sourceClips,
+  isMeleeAttack,
+  isSpecialistClip,
+  isSpecialistAttack,
+  volleyFrames,
+  type EquipmentClip,
+  flattenAttackOverhead,
+  sourceDuration,
+  sourceRows,
+  type SourceClip,
+} from './sourceMotion'
 import weaponsUrl from '../assets/rigby/weapons.png'
 import charactersUrl from '../assets/rigby/characters.webp'
 import charactersJson from '../assets/rigby/characters.json'
@@ -66,16 +77,7 @@ export function bodySex(body: StudyBody): 'm' | 'w' {
 
 export type ModularBody = AssembledBody | 'snip-snip'
 export type StudyBody = ModularBody | 'lucy' | 'butch' | 'male' | 'female'
-export type StudyClip =
-  | 'run'
-  | 'idle'
-  | 'walk'
-  | 'attack'
-  | 'dance'
-  | 'sit'
-  | 'work'
-  | 'hit'
-  | 'talk'
+export type StudyClip = Exclude<EquipmentClip, 'special'>
 export type { StudyWeapon } from './studyWeapons'
 export type StudyHat = 'none' | 'fedora' | 'cowboy'
 type Rect = readonly [number, number, number, number]
@@ -217,26 +219,27 @@ type AnimationJson = {
   slots?: Record<string, { attachment: { time: number; name: string }[] }>
   bones: Record<string, { rotate?: TrackKey[]; translate?: TrackKey[] }>
 }
-const EQUIPMENT_CLIPS: SourceClip[] = [
-  'idle',
-  'walk',
-  'run',
-  'attack',
-  'idleGun',
-  'walkGun',
-  'runGun',
-  'attackGun',
-  'idleRifle',
-  'walkRifle',
-  'runRifle',
-  'attackRifle',
-  'dance',
-  'sit',
-  'work',
-  'hit',
-  'talk',
-  'special',
-]
+// Melee sprites point up from the grip. Follow the authored wrist instead
+// of counter-rotating the forearm as we do for horizontal gun sprites.
+const families = Object.values(meleeFamilies)
+const meleeGrip = (clip: SourceClip) =>
+  isMeleeAttack(clip) || families.some((family) => clip.endsWith(family))
+
+// The lab exports every variant. Live actors only need the primary swings
+// and armed idle poses, alongside their original motion bank.
+const liveClips = sourceClips.filter((clip) => {
+  if (isSpecialistClip(clip))
+    return (
+      isSpecialistAttack(clip) &&
+      !['attackBigGun', 'attackFatMan', 'attackPlasmaThrower'].includes(clip)
+    )
+  if (!meleeGrip(clip)) return !clip.startsWith('dead')
+  return (
+    clip.startsWith('idle') ||
+    clip === 'attackKnife' ||
+    (isMeleeAttack(clip) && families.some((family) => clip.endsWith(family)))
+  )
+})
 
 /**
  * Convert the Unity legacy clips extracted from the 2.8.0 bundle into Rigby2D bone tracks.
@@ -446,16 +449,18 @@ function buildAvatarAnimations(
   sex: 'm' | 'w',
   setup: BoneJson[],
   clothing: AssembledCharacter['bindings'],
-  originalStride = false
+  originalStride = false,
+  mode: 'lab' | 'live' = 'lab'
 ) {
   const clips: Record<SourceClip, AvatarTracks> = avatarMotion[sex].clips
   const raw: Record<string, AnimationJson> = {}
-  for (const clip of EQUIPMENT_CLIPS) {
+  for (const clip of mode === 'live' ? liveClips : sourceClips) {
     const tracks =
       !originalStride && (clip.startsWith('walk') || clip.startsWith('run'))
         ? softenStride(clips[clip], clothing, clip.startsWith('run'))
         : clips[clip]
-    const frames = sourceRows(sex, clip).length
+    const frames =
+      mode === 'live' && isSpecialistAttack(clip) ? volleyFrames : sourceRows(sex, clip).length
     const bones: AnimationJson['bones'] = {}
     const keys = (channel: number[]) =>
       Array.from({ length: frames + 1 }, (_, i) => channel[i % channel.length])
@@ -474,30 +479,16 @@ function buildAvatarAnimations(
         })),
       }
     }
-    // The study's weapon texture is horizontal in world space, except melee
-    // weapons using the unarmed attack clip: those swing through a forward arc.
     const chain = ['pelvis', 'torso', 'backArm', 'backForearm', 'backHand']
-    const meleeFrames = Math.max(1, frames)
-    const swing = (index: number) => {
-      if (clip !== 'attack') return 0
-      const phase = (index % meleeFrames) / meleeFrames
-      const ease = (value: number) => {
-        const clamped = Math.max(0, Math.min(1, value))
-        return clamped * clamped * (3 - 2 * clamped)
-      }
-      if (phase < 0.08) return 35
-      if (phase < 0.32) return 35 - 110 * ease((phase - 0.08) / 0.24)
-      if (phase < 0.58) return -75
-      if (phase < 0.92) return -75 + 110 * ease((phase - 0.58) / 0.34)
-      return 35
-    }
-    const weapon = keys(tracks.pelvis[2]).map(
-      (_, i) =>
-        -chain.reduce((sum, name) => {
-          const turns = tracks[name][2]
-          return sum + turns[i % turns.length]
-        }, 0) + swing(i)
-    )
+    const weapon = meleeGrip(clip)
+      ? [-90]
+      : keys(tracks.pelvis[2]).map(
+          (_, i) =>
+            -chain.reduce((sum, name) => {
+              const turns = tracks[name][2]
+              return sum + turns[i % turns.length]
+            }, 0)
+        )
     bones.weapon = { rotate: unwrap(weapon).map((angle, i) => ({ time: i / 30, angle })) }
     const animation: AnimationJson = { bones }
     setHandPose(clip, animation)
@@ -508,15 +499,24 @@ function buildAvatarAnimations(
 
 function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unknown>) {
   const raw: Record<string, AnimationJson> = {}
-  for (const clip of EQUIPMENT_CLIPS) {
+  for (const clip of sourceClips) {
     const source = sourceRows(sex, clip)
-    const remapped = clip === 'attack' ? flattenAttackOverhead(source) : source
+    // The legacy two-hand solver keeps the rifle level and cannot follow
+    // the roll. Use the opening volley on this rig.
+    const remapped =
+      clip === 'attackInstituteRifle'
+        ? source.slice(0, volleyFrames)
+        : clip === 'attack'
+          ? flattenAttackOverhead(source)
+          : source
     const rows = sex === 'w' ? softenFemaleRows(remapped, clip) : remapped
     const animation = buildEquipmentAnimation(rows)
     raw[clip] = animation
     if (clip === 'idle' || clip === 'walk') continue
     setHandPose(clip, animation)
-    if (clip !== 'attack') {
+    if (meleeGrip(clip)) {
+      animation.bones.weapon = { rotate: [{ time: 0, angle: -90 }] }
+    } else if (clip !== 'attack') {
       // Cancel the weapon forearm's world angle, including its setup rotation.
       const weapon = animation.bones.backForearm.rotate!.map(({ time }, i) => ({
         time,
@@ -537,7 +537,7 @@ function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unkno
   pose.reset(skeleton)
   pose.updateWorld(skeleton)
   const floor = Math.min(pose.world[frontFoot].ty, pose.world[backFoot].ty)
-  for (const clip of EQUIPMENT_CLIPS) {
+  for (const clip of sourceClips) {
     const animation = skeleton.animations.find((entry) => entry.name === clip)!
     const pelvis = raw[clip].bones.pelvis
     const keys = pelvis.translate!
@@ -596,7 +596,8 @@ export function createStudySkeleton(
   body: StudyBody,
   portrait = false,
   look?: StudyLook,
-  tools?: RobotTools
+  tools?: RobotTools,
+  mode: 'lab' | 'live' = 'lab'
 ): Skeleton {
   if (body === 'snip-snip')
     return legendaryRig(
@@ -903,8 +904,20 @@ export function createStudySkeleton(
     skins: { default: defaults, ...skins },
   }
   const animations = assembled
-    ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride)
+    ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride, mode)
     : buildEquipmentAnimations(sex, baseJson)
+  // Both rig builders close loops with a copy of frame zero. Death poses
+  // instead keep the last authored sample through the end of the timeline.
+  for (const [name, animation] of Object.entries(animations)) {
+    if (!name.startsWith('dead')) continue
+    for (const bone of Object.values(animation.bones)) {
+      for (const track of [bone.rotate, bone.translate]) {
+        if (!track || track.length < 2) continue
+        const last = track.length - 1
+        track[last] = { ...track[last - 1], time: track[last].time }
+      }
+    }
+  }
   const { skeleton, warnings } = readSkeletonJson({ ...baseJson, animations })
   if (warnings.length) throw new Error(warnings.join('; '))
   skeleton.skin = assembled ? body : butch ? 'leather' : female ? 'female-vault' : 'vault'

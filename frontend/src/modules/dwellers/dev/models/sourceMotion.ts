@@ -1,29 +1,44 @@
-import { firearms, type StudyWeapon } from './studyWeapons'
+import { firearms, meleeFamilies, isMeleeWeapon, type StudyWeapon } from './studyWeapons'
 import clips from '../assets/legendary/clips.json'
 import controllerData from '../assets/legendary/controllers.json'
 
 export type SourceSex = 'm' | 'w'
-export type SourceClip =
-  | 'idle'
-  | 'walk'
-  | 'run'
-  | 'attack'
-  | 'attackGun'
-  | 'attackRifle'
-  | 'idleGun'
-  | 'walkGun'
-  | 'idleRifle'
-  | 'walkRifle'
-  | 'runGun'
-  | 'runRifle'
-  | 'dance'
-  | 'sit'
-  | 'work'
-  | 'hit'
-  | 'talk'
-  | 'special'
+export type SourceClip = keyof typeof clips.m
+export const specialistFamilies = [
+  'Flamer',
+  'BigGun',
+  'Minigun',
+  'Gatlin',
+  'FatMan',
+  'Missile',
+  'JunkJet',
+  'PlasmaThrower',
+  'InstitutePistol',
+  'InstituteRifle',
+] as const
+export type SpecialistFamily = (typeof specialistFamilies)[number]
+type SpecialistAttack = `attack${SpecialistFamily}`
+export type MeleeAttack = Exclude<
+  Extract<SourceClip, `attack${string}`>,
+  'attack' | 'attackGun' | 'attackRifle' | SpecialistAttack
+>
+
+export const reactions = [
+  'hit',
+  'hitGun',
+  'hitRifle',
+  'hitMelee',
+  'cower',
+  'dead',
+  'dead2',
+  'dead3',
+  'dead4',
+] as const satisfies readonly SourceClip[]
 
 export type EquipmentClip =
+  | (typeof reactions)[number]
+  | 'kick'
+  | MeleeAttack
   | 'idle'
   | 'walk'
   | 'run'
@@ -31,7 +46,6 @@ export type EquipmentClip =
   | 'dance'
   | 'sit'
   | 'work'
-  | 'hit'
   | 'talk'
   | 'special'
 
@@ -83,7 +97,95 @@ export const STATE_FOR_CLIP: Record<SourceClip, string> = {
   hit: 'FistHit',
   talk: 'Talking',
   special: 'CombatSpecial',
+  attackSword: 'FightMelee',
+  attackSword2: 'FightMelee2',
+  idleSword: 'FightIdleMelee',
+  walkSword: 'FightWalkMelee',
+  runSword: 'FightRunningMelee',
+  attackCleaver: 'FightButcher',
+  attackCleaver2: 'FightButcher2',
+  idleCleaver: 'FightButcherIdle',
+  walkCleaver: 'FightButcherWalk',
+  runCleaver: 'FightButcherRun',
+  attackBat: 'FightBaseball',
+  attackBat2: 'FightBaseball2',
+  idleBat: 'FightBaseballIdle',
+  walkBat: 'FightBaseballWalk',
+  runBat: 'FightBaseballRun',
+  attackHydrant: 'FightFireHydrantBat',
+  attackHydrant2: 'FightFireHydrantBat2',
+  attackPipe: 'FightPoolCue',
+  attackPipe2: 'FightPoolCue2',
+  idlePipe: 'FightPoolCueIdle',
+  walkPipe: 'FightPoolCueWalk',
+  runPipe: 'FightPoolCueRun',
+  attackPickaxe: 'FightPickAxe',
+  attackPickaxe2: 'FightPickAxe2',
+  attackKnife: 'FightKitchenKnife',
+  attackKnife2: 'FightKitchenKnife2',
+  hitGun: 'GunHit',
+  hitRifle: 'RifleHit',
+  hitMelee: 'MeleeHit',
+  kick: 'FightNoWeapon',
+  cower: 'CombatCowering',
+  dead: 'Dead',
+  dead2: 'Dead2',
+  dead3: 'Dead3',
+  dead4: 'Dead4',
+  attackFlamer: 'FightFlamer',
+  idleFlamer: 'FightIdleFlamer',
+  runFlamer: 'FightRunningFlamer',
+  walkFlamer: 'FightWalkFlamer',
+  attackBigGun: 'FightBigGun',
+  idleBigGun: 'FightIdleBigGun',
+  runBigGun: 'FightRunningBigGun',
+  attackMinigun: 'FightMinigun',
+  idleMinigun: 'FightIdleMinigun',
+  runMinigun: 'FightRunningMinigun',
+  walkMinigun: 'FightWalkMinigun',
+  attackGatlin: 'FightGatlin',
+  idleGatlin: 'FightIdleGatlin',
+  runGatlin: 'FightRunningGatlin',
+  walkGatlin: 'FightWalkGatlin',
+  attackFatMan: 'FightFatMan',
+  idleFatMan: 'FightIdleFatMan',
+  runFatMan: 'FightRunningFatMan',
+  walkFatMan: 'FightWalkFatman',
+  attackMissile: 'FightMissile',
+  idleMissile: 'FightIdleMissile',
+  runMissile: 'FightRunningMissile',
+  walkMissile: 'FightWalkMissile',
+  attackJunkJet: 'FightJunkJet',
+  idleJunkJet: 'FightJunkJetIdle',
+  runJunkJet: 'FightJunkJetRun',
+  walkJunkJet: 'FightJunkJetWalk',
+  attackPlasmaThrower: 'FightPlasmaThrower',
+  idlePlasmaThrower: 'FightPlasmaThrowerIdle',
+  runPlasmaThrower: 'FightPlasmaThrowerRun',
+  walkPlasmaThrower: 'FightPlasmaThrowerWalk',
+  attackInstitutePistol: 'FightInstitutePistol',
+  idleInstitutePistol: 'FightInstitutePistolIdle',
+  runInstitutePistol: 'FightInstitutePistolRun',
+  walkInstitutePistol: 'FightInstitutePistolWalk',
+  attackInstituteRifle: 'FightInstituteRifle',
+  idleInstituteRifle: 'FightInstituteRifleIdle',
+  runInstituteRifle: 'FightInstituteRifleRun',
+  walkInstituteRifle: 'FightInstituteRifleWalk',
 }
+
+export const sourceClips = Object.keys(STATE_FOR_CLIP).filter(
+  (clip): clip is SourceClip => Object.hasOwn(clips.m, clip) && Object.hasOwn(clips.w, clip)
+)
+export const isSpecialistClip = (clip: string) =>
+  specialistFamilies.some((family) => clip.endsWith(family))
+export const isSpecialistAttack = (clip: string): clip is SpecialistAttack =>
+  clip.startsWith('attack') && isSpecialistClip(clip) && Object.hasOwn(STATE_FOR_CLIP, clip)
+export const isMeleeAttack = (clip: string): clip is MeleeAttack =>
+  Object.hasOwn(STATE_FOR_CLIP, clip) &&
+  clip.startsWith('attack') &&
+  !isSpecialistClip(clip) &&
+  !['attack', 'attackGun', 'attackRifle'].includes(clip)
+export const meleeAttacks = sourceClips.filter(isMeleeAttack)
 
 export function sourceRows(sex: SourceSex, clip: SourceClip) {
   return banks[sex][clip]
@@ -93,17 +195,19 @@ export function sourceDuration(sex: SourceSex, clip: SourceClip) {
   return controllers.durations[sex][clip]
 }
 
-export function equipmentClip(clip: EquipmentClip, selected: StudyWeapon): SourceClip {
-  const weapon = selected === 'none' ? 'none' : firearms[selected].grip
-  if (clip === 'attack')
-    return weapon === 'pistol' ? 'attackGun' : weapon === 'rifle' ? 'attackRifle' : 'attack'
-  if (clip === 'idle')
-    return weapon === 'pistol' ? 'idleGun' : weapon === 'rifle' ? 'idleRifle' : 'idle'
-  if (clip === 'walk')
-    return weapon === 'pistol' ? 'walkGun' : weapon === 'rifle' ? 'walkRifle' : 'walk'
-  if (clip === 'run')
-    return weapon === 'pistol' ? 'runGun' : weapon === 'rifle' ? 'runRifle' : 'run'
-  return clip
+export function equipmentClip(
+  clip: EquipmentClip,
+  selected: StudyWeapon,
+  specialist?: SpecialistFamily | ''
+): SourceClip {
+  if (clip !== 'attack' && clip !== 'idle' && clip !== 'walk' && clip !== 'run') return clip
+  if (specialist === 'BigGun') return clip === 'walk' ? 'walkRifle' : `${clip}BigGun`
+  if (specialist) return `${clip}${specialist}`
+  if (selected === 'none') return clip
+  if (selected === 'laserPistol' || selected === 'alienBlaster') return `${clip}InstitutePistol`
+  if (selected === 'laserRifle') return `${clip}InstituteRifle`
+  if (isMeleeWeapon(selected)) return `${clip}${meleeFamilies[selected]}`
+  return firearms[selected].grip === 'pistol' ? `${clip}Gun` : `${clip}Rifle`
 }
 
 export function controllerState(sex: SourceSex, clip: SourceClip) {
@@ -113,6 +217,36 @@ export function controllerState(sex: SourceSex, clip: SourceClip) {
 
 export function sourceEvents(sex: SourceSex, clip: SourceClip) {
   return controllerState(sex, clip)?.events ?? []
+}
+
+export function meleeContact(sex: SourceSex, clip: MeleeAttack | 'kick') {
+  // Controller events can fire during windup (or be absent on the female
+  // pool cue). Sample the forward wrist pose on the 30 fps source timeline.
+  if (clip === 'kick') return (sex === 'w' ? 14 : 11.4) / 30
+  if (clip === 'attackBat') return 17.75 / 30
+  if (clip === 'attackCleaver') return 18.7 / 30
+  if (clip === 'attackSword' && sex === 'w') return 19 / 30
+  if (clip === 'attackPipe') return 12 / 30
+  return (
+    sourceEvents(sex, clip).find((event) => event.function === 'OnWeaponShootAnimationEvent')
+      ?.time ?? sourceDuration(sex, clip) / 2
+  )
+}
+
+// One short combat beat only covers the initial volley. Later frames include
+// long reloads and an off-centre roll on the Institute rifle.
+export const volleyFrames = 21
+
+export function specialistContact(sex: SourceSex, clip: SpecialistAttack) {
+  return (
+    sourceEvents(sex, clip).find((event) =>
+      [
+        'OnWeaponShootAnimationEvent',
+        'OnWeaponMissileEvent',
+        'OnJunkJetShootAnimationEvent',
+      ].includes(event.function)
+    )?.time ?? sourceDuration(sex, clip) / 2
+  )
 }
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value))

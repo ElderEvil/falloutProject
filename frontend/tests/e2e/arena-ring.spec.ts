@@ -340,7 +340,10 @@ test('raider creatures render animated rigs and keep their seeded silhouettes', 
   await expect(raiders).toHaveCount(2)
   for (const raider of await raiders.all()) {
     await expect(raider).toBeVisible()
-    await expect(raider).toHaveAttribute('data-clip', 'idle')
+    await expect(raider).toHaveAttribute(
+      'data-clip',
+      (await raider.getAttribute('data-raider')) === 'gristle' ? 'idleBat' : 'idle'
+    )
     const box = (await raider.boundingBox())!
     expect(box.width).toBeGreaterThan(20)
     expect(box.height).toBeGreaterThan(20)
@@ -360,5 +363,31 @@ test('raider attackers switch to their equipped weapon clip', async ({ page }) =
   )
   const melee = ring.locator('canvas[data-raider="gristle"]')
   await expect(melee).toBeVisible()
-  await expect(melee).toHaveAttribute('data-clip', 'attack')
+  await expect(melee).toHaveAttribute('data-clip', 'attackBat')
+})
+
+test('raider braces for a blast and reacts on impact', async ({ page }) => {
+  for (const [phase, clip] of [
+    ['prepare', 'cower'],
+    ['impact', 'hitRifle'],
+  ] as const) {
+    await page.goto(
+      `/tests/e2e/fixtures/arena-ring.html?enemy=raider&pet-attack&target=raider%230&effect=blast&phase=${phase}`
+    )
+    await expect(page.locator('canvas[data-raider="jinx"]')).toHaveAttribute('data-clip', clip)
+  }
+})
+
+test('a legendary dweller uses the specialist attack through both combat phases', async ({
+  page,
+}) => {
+  for (const phase of ['prepare', 'impact']) {
+    await page.goto(
+      `/tests/e2e/fixtures/arena-ring.html?legendary&pet-attack&effect=beam&skill-hit&icon=heavy-automatic&phase=${phase}`
+    )
+    await expect(page.locator('canvas[data-body="Piper"]')).toHaveAttribute(
+      'data-clip',
+      'attackGatlin'
+    )
+  }
 })

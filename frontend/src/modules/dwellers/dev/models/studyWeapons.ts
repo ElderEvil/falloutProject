@@ -35,3 +35,14 @@ export type StudyWeapon = 'none' | keyof typeof firearms
 export function isStudyWeapon(value: unknown): value is StudyWeapon {
   return typeof value === 'string' && (value === 'none' || Object.hasOwn(firearms, value))
 }
+
+export const meleeFamilies = {
+  sword: 'Sword',
+  cleaver: 'Cleaver',
+  bat: 'Bat',
+  pipe: 'Pipe',
+} as const satisfies Partial<Record<StudyWeapon, string>>
+
+export function isMeleeWeapon(weapon: string): weapon is keyof typeof meleeFamilies {
+  return Object.hasOwn(meleeFamilies, weapon)
+}

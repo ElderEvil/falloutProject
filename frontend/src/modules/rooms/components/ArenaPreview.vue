@@ -10,7 +10,7 @@ import {
   getCreatureImagePath,
   getCreatureHoverClass,
   raiderLookFor,
-  raiderWeaponKind,
+  RAIDER_WEAPONS,
   type RaiderLook,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -118,7 +118,7 @@ const raiderClip = (fighter: ArenaSlotFighter) => {
         props.activeAction,
         props.combatPhase,
         fighter.id,
-        raiderWeaponKind(look.variant)
+        RAIDER_WEAPONS[look.variant]
       )
     : undefined
 }

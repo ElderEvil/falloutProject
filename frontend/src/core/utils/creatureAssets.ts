@@ -30,21 +30,25 @@ export type RaiderVariant = (typeof RAIDER_VARIANTS)[number]
 export type RaiderLook = { kind: 'raider'; variant: RaiderVariant }
 export type RaiderWeaponKind = 'pistol' | 'rifle' | 'melee' | null
 
-const RAIDER_WEAPONS: Record<RaiderVariant, RaiderWeaponKind> = {
-  sable: 'rifle',
-  rook: 'melee',
+export const RAIDER_WEAPONS = {
+  sable: 'shotgun',
+  rook: 'sword',
   jinx: 'rifle',
-  gristle: 'melee',
-  brick: 'melee',
-  cutter: 'melee',
-}
+  gristle: 'bat',
+  brick: 'pipe',
+  cutter: 'cleaver',
+} as const satisfies Record<RaiderVariant, string>
 
 const RAIDER_LOOKS: Record<RaiderVariant, RaiderLook> = Object.fromEntries(
   RAIDER_VARIANTS.map((variant) => [variant, { kind: 'raider', variant }])
 ) as Record<RaiderVariant, RaiderLook>
 
 export const raiderWeaponKind = (variant: RaiderVariant): RaiderWeaponKind =>
-  RAIDER_WEAPONS[variant] ?? null
+  !RAIDER_WEAPONS[variant]
+    ? null
+    : ['shotgun', 'rifle'].includes(RAIDER_WEAPONS[variant])
+      ? 'rifle'
+      : 'melee'
 
 export const raiderLookFor = (seedOrVariant: string | number): RaiderLook => {
   if (typeof seedOrVariant === 'string') {

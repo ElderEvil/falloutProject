@@ -9,6 +9,14 @@ import {
 } from '@fallout/rigby2d/dwellers'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
+import {
+  creatureFraming,
+  creatureHeight,
+  creatureImageName,
+  creatureRig,
+  creatureTextureUrl,
+  isCreatureKey,
+} from '@fallout/rigby2d/creatures'
 import { animateRig, type AtlasPage, type PlaybackState } from '@fallout/rigby2d/renderer'
 import { raiderAtlasPages, raiderBody, raiderRig } from './raiderRig'
 
@@ -64,22 +72,31 @@ export function animateVaultActor(
   portraitUrl?: string | null
 ) {
   const raider = isRaiderLook(model)
-  const body = typeof model === 'string' ? resolveBody(model) : undefined
-  if (!body && !raider && typeof model === 'string') return undefined
+  const creature = typeof model === 'string' && isCreatureKey(model) ? model : undefined
+  const body = typeof model === 'string' && !creature ? resolveBody(model) : undefined
+  if (!body && !raider && !creature && typeof model === 'string') return undefined
   const robot = body === 'snip-snip'
   const sex = bodySex(raider ? raiderBody(model.variant) : (body ?? 'male'))
   const color = portraitUrl?.match(/^\/static\/legendary_dweller_images\/(violet|aurora)\//)?.[1]
   const dye = body && (color === 'violet' || color === 'aurora') ? color : undefined
-  const skeleton =
-    typeof model === 'string'
+  const skeleton = creature
+    ? creatureRig(creature)
+    : typeof model === 'string'
       ? createStudySkeleton(body!, false, undefined, undefined, 'live', dye)
       : raider
         ? raiderRig(model)
         : petRig(model)
-  const pages: AtlasPage[] = raider
-    ? raiderAtlasPages(model)
-    : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
+  const pages: AtlasPage[] = creature
+    ? []
+    : raider
+      ? raiderAtlasPages(model)
+      : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
   if (dye) pages.push(`${dye}.webp`)
+  const images = creature
+    ? { [creatureImageName(creature)]: creatureTextureUrl(creature) ?? '' }
+    : undefined
+  const height = creature ? creatureHeight(creature) : robot ? 300 : body || raider ? 390 : 460
+  const framing = creature ? creatureFraming(creature) : undefined
   const hand = skeleton.slots.find((slot) => slot.name === 'weapon')
   const equipped = hand && weapon
   if (hand && equipped && equipped !== 'none') {
@@ -89,7 +106,7 @@ export function animateVaultActor(
   } else delete canvas.dataset.weapon
   return animateRig(
     canvas,
-    { skeleton, pages, height: robot ? 300 : body || raider ? 390 : 460, sex },
+    { skeleton, pages, height, sex, images, framing },
     equipped
       ? () => {
           const playback = state()

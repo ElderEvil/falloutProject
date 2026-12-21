@@ -39,6 +39,7 @@ The middle 40% is for stationary activity. A tight slot can skip walking entirel
   Non-legendary residents keep their existing portraits.
 - Work points in `roomMotion.ts` are horizontal percentages of the room art by tier and
   merge width. Project them through the centered cover crop before selecting a station.
+  Dogs and cats share the arena frame proportions for movement and combat.
   Walls, pets and adjacent workers limit travel, so a worker may face a distant machine
   and use a local panel instead of reaching it.
 - Training uses the room's SPECIAL ability to select curls, shadowboxing, reading,
@@ -141,6 +142,12 @@ frontend-only and reads the incident data the grid already has.
   reactions and recovery. It never awards kills or changes health. Raiders use their variant
   weapons. Legendary defenders use representative gear from the roster's `weapon_type`
   (pistol, laser pistol, bat or minigun) and fight unarmed if no category is available.
+- **Creature attacks** use the original articulated SVG in `VaultRoach.vue` for insects
+  and assembled images for other species. Each slot limits the artwork width.
+  On the shared strike clock, `roomEffects.ts` uses the mouth or claw position relative
+  to the feet to aim at the defender on either side. Radroaches skitter, mole rats leap,
+  and ghouls and deathclaws leave claw marks. Check both Medbay and Living Quarters
+  in the lab after changing image padding or proportions.
 - **Weapon effects** use the projected barrel position on the animated rig. The room clock
   fires a tracer, laser, shotgun spread or minigun burst 160 ms before contact. The same
   attacker and target drive the impact spark and hit pose. Melee hits skip the projectile.

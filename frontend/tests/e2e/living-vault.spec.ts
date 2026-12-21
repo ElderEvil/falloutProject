@@ -284,6 +284,10 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
   await expect(body).toBeVisible()
   await expect(page.locator('canvas[data-pet="cat"]')).toBeVisible()
   await expect(dog).toBeVisible()
+  const petHeight = (pet: typeof dog) =>
+    pet.evaluate((el) => el.clientHeight / el.closest('.dweller-avatar')!.clientHeight)
+  expect(await petHeight(dog)).toBeCloseTo(0.65, 1)
+  expect(await petHeight(page.locator('canvas[data-pet="cat"]'))).toBeCloseTo(0.46, 1)
   await expect(figure).toHaveCSS('animation-name', /^dweller-face/)
   await expect(dog).toHaveCSS('animation-name', 'none')
   const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
@@ -295,6 +299,7 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
   ] as const) {
     await page.getByRole('button', { name: 'raider attack', exact: true }).click()
     await expect(dog).toHaveAttribute('data-clip', 'Fight_Attack')
+    expect(await petHeight(dog)).toBeCloseTo(0.65, 1)
     await expect(body).toHaveAttribute('data-clip', 'attackInstitutePistol')
     await expect(body).toHaveAttribute('data-expression', 'normal')
     if (button === 'Resolve') {
@@ -565,4 +570,53 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await page.getByRole('button', { name: 'Tier 3' }).click()
   await expect(page.getByRole('button', { name: 'Tier 3', pressed: true })).toBeVisible()
   await expect.poll(async () => (await panel.boundingBox())?.x).not.toBe(station!.x)
+})
+
+for (const [incident, key] of [
+  ['radroach infestation', 'radroach'],
+  ['mole rat attack', 'mole-rat'],
+  ['feral ghoul attack', 'feral-ghoul'],
+  ['deathclaw attack', 'deathclaw'],
+] as const) {
+  test(`${key} keeps clear of the defender until it strikes`, async ({ page }) => {
+    await serveStatic(page, { map: { [key]: `creature_images/assembled/${key}.webp` } })
+    await page.setViewportSize({ width: 1500, height: 1100 })
+    await page.goto('/dev/living-vault')
+    const left = key === 'feral-ghoul' || key === 'mole-rat'
+    if (left) {
+      await page.getByLabel('Incident room').click()
+      await page.getByRole('option', { name: 'Living Quarters' }).click()
+    }
+    await page.getByRole('button', { name: incident, exact: true }).click()
+    const room = page.locator('[data-intrusion]')
+    const defender = room.locator('[data-defender="0"]')
+    const foe = room.locator('.invader-art[data-creature]').first()
+    await expect(foe).toBeVisible()
+    await expect(defender.locator('[data-body]')).toHaveAttribute('data-clip', /^attack/)
+    const resident = await defender.boundingBox()
+    const clearance = async () => {
+      const art = await foe.boundingBox()
+      return left ? resident!.x - art!.x - art!.width : art!.x - resident!.x - resident!.width
+    }
+    expect(await clearance()).toBeGreaterThan(0)
+    await expect.poll(clearance, { intervals: [30] }).toBeLessThan(0)
+    await expect.poll(clearance, { intervals: [30] }).toBeGreaterThan(0)
+  })
+}
+
+test('the insect gait follows the lab playback controls', async ({ page }) => {
+  await page.goto('/dev/living-vault')
+  await page.getByRole('button', { name: 'radroach infestation' }).click()
+  const legs = page.locator('svg[data-creature]').first().locator('[data-leg]')
+  await expect(legs).toHaveCount(6)
+  const moving = () =>
+    legs.evaluateAll(
+      (nodes) =>
+        nodes.filter((leg) => leg.getAnimations().some((a) => a.playState === 'running')).length
+    )
+  await expect.poll(moving).toBe(6)
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await expect.poll(moving).toBe(0)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(moving).toBe(6)
 })

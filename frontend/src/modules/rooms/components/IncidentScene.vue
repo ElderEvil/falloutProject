@@ -18,6 +18,7 @@ import {
   creatureSeed,
   getCreatureImagePath,
   getCreatureModelSizeClass,
+  getCreatureRigKey,
   raiderLookFor,
   RAIDER_WEAPONS,
   type RaiderLook,
@@ -149,6 +150,9 @@ const creatureKeys: Partial<Record<IncidentType, string>> = {
   [IncidentType.RADSCORPION_ATTACK]: 'radscorpion',
 }
 const creatureKey = computed(() => creatureKeys[props.incident.type])
+const creatureRigKey = computed(() =>
+  creatureKey.value ? getCreatureRigKey(creatureKey.value) : undefined
+)
 const { url: creatureImage, onError: creatureFailed } = useFallbackImage(() => [
   getStaticImageUrl(getCreatureImagePath(creatureKey.value ?? '', creatureSeed(props.incident.id))),
 ])
@@ -461,6 +465,23 @@ const actorStyle = (responder: IncidentParticipant) => ({
                   class="size-full text-danger drop-shadow-lg"
                   v-bind="{ role: 'img', 'aria-label': 'Raider' }"
                 />
+              </VaultActor>
+              <VaultActor
+                v-else-if="creatureRigKey"
+                :model="creatureRigKey"
+                :clip="combatActorClip(activeAction, combatPhase, 'threat')"
+                facing="left"
+                :label="creatureName"
+                variant="fill"
+              >
+                <img
+                  v-if="creatureImage"
+                  :src="creatureImage"
+                  :alt="creatureName"
+                  class="size-full object-contain drop-shadow-lg"
+                  @error="creatureFailed"
+                />
+                <Icon v-else icon="lucide:paw-print" class="size-full text-danger drop-shadow-lg" />
               </VaultActor>
               <img
                 v-else-if="creatureImage"

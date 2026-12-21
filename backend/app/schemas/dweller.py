@@ -364,6 +364,7 @@ class DwellerReadWithRoomID(DwellerRead):
 
 
 class DwellerReadFull(DwellerRead):
+    room_id: UUID | None
     vault_id: UUID
     vault: VaultRead
     room: RoomRead | None

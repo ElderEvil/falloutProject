@@ -9,6 +9,7 @@ import {
   creatureSeed,
   getCreatureImagePath,
   getCreatureHoverClass,
+  getCreatureRigKey,
   raiderLookFor,
   RAIDER_WEAPONS,
   type RaiderLook,
@@ -116,6 +117,7 @@ const imageFor = (fighter: ArenaSlotFighter) =>
     : null
 const raiderLook = (fighter: ArenaSlotFighter): RaiderLook | undefined =>
   creatureKeyOf(fighter.id) === 'raider' ? raiderLookFor(creatureSeed(fighter.id)) : undefined
+const creatureRigKey = (fighter: ArenaSlotFighter) => getCreatureRigKey(creatureKeyOf(fighter.id))
 const raiderClip = (fighter: ArenaSlotFighter) => {
   const look = raiderLook(fighter)
   return look
@@ -333,6 +335,26 @@ const modeLabel = computed(
                     class="size-12 text-theme-primary"
                     :class="{ '-scale-x-100': team.side === 'A' }"
                   />
+                </VaultActor>
+                <VaultActor
+                  v-else-if="creatureRigKey(fighter)"
+                  :model="creatureRigKey(fighter)"
+                  :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                  :facing="team.side === 'B' && fighter.is_robot ? 'right' : 'left'"
+                  :label="fighter.name"
+                  variant="fill"
+                >
+                  <img
+                    v-if="imageFor(fighter)"
+                    :src="imageFor(fighter) ?? undefined"
+                    :alt="fighter.name"
+                    class="size-full object-contain drop-shadow-lg"
+                    :class="[
+                      getCreatureHoverClass(creatureKeyOf(fighter.id)),
+                      { '-scale-x-100': team.side === 'B' && fighter.is_robot },
+                    ]"
+                  />
+                  <Icon v-else icon="lucide:paw-print" class="size-12 text-theme-primary" />
                 </VaultActor>
                 <img
                   v-else-if="imageFor(fighter)"

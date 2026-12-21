@@ -4,12 +4,15 @@ import {
   RAIDER_WEAPONS,
   raiderWeaponKind,
   creatureSeed,
+  getCreatureAspect,
   getCreatureImagePath,
   getCreatureModelSizeClass,
+  getCreatureRigKey,
   raiderLookFor,
   type RaiderLook,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
+import VaultRoach from './VaultRoach.vue'
 import VaultActor from './VaultActor.vue'
 import { vaultMotion } from '../composables/useDwellerTravel'
 import {
@@ -35,9 +38,12 @@ const invaders = computed(() => {
   const key = creature.value
   if (!key) return []
   const seed = creatureSeed(props.incident.id)
+  const rig = getCreatureRigKey(key)
   const pack = Array.from({ length: invaderCount(props.incident.difficulty) }, (_, i) => ({
     url: getStaticImageUrl(getCreatureImagePath(key, seed + i)),
     raider: (key === 'raider' ? raiderLookFor(seed + i) : undefined) as RaiderLook | undefined,
+    creature: rig,
+    aspect: rig ? getCreatureAspect(rig) : undefined,
   }))
   // The first slot faces the defenders. Keep ranged attackers behind it.
   const ranged = (member: (typeof pack)[number]) =>
@@ -85,7 +91,34 @@ function action(i: number) {
             <img :src="invader.url ?? undefined" alt="" draggable="false" />
           </VaultActor>
         </div>
-        <img v-else class="invader-art" :src="invader.url ?? undefined" alt="" draggable="false" />
+        <VaultRoach
+          v-else-if="creature === 'radroach'"
+          class="invader-art"
+          :biting="action(i).clip === 'attack'"
+          :alternate="i % 2 === 1"
+        />
+        <div
+          v-else-if="invader.creature"
+          class="invader-art invader-art--creature"
+          :style="{ aspectRatio: invader.aspect }"
+        >
+          <VaultActor :model="invader.creature" v-bind="action(i)" facing="left" variant="fill">
+            <img
+              :src="invader.url ?? undefined"
+              alt=""
+              draggable="false"
+              class="size-full object-contain object-bottom"
+            />
+          </VaultActor>
+        </div>
+        <img
+          v-else
+          v-bind="{ 'data-creature': creature }"
+          class="invader-art"
+          :src="invader.url ?? undefined"
+          alt=""
+          draggable="false"
+        />
       </div>
     </div>
     <div v-else class="fire absolute inset-0" :class="fireIntensity(incident.progress)">
@@ -157,13 +190,42 @@ function action(i: number) {
 .invader.hit:not(.down) .invader-art {
   animation: struck calc(0.35s / var(--tempo)) ease-out var(--play);
 }
-.invader.attack:not(.down) img.invader-art {
-  animation: menace calc(0.8s / var(--tempo)) ease-in-out var(--play);
+.invader.attack:not(.down) .invader-art[data-creature] {
+  animation: windup calc(0.24s / var(--tempo)) ease-in-out var(--play);
 }
-img.invader-art {
+.invader-art[data-creature] {
+  bottom: 0;
+  height: auto;
+  max-height: 100%;
+  max-width: 125%;
   width: auto;
   object-fit: contain;
   object-position: center bottom;
+}
+svg.invader-art[data-creature] {
+  width: 115%;
+}
+.invader-art[data-creature='deathclaw'] {
+  max-width: 160%;
+}
+.invader-art[data-creature='mole-rat'] {
+  max-width: 140%;
+}
+.invader:first-child:has(.invader-art[data-creature]) {
+  z-index: 1;
+}
+.invader.attack:has(.invader-art[data-creature]) {
+  z-index: 2;
+}
+.invader.idle .invader-art[data-creature] {
+  animation: stalk calc(1.2s / var(--tempo)) ease-in-out infinite alternate var(--play);
+}
+.invader:nth-child(even).idle .invader-art[data-creature] {
+  animation-delay: calc(-0.7s / var(--tempo));
+}
+.invader.idle .invader-art[data-creature='radroach'] {
+  animation-name: skitter;
+  animation-duration: calc(0.65s / var(--tempo));
 }
 .invader-art--raider {
   aspect-ratio: 2 / 3;
@@ -176,6 +238,19 @@ img.invader-art {
 }
 .invader-art :deep(canvas) {
   object-position: center bottom;
+}
+.invader-art--creature {
+  container-type: size;
+}
+.invader-art--creature :deep(canvas) {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: max(100cqw, 100cqh);
+  height: max(100cqw, 100cqh);
+  max-width: none;
+  max-height: none;
+  translate: -50% -50%;
 }
 /* Beaten invaders keel over and fade; the rest fight on. */
 .invader.down .invader-art {
@@ -264,9 +339,25 @@ img.invader-art {
     opacity: 0;
   }
 }
-@keyframes menace {
-  45% {
-    translate: calc(-50% + 22%) 0;
+@keyframes stalk {
+  to {
+    rotate: 3deg;
+  }
+}
+@keyframes skitter {
+  18%,
+  36% {
+    translate: -45% 0;
+  }
+  28%,
+  50% {
+    translate: -52% 0;
+  }
+}
+@keyframes windup {
+  75% {
+    rotate: -8deg;
+    translate: -56% 0;
   }
 }
 @keyframes struck {

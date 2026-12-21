@@ -1,8 +1,8 @@
 # Blueprint Terrain Atlas — realistic 3D terrain from pre-defined regions
 
-> **Status:** design proposal + dev-only prototype (`/dev/terrain-atlas`). No production map,
-> world snapshot, travel, fog or database contract has changed. Backend generator prototype
-> and the Three.js viewer are proof-of-concept only.
+The signed-in viewer at `/terrain-atlas` uses a bundled sample world. In production,
+`/dev/terrain-atlas` is an alias with the same sign-in requirement. The standalone editor
+stays separate. Exploring the atlas leaves vault maps, discovery and travel state unchanged.
 
 Supersedes, if approved: [World Generation Contract](WORLD_GENERATION_CONTRACT.md),
 [World generator v2](WORLD_GENERATION_V2.md) and [Map roads and railroads](MAP_ROADS_DESIGN.md).
@@ -46,11 +46,53 @@ blueprint terrain pipeline. Its "biome blend is a rendering control" note maps t
 vertex-colour interpolation on the mesh; its shared visibility predicate remains the right
 pattern for the production fog gate.
 
+## Standalone world editor
+
+From `frontend/`, run `pnpm run editor` and open <http://127.0.0.1:5187/>.
+The editor runs on loopback with its own Vue entry and a local Vite handler. It needs
+`uv` and the frontend dependencies. It uses the existing Python blueprint generator
+without starting FastAPI, PostgreSQL or Redis.
+
+- Choose a library asset and click clear ground. Green marks an available spot. Red
+  indicates a conflict. Drag to orbit, right-drag to pan and scroll to zoom.
+- Select an authored asset on the map or in the list to move, rotate, scale, focus
+  or delete it. Up to 128 objects share the renderer’s existing asset registry.
+  These are scenery. Placing a subway does not create a travel node or discovery.
+- A new seed regenerates terrain, roads, rivers, locations and scatter. It keeps your
+  scenery at the same coordinates. Resolve any highlighted collisions before exporting.
+  Undo and redo apply within one terrain session.
+- The current tab retains a draft across reloads. Use **Export world** before closing
+  the tab or opening another project. The version 1 JSON contains the atlas fixture and
+  a `scenery` array. Map coordinates run from 0 to 100 and rotation is in radians.
+- **Open world** reconstructs the base from its seed if necessary, checks the terrain
+  and placement checksums, then imports the authored layer. Keep the matching generator
+  and blueprint with the project. Manually edited terrain arrays are ignored.
+- To playtest a reviewed export in the game’s dev atlas, use it as
+  `frontend/src/modules/map/dev/terrainAtlasFixture.json` and format it with
+  `pnpm exec vp fmt src/modules/map/dev/terrainAtlasFixture.json` from `frontend/`.
+  Keep your previous fixture if you want to revert. The editor never writes that file.
+  The live multiplayer map and player saves are independent of these exports.
+
 ## Prototype
 
 Run locally: `cd frontend && pnpm exec vp dev` then open `/dev/terrain-atlas`
 (public dev route, fixture only, no login/backend state). URL state:
 `?scenario=early|progress|unveiled`, `?filter=<site kind>`, `?place=<marker, party-1, or region-*>`.
+
+To inspect the Blender landmarks, open `?scenario=unveiled&place=saltmarsh-ruin-01` and click
+**Inspect in 3D** on the artwork. The atlas keeps the procedural meshes available while the
+GLB loads and if loading fails. Both versions use the same placement and fog mask.
+
+Edit [AtlasKit.blend](../../assets/terrain/AtlasKit.blend) in Blender 5.3. Each top-level
+collection is one landmark. Keep its name and instance offset, and use one diffuse paint
+color per mesh. The embedded exporter merges parts and bakes vertex colors in memory.
+Run from the repository root after saving edits.
+
+```sh
+blender -b assets/terrain/AtlasKit.blend --python-exit-code 1 --python-text export.py
+mv assets/terrain/atlas.glb frontend/src/modules/map/dev/landmarks/atlas.glb
+cd frontend && pnpm run test:run tests/unit/modules/map/terrainAssets.test.ts
+```
 
 Files:
 

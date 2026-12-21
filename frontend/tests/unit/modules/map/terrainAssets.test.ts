@@ -1,8 +1,29 @@
+import { readFileSync } from 'node:fs'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { landmarkKinds } from '@/modules/map/terrain/assets/landmarks'
 import { describe, expect, it } from 'vite-plus/test'
 import * as THREE from 'three'
 import { DETAIL_ASSETS, DETAIL_FOOTPRINTS, DETAIL_KINDS } from '@/modules/map/terrain/assets'
 
 describe('terrain asset registry', () => {
+  it('fits each painted Blender landmark inside its route clearance footprint', async () => {
+    const bytes = readFileSync('src/modules/map/dev/landmarks/atlas.glb')
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
+    expect(scene.children).toHaveLength(landmarkKinds.length)
+    for (const kind of landmarkKinds) {
+      const mesh = scene.getObjectByName(kind) as THREE.Mesh
+      expect(mesh.isMesh).toBe(true)
+      const geometry = mesh.geometry
+      expect(geometry.index).not.toBeNull()
+      expect(geometry.getAttribute('color').count).toBe(geometry.getAttribute('position').count)
+      const bounds = new THREE.Box3().setFromObject(mesh)
+      const { halfWidth, halfDepth } = DETAIL_FOOTPRINTS[kind]!
+      expect(Math.max(-bounds.min.x, bounds.max.x)).toBeLessThanOrEqual(halfWidth)
+      expect(Math.max(-bounds.min.z, bounds.max.z)).toBeLessThanOrEqual(halfDepth)
+      expect(bounds.max.y).toBeGreaterThan(1)
+    }
+  })
+
   it('registers one colored geometry builder and footprint metadata per detail kind', () => {
     expect(Object.keys(DETAIL_ASSETS)).toHaveLength(DETAIL_KINDS.length)
     for (const kind of DETAIL_KINDS) {

@@ -4,7 +4,7 @@
   "title": "The Wasteland \u2014 blueprint atlas",
   "width": 384,
   "height": 384,
-  "sea_level": 0.25,
+  "sea_level": 0.244,
   "erosion": {
     "droplets_per_cell": 0.85,
     "steps": 26,
@@ -87,7 +87,7 @@
           "Ridgewatch Relay"
         ],
         "ruin": [
-          "Pinefall Lookout"
+          "Arctic Research Station"
         ],
         "cache": [
           "Survey Cache 04"
@@ -169,7 +169,7 @@
           "Rustline Mine"
         ],
         "ruin": [
-          "Old Furnace No. 2",
+          "Rustline Subway Station",
           "Smelter Wreck"
         ],
         "cache": [
@@ -238,7 +238,7 @@
           "Shipbreaker Yard"
         ],
         "ruin": [
-          "Drowned Motel"
+          "Pier 7 Amusement Park"
         ],
         "cache": [
           "Survey Cache 06"
@@ -310,7 +310,7 @@
         ],
         "ruin": [
           "Highway 9 Diner",
-          "Crashed Freighter"
+          "Desert Highway"
         ],
         "cache": [
           "Survey Cache 07"
@@ -460,7 +460,7 @@
         ],
         "ruin": [
           "Collapsed Overpass",
-          "Old Junkyard"
+          "Stackyard Supermarket"
         ],
         "cache": [
           "Survey Cache 09",

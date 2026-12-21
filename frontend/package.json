@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "editor": "vp dev --config vite.config.editor.ts",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "desktop:serve": "vp dev --mode desktop-dev --host 127.0.0.1 --port 5173 --strictPort",

@@ -14,6 +14,7 @@ import base64
 import importlib.util
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -45,10 +46,12 @@ def _points(points: tuple[tuple[float, float], ...]) -> list[list[float]]:
     return [[round(x, 2), round(y, 2)] for x, y in points]
 
 
-def build_fixture(blueprint_path: Path) -> dict[str, Any]:
+def build_fixture(blueprint_path: Path, *, seed: str | None = None) -> dict[str, Any]:
     """Generate a terrain fixture JSON object from a blueprint file."""
     generator = _load_generator()
     blueprint = generator.load_blueprint(blueprint_path)
+    if seed is not None:
+        blueprint = replace(blueprint, seed=seed)
     world = generator.generate_terrain(blueprint)
     width = blueprint.width
     height = blueprint.height
@@ -222,8 +225,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blueprint", type=Path, default=DEFAULT_BLUEPRINT)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--seed", help="Override the blueprint seed for this export")
+    parser.add_argument(
+        "--stdout", action="store_true", help="Stream JSON without writing a fixture"
+    )
     args = parser.parse_args()
-    fixture = build_fixture(args.blueprint)
+    fixture = build_fixture(args.blueprint, seed=args.seed)
+    if args.stdout:
+        json.dump(fixture, sys.stdout, separators=(",", ":"))
+        return
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(fixture, separators=(",", ":"), ensure_ascii=False) + "\n",

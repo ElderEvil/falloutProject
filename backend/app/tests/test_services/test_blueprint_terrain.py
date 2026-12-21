@@ -163,6 +163,21 @@ def test_rail_straightening_shortcuts_a_bend_while_preserving_endpoints() -> Non
     assert len(straightened) < len(bent)
 
 
+def test_rail_approach_avoids_a_last_minute_hook_around_water() -> None:
+    width = height = 24
+    cells = [x + width * (3 if 9 <= x < 18 else 2) for x in range(width)]
+    crossing = bytearray(width * height)
+    crossing[2 * width + 12] = 1
+    terrain = ([0.5] * len(crossing), crossing, bytearray(len(crossing)), width, height)
+
+    start, bend, end = generator._straighten_rail(cells, *terrain)
+
+    assert (start, end) == (cells[0], cells[-1])
+    assert bend % width in (11, 12)
+    assert generator._rail_shortcut_ok(start, bend, *terrain)
+    assert generator._rail_shortcut_ok(bend, end, *terrain)
+
+
 def test_rail_straightening_does_not_cross_water() -> None:
     width, height = 9, 7
     elevation = [0.5] * (width * height)
@@ -227,8 +242,13 @@ def test_merge_close_spans_joins_nearby_tunnel_sections() -> None:
     assert merged[1] == ((9.0, 1.0), (10.0, 1.0))
 
 
-def test_population_fills_regional_quotas_and_validates_placement() -> None:
+# Keep the original coastline regression and apply the multi-seed validation
+# limit to the current recipe. The full 384² fixture has its own tighter bound.
+@pytest.mark.parametrize(("sea_level", "max_distance"), [(0.25, 75.0), (None, 85.0)])
+def test_population_fills_regional_quotas_and_validates_placement(sea_level: float | None, max_distance: float) -> None:
     blueprint = _small_blueprint(width=96, height=96)
+    if sea_level is not None:
+        blueprint = replace(blueprint, sea_level=sea_level)
     world = generator.generate_terrain(blueprint)
     population = world.stats["population"]
 
@@ -262,7 +282,7 @@ def test_population_fills_regional_quotas_and_validates_placement() -> None:
     assert population["rival_count"] == 2
     assert population["nearest_rival_distance"] > 15.0
     assert population["major_towns_without_home"] is True
-    assert population["tidewater_to_bazaar"] <= 75.0
+    assert population["tidewater_to_bazaar"] <= max_distance
     assert world.placement_checksum
     network = world.stats["network"]
     assert 30 <= network["logical_links"] <= 42
@@ -379,3 +399,31 @@ def test_required_corridor_failure_reports_id_and_leg() -> None:
     )
     with pytest.raises(ValueError, match="Required corridor BAD could not route clinic -> does-not-exist"):
         generator.generate_terrain(broken)
+
+
+def test_paved_shortcut_respects_riverbank_clearance() -> None:
+    bend = ((1.5, 3.5), (5.5, 5.0), (9.5, 3.5))
+    road = generator.RouteLine("main", "road", "west", "east", bend, generator._path_length(bend), road_class="highway")
+    dry = bytearray(10000)
+    bank = dry.copy()
+    bank[3 * 100 + 5] = 1
+
+    straight, _ = generator._cleanup_junction_clusters([road], [], dry, dry, 100, 100, dry)
+    protected, _ = generator._cleanup_junction_clusters([road], [], dry, dry, 100, 100, bank)
+
+    assert straight[0].points == (bend[0], bend[-1])
+    assert protected[0].points == bend
+
+
+def test_short_steep_finish_after_flat_approach_gets_a_switchback() -> None:
+    width = height = 200
+    elevation = [0.3 + max(0, i % width / 2 - 21) * 0.04 for i in range(width * height)]
+    dry = bytearray(width * height)
+    road = [(5.0, 50.0), (25.0, 50.0)]
+    path = generator._add_road_switchbacks(road, elevation, dry, width, height, [])
+    assert path[0] == road[0]
+    assert path[-1] == road[-1]
+    assert min(y for _, y in path) < 49
+    assert max(y for _, y in path) > 51
+    assert all(y == 50 for x, y in path if x < 20)
+    assert generator._add_road_switchbacks(road, elevation, dry, width, height, [road[-1]]) == road

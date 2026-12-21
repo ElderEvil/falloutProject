@@ -164,6 +164,23 @@ describe('blueprint terrain fixture', () => {
     for (const route of trailRoutes) expect(route.tunnels).toHaveLength(0)
   })
 
+  it('takes the depot highway across the slope twice before reaching the crest', () => {
+    const climb = terrainAtlas.roads.find(
+      (road) => road.from === 'saltmarsh-industry-01' && road.to === 'stackyards-industry-01'
+    )!
+    const xs = climb.points.map(([x]) => x)
+    expect(Math.min(...xs)).toBeLessThan(xs[0] - 1)
+    expect(Math.max(...xs)).toBeGreaterThan(xs[xs.length - 1] + 1)
+    expect(climb.bridges).toHaveLength(0)
+    expect(climb.tunnels).toHaveLength(0)
+  })
+
+  it('gives Vault 42 one access road and a straight paved run from Coyote Wash to Bazaar', () => {
+    const roads = terrainAtlas.roads
+    expect(roads.filter((r) => r.from === 'home' || r.to === 'home')).toHaveLength(1)
+    expect(roads.find((r) => r.from === 'coyote-wash' && r.to === 'bazaar')?.points).toHaveLength(2)
+  })
+
   it('connects major towns without Vault 42 and keeps the eastern corridor short', () => {
     const routesWithoutHome = terrainAtlas.roads.filter(
       (route) => route.kind === 'road' && route.from !== 'home' && route.to !== 'home'

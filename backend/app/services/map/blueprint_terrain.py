@@ -21,7 +21,7 @@ import math
 import operator
 import random
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +40,6 @@ RAIL_MAX_GRADE = 0.04
 RAIL_GRADE_TOLERANCE = 1.05
 ROAD_SWITCHBACK_GRADE = 0.015
 ROAD_TOLERANCE = 0.9
-RAIL_TOLERANCE = 1.1
 ROAD_CLASSES = ("highway", "regional", "local", "trail")
 ROAD_CLASS_PRIORITY = {"trail": 0, "local": 1, "regional": 2, "highway": 3}
 ROAD_CLASS_ROUTING = {
@@ -2188,6 +2187,55 @@ def _road_graph_segments(
     return routes, junctions
 
 
+def _adjacency_from(route_list: list[RouteLine]) -> dict[str, list[tuple[str, float]]]:
+    adjacency: dict[str, list[tuple[str, float]]] = {}
+    for route in route_list:
+        adjacency.setdefault(route.from_id, []).append((route.to_id, route.length))
+        adjacency.setdefault(route.to_id, []).append((route.from_id, route.length))
+    return adjacency
+
+
+def _road_distances(
+    adjacency: dict[str, list[tuple[str, float]]],
+    start_id: str,
+) -> dict[str, float]:
+    distances: dict[str, float] = {start_id: 0.0}
+    heap: list[tuple[float, str]] = [(0.0, start_id)]
+    while heap:
+        distance, node = heapq.heappop(heap)
+        if distance > distances.get(node, math.inf):
+            continue
+        for neighbor, weight in adjacency.get(node, ()):
+            candidate = distance + weight
+            if candidate < distances.get(neighbor, math.inf):
+                distances[neighbor] = candidate
+                heapq.heappush(heap, (candidate, neighbor))
+    return distances
+
+
+def _trim_local_loops(edges: dict[tuple[str, str], RouteLine]) -> None:
+    """Remove short dry driveways only when a nearby road already serves both ends."""
+    for road in sorted(edges.values(), key=lambda edge: -edge.length):
+        if road.kind != "road" or road.road_class != "local" or road.length > 4:
+            continue
+        if road.corridors or road.bridges or road.tunnels:
+            continue
+        pair = _unordered_pair(road.from_id, road.to_id)
+        if not all(node.startswith("junction-") or node == "home" for node in pair):
+            continue
+        # A bypass must not divert traffic through a settlement or another vault.
+        other_roads = [
+            edge
+            for nodes, edge in edges.items()
+            if edge is not road
+            and edge.kind == "road"
+            and all(node.startswith("junction-") or node in pair for node in nodes)
+        ]
+        alternate = _road_distances(_adjacency_from(other_roads), road.from_id).get(road.to_id, math.inf)
+        if alternate <= min(8.0, road.length * 3.0):
+            del edges[pair]
+
+
 def _cleanup_junction_clusters(
     routes: list[RouteLine],
     junctions: list[tuple[str, Point]],
@@ -2195,6 +2243,7 @@ def _cleanup_junction_clusters(
     tunnel_mask: bytearray,
     width: int,
     height: int,
+    shortcut_mask: bytearray,
 ) -> tuple[list[RouteLine], list[tuple[str, Point]]]:
     """Conservatively merge nearby ordinary junctions joined by tiny edges."""
     junction_points = dict(junctions)
@@ -2329,6 +2378,45 @@ def _cleanup_junction_clusters(
             corridors=merged_corridors,
         )
 
+    _trim_local_loops(dedup)
+
+    # Remove redundant paved bends on dry ground. Keep bridge approaches, tunnel
+    # mouths and junctions between different named corridors anchored.
+    def straighten(points: list[Point]) -> list[Point]:
+        direct = _rdp(points, 2.0)
+        if len(direct) == len(points):
+            return points
+        if _trace_route_spans(direct, shortcut_mask, width, height):
+            return points
+        return direct
+
+    for node in junction_points:
+        incident = [r for pair, r in dedup.items() if node in pair]
+        if len(incident) != 2:
+            continue
+        a, b = incident
+        if a.road_class not in ("highway", "regional") or a.road_class != b.road_class or a.corridors != b.corridors:
+            continue
+        if a.bridges or b.bridges or a.tunnels or b.tunnels:
+            continue
+        left = a.from_id if a.to_id == node else a.to_id
+        right = b.to_id if b.from_id == node else b.from_id
+        pair = _unordered_pair(left, right)
+        if pair in dedup:
+            continue
+        first = a.points if a.to_id == node else a.points[::-1]
+        second = b.points if b.from_id == node else b.points[::-1]
+        points = first + second[1:]
+        del dedup[_unordered_pair(a.from_id, a.to_id)]
+        del dedup[_unordered_pair(b.from_id, b.to_id)]
+        dedup[pair] = replace(a, from_id=left, to_id=right, points=points, length=_path_length(points))
+
+    for key, edge in dedup.items():
+        if edge.road_class not in ("highway", "regional") or edge.bridges or edge.tunnels or len(edge.points) <= 2:
+            continue
+        points = tuple(straighten(list(edge.points)))
+        dedup[key] = replace(edge, points=points, length=_path_length(points))
+
     ordered = sorted(
         dedup.values(),
         key=lambda route: (route.from_id, route.to_id, route.kind),
@@ -2388,36 +2476,12 @@ def _network_physical_stats(
         if route.from_id.startswith("junction-") and route.to_id.startswith("junction-")
     ]
 
-    def adjacency_from(route_list: list[RouteLine]) -> dict[str, list[tuple[str, float]]]:
-        adjacency: dict[str, list[tuple[str, float]]] = {}
-        for route in route_list:
-            adjacency.setdefault(route.from_id, []).append((route.to_id, route.length))
-            adjacency.setdefault(route.to_id, []).append((route.from_id, route.length))
-        return adjacency
-
-    def dijkstra(
-        adjacency: dict[str, list[tuple[str, float]]],
-        start_id: str,
-    ) -> dict[str, float]:
-        distances: dict[str, float] = {start_id: 0.0}
-        heap: list[tuple[float, str]] = [(0.0, start_id)]
-        while heap:
-            distance, node = heapq.heappop(heap)
-            if distance > distances.get(node, math.inf):
-                continue
-            for neighbor, weight in adjacency.get(node, ()):
-                candidate = distance + weight
-                if candidate < distances.get(neighbor, math.inf):
-                    distances[neighbor] = candidate
-                    heapq.heappush(heap, (candidate, neighbor))
-        return distances
-
-    road_adjacency = adjacency_from(road_routes)
+    road_adjacency = _adjacency_from(road_routes)
     required_corridors_connected = True
     corridor_distances: dict[str, float] = {}
     for spec in blueprint.road_corridors:
         corridor_routes = [route for route in road_routes if spec.id in route.corridors]
-        corridor_adjacency = adjacency_from(corridor_routes)
+        corridor_adjacency = _adjacency_from(corridor_routes)
         nodes = spec.via
         connected = True
         if nodes:
@@ -2433,7 +2497,7 @@ def _network_physical_stats(
         if spec.required and not connected:
             required_corridors_connected = False
         if len(nodes) >= 2 and connected:
-            corridor_dist = dijkstra(corridor_adjacency, nodes[0]).get(nodes[-1])
+            corridor_dist = _road_distances(corridor_adjacency, nodes[0]).get(nodes[-1])
             corridor_distances[spec.id] = round(corridor_dist, 2) if corridor_dist is not None else 9999.0
         else:
             corridor_distances[spec.id] = 9999.0 if spec.required else 0.0
@@ -2443,7 +2507,7 @@ def _network_physical_stats(
     ]
     maximum_detour = 0.0
     for source in settlement_places:
-        distances = dijkstra(road_adjacency, source.blueprint.id)
+        distances = _road_distances(road_adjacency, source.blueprint.id)
         for target in settlement_places:
             if target.blueprint.id <= source.blueprint.id:
                 continue
@@ -2758,16 +2822,27 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         tunnel_mask,
     )
     road_routes, junctions = _road_graph_segments(planned_paths, places, crossing_mask, tunnel_mask, width, height)
-    road_routes, junctions = _cleanup_junction_clusters(
-        road_routes, junctions, crossing_mask, tunnel_mask, width, height
+    # A dry centreline can still put the pavement on a river bank. Reserve a
+    # shoulder around water and reject new shortcuts through steep ground.
+    blocked = bytearray(tunnel_mask[i] or water_distance[i] * 100 / max(width, height) <= 0.9 for i in range(n))
+    shortcut_mask = bytearray(
+        blocked[i] or _slope_at(elevation, width, height, i % width, i // width) > 0.05 for i in range(n)
     )
+    road_routes, junctions = _cleanup_junction_clusters(
+        road_routes, junctions, crossing_mask, tunnel_mask, width, height, shortcut_mask
+    )
+    # Run after junction simplification so it cannot erase the traverses.
+    for index, road in enumerate(road_routes):
+        if road.road_class not in ("regional", "highway") or road.bridges or road.tunnels:
+            continue
+        path = tuple(_add_road_switchbacks(list(road.points), elevation, blocked, width, height, []))
+        if path != road.points:
+            road_routes[index] = replace(road, points=path, length=_path_length(path))
     network_stats["segments"] = len(road_routes)
     network_stats["junctions"] = len(junctions)
     rail_routes: list[RouteLine] = []
     for start, end in blueprint.rail_links:
-        route = _build_route(
-            f"rail-{start}-{end}",
-            "rail",
+        route = _build_rail_route(
             start,
             end,
             place_by_id,
@@ -2775,8 +2850,6 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
             crossing_mask,
             tunnel_mask,
             blueprint,
-            rail=True,
-            tolerance=RAIL_TOLERANCE,
         )
         if route is not None:
             rail_routes.append(route)
@@ -2908,9 +2981,7 @@ def _snap_place_cell(
     raise ValueError(f"Place {place.id} has no dry land within reach")
 
 
-def _build_route(
-    route_id: str,
-    kind: str,
+def _build_rail_route(
     start_id: str,
     end_id: str,
     places: dict[str, GeneratedPlace],
@@ -2918,9 +2989,6 @@ def _build_route(
     water_mask: list[bool] | bytearray,
     tunnel_mask: bytearray,
     blueprint: TerrainBlueprint,
-    *,
-    rail: bool,
-    tolerance: float,
 ) -> RouteLine | None:
     start_place = places.get(start_id)
     end_place = places.get(end_id)
@@ -2938,52 +3006,28 @@ def _build_route(
         tunnel_mask=tunnel_mask,
         width=width,
         height=height,
-        rail=rail,
+        rail=True,
     )
-    if cells is None:
-        points = ((start_place.x, start_place.y), (end_place.x, end_place.y))
-        return RouteLine(
-            route_id,
-            kind,
-            start_id,
-            end_id,
-            points,
-            _path_length(points),
-            road_class="rail" if rail else "local",
-        )
-    if rail:
+    points = [(start_place.x, start_place.y)]
+    if cells:
+        # The validated pivots are necessary even for shallow detours. RDP
+        # could erase one and send the track back through a blocked cell.
         cells = _straighten_rail(cells, elevation, water_mask, tunnel_mask, width, height)
-    cell_bridges = _bridge_spans(cells, width, height, water_mask)
-    cell_tunnels = _span_runs(cells, tunnel_mask, width, height)
-    raw_points = [
-        (
-            ((cell % width) + 0.5) / width * 100.0,
-            ((cell // width) + 0.5) / height * 100.0,
+        points.extend(
+            ((cell % width + 0.5) / width * 100.0, (cell // width + 0.5) / height * 100.0) for cell in cells[1:-1]
         )
-        for cell in cells
-    ]
-    simplified = _rdp(raw_points, tolerance)
-    if len(simplified) < 2:
-        simplified = [(start_place.x, start_place.y), (end_place.x, end_place.y)]
-    else:
-        simplified[0] = (start_place.x, start_place.y)
-        simplified[-1] = (end_place.x, end_place.y)
-    if not rail:
-        special_spans = [point for span in (*cell_bridges, *cell_tunnels) for point in span]
-        simplified = _add_road_switchbacks(simplified, elevation, water_mask, width, height, special_spans)
-    final_points = tuple(simplified)
-    bridges = _trace_route_spans(simplified, water_mask, width, height)
-    tunnels = _merge_close_spans(_trace_route_spans(simplified, tunnel_mask, width, height), max_gap=1.5)
+    points.append((end_place.x, end_place.y))
+    final_points = tuple(points)
     return RouteLine(
-        route_id,
-        kind,
+        f"rail-{start_id}-{end_id}",
+        "rail",
         start_id,
         end_id,
         final_points,
         _path_length(final_points),
-        bridges,
-        tunnels,
-        road_class="rail" if rail else "local",
+        _trace_route_spans(points, water_mask, width, height),
+        _merge_close_spans(_trace_route_spans(points, tunnel_mask, width, height), max_gap=1.5),
+        road_class="rail",
     )
 
 
@@ -3176,35 +3220,6 @@ def _bridge_spans(
     return _span_runs(cells, crossing_mask, width, height)
 
 
-def _elevation_at(elevation: list[float], width: int, height: int, x: float, y: float) -> float:
-    ix = min(width - 1, max(0, int(x / 100.0 * width)))
-    iy = min(height - 1, max(0, int(y / 100.0 * height)))
-    return elevation[iy * width + ix]
-
-
-def _segment_is_dry(
-    a: Point,
-    b: Point,
-    crossing_mask: list[bool] | bytearray,
-    width: int,
-    height: int,
-) -> bool:
-    steps = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) * 1.5))
-    for step in range(steps + 1):
-        t = step / steps
-        x = a[0] + (b[0] - a[0]) * t
-        y = a[1] + (b[1] - a[1]) * t
-        ix = min(width - 1, max(0, int(x / 100.0 * width)))
-        iy = min(height - 1, max(0, int(y / 100.0 * height)))
-        if crossing_mask[iy * width + ix]:
-            return False
-    return True
-
-
-def _is_near_special(point: Point, special: list[Point]) -> bool:
-    return any(math.dist(point, other) <= 2.0 for other in special)
-
-
 def _add_road_switchbacks(
     points: list[Point],
     elevation: list[float],
@@ -3213,54 +3228,90 @@ def _add_road_switchbacks(
     height: int,
     special_spans: list[Point],
 ) -> list[Point]:
-    """Replace steep land climbs with a compact Z-shaped set of traverses."""
+    """Fit a pair of hairpins to the steepest sustained climb on each straight."""
     if len(points) < 2:
         return points
-    result: list[Point] = [points[0]]
-    for index in range(1, len(points)):
-        a = points[index - 1]
-        b = points[index]
-        dx = b[0] - a[0]
-        dy = b[1] - a[1]
-        distance = math.hypot(dx, dy)
-        if distance < 2.0:
+
+    def altitude(p: Point) -> float:
+        # Match the rendered heightfield between cell centres.
+        x, y = p[0] * (width - 1) / 100, p[1] * (height - 1) / 100
+        ix, iy = min(int(x), width - 2), min(int(y), height - 2)
+        i = iy * width + ix
+        fx, fy = x - ix, y - iy
+        top = elevation[i] * (1 - fx) + elevation[i + 1] * fx
+        bottom = elevation[i + width] * (1 - fx) + elevation[i + width + 1] * fx
+        return top * (1 - fy) + bottom * fy
+
+    def peak_grade(path: list[Point]) -> float:
+        # Compare one map unit of travel at a time, including the rounded turns.
+        heights = [altitude(path[0])]
+        remaining = 0.25
+        for p, q in itertools.pairwise(path):
+            distance = math.dist(p, q)
+            while remaining <= distance:
+                t = remaining / distance
+                heights.append(altitude((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)))
+                remaining += 0.25
+            remaining -= distance
+        peak = max(abs(a - b) for a, b in zip(heights, heights[4:], strict=False))
+        tail = 1.25 - remaining
+        return max(peak, abs(altitude(path[-1]) - heights[-5]) / tail)
+
+    def grade(a: Point, b: Point) -> float:
+        return abs(altitude(b) - altitude(a)) / math.dist(a, b)
+
+    result = [points[0]]
+    for a, b in itertools.pairwise(points):
+        length = math.dist(a, b)
+        if length < 4:
             result.append(b)
             continue
-        grade = (
-            abs(
-                _elevation_at(elevation, width, height, b[0], b[1])
-                - _elevation_at(elevation, width, height, a[0], a[1])
-            )
-            / distance
-        )
-        if grade <= ROAD_SWITCHBACK_GRADE or _is_near_special(a, special_spans) or _is_near_special(b, special_spans):
+        dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        count = math.ceil(length * 2)
+        samples = [(a[0] + dx * length * i / count, a[1] + dy * length * i / count) for i in range(count + 1)]
+        samples[-1] = b
+        # A long flat approach can hide a short, steep climb to a settlement.
+        window = min(count, 10)
+        start, end = max(zip(samples, samples[window:], strict=False), key=lambda pair: grade(*pair))
+        # Carry the switchback to a nearby crest instead of leaving a short steep stub.
+        if math.dist(a, start) < 1:
+            start = a
+        if math.dist(b, end) < 1:
+            end = b
+        slope = grade(start, end)
+        if slope <= ROAD_SWITCHBACK_GRADE or any(math.dist(p, s) <= 2 for p in (start, end) for s in special_spans):
             result.append(b)
             continue
-        nx = -dy / distance
-        ny = dx / distance
-        amplitude = min(3.2, max(1.1, distance * 0.42))
-        fractions = (0.22, 0.5, 0.78) if distance < 6.5 else (0.16, 0.38, 0.62, 0.84)
-        zigzag: list[Point] = []
-        valid = True
-        previous = a
-        for step_index, fraction in enumerate(fractions):
-            sign = 1.0 if step_index % 2 == 0 else -1.0
-            point = (
-                a[0] + dx * fraction + nx * amplitude * sign,
-                a[1] + dy * fraction + ny * amplitude * sign,
-            )
-            if not (1.0 <= point[0] <= 99.0 and 1.0 <= point[1] <= 99.0):
-                valid = False
-                break
-            if not _segment_is_dry(previous, point, crossing_mask, width, height):
-                valid = False
-                break
-            zigzag.append(point)
-            previous = point
-        if valid and not _segment_is_dry(previous, b, crossing_mask, width, height):
-            valid = False
-        if valid:
-            result.extend(zigzag)
+
+        run = math.dist(start, end)
+        best: list[Point] = []
+        best_grade = peak_grade([start, end])
+        for offset in (2.8, -2.8, 3.6, -3.6):
+            for lower, upper in ((0.32, 0.68), (0.4, 0.76), (0.24, 0.6)):
+                first = (start[0] + dx * run * lower - dy * offset, start[1] + dy * run * lower + dx * offset)
+                second = (start[0] + dx * run * upper + dy * offset, start[1] + dy * run * upper - dx * offset)
+                corners = [start, first, second, end]
+                if any(not (1 <= x <= 99 and 1 <= y <= 99) for x, y in corners):
+                    continue
+                # Round the hairpins so the two edges of the pavement don't fold over.
+                path = [start]
+                for prev, turn, following in zip(corners, corners[1:], corners[2:], strict=False):
+                    for step in range(9):
+                        t = step / 8
+                        u = (1 - t) ** 2 * 1.55 / math.dist(prev, turn)
+                        v = t**2 * 1.55 / math.dist(following, turn)
+                        path.append(
+                            (
+                                turn[0] + u * (prev[0] - turn[0]) + v * (following[0] - turn[0]),
+                                turn[1] + u * (prev[1] - turn[1]) + v * (following[1] - turn[1]),
+                            )
+                        )
+                path.append(end)
+                worst = peak_grade(path)
+                if worst < best_grade and not _trace_route_spans(path, crossing_mask, width, height):
+                    best, best_grade = path, worst
+        if best:
+            result.extend(p for p in best if p not in (a, b))
         result.append(b)
     return result
 
@@ -3320,6 +3371,18 @@ def _straighten_rail(
             candidate -= 1
         straightened.append(cells[candidate])
         index = candidate
+    # The farthest reachable cell can leave a short, sharply angled final leg.
+    # Prefer the shortest legal two-leg approach along the original A* path.
+    if len(straightened) >= 3:
+        start, bend, end = straightened[-3:]
+        terrain = (elevation, crossing_mask, tunnel_mask, width, height)
+        candidates = cells[cells.index(start) + 1 : -1]
+        for pivot in sorted(candidates, key=lambda cell: _cell_path_length((start, cell, end), width, height)):
+            if pivot == bend:
+                break
+            if _rail_shortcut_ok(start, pivot, *terrain) and _rail_shortcut_ok(pivot, end, *terrain):
+                straightened[-2] = pivot
+                break
     return straightened
 
 

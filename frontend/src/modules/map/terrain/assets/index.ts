@@ -1,3 +1,4 @@
+import * as sites from './landmarks'
 import type * as THREE from 'three'
 import { FALLOUT_DETAIL_KINDS, FALLOUT_GEOMETRY_BUILDERS } from './fallout'
 import { PRIMITIVE_DETAIL_KINDS, PRIMITIVE_GEOMETRY_BUILDERS } from './primitives'
@@ -6,6 +7,7 @@ import { STORY_DETAIL_KINDS, STORY_GEOMETRY_BUILDERS } from './story'
 
 export const DETAIL_KINDS = [
   ...PRIMITIVE_DETAIL_KINDS,
+  ...sites.landmarkKinds,
   ...STORY_DETAIL_KINDS,
   ...SETTLEMENT_DETAIL_KINDS,
   ...FALLOUT_DETAIL_KINDS,
@@ -76,6 +78,11 @@ const fallout = FALLOUT_GEOMETRY_BUILDERS
  * surface profile for every instanced detail kind in the terrain atlas.
  */
 export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
+  arctic: defineAsset('arctic', 'story', sites.arctic, { halfWidth: 1.45, halfDepth: 0.94 }),
+  subway: defineAsset('subway', 'story', sites.subway, { halfWidth: 1.45, halfDepth: 0.94 }),
+  pier: defineAsset('pier', 'story', sites.pier, { halfWidth: 1.45, halfDepth: 0.94 }),
+  highway: defineAsset('highway', 'story', sites.highway, { halfWidth: 1.45, halfDepth: 0.94 }),
+  market: defineAsset('market', 'story', sites.market, { halfWidth: 1.45, halfDepth: 0.94 }),
   tree: defineAsset('tree', 'vegetation', primitives.tree),
   bush: defineAsset('bush', 'vegetation', primitives.bush, undefined, { castShadow: false }),
   rock: defineAsset('rock', 'earth', primitives.rock, undefined, {
@@ -110,7 +117,10 @@ export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
     }
   ),
   wreck: defineAsset('wreck', 'wasteland', primitives.wreck, { halfWidth: 0.38, halfDepth: 0.2 }),
-  vaultdoor: defineAsset('vaultdoor', 'building', primitives.vaultdoor),
+  vaultdoor: defineAsset('vaultdoor', 'building', primitives.vaultdoor, {
+    halfWidth: 0.78,
+    halfDepth: 0.67,
+  }),
   vaultHatch: defineAsset(
     'vaultHatch',
     'building',
@@ -232,4 +242,34 @@ export const DETAIL_FOOTPRINTS: Partial<Record<DetailKind, DetailFootprint>> = {
 for (const kind of DETAIL_KINDS) {
   const footprint = DETAIL_ASSETS[kind].footprint
   if (footprint) DETAIL_FOOTPRINTS[kind] = footprint
+}
+
+export const palette = {
+  pier: 'Pier 7',
+  highway: 'Desert highway',
+  arctic: 'Research station',
+  subway: 'Subway station',
+  market: 'Supermarket',
+  diner: 'Diner',
+  serviceStation: 'Service station',
+  watertower: 'Water tower',
+  warehouse: 'Warehouse',
+  shack: 'Shack',
+  mast: 'Radio mast',
+  wreck: 'Wreck',
+  scrapWall: 'Scrap wall',
+  brahminPen: 'Brahmin pen',
+  farmPlot: 'Farm plot',
+} satisfies Partial<Record<DetailKind, string>>
+export type Prop = {
+  kind: keyof typeof palette
+  x: number
+  y: number
+  rotation: number
+  scale: number
+}
+
+export function sceneryRadius(p: { kind: DetailKind; scale: number }) {
+  const f = DETAIL_FOOTPRINTS[p.kind]
+  return f ? Math.hypot(f.halfWidth, f.halfDepth) * p.scale : 0.5
 }

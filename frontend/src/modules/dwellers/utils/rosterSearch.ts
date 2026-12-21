@@ -8,10 +8,6 @@ export function filterDwellersByName<T extends NamedDweller>(dwellers: T[], quer
   const needle = query.trim().toLowerCase()
   if (!needle) return dwellers
   return dwellers.filter((dweller) =>
-    [dweller.first_name, dweller.last_name]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-      .includes(needle)
+    [dweller.first_name, dweller.last_name].filter(Boolean).join(' ').toLowerCase().includes(needle)
   )
 }

@@ -8,7 +8,11 @@ const dwellers = [
 ]
 
 it('returns the roster untouched for a blank query', () => {
-  expect(filterDwellersByName(dwellers, '   ').map((dweller) => dweller.id)).toEqual(['1', '2', '3'])
+  expect(filterDwellersByName(dwellers, '   ').map((dweller) => dweller.id)).toEqual([
+    '1',
+    '2',
+    '3',
+  ])
 })
 
 it('matches first name, last name or the full name regardless of case', () => {

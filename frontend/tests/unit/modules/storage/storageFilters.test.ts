@@ -12,7 +12,10 @@ it('keeps the incoming order when no filter or sort is set', () => {
 })
 
 it('searches names without regard to case or surrounding whitespace', () => {
-  expect(filterStorageItems(items, { query: '  pistol ' }).map((item) => item.id)).toEqual(['a', 'c'])
+  expect(filterStorageItems(items, { query: '  pistol ' }).map((item) => item.id)).toEqual([
+    'a',
+    'c',
+  ])
 })
 
 it('filters by exact rarity', () => {
@@ -20,14 +23,30 @@ it('filters by exact rarity', () => {
 })
 
 it('sorts weapons by damage, value and name without mutating the source', () => {
-  expect(filterStorageItems(items, { sort: 'damage' }).map((item) => item.id)).toEqual(['b', 'c', 'a'])
-  expect(filterStorageItems(items, { sort: 'value' }).map((item) => item.id)).toEqual(['b', 'c', 'a'])
-  expect(filterStorageItems(items, { sort: 'name' }).map((item) => item.id)).toEqual(['c', 'b', 'a'])
+  expect(filterStorageItems(items, { sort: 'damage' }).map((item) => item.id)).toEqual([
+    'b',
+    'c',
+    'a',
+  ])
+  expect(filterStorageItems(items, { sort: 'value' }).map((item) => item.id)).toEqual([
+    'b',
+    'c',
+    'a',
+  ])
+  expect(filterStorageItems(items, { sort: 'name' }).map((item) => item.id)).toEqual([
+    'c',
+    'b',
+    'a',
+  ])
   expect(items.map((item) => item.id)).toEqual(['a', 'b', 'c'])
 })
 
 it('sorts rarity from legendary down and reads wrapped cards through the accessor', () => {
-  expect(filterStorageItems(items, { sort: 'rarity' }).map((item) => item.id)).toEqual(['b', 'c', 'a'])
+  expect(filterStorageItems(items, { sort: 'rarity' }).map((item) => item.id)).toEqual([
+    'b',
+    'c',
+    'a',
+  ])
 
   const grouped = items.map((item) => ({ item, count: 1 }))
   const result = filterStorageItems(grouped, { query: 'laser', getItem: (entry) => entry.item })

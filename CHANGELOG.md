@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.159.0 (2026-12-21)
+
+### Features
+
+* **creatures:** animate creatures with extracted APK rigs ([#2015](https://github.com/ElderEvil/falloutProject/issues/2015)) 6a5f7cb
+
 ## 3.158.0 (2026-12-21)
 
 ### Features

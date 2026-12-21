@@ -404,6 +404,28 @@ it('drops work to face an incident in the room, and only while it is being fough
   expect(nearby.get('.room-dwellers').attributes('data-scene')).toBeUndefined()
 })
 
+it('cancels a shot when the front raider falls before contact', async () => {
+  vi.useFakeTimers()
+  try {
+    const props = reactive({ incident: { ...raid } })
+    const room = mountRoom(props)
+    const layer = room.get('canvas.room-effects').element as HTMLCanvasElement
+    vi.spyOn(layer, 'getContext').mockReturnValue(null)
+    const measure = vi.spyOn(layer, 'getBoundingClientRect')
+    await vi.advanceTimersByTimeAsync(1056)
+    expect(measure).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(64)
+    expect(measure).toHaveBeenCalledOnce()
+    props.incident.progress = { ...raid.progress, current: 45 }
+    await nextTick()
+    expect(room.findAll('.invader.down')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(160)
+    expect(room.get('.invader:not(.down)').classes()).not.toContain('hit')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('fells invaders as the fight is won', () => {
   setFilteredDwellers([alice])
   const room = mountRoom({

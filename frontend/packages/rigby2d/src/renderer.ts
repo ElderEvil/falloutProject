@@ -213,7 +213,7 @@ export function animateRig(
     renderer.end()
     if (canvas.width !== frame) {
       canvas.width = canvas.height = frame
-      canvas.toggleAttribute('data-overscan', frameScale > 1)
+      canvas.style.setProperty('--frame-scale', String(frameScale))
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     if (gesture || clip === 'sit') {

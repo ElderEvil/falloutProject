@@ -71,6 +71,7 @@ function action(i: number) {
         v-for="(invader, i) in invaders"
         :key="i"
         class="invader"
+        :style="{ '--shift': Math.min(i, down) }"
         :class="[getCreatureModelSizeClass(creature), action(i).clip, { down: i < down }]"
       >
         <div v-if="invader.raider" class="invader-art invader-art--raider">
@@ -138,9 +139,9 @@ function action(i: number) {
   position: relative;
   width: 0;
   flex: 1;
-  /* Keep the last attacker at the front after a takedown. */
   max-width: 50%;
-  transition: flex-grow calc(0.6s / var(--tempo)) ease-in;
+  translate: calc(var(--shift) * 100%) 0;
+  transition: translate calc(0.6s / var(--tempo)) ease-in;
   margin-bottom: var(--floor);
   max-height: calc(100% - var(--floor));
 }
@@ -152,9 +153,6 @@ function action(i: number) {
   height: 100%;
   max-width: 65cqw;
   transform-origin: bottom;
-}
-.invader.down {
-  flex-grow: 0;
 }
 .invader.hit:not(.down) .invader-art {
   animation: struck calc(0.35s / var(--tempo)) ease-out var(--play);
@@ -223,9 +221,6 @@ img.invader-art {
 .flames span {
   position: relative;
   flex: 1;
-  /* Keep the last attacker at the front after a takedown. */
-  max-width: 50%;
-  transition: flex-grow calc(0.6s / var(--tempo)) ease-in;
 }
 .flames svg {
   width: 130%;

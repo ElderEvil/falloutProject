@@ -9,16 +9,14 @@ export function roomStrike(canvas: HTMLCanvasElement, tick: number) {
   const room = canvas.parentElement
   if (!room || tick < 3) return undefined
   const front = room.dataset.intrusion === 'left'
-  const defenders = Array.from(
-    room.querySelectorAll<HTMLElement>('.dweller-avatar[data-dweller-id]')
-  )
-  if (!front) defenders.reverse()
+  const defenders = room.querySelectorAll<HTMLElement>('[data-defender]')
+  const defender = (rank: number) => room.querySelector<HTMLElement>(`[data-defender="${rank}"]`)
   const foes = room.querySelectorAll<HTMLElement>('.invader:not(.down)')
   const strike = exchangeStrike(tick, defenders.length, foes.length)
   if (!strike) return undefined
   const { incoming, source, target: index } = strike
-  const attacker = incoming ? foes[source] : defenders[source]
-  const target = incoming ? defenders[index] : foes[index]
+  const attacker = incoming ? foes[source] : defender(source)
+  const target = incoming ? defender(index) : foes[index]
   if (!attacker || !target) return undefined
   const actor = attacker.querySelector<HTMLCanvasElement>('canvas[data-body],canvas[data-raider]')
   const weapon = actor?.dataset.weapon
@@ -36,7 +34,7 @@ export function roomStrike(canvas: HTMLCanvasElement, tick: number) {
   const size = Math.min(box.height, attacker.getBoundingClientRect().height) * 0.115
   const style = getComputedStyle(canvas)
   const laser = weapon === 'laserPistol'
-  const color = style.getPropertyValue(laser ? '--color-danger' : '--color-caps')
+  const color = style.getPropertyValue(laser ? '--color-danger' : '--color-warning')
   ctx.setTransform(canvas.width / bounds.width, 0, 0, canvas.height / bounds.height, 0, 0)
   ctx.lineCap = 'round'
   const gun = actor?.getBoundingClientRect()

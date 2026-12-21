@@ -1,6 +1,6 @@
 import { flightMs, roomStrike } from '../utils/roomEffects'
 import { exchangeStepMs } from '../models/roomIncident'
-import { inject, ref, watch, type Ref } from 'vue'
+import { inject, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { useRafFn } from '@vueuse/core'
 import { vaultMotion } from './useDwellerTravel'
 
@@ -14,15 +14,27 @@ export function useRoomExchange(
   let elapsed = 0
   let impact = -1
   let draw: ReturnType<typeof roomStrike>
+  let launch: ReturnType<typeof setTimeout> | undefined
+  function clearStrike() {
+    clearTimeout(launch)
+    draw?.(exchangeStepMs)
+    draw = undefined
+  }
+  onScopeDispose(clearStrike)
   const clock = useRafFn(
     ({ delta }) => {
       elapsed += Math.min(delta, 100) * (motion?.speed.value ?? 1)
       step.value = Math.floor(elapsed / exchangeStepMs)
       const tick = Math.floor((elapsed + flightMs) / exchangeStepMs)
       if (effects?.value && tick !== impact) {
-        draw?.(exchangeStepMs)
+        clearStrike()
         impact = tick
-        draw = roomStrike(effects.value, tick)
+        // Measure once after the launch frame has painted, outside the RAF loop.
+        if (tick >= 3) {
+          launch = setTimeout(() => {
+            if (effects.value) draw = roomStrike(effects.value, tick)
+          }, 0)
+        }
       }
       draw?.(elapsed - impact * exchangeStepMs)
     },
@@ -31,10 +43,9 @@ export function useRoomExchange(
   watch(
     exchange,
     (id) => {
-      draw?.(exchangeStepMs)
+      clearStrike()
       elapsed = 0
       impact = -1
-      draw = undefined
       step.value = id ? 0 : -1
     },
     { immediate: true }

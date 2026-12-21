@@ -167,14 +167,28 @@ const remaining = computed(() => {
 })
 const effects = ref<HTMLCanvasElement | null>(null)
 const step = useRoomExchange(
-  () => (remaining.value && roomDwellers.value.length ? scene.value?.id : undefined),
+  // Re-form before striking again if a combatant leaves during a shot.
+  () =>
+    remaining.value && roomDwellers.value.length
+      ? [scene.value?.id, side.value, remaining.value, ...roomDwellers.value.map((d) => d.id)].join(
+          ':'
+        )
+      : undefined,
   effects
 )
+function defenderRank(index: number) {
+  return side.value === 'left' ? index : roomDwellers.value.length - 1 - index
+}
 function defenderAction(index: number) {
   if (firefighting.value) return { clip: 'extinguish' }
   if (!intrusion.value) return { clip: outcome.value ?? undefined }
-  const rank = side.value === 'left' ? index : roomDwellers.value.length - 1 - index
-  return exchangeAction(step.value, rank, false, roomDwellers.value.length, remaining.value)
+  return exchangeAction(
+    step.value,
+    defenderRank(index),
+    false,
+    roomDwellers.value.length,
+    remaining.value
+  )
 }
 function petClip(index: number) {
   if (firefighting.value || (!fighting.value && outcome.value === 'defeat')) return 'Stand_Sad'
@@ -515,6 +529,7 @@ const handleDragEnd = () => {
           :style="livingVault ? wanderStyle(dweller) : undefined"
           v-bind="{
             'data-dweller-id': dweller.id,
+            'data-defender': intrusion ? defenderRank(index) : undefined,
             'data-ambient': conversation.get(dweller.id),
             'data-activity': livingVault && !fighting && !outcome ? activity(dweller) : undefined,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
@@ -939,10 +954,10 @@ const handleDragEnd = () => {
 }
 .room-dwellers[data-intrusion] .dweller-avatar :deep(canvas[data-pet]) {
   right: -38%;
-  transition: right calc(0.24s / var(--speed)) ease-out;
+  transition: translate calc(0.24s / var(--speed)) ease-out;
 }
 .room-dwellers[data-intrusion] .dweller-avatar :deep(canvas[data-clip='Fight_Attack']) {
-  right: -78%;
+  translate: 40% 0;
 }
 /* Incident: hold ground facing the threat, lean into the fight and take hits. */
 .room-dwellers[data-scene] .dweller-avatar {

@@ -657,3 +657,20 @@ async def test_read_dweller_does_not_refetch_what_the_access_check_loaded(
 
     assert response.status_code == 200
     assert len(selects) == 1
+
+
+@pytest.mark.parametrize("assigned", [True, False])
+async def test_dweller_detail_matches_roster_assignment(
+    async_client, async_session, superuser_token_headers, dweller, radio_room, assigned
+):
+    expected = str(radio_room.id) if assigned else None
+    if assigned:
+        dweller.room_id = radio_room.id
+        await async_session.commit()
+
+    roster = await async_client.get(f"/dwellers/vault/{dweller.vault_id}/", headers=superuser_token_headers)
+    detail = await async_client.get(f"/dwellers/{dweller.id}", headers=superuser_token_headers)
+    assert roster.status_code == detail.status_code == 200
+    row = next(item for item in roster.json() if item["id"] == str(dweller.id))
+    assert detail.json()["room_id"] == row["room_id"] == expected
+    assert detail.json()["status"] == row["status"]

@@ -8588,6 +8588,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             pet?: components["schemas"]["PetRead"] | null;
+            /** Room Id */
+            room_id: string | null;
             /**
              * Vault Id
              * Format: uuid

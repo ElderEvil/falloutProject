@@ -1,3 +1,4 @@
+import { meleeFrameScale } from '@fallout/rigby2d/renderer'
 import { resolveAnimation } from '@fallout/rigby2d/renderer'
 import { vaultPet } from '@/modules/pets/models/pet'
 import { coats, PET_SPECIES, petMotion, petRig, petAttacks, petIdles } from '@fallout/rigby2d/pets'
@@ -1210,7 +1211,8 @@ it.each(['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'] as const)(
     expect(REGIONS[torso]?.page).toBe(
       bodySex(body) === 'w' ? 'outfits-female.webp' : 'outfits.webp'
     )
-    expect(image('head')).toMatch(new RegExp(`^${body}-faces-(angry|normal)$`))
+    expect(image('head')).toBe(`${body}-faces-angry`)
+    expect(REGIONS[image('head')!]?.page).toBe('faces.webp')
     expect(rig.slots.find((slot) => slot.name === 'weapon')?.attachment).toBe(
       {
         sable: 'shotgun',
@@ -1251,3 +1253,31 @@ it('uses distinct assembled bodies for every raider variant', () => {
     ).size
   ).toBe(6)
 })
+
+it.each(['gristle', 'rook', 'brick', 'cutter'] as const)(
+  'fits the full %s swing and overhead entrance inside the live canvas',
+  (variant) => {
+    const rig = raiderRig(raiderLookFor(variant))
+    const pose = new Pose(rig)
+    const slot = rig.slots.findIndex((s) => s.name === 'weapon')
+    const weapon = rig.slots[slot].attachment!
+    const extent = 390 * meleeFrameScale(weapon)
+    const family = weapon.charAt(0).toUpperCase() + weapon.slice(1)
+    for (const name of ['special', 'idle' + family, 'attack' + family, 'hitMelee']) {
+      const clip = rig.animations.find((a) => a.name === name)!
+      let top = 0,
+        edge = 0
+      for (let i = 0; i <= Math.ceil(clip.duration * 30); i++) {
+        pose.reset(rig)
+        pose.apply(rig, clip, i / 30, 1)
+        pose.updateWorld(rig)
+        for (const [x, y] of pose.quads(rig).find((q) => q.slot === slot)!.positions) {
+          top = Math.max(y, top)
+          edge = Math.max(edge, Math.abs(x))
+        }
+      }
+      expect(top + 10).toBeLessThan(extent)
+      expect(edge).toBeLessThan(extent / 2)
+    }
+  }
+)

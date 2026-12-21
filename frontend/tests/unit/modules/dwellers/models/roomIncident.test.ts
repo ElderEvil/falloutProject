@@ -1,6 +1,7 @@
 import { expect, it } from 'vite-plus/test'
 import {
   entrySide,
+  exchangeAction,
   fireIntensity,
   invaderCount,
   invadersDown,
@@ -26,4 +27,43 @@ it('drops one invader for each share of the fight won, never more than are stand
     0, 0, 1, 2, 3, 3,
   ])
   expect(invadersDown(at(5, 0), 3)).toBe(0)
+})
+
+it('trades blows after the entrance and staggers the rear ranks', () => {
+  const sequence = (invader: boolean, index = 0) =>
+    Array.from({ length: 10 }, (_, step) => exchangeAction(step, index, invader).clip)
+  expect(sequence(false)).toEqual([
+    'idle',
+    'idle',
+    'attack',
+    'attack',
+    'idle',
+    'idle',
+    'idle',
+    'hit',
+    'idle',
+    'idle',
+  ])
+  expect(sequence(true)).toEqual([
+    'special',
+    'special',
+    'idle',
+    'hit',
+    'idle',
+    'idle',
+    'attack',
+    'attack',
+    'idle',
+    'idle',
+  ])
+  expect(sequence(true, 1)[6]).toBe('idle')
+  expect(sequence(true, 1)[8]).toBe('attack')
+  expect(exchangeAction(10, 0, false).clip).toBe('attack')
+})
+
+it('only reacts to a real attacker and directs both ranks at a lone target', () => {
+  expect(exchangeAction(4, 1, true, 1, 2).clip).toBe('idle')
+  expect(exchangeAction(4, 0, true, 2, 1).clip).toBe('hit')
+  expect(exchangeAction(8, 0, false, 1, 2).clip).toBe('hit')
+  expect(exchangeAction(7, 2, false, 3, 1).clip).toBe('idle')
 })

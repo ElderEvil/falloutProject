@@ -80,7 +80,7 @@ export function animateVaultActor(
   const equipped = hand && weapon
   if (hand && equipped && equipped !== 'none') {
     hand.attachment = equipped
-    pages.push('weapons.png')
+    if (!raider) pages.push('weapons.png')
     canvas.dataset.weapon = equipped
   } else delete canvas.dataset.weapon
   return animateRig(

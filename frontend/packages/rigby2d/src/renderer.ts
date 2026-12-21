@@ -1,3 +1,4 @@
+import { isStudyWeapon, isMeleeWeapon, muzzlePoint, muzzles } from './studyWeapons'
 import { drawGesture, gestures, poseGesture } from './gestures'
 import { Pose, WebGLRenderer, parseAtlas, type Skeleton, type TextureLookup } from '../runtime'
 import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
@@ -10,7 +11,13 @@ import {
 } from './sourceMotion'
 
 export type CombatBeat = { phase: 'prepare' | 'impact'; seconds: number }
-export type PlaybackState = { clip: string; speed: number; beat?: CombatBeat }
+export type Expression = 'normal' | 'smile' | 'sad' | 'angry'
+export type PlaybackState = {
+  expression?: Expression
+  clip: string
+  speed: number
+  beat?: CombatBeat
+}
 export type AtlasPage = keyof typeof ATLAS_IMAGES
 
 type Tick = (seconds: number) => void
@@ -20,7 +27,7 @@ type Tick = (seconds: number) => void
 function createStage() {
   const surface = document.createElement('canvas')
   const size = 160
-  surface.width = surface.height = size
+  surface.width = surface.height = size * 2
   const gl = surface.getContext('webgl', { premultipliedAlpha: true })
   if (!gl) return undefined
   const renderer = new WebGLRenderer(gl)
@@ -43,10 +50,10 @@ function createStage() {
     await image.decode()
     if (stage?.surface !== surface) return () => null
     const text = atlasPage(page)
-    const lookup = renderer.atlasTextures(parseAtlas(text), { [page]: image })
-    const entry = lookup(Object.keys(REGIONS).find((key) => REGIONS[key]?.page === page)!)
+    const pageLookup = renderer.atlasTextures(parseAtlas(text), { [page]: image })
+    const entry = pageLookup(Object.keys(REGIONS).find((key) => REGIONS[key]?.page === page)!)
     if (entry) textures.add(entry.tex.texture)
-    return lookup
+    return pageLookup
   }
   function lookup(page: AtlasPage) {
     if (!pages.has(page)) pages.set(page, load(page))
@@ -103,9 +110,20 @@ export function resolveAnimation<T extends { name: string }>(animations: T[], cl
   )
 }
 
+// A raised bat reaches 531 units above the feet and a pipe can swing
+// 334 units from centre. Expand the viewport without shrinking the actor.
+export function meleeFrameScale(weapon: string | null | undefined) {
+  return weapon && isMeleeWeapon(weapon) ? 2 : 1
+}
+
 export function animateRig(
   canvas: HTMLCanvasElement,
-  rig: { skeleton: Skeleton; pages: AtlasPage[]; height: number; sex: SourceSex },
+  rig: {
+    skeleton: Skeleton
+    pages: AtlasPage[]
+    height: number
+    sex: SourceSex
+  },
   state: () => PlaybackState,
   ready?: (visible: boolean) => void
 ) {
@@ -120,6 +138,11 @@ export function animateRig(
   let previous = ''
   let previousPhase: CombatBeat['phase'] | undefined
   let time = 0
+  const weaponSlot = skeleton.slots.find((s) => s.name === 'weapon')
+  const frameScale = meleeFrameScale(weaponSlot?.attachment)
+  const head = skeleton.slots.findIndex((s) => s.name === 'head')
+  const hat = skeleton.slots.findIndex((s) => s.name === 'headwear')
+  let facesReady = false
   let lookup: TextureLookup | undefined
   const stop = shared.subscribe((dt) => {
     if (!lookup) return
@@ -127,7 +150,7 @@ export function animateRig(
       ready?.(false)
       return
     }
-    const { clip: requested, speed, beat } = state()
+    const { clip: requested, speed, beat, expression } = state()
     const guard = requested === 'guard'
     const gesture = gestures.has(requested)
     const animation = resolveAnimation(
@@ -159,6 +182,11 @@ export function animateRig(
     }
     pose.reset(skeleton)
     pose.apply(skeleton, animation, sample, 1)
+    if (expression && facesReady) {
+      pose.attachment[head] = expression
+      pose.attachment[hat] = 'original'
+      if (canvas.dataset.expression !== expression) canvas.dataset.expression = expression
+    }
     if (gesture) poseGesture(pose, skeleton, clip, time)
     time += dt * speed
     const root = pose.local[0]
@@ -166,14 +194,31 @@ export function animateRig(
     root.y = 4
     root.scale_x = root.scale_y = scale
     pose.updateWorld(skeleton)
+    const weapon = weaponSlot?.attachment
+    if (
+      clip.startsWith('attack') &&
+      weaponSlot &&
+      isStudyWeapon(weapon) &&
+      weapon !== 'none' &&
+      !isMeleeWeapon(weapon)
+    ) {
+      const point = muzzlePoint(weapon, pose.world[weaponSlot.bone])
+      muzzles.set(canvas, { x: point.x / size, y: 1 - point.y / size })
+    }
+    const frame = size * frameScale
+    gl.viewport(0, 0, frame, frame)
     gl.clear(gl.COLOR_BUFFER_BIT)
-    renderer.begin(size, size, { x: size / 2, y: size / 2, zoom: 1 })
+    renderer.begin(frame, frame, { x: size / 2, y: frame / 2, zoom: 1 })
     renderer.drawSkeleton(skeleton, pose, lookup)
     renderer.end()
+    if (canvas.width !== frame) {
+      canvas.width = canvas.height = frame
+      canvas.toggleAttribute('data-overscan', frameScale > 1)
+    }
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     if (gesture || clip === 'sit') {
-      drawGesture(ctx, surface, pose, skeleton, clip, time)
-    } else ctx.drawImage(surface, 0, 0, canvas.width, canvas.height)
+      drawGesture(ctx, surface, pose, skeleton, clip, time, frame)
+    } else ctx.drawImage(surface, 0, surface.height - frame, frame, frame, 0, 0, frame, frame)
     if (previous !== clip) {
       previous = canvas.dataset.clip = clip
       ready?.(true)
@@ -181,7 +226,18 @@ export function animateRig(
   })
   shared
     .lookups(pages)
-    .then((value) => (lookup = value))
-    .catch((error) => console.warn('Rigby2D artwork unavailable', error))
+    .then(async (value) => {
+      lookup = value
+      // The base head stays visible while the optional expression atlas loads.
+      if (head >= 0 && hat >= 0 && pages.includes('characters.webp')) {
+        lookup = await shared.lookups([...pages, 'faces.webp'])
+        facesReady = true
+      }
+      return undefined
+    })
+    .catch((error) => {
+      if (!lookup) ready?.(false)
+      console.warn('Rigby2D artwork unavailable', error)
+    })
   return stop
 }

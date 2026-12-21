@@ -1,3 +1,5 @@
+import type { Matrix } from '../runtime'
+
 // Pixel bounds in weapons.png, followed by the offset from the hand and rendered width.
 // A rifle's forward hand supports the barrel. Pistols pivot at the grip. Melee
 // sprites are vertical sheets held by their lower handle.
@@ -51,4 +53,13 @@ export const meleeFamilies = {
 
 export function isMeleeWeapon(weapon: string): weapon is keyof typeof meleeFamilies {
   return Object.hasOwn(meleeFamilies, weapon)
+}
+
+// Normalised in canvas space before the room mirrors either side.
+export const muzzles = new WeakMap<HTMLCanvasElement, { x: number; y: number }>()
+export function muzzlePoint(weapon: keyof typeof firearms, bone: Matrix) {
+  const gun = firearms[weapon]
+  const x = gun.x + gun.width / 2
+  const y = gun.y + gun.height * (gun.grip === 'pistol' ? 0.22 : 0.12)
+  return { x: bone.tx + bone.a * x + bone.c * y, y: bone.ty + bone.b * x + bone.d * y }
 }

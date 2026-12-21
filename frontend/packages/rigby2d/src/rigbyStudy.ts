@@ -806,6 +806,7 @@ export function createStudySkeleton(
       skins[body][handSlot] = {
         open: bound(side === 'front' ? 'hand' : 'backHand'),
         fist: bound(side === 'front' ? 'fist' : 'backFist'),
+        ...(side === 'front' && mode === 'live' ? { raised: bound('backFist') } : {}),
       }
     }
   }
@@ -857,6 +858,23 @@ export function createStudySkeleton(
     },
     'head'
   )
+  if (assembled && !look && mode === 'live') {
+    // The expression sheet separates the face from the character's headwear.
+    for (const emotion of ['normal', 'smile', 'sad', 'angry']) {
+      defaults.head[emotion] = { ...bound('head'), path: `${body}-faces-${emotion}` }
+    }
+    slot(
+      'headwear',
+      'head',
+      {
+        original: {
+          ...bound('head'),
+          path: `${body}-faces-${assembled.helmet ? 'original' : 'none'}`,
+        },
+      },
+      null
+    )
+  }
   if (assembled && look) {
     const path = `${body}-faces-${look.headwear}`
     slot('headwear', 'head', { overlay: { ...bound('head'), path } }, 'overlay')

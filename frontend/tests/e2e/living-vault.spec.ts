@@ -32,7 +32,12 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
   ]
   const roster = [
     { age_group: 'child', pet: { id: 'c', name: 'Mr. Pebbles' } },
-    { age_group: 'adult', rarity: 'legendary', pet: { id: 'd', name: 'Dogmeat (Fallout 4)' } },
+    {
+      age_group: 'adult',
+      rarity: 'legendary',
+      weapon_type: 'gun',
+      pet: { id: 'd', name: 'Dogmeat (Fallout 4)' },
+    },
     { visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth' } },
   ].map((data, i) =>
     makeDweller({
@@ -226,14 +231,15 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
     .filter({ has: page.locator('[data-dweller-id="d1"]') })
   await expect(diner).toHaveAttribute('data-scene', 'fight')
   await expect(diner.locator('[data-pet="dog"]')).toHaveAttribute('data-clip', 'Fight_Attack')
-  await expect(diner.locator('[data-body]')).toHaveAttribute('data-clip', 'attack')
+  await expect(diner.locator('[data-body]')).toHaveAttribute('data-weapon', 'pistol')
+  await expect(diner.locator('[data-body]')).toHaveAttribute('data-clip', 'attackGun')
   const raiders = diner.locator('.invader')
   await expect(raiders).toHaveCount(2)
   await expect(raiders.locator('canvas[data-raider]')).toHaveCount(2)
   await expect(raiders.locator('canvas[data-raider]').first()).toBeVisible()
   await expect(raiders.locator('canvas[data-raider]').first()).toHaveAttribute(
     'data-clip',
-    /special|idle/
+    /^attack/
   )
   // Raiders share an adult's scale, so they stand about as tall as the adult resident.
   const adult = await page.locator('[data-dweller-id="d1"]').evaluate((el) => el.offsetHeight)
@@ -273,6 +279,7 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
   await page.goto('/dev/living-vault')
   const body = page.locator('canvas[data-body="piper"]')
   const dog = page.locator('canvas[data-pet="dog"]')
+  const effects = page.locator('canvas.room-effects')
   const figure = page.locator('[data-dweller-id="lab-8"] .dweller-figure')
   await expect(body).toBeVisible()
   await expect(page.locator('canvas[data-pet="cat"]')).toBeVisible()
@@ -288,8 +295,39 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
   ] as const) {
     await page.getByRole('button', { name: 'raider attack', exact: true }).click()
     await expect(dog).toHaveAttribute('data-clip', 'Fight_Attack')
-    await expect(body).toHaveAttribute('data-clip', 'attack')
+    await expect(body).toHaveAttribute('data-clip', 'attackInstitutePistol')
+    await expect(body).toHaveAttribute('data-expression', 'normal')
+    if (button === 'Resolve') {
+      await page.waitForFunction(() => {
+        const layer = document.querySelector<HTMLCanvasElement>('canvas.room-effects')
+        const ctx = layer?.getContext('2d')
+        if (!ctx || !layer) return false
+        // The energy shot paints red before the defender takes a hit.
+        const pixels = ctx.getImageData(0, 0, layer.width, layer.height).data
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i]! > 200 && pixels[i + 1]! < 70 && pixels[i + 3]! > 150) return true
+        return false
+      })
+      const raiders = page.locator('.invader canvas[data-raider]')
+      await expect(raiders.first()).toHaveAttribute('data-clip', /^attack/)
+      await expect(body).toHaveAttribute('data-clip', 'hitGun')
+      await expect(dog).toHaveAttribute('data-clip', 'Fight_Stand')
+      const centre = (el: Element) => {
+        const box = el.getBoundingClientRect()
+        return box.left + box.width / 2
+      }
+      const front = await page.locator('.invader').first().evaluate(centre)
+      await page.getByRole('button', { name: 'Defeat one' }).click()
+      await expect(page.locator('.invader.down')).toHaveCount(1)
+      await expect
+        .poll(async () =>
+          Math.abs((await page.locator('.invader').last().evaluate(centre)) - front)
+        )
+        .toBeLessThan(2)
+      await expect(raiders.last()).toHaveAttribute('data-clip', /^attack/)
+    }
     await page.getByRole('button', { name: button, exact: true }).click()
+    await expect(effects).toHaveCount(0)
     await expect(figure).toHaveCSS('animation-name', new RegExp(animation), { timeout: 1200 })
   }
 })
@@ -300,10 +338,15 @@ test('the dev lab keeps both walk clips during a room transfer', async ({ page }
   await expect(page.locator('canvas[data-body="amata"]')).toBeVisible()
   await page.getByRole('combobox', { name: 'Dweller', exact: true }).click()
   await page.getByRole('option', { name: /Amata/ }).click()
-  await page.getByRole('button', { name: 'Move to room' }).click()
+  // Clear the source marker in the same frame so a clone alone cannot pass.
+  await page.getByRole('button', { name: 'Move to room' }).evaluate((button) => {
+    document.querySelector('canvas[data-body="amata"]')!.removeAttribute('data-expression')
+    if (button instanceof HTMLButtonElement) button.click()
+  })
   const ghost = page.locator('[data-vault-scene] [inert].walking')
   await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walk')
   await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-expression', 'smile')
 })
 
 test('room wander and room travel keep the pet beside its owner in both directions', async ({
@@ -472,6 +515,7 @@ test('room routines share the walk clock and yield to fire response', async ({ p
       }
     }, cycle)
   await seek(0.4)
+  await expect(actor('betty')).toHaveAttribute('data-expression', 'normal')
   await expect(actor('betty')).toHaveAttribute('data-clip', 'operate')
   await expect(actor('maximus')).toHaveAttribute('data-clip', 'lift')
   await expect(actor('ma june')).toHaveAttribute('data-clip', 'cook')
@@ -503,8 +547,13 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await seek(3.4)
   await expect(actor('james')).toHaveAttribute('data-clip', 'doze')
   await page.getByRole('button', { name: 'fire', exact: true }).click()
+  await expect(page.locator('canvas.room-effects')).toHaveCount(0)
   await expect(actor('piper')).toHaveAttribute('data-clip', 'extinguish')
+  await expect(actor('piper')).toHaveAttribute('data-expression', 'sad')
   await expect(dog).toHaveAttribute('data-clip', 'Stand_Sad')
   await page.getByRole('button', { name: 'Resolve', exact: true }).click()
   await expect(actor('piper')).toHaveAttribute('data-clip', 'victory')
+  await expect(actor('piper')).toHaveAttribute('data-expression', 'smile')
+  await page.getByRole('button', { name: 'Tier 3' }).click()
+  await expect.poll(async () => (await panel.boundingBox())?.x).not.toBe(station!.x)
 })

@@ -16,7 +16,7 @@
       const robotIds = new Set((params.get('robot') || '').split(',').filter(Boolean))
       const fighter = (id, creature = false) => ({
         id,
-        name: id,
+        name: id === 'Alpha' && params.has('legendary') ? 'Piper' : id,
         level: 5,
         health: params.get('knocked-out') === id ? 0 : 80,
         max_health: 100,
@@ -81,6 +81,7 @@
         render: () =>
           h(ArenaRing, {
             state,
+            fixedControls: params.has('live'),
             sceneImageUrl: '/assets/room-scenes/arena-cartoon-tier-3-v1.webp',
             skillEnabled: state.countdown_remaining === 0,
             pendingSkills: new Set(),
@@ -91,15 +92,21 @@
                   message: 'Visual attack',
                   action: {
                     actor_id: params.get('actor') || 'Alpha',
-                    effect: 'shot',
+                    effect: params.get('effect') || 'shot',
+                    skill_icon: params.get('icon'),
                     skill: params.has('skill-hit') ? 'Aimed Shot' : null,
                     targets: [
-                      { target_id: params.get('actor') === 'Bravo' ? 'Alpha' : 'Bravo', damage: 7 },
+                      {
+                        target_id:
+                          params.get('target') ||
+                          (params.get('actor') === 'Bravo' ? 'Alpha' : 'Bravo'),
+                        damage: 7,
+                      },
                     ],
                   },
                 }
               : null,
-            combatPhase: params.has('pet-attack') ? 'impact' : null,
+            combatPhase: params.has('pet-attack') ? params.get('phase') || 'impact' : null,
             damageNumbers: params.has('damage') ? [{ id: 1, amount: 15, fighterId: 'Alpha' }] : [],
             onSkill: (id) => {
               const fighter = state.team_a.find((f) => f.id === id)

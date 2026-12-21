@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import CombatEffect from './CombatEffect.vue'
-import type { PlayingCombatAction } from '../models/playback'
+import { combatBeat, windupMs, impactMs, type PlayingCombatAction } from '../models/playback'
 
 const props = defineProps<{
   fighterId: string
@@ -31,6 +31,13 @@ const effect = computed(() =>
 const melee = computed(() => ['strike', 'punch', 'thrust', 'sweep'].includes(effect.value))
 const metal = computed(() => ['synth', 'power-armor'].includes(body.value))
 const active = computed(() => !!props.action && (attacking.value || hit.value))
+
+provide(combatBeat, () => {
+  const { action, phase } = props
+  if (!action || !phase || (!attacking.value && !hit.value)) return
+  const ms = phase === 'prepare' ? windupMs(action) : impactMs(action)
+  return { phase, seconds: ms / 1000 / (action.rate ?? 1) }
+})
 </script>
 
 <template>

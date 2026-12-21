@@ -1,8 +1,13 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
-import type { CombatPlaybackSnapshot, PlayingCombatAction } from '../models/playback'
+import {
+  windupMs,
+  impactMs,
+  type CombatPlaybackSnapshot,
+  type PlayingCombatAction,
+} from '../models/playback'
 
-const duration = (event: PlayingCombatAction) => (event.action.skill ? 550 : 350)
+const duration = (event: PlayingCombatAction) => windupMs(event) + impactMs(event)
 
 /** Plays resolved facts locally; never advances combat or writes server state. */
 export function useCombatPlayback(
@@ -64,7 +69,7 @@ export function useCombatPlayback(
 
   const playNext = () => {
     const event = queue.shift()
-    active.value = event ? { ...event, accelerated: rate > 1 } : null
+    active.value = event ? { ...event, rate, accelerated: rate > 1 } : null
     if (!event) {
       phase.value = null
       reconcileHealth()
@@ -75,7 +80,7 @@ export function useCombatPlayback(
       if (target.health_before != null) health.value[target.target_id] = target.health_before
     }
     const actionDuration = duration(event) / rate
-    const windup = (event.action.skill ? 250 : 150) / rate
+    const windup = windupMs(event) / rate
     later(() => {
       phase.value = 'impact'
       for (const target of event.action.targets) {

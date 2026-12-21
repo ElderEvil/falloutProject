@@ -48,6 +48,10 @@ import {
 import { cast } from '../models/legendaryRig'
 import {
   controllerState,
+  meleeAttacks,
+  specialistFamilies,
+  type SpecialistFamily,
+  reactions,
   equipmentClip,
   sourceDuration,
   type SourceEvent,
@@ -100,11 +104,19 @@ const assembledMeta = computed(() =>
   isAssembledBody(character.value) ? ASSEMBLED.characters[character.value] : undefined
 )
 const weapon = ref<StudyWeapon>('none')
+const specialist = ref<SpecialistFamily | ''>('')
 const clip = ref<StudyClip>(
   robot.value || ['butch-modular', 'amata', 'lucy-maclean'].includes(character.value)
     ? 'walk'
     : 'idle'
 )
+const motionOptions: StudyClip[] = ['attack', 'kick', ...meleeAttacks, ...reactions]
+const selectMotion = (value: unknown) => {
+  const motion = motionOptions.find((option) => option === value)
+  if (motion) clip.value = motion
+}
+const attackSelected = computed(() => clip.value.startsWith('attack') || clip.value === 'kick')
+const reactionSelected = computed(() => reactions.some((reaction) => reaction === clip.value))
 const petClip = computed(() => {
   if (!pet.value) return undefined
   const key =
@@ -169,12 +181,17 @@ const controls = computed(
 watch(character, () => {
   tools.value = { left: true, saw: true }
   appearance.value = originalLook()
-  if (robot.value) weapon.value = 'none'
+  if (robot.value) {
+    weapon.value = 'none'
+    specialist.value = ''
+    if (attackSelected.value) clip.value = 'attack'
+    if (reactionSelected.value) clip.value = 'hit'
+  }
   travel.value = character.value === 'butch-modular'
   status.value = ''
 })
 const sourceSex = computed(() => bodySex(character.value))
-const activeSourceClip = computed(() => equipmentClip(clip.value, weapon.value))
+const activeSourceClip = computed(() => equipmentClip(clip.value, weapon.value, specialist.value))
 const activeState = computed(() => controllerState(sourceSex.value, activeSourceClip.value))
 const activeEvents = computed<SourceEvent[]>(() => activeState.value?.events ?? [])
 const eventLabel = (event: SourceEvent) => event.objectRef ?? event.stringParam ?? event.function
@@ -197,6 +214,11 @@ const reducedMotion = usePreferredReducedMotion()
 const { pause, resume } = useRafFn(
   ({ delta }) => {
     const next = phase.value + (Math.min(delta, 100) * speed.value) / (1000 * duration.value)
+    if (next >= 1 && clip.value.startsWith('dead')) {
+      phase.value = 1
+      playing.value = false
+      return
+    }
     if (next >= 1) stepCycle.value = (stepCycle.value + 1) % 8
     phase.value = next % 1
   },
@@ -214,6 +236,11 @@ watch([clip, character, travel, mode], () => {
 watch(clip, () => {
   phase.value = 0
 })
+
+function togglePlayback() {
+  if (phase.value === 1) resetPlayback()
+  playing.value = !playing.value
+}
 
 function resetPlayback() {
   phase.value = 0
@@ -315,7 +342,7 @@ function reloadRig() {
           :tools="robot ? tools : undefined"
           :weapon="weapon"
           :look="look"
-          :clip="clip"
+          :clip="activeSourceClip"
           :phase="phase"
           :cycle="
             !pet && travel && character === 'butch-modular' && clip === 'walk' && mode === 'single'
@@ -346,7 +373,7 @@ function reloadRig() {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <ToggleGroup
               type="single"
-              :model-value="clip"
+              :model-value="attackSelected ? 'attack' : reactionSelected ? 'hit' : clip"
               variant="outline"
               @update:model-value="
                 (v) => {
@@ -366,6 +393,58 @@ function reloadRig() {
                 <ToggleGroupItem value="talk">Talk</ToggleGroupItem></template
               >
             </ToggleGroup>
+            <div
+              v-if="!pet && !robot && ['idle', 'walk', 'run', 'attack'].includes(clip)"
+              class="flex items-center gap-2 text-sm"
+            >
+              Specialist motion
+              <Select
+                :model-value="specialist || 'auto'"
+                @update:model-value="
+                  (value) =>
+                    (specialist = specialistFamilies.find((family) => family === value) ?? '')
+                "
+              >
+                <SelectTrigger aria-label="Specialist motion"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">Match equipment</SelectItem>
+                  <SelectItem v-for="family in specialistFamilies" :key="family" :value="family">
+                    {{ family }}{{ family === 'BigGun' && clip === 'walk' ? ' (rifle walk)' : '' }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div
+              v-if="!pet && !robot && attackSelected && !specialist"
+              class="flex items-center gap-2 text-sm"
+            >
+              Attack motion
+              <Select :model-value="clip" @update:model-value="selectMotion">
+                <SelectTrigger aria-label="Attack motion"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="attack">Match equipment</SelectItem>
+                  <SelectItem value="kick">Kick</SelectItem>
+                  <SelectItem
+                    v-for="motionName in meleeAttacks"
+                    :key="motionName"
+                    :value="motionName"
+                  >
+                    {{ controllerState(sourceSex, motionName)?.state }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div v-if="!pet && !robot && reactionSelected" class="flex items-center gap-2 text-sm">
+              Reaction
+              <Select :model-value="clip" @update:model-value="selectMotion">
+                <SelectTrigger aria-label="Reaction"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="reaction in reactions" :key="reaction" :value="reaction">
+                    {{ controllerState(sourceSex, reaction)?.state }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <label
               v-if="!pet && assembledMeta && (clip === 'walk' || clip === 'run')"
               class="flex items-center gap-2 text-sm"
@@ -377,7 +456,7 @@ function reloadRig() {
               <Button
                 :disabled="!loaded"
                 :aria-label="playing ? 'Pause animation' : 'Play animation'"
-                @click="playing = !playing"
+                @click="togglePlayback"
                 ><Icon v-if="playing" icon="mdi:pause" v-bind="iconAttrs" /><Icon
                   v-else
                   icon="mdi:play"
@@ -602,7 +681,11 @@ function reloadRig() {
                 :model-value="weapon"
                 @update:model-value="
                   (v) => {
-                    if (isStudyWeapon(v)) weapon = v
+                    if (isStudyWeapon(v)) {
+                      specialist = ''
+                      weapon = v
+                      if (attackSelected) clip = 'attack'
+                    }
                   }
                 "
                 ><SelectTrigger class="w-full" id="weapon-select" aria-label="Weapon"

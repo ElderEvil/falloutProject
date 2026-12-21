@@ -19,6 +19,7 @@ vi.mock('@/modules/rooms/composables/useArenaRoom', async () => {
       roomState: computed(() => useArenaStore().getRoom(roomId)),
       isLoading: computed(() => loadingState.loading),
       loadFailed: computed(() => loadingState.failed),
+      skillsEnabled: ref(true),
       pendingSkills: ref(new Set<string>()),
       damageNumbers: ref([]),
       attackingTeam: ref(null),

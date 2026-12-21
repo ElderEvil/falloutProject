@@ -3,6 +3,7 @@ import { computed, inject, ref, watch } from 'vue'
 import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
+import { combatBeat } from '@/modules/combat/models/playback'
 import type { PetLook } from '../dev/models/petRig'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
@@ -15,6 +16,7 @@ const props = defineProps<{
   variant?: 'vault' | 'fill'
   label?: string
 }>()
+const beat = inject(combatBeat, null)
 const motion = inject(vaultMotion, null)
 const visualEffects = motion ? null : useVisualEffects()
 const enabled = computed(() =>
@@ -50,7 +52,7 @@ watch(
     const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))
     function state() {
       const speed = props.speed ?? pace()
-      if (props.clip) return { speed, clip: props.clip }
+      if (props.clip) return { speed, clip: props.clip, beat: beat?.() }
       if (!speed && target?.dataset.clip) return { speed, clip: target.dataset.clip }
       if (props.fighting) return { speed, clip: pet ? 'Fight_Attack' : 'attack' }
       // Read the real CSS timeline, including stagger, pause and speed changes.

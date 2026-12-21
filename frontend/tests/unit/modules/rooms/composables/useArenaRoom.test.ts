@@ -171,6 +171,7 @@ describe('useArenaRoom attack feedback', () => {
     await controller.refresh()
     expect(controller.roomState.value?.match_done).toBe(false)
     expect(controller.roomState.value?.fight_started).toBe(true)
+    expect(controller.skillsEnabled.value).toBe(false)
     expect(mocks.playSound).not.toHaveBeenCalledWith('arenaFinish')
     await vi.advanceTimersByTimeAsync(150)
     expect(controller.roomState.value?.team_b[0].health).toBe(0)

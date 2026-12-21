@@ -207,12 +207,16 @@ Export Rig JSON and Atlas separately and place them alongside `characters.webp`,
 Runtime JSON round-trip is tested. Importing/editing the complete bundle in the external Rigby2D
 editor is **not yet verified**.
 
-## Development vault preview
+## Production animation and development vault preview
 
-Open `/dev/living-vault` to try Piper and Amata with companions. The development
-fixture uses the room slots to preview the original outfits, unarmed actions and the
-nearest available pet coats. One WebGL canvas draws visible actors at up to 20 frames
-per second. The preview follows the existing room controls and travel routes.
+Open `/dev/living-vault` to try Piper and Amata with companions, or use the production
+rooms directly. The shared `VaultActor` and `CombatPet` components draw supported
+legendary dwellers and cats/dogs with the original outfits, unarmed actions and nearest
+available pet coats. One shared WebGL stage draws visible actors at up to 20 frames per
+second, following the vault controls, travel routes, combat playback and reduced-motion
+fallback. Unsupported actors keep their portraits and badges.
 
-The regular vault uses its existing portraits and pet badges. Production builds exclude
-both development routes, the Rigby2D renderer and the extracted assets.
+The `/dev/dweller-motion-lab` and `/dev/living-vault` routes remain development tools;
+their shared rig modules and extracted assets now also back the production animation.
+See `docs/features/ANIMATION_EXPANSION.md` for the follow-up catalog of additional pets,
+raiders, presets and clips.

@@ -1,4 +1,4 @@
-import { Pose, WebGLRenderer, parseAtlas, type TextureLookup } from '../../../../../vendor/rigby2d'
+import { Pose, WebGLRenderer, parseAtlas, type TextureLookup } from '../../../../vendor/rigby2d'
 import {
   ASSEMBLED,
   ASSEMBLED_IDS,
@@ -6,8 +6,8 @@ import {
   ATLAS_IMAGES,
   atlasPage,
   createStudySkeleton,
-} from './rigbyStudy'
-import { petRig, type PetLook } from './petRig'
+} from '../dev/models/rigbyStudy'
+import { petRig, type PetLook } from '../dev/models/petRig'
 
 type Page = keyof typeof ATLAS_IMAGES
 type Tick = (seconds: number) => void
@@ -77,20 +77,20 @@ const aliases = new Map([
   ['elder lyons', 'owyn lyons'],
 ])
 
+function resolveBody(model: string): string | undefined {
+  const key = model.trim().toLowerCase()
+  if (key === 'snip snip') return 'snip-snip'
+  const name = aliases.get(key) ?? key
+  return ASSEMBLED_IDS.find((id) => ASSEMBLED.characters[id].name.toLowerCase() === name)
+}
+
 export function animateVaultActor(
   canvas: HTMLCanvasElement,
   model: string | PetLook,
   state: () => { clip: string; speed: number },
   ready?: (visible: boolean) => void
 ) {
-  const body =
-    typeof model === 'string'
-      ? model === 'snip snip'
-        ? 'snip-snip'
-        : ASSEMBLED_IDS.find(
-            (id) => ASSEMBLED.characters[id].name.toLowerCase() === (aliases.get(model) ?? model)
-          )
-      : undefined
+  const body = typeof model === 'string' ? resolveBody(model) : undefined
   if (!body && typeof model === 'string') return undefined
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
@@ -98,7 +98,10 @@ export function animateVaultActor(
   if (!shared) return undefined
   const { gl, surface, renderer, size } = shared
   const robot = body === 'snip-snip'
-  const skeleton = typeof model === 'string' ? createStudySkeleton(body!) : petRig(model)
+  const skeleton =
+    typeof model === 'string'
+      ? createStudySkeleton(body! as Parameters<typeof createStudySkeleton>[0])
+      : petRig(model)
   const pose = new Pose(skeleton)
   const scale = size / (robot ? 300 : body ? 390 : 460)
   let previous = ''

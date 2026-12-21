@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { WASTELAND_SCENES, widestSceneImage } from '../models/wastelandScenes'
@@ -130,17 +131,25 @@ const answer = (id: string) => {
         role="group"
         :aria-label="`${dwellerName} facing the raider`"
       >
-        <DwellerPortrait
-          :image-url="dwellerImageUrl"
-          :thumbnail-url="dwellerThumbnailUrl"
-          :alt="dwellerName"
-          prefer-thumbnail
-          :zoom="false"
-          class="block h-full w-full drop-shadow-[0_4px_3px_rgba(0,0,0,0.6)]"
-          image-class="h-full w-full object-contain"
-          fallback-class="h-full w-full text-theme-primary"
-          fallback-icon="mdi:account"
-        />
+        <VaultActor
+          :model="dwellerName"
+          clip="idle"
+          facing="right"
+          :label="dwellerName"
+          variant="fill"
+        >
+          <DwellerPortrait
+            :image-url="dwellerImageUrl"
+            :thumbnail-url="dwellerThumbnailUrl"
+            :alt="dwellerName"
+            prefer-thumbnail
+            :zoom="false"
+            class="block h-full w-full drop-shadow-[0_4px_3px_rgba(0,0,0,0.6)]"
+            image-class="h-full w-full object-contain"
+            fallback-class="h-full w-full text-theme-primary"
+            fallback-icon="mdi:account"
+          />
+        </VaultActor>
       </div>
 
       <!-- Raider stands inside the scene, bottom-right, facing viewer-left -->

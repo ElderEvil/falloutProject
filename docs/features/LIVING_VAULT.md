@@ -3,17 +3,26 @@
 Status: shipped on by default (Preferences → Living vault; never under reduced motion). The dev lab at
 `/dev/living-vault` stays the place to tune motion and figure sizes.
 Goal: the vault should feel inhabited, so that dwellers visibly walk, ride the elevator and do their jobs,
-without new systems on the backend and without art taken from the original mobile game.
+without new systems on the backend.
+
+> **2026-12-21 production update:** The maintainer directed the Rigby2D character and pet rigs extracted
+> from the locally supplied Fallout Shelter 2.8.0 export into the live game. Production now renders supported
+> legendary dwellers and cats/dogs in vault rooms, transfers, incidents, arena and exploration scenes, with
+> static portrait/image fallbacks for unsupported actors, disabled Living Vault, reduced motion and
+> unavailable WebGL. Original CSS/SVG still owns fire, loot, room effects and overlays. This update
+> supersedes the original-art and no-WebGL constraints in the historical rules and acceptance list below.
+> The complete follow-up option catalog is in [`ANIMATION_EXPANSION.md`](ANIMATION_EXPANSION.md).
 
 ## Ground rules (read first)
 
-1. **Art:** only original work. CSS, SVG, the existing AI dweller portraits, the room backgrounds the grid
-   already ships (`frontend/public/assets/room-grid`) and Iconify icons. Never the issue 1857 sprite sheets
-   or anything else extracted from the original game. If a pose needs art, draw it as SVG.
-2. **Where it lives:** the lab is `/dev/living-vault`, compiled out of production builds like the other
-   `/dev` routes in `frontend/src/router/index.ts`. Production follows the Preferences switch
-   `visual-effects:living-vault` (`useVisualEffects().livingVault`, on by default) and never runs under
-   `prefers-reduced-motion`.
+1. **Art:** original CSS, SVG, AI dweller portraits, room backgrounds and Iconify icons remain the static
+   fallback layer. Animated actors use the locally supplied Fallout Shelter 2.8.0 rigs/atlases under
+   `frontend/src/modules/dwellers/dev/assets` (maintainer-directed for this rollout), rendered through the
+   shared `VaultActor` / Rigby2D pipeline. Do not substitute unrelated external art; keep fallbacks intact.
+2. **Where it lives:** the labs (`/dev/living-vault`, `/dev/dweller-motion-lab`) remain development routes
+   and share the production components. Production follows the Preferences switch
+   `visual-effects:living-vault` (`useVisualEffects().livingVault`, on by default) and never runs the
+   animated rigs under `prefers-reduced-motion`.
 3. **Ownership:** the dwellers module owns it. Use `frontend/src/modules/dwellers/` for the view, the
    composables and the pure helpers. Don't add a new module.
 4. **One implementation:** the lab drives the *same* composables and CSS that production uses

@@ -16,6 +16,8 @@ import RoomIncidentLife from './RoomIncidentLife.vue'
 import { entrySide, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
 import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
+import VaultActor from './VaultActor.vue'
+import { vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
@@ -232,7 +234,28 @@ const handleDragEnd = () => {
           }${dweller.pet ? `, pet ${dweller.pet.name}` : ''}`"
         >
           <slot name="figure" :dweller="dweller" :fighting="fighting" :living="livingVault">
+            <template
+              v-if="
+                livingVault &&
+                dweller.rarity === 'legendary' &&
+                ['adult', 'elder'].includes(dweller.age_group)
+              "
+            >
+              <VaultActor
+                :model="getDwellerDisplayName(dweller).trim().toLowerCase()"
+                :fighting="fighting"
+              >
+                <DwellerPortrait
+                  :thumbnail-url="dweller.thumbnail_url"
+                  :alt="getDwellerDisplayName(dweller)"
+                  :full-figure="livingVault"
+                  image-class="size-full"
+                  fallback-class="h-10 w-10 icon-primary"
+                />
+              </VaultActor>
+            </template>
             <DwellerPortrait
+              v-else
               :thumbnail-url="dweller.thumbnail_url"
               :alt="getDwellerDisplayName(dweller)"
               :full-figure="livingVault"
@@ -251,7 +274,25 @@ const handleDragEnd = () => {
             :fighting="fighting"
             :living="livingVault"
           >
+            <template v-if="livingVault && vaultPet(dweller.pet)">
+              <VaultActor :model="vaultPet(dweller.pet)" :fighting="fighting">
+                <span
+                  class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
+                  aria-hidden="true"
+                >
+                  <img
+                    v-if="petImageUrl(dweller.pet) && !failedPetImages.has(dweller.pet.id)"
+                    :src="petImageUrl(dweller.pet) ?? undefined"
+                    class="size-full object-cover"
+                    alt=""
+                    @error="failedPetImages.add(dweller.pet.id)"
+                  />
+                  <Icon icon="lucide:paw-print" v-else class="dweller-pet-fallback size-3" />
+                </span>
+              </VaultActor>
+            </template>
             <span
+              v-else
               class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
               aria-hidden="true"
             >

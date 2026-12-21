@@ -158,7 +158,7 @@ for (const width of [390, 900]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=4')
     const scene = page.getByRole('region', { name: 'Incident live status' })
-    const pet = scene.getByAltText('Dogmeat, Preston’s pet', { exact: true })
+    const pet = scene.locator('canvas[data-pet="dog"]')
     await expect(pet).toBeVisible()
     await expect(scene.locator('.combat-pet .actor-ground-shadow')).toHaveCount(1)
     const motion = scene.locator('.incident-responder .combat-body').first()

@@ -115,6 +115,10 @@ for (const actor of ['Alpha', 'Bravo']) {
       .filter({ has: page.locator(`.fighter-meters span[title="${actor}"]`) })
     const body = fighter.locator('.combat-pet .combat-body')
     await expect(body).toHaveClass(/combat-body--attack/)
+    await expect(fighter.locator('.combat-pet canvas[data-pet]')).toHaveAttribute(
+      'data-clip',
+      'Fight_Attack'
+    )
     const movement = await body.evaluate((element) => {
       for (const animation of element.getAnimations()) {
         animation.pause()
@@ -160,9 +164,7 @@ for (const width of [390, 1280]) {
       await expect(pets).toHaveCount(2)
       const bounds = (await ring.boundingBox())!
       for (const pet of await pets.all()) {
-        await expect
-          .poll(() => pet.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
-          .toBeGreaterThan(0)
+        await expect(pet.locator('canvas[data-pet]')).toBeVisible()
         const box = (await pet.boundingBox())!
         const owner = (await pet.locator('..').boundingBox())!
         expect(Math.abs(box.y + box.height - owner.y - owner.height)).toBeLessThan(1)

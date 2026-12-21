@@ -26,6 +26,8 @@ import { useFallbackImage } from '../composables/useFallbackImage'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { combatActorClip } from '@/modules/combat/models/playback'
 import CombatDamageNumbers from '@/modules/combat/components/CombatDamageNumbers.vue'
 import { useSound } from '@/core/composables/useSound'
 
@@ -302,22 +304,30 @@ const actorStyle = (responder: IncidentParticipant) => ({
                 :action="activeAction"
                 :phase="combatPhase"
               >
-                <DwellerPortrait
-                  v-if="responder.dweller?.thumbnail_url"
-                  :thumbnail-url="responder.dweller.thumbnail_url"
-                  :alt="responder.name"
-                  image-class="incident-dweller-portrait h-full w-full object-contain drop-shadow-lg"
-                  object-position="center bottom"
-                  fallback-class="size-10 text-theme-primary"
-                  :zoom="false"
-                  prefer-thumbnail
-                />
-                <Icon
-                  icon="lucide:user-round"
-                  v-else
-                  class="h-full w-full max-w-16 text-theme-primary drop-shadow-lg"
-                  v-bind="{ role: 'img', 'aria-label': responder.name }"
-                />
+                <VaultActor
+                  :model="responder.dweller?.rarity === 'legendary' ? responder.name : undefined"
+                  :clip="combatActorClip(activeAction, combatPhase, responder.id)"
+                  facing="right"
+                  :label="responder.name"
+                  variant="fill"
+                >
+                  <DwellerPortrait
+                    v-if="responder.dweller?.thumbnail_url"
+                    :thumbnail-url="responder.dweller.thumbnail_url"
+                    :alt="responder.name"
+                    image-class="incident-dweller-portrait h-full w-full object-contain drop-shadow-lg"
+                    object-position="center bottom"
+                    fallback-class="size-10 text-theme-primary"
+                    :zoom="false"
+                    prefer-thumbnail
+                  />
+                  <Icon
+                    icon="lucide:user-round"
+                    v-else
+                    class="h-full w-full max-w-16 text-theme-primary drop-shadow-lg"
+                    v-bind="{ role: 'img', 'aria-label': responder.name }"
+                  />
+                </VaultActor>
               </CombatantMotion>
               <CombatPet
                 v-if="responder.dweller?.pet"

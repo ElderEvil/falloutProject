@@ -25,7 +25,8 @@ import CombatDamageNumbers from '@/modules/combat/components/CombatDamageNumbers
 import CombatantMeters from './CombatantMeters.vue'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
-import type { PlayingCombatAction } from '@/modules/combat/models/playback'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { combatActorClip, type PlayingCombatAction } from '@/modules/combat/models/playback'
 import { useFallbackImage } from '../composables/useFallbackImage'
 
 defineOptions({ inheritAttrs: false })
@@ -293,28 +294,31 @@ const actionFor = (fighter: ArenaFighter) => {
                   />
                   <Icon icon="lucide:paw-print" v-else class="size-full text-danger" />
                 </template>
-                <DwellerPortrait
+                <VaultActor
                   v-else
-                  :image-url="fighter.image_url"
-                  :thumbnail-url="fighter.thumbnail_url"
-                  :alt="fighter.name"
-                  :class="{ '-scale-x-100': team.side === 'B' }"
-                  object-position="center top"
-                  :zoom="false"
-                  image-class="size-full object-contain drop-shadow-lg"
-                  fallback-class="hidden"
-                />
-                <Icon
-                  icon="lucide:user-round"
-                  v-if="
-                    !fighter.is_creature &&
-                    !fighter.is_robot &&
-                    !fighter.image_url &&
-                    !fighter.thumbnail_url
-                  "
-                  class="absolute bottom-0 size-full text-theme-primary"
-                  :class="{ '-scale-x-100': team.side === 'B' }"
-                />
+                  :model="fighter.name"
+                  :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                  :facing="team.side === 'B' ? 'left' : 'right'"
+                  :label="fighter.name"
+                  variant="fill"
+                >
+                  <DwellerPortrait
+                    :image-url="fighter.image_url"
+                    :thumbnail-url="fighter.thumbnail_url"
+                    :alt="fighter.name"
+                    :class="{ '-scale-x-100': team.side === 'B' }"
+                    object-position="center top"
+                    :zoom="false"
+                    image-class="size-full object-contain drop-shadow-lg"
+                    fallback-class="hidden"
+                  />
+                  <Icon
+                    icon="lucide:user-round"
+                    v-if="!fighter.image_url && !fighter.thumbnail_url"
+                    class="absolute bottom-0 size-full text-theme-primary"
+                    :class="{ '-scale-x-100': team.side === 'B' }"
+                  />
+                </VaultActor>
               </CombatantMotion>
               <CombatPet
                 v-if="fighter.pet && !fighter.is_creature && !fighter.is_robot"

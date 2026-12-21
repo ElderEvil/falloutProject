@@ -9,16 +9,15 @@ for (const width of [390, 1280]) {
     await page.getByRole('combobox', { name: 'Preview pet' }).click()
     await page.getByRole('option', { name: 'CX404', exact: true }).click()
     await page.getByRole('button', { name: 'Preview briefing', exact: true }).click()
-    await expect(
-      page.getByRole('dialog').getByAltText('CX404, Lucy MacLean’s pet', { exact: true })
-    ).toBeVisible()
+    await expect(page.getByRole('dialog').locator('canvas[data-pet="dog"]')).toBeVisible()
     await page.getByRole('button', { name: 'Close preview', exact: true }).click()
     await page.getByRole('button', { name: 'Preview combat layout', exact: true }).click()
     const dialog = page.getByRole('dialog')
-    const pet = dialog.getByAltText('CX404, Lucy MacLean’s pet', { exact: true })
+    const pet = dialog.locator('.combat-pet canvas[data-pet="dog"]')
+    await expect(pet).toBeVisible()
     await expect
-      .poll(() => pet.evaluate((image: HTMLImageElement) => image.naturalWidth))
-      .toBeGreaterThan(0)
+      .poll(() => pet.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()))
+      .not.toBe('')
     await expect(dialog.locator('.fighter-meters')).toHaveCount(2)
     const companion = (await pet.boundingBox())!
     const portrait = (await dialog.locator('.fighter-portrait').first().boundingBox())!
@@ -77,13 +76,12 @@ test('raiders match dweller height and both scale when the scene container resiz
   await page.getByRole('button', { name: 'Preview combat layout', exact: true }).click()
   const dialog = page.getByRole('dialog')
   const scene = dialog.getByRole('region', { name: 'Abandoned supermarket', exact: true })
-  const dweller = scene.getByAltText('Lucy MacLean', { exact: true })
+  const dweller = scene.locator('canvas[data-body]')
   const raider = scene.getByAltText('Raider', { exact: true })
-  for (const actor of [dweller, raider]) {
-    await expect
-      .poll(() => actor.evaluate((el: HTMLImageElement) => el.naturalWidth))
-      .toBeGreaterThan(0)
-  }
+  await expect(dweller).toBeVisible()
+  await expect
+    .poll(() => raider.evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0)
   await page.waitForTimeout(150)
   const before = {
     scene: (await scene.boundingBox())!,

@@ -1,4 +1,4 @@
-import { vaultPet } from '@/modules/dwellers/dev/models/vaultPet'
+import { vaultPet } from '@/modules/pets/models/pet'
 import {
   coats,
   petMotion,

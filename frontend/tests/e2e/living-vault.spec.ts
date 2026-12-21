@@ -110,9 +110,13 @@ test('the actual vault starts with scaled figures and routes a move through the 
   )
   expect(child! / adult!).toBeCloseTo(0.6, 1)
   expect(mutant! / adult!).toBeCloseTo(1.3, 1)
-  await expect(page.locator('.dweller-avatar canvas')).toHaveCount(0)
-  await expect(page.locator('.dweller-pet')).toHaveCount(2)
-  await expect(figure(1).locator('img')).toBeVisible()
+  const dog = figure(1).locator('canvas[data-pet="dog"]')
+  await expect(figure(0).locator('canvas[data-pet="cat"]')).toBeVisible()
+  await expect(figure(1).locator('canvas[data-body]')).toBeVisible()
+  await expect(dog).toBeVisible()
+  const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  const initial = await petFrame()
+  await expect.poll(petFrame).not.toBe(initial)
   const desktop = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
   const fits = await page.locator('.room-grid [data-dweller-id]').evaluateAll((avatars) =>
@@ -133,7 +137,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
   await page.getByRole('heading', { name: 'Medbay' }).click()
   const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
   await expect(ghost).toBeVisible()
-  await expect(ghost.locator('.dweller-pet')).toBeVisible()
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walk')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
   const ride = await ghost.evaluate((el) => {
     const shaft = document.querySelector('[data-shaft]')!.getBoundingClientRect()
     // The copy sits at scene coordinates; shift it back to the viewport to meet the shaft.
@@ -220,7 +225,8 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
     .locator('.room-dwellers')
     .filter({ has: page.locator('[data-dweller-id="d1"]') })
   await expect(diner).toHaveAttribute('data-scene', 'fight')
-  await expect(diner.locator('.dweller-avatar canvas')).toHaveCount(0)
+  await expect(diner.locator('[data-pet="dog"]')).toHaveAttribute('data-clip', 'Fight_Attack')
+  await expect(diner.locator('[data-body]')).toHaveAttribute('data-clip', 'attack')
   const raiders = diner.locator('.invader')
   await expect(raiders).toHaveCount(2)
   // Raiders share an adult's scale, so they stand about as tall as the adult resident.

@@ -9,9 +9,11 @@ import { getCreatureImagePath, getCreatureHoverClass } from '@/core/utils/creatu
 import { getStaticImageUrl } from '@/core/utils/image'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
-import type {
-  CombatSkillIcon as SkillIconKey,
-  PlayingCombatAction,
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import {
+  combatActorClip,
+  type CombatSkillIcon as SkillIconKey,
+  type PlayingCombatAction,
 } from '@/modules/combat/models/playback'
 import type { ArenaCreature, ArenaRosterEntry } from '../api/arena'
 import { creatureKeyOf, type ArenaSlotFighter, type ArenaTeamSide } from '../models/arena'
@@ -252,27 +254,33 @@ const modeLabel = computed(
                     { '-scale-x-100': team.side === 'B' && fighter.is_robot },
                   ]"
                 />
-                <div
+                <VaultActor
                   v-else-if="!fighter.is_creature && !fighter.is_robot"
-                  class="size-full"
-                  :class="{ '-scale-x-100': team.side === 'B' }"
+                  :model="fighter.name"
+                  :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                  :facing="team.side === 'B' ? 'left' : 'right'"
+                  :label="fighter.name"
+                  variant="fill"
                 >
-                  <DwellerPortrait
-                    :image-url="fighter.image_url"
-                    :thumbnail-url="fighter.thumbnail_url"
-                    :alt="fighter.name"
-                    :zoom="false"
-                    image-class="size-full object-contain drop-shadow-lg"
-                    ><template #fallback
-                      ><span
-                        class="arena-dweller-silhouette text-theme-primary/70"
-                        :style="{
-                          '--dweller-silhouette': emptySilhouetteUrl
-                            ? `url('${emptySilhouetteUrl}')`
-                            : 'none',
-                        }" /></template
-                  ></DwellerPortrait>
-                </div>
+                  <div class="size-full">
+                    <DwellerPortrait
+                      :image-url="fighter.image_url"
+                      :thumbnail-url="fighter.thumbnail_url"
+                      :alt="fighter.name"
+                      :class="{ '-scale-x-100': team.side === 'B' }"
+                      :zoom="false"
+                      image-class="size-full object-contain drop-shadow-lg"
+                      ><template #fallback
+                        ><span
+                          class="arena-dweller-silhouette text-theme-primary/70"
+                          :style="{
+                            '--dweller-silhouette': emptySilhouetteUrl
+                              ? `url('${emptySilhouetteUrl}')`
+                              : 'none',
+                          }" /></template
+                    ></DwellerPortrait>
+                  </div>
+                </VaultActor>
                 <Icon icon="lucide:paw-print" v-else class="size-12 text-theme-primary" />
                 <CombatPet
                   v-if="fighter.pet && !fighter.is_creature && !fighter.is_robot"

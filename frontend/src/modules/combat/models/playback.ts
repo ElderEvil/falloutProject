@@ -21,3 +21,18 @@ export interface PlayingCombatAction extends CombatPlaybackEvent {
   action: CombatAction
   accelerated?: boolean
 }
+
+/** Pick the Rigby2D clip for a participant during structured combat playback. */
+export function combatActorClip(
+  action: PlayingCombatAction | null | undefined,
+  phase: 'prepare' | 'impact' | null | undefined,
+  fighterId: string,
+  pet = false
+) {
+  const attacking = action?.action.actor_id === fighterId
+  if (pet) return attacking ? 'Fight_Attack' : 'Idle01'
+  if (attacking) return 'attack'
+  if (phase === 'impact' && action?.action.targets.some((target) => target.target_id === fighterId))
+    return 'hit'
+  return 'idle'
+}

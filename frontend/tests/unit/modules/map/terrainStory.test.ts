@@ -1,3 +1,4 @@
+import { landmarks, landmarkKinds } from '@/modules/map/terrain/assets/landmarks'
 import { describe, expect, it } from 'vite-plus/test'
 import * as THREE from 'three'
 import {
@@ -8,6 +9,7 @@ import {
 import { DETAIL_FOOTPRINTS } from '@/modules/map/terrain/assets'
 import {
   buildDetailRouteFootprintData,
+  countryRoadProfile,
   buildRiverFootprintCorridors,
   buildRouteFootprintCorridors,
   collectDetailScatterData,
@@ -114,9 +116,25 @@ describe('M9a deterministic scatter placement', () => {
         6
       )
     }
+    const { corridors, zones } = buildDetailRouteFootprintData()
     for (const place of expectedPortals) {
+      const door = items.vaultdoor.find(
+        (item) => Math.hypot(item.x - place.x, item.y - place.y) < 3
+      )!
+      expect(door.accessSpur?.[0]).toEqual([place.x, place.y])
       expect(
-        items.vaultdoor?.some((item) => item.x === place.x && item.y === place.y),
+        footprintClearOfRoutes(
+          door.x,
+          door.y,
+          door.rotation,
+          'vaultdoor',
+          door.scale,
+          corridors,
+          zones
+        )
+      ).toBe(true)
+      expect(
+        Math.hypot(door.x - place.x, door.y - place.y) > 1,
         `${place.id} should keep its upright portal`
       ).toBe(true)
       expect(items.vaultHatch?.some((item) => item.x === place.x && item.y === place.y)).toBe(false)
@@ -154,6 +172,12 @@ describe('M9a deterministic scatter placement', () => {
 
   it('spawns seeded structures, signal masts and story assets clear of roads', () => {
     const items = collectDetailScatterData()
+    for (const [id, kind] of landmarks) {
+      const place = terrainAtlas.places.find((p) => p.id === id)!
+      expect(items[kind]).toHaveLength(1)
+      const [item] = items[kind]
+      expect(Math.hypot(item.x - place.x, item.y - place.y)).toBeLessThanOrEqual(3.2)
+    }
     expect(items.mast?.length).toBe(4)
     expect(items.vaultdoor?.length).toBe(3)
     expect(items.vaultHatch?.length).toBe(3)
@@ -195,6 +219,7 @@ describe('M9a deterministic scatter placement', () => {
     const riverCorridors = buildRiverFootprintCorridors()
     expect(riverCorridors.length).toBeGreaterThan(0)
     const placedKinds = [
+      ...landmarkKinds,
       'house',
       'shack',
       'watertower',
@@ -287,7 +312,8 @@ describe('M9a deterministic scatter placement', () => {
       cache: { stash: 1 },
     }
     for (const place of terrainAtlas.places) {
-      const plan = coveragePlan[place.role]
+      const landmark = landmarks.get(place.id)
+      const plan = landmark ? { [landmark]: 1 } : coveragePlan[place.role]
       if (!plan) continue
       for (const [kind, want] of Object.entries(plan)) {
         const have = (items[kind] ?? []).filter(
@@ -297,4 +323,16 @@ describe('M9a deterministic scatter placement', () => {
       }
     }
   })
+})
+
+it('keeps winding country roads inside their clearance and aligned at crossings', () => {
+  const line = Array.from({ length: 49 }, (_, i): [number, number] => [i / 4, 0])
+  const { points, scales } = countryRoadProfile(line, (x) => x === 6)
+  for (const i of [0, 1, 24, 47, 48]) expect(points[i]).toEqual(line[i])
+  const offsets = points.map(([, y]) => y)
+  expect(Math.min(...offsets)).toBeLessThan(-0.08)
+  expect(Math.max(...offsets)).toBeGreaterThan(0.08)
+  expect(Math.max(...scales)).toBeLessThan(0.85)
+  expect(Math.max(...scales) - Math.min(...scales)).toBeGreaterThan(0.1)
+  offsets.forEach((y, i) => expect(Math.abs(y) + 0.29 * scales[i]).toBeLessThan(0.47))
 })

@@ -1,4 +1,7 @@
+import { landmarks, type LandmarkKind } from '../terrain/assets/landmarks'
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import landmarkUrl from './landmarks/atlas.glb?url'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
   HAZARD_ZONES,
@@ -7,10 +10,18 @@ import {
   elevationBytes,
   terrainAtlas,
   waterBytes,
+  type TerrainAtlas,
   type TerrainPlace,
   type TerrainRoute,
 } from './terrainFixture'
-import { DETAIL_ASSETS, DETAIL_FOOTPRINTS, DETAIL_KINDS, type DetailKind } from '../terrain/assets'
+import {
+  DETAIL_ASSETS,
+  DETAIL_FOOTPRINTS,
+  DETAIL_KINDS,
+  type DetailKind,
+  sceneryRadius,
+  palette as sceneryPalette,
+} from '../terrain/assets'
 import { mergePainted, paintGeometry } from '../terrain/assets/painting'
 
 const WORLD_SIZE = 100
@@ -121,6 +132,7 @@ function routeRoadClass(route: TerrainRoute): string {
 }
 
 export interface TerrainSceneCallbacks {
+  editCapacity?: number
   onProject?: (id: string, x: number, y: number, visible: boolean) => void
   onHover?: (info: HoverInfo | null) => void
   onCameraDistance?: (distance: number) => void
@@ -186,6 +198,45 @@ function seededRandom(seed: string): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+const COUNTRY_ROAD_SCALE = 0.72
+
+// Keep the full-width clearance corridor for bends and the original bridge decks.
+export function countryRoadProfile(
+  line: readonly [number, number][],
+  nearWater: (x: number, y: number) => boolean
+) {
+  const [x0, y0] = line[0]
+  const phase = x0 * 1.37 + y0 * 2.13
+  const distances = [0]
+  const room = line.map(([x, y], i) =>
+    i === 0 || i === line.length - 1 || nearWater(x, y) ? 0 : Infinity
+  )
+  for (let i = 1; i < line.length; i++) {
+    const step = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])
+    distances.push(distances[i - 1] + step)
+    room[i] = Math.min(room[i], room[i - 1] + step)
+  }
+  for (let i = line.length - 2; i >= 0; i--) {
+    room[i] = Math.min(room[i], room[i + 1] + (distances[i + 1] - distances[i]))
+  }
+  const scales: number[] = []
+  const points = line.map(([x, y], i): [number, number] => {
+    const t = distances[i]
+    const fade = smoothstep(0.3, 1.65, room[i])
+    scales.push(
+      COUNTRY_ROAD_SCALE +
+        fade * (0.06 * Math.sin(2.1 * t + phase) + 0.035 * Math.sin(3.7 * t - phase))
+    )
+    if (!fade) return [x, y]
+    const dx = line[i + 1][0] - line[i - 1][0]
+    const dy = line[i + 1][1] - line[i - 1][1]
+    const bend = fade * (0.16 * Math.sin(1.23 * t + phase) + 0.06 * Math.sin(2.38 * t - phase))
+    const offset = bend / (Math.hypot(dx, dy) || 1)
+    return [x - dy * offset, y + dx * offset]
+  })
+  return { points, scales }
 }
 
 export interface RouteFootprintCorridor {
@@ -456,9 +507,11 @@ class TerrainScene {
   private readonly detailGroup = new THREE.Group()
   private readonly roadClassGroups = new Map<string, THREE.Group>()
   private regionLineMaterial: THREE.MeshBasicMaterial | null = null
-  private readonly hatchSpurGroup = new THREE.Group()
-  private readonly hatchSpurs = new Map<DetailItem, THREE.Mesh>()
+  private readonly vaultSpurGroup = new THREE.Group()
+  private readonly vaultSpurs = new Map<DetailItem, THREE.Mesh>()
   private detailSpecs: DetailSpec[] = []
+  private scenery = terrainAtlas.scenery ?? []
+  private cursor?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>
   private readonly startTime = performance.now()
   private previewMesh: THREE.Mesh | null = null
   private raidGroup: THREE.Group | null = null
@@ -504,7 +557,7 @@ class TerrainScene {
     this.controls.rotateSpeed = 0.55
     this.controls.zoomSpeed = 0.8
     this.controls.panSpeed = 0.8
-    this.controls.minDistance = 32
+    this.controls.minDistance = 7
     this.controls.maxDistance = 225
     this.controls.minPolarAngle = 0.16
     this.controls.maxPolarAngle = 1.38
@@ -541,9 +594,12 @@ class TerrainScene {
     this.scene.add(this.fogMesh)
 
     this.buildDetailScatter()
-    this.buildHatchSpurs()
+    void this.loadLandmarks().catch((error) => {
+      console.warn('Terrain atlas using procedural landmarks after GLB load failure', error)
+    })
+    this.buildVaultSpurs()
     const trails = this.roadClassGroups.get('trail') ?? roadsGroup
-    trails.add(this.hatchSpurGroup)
+    trails.add(this.vaultSpurGroup)
     this.scene.add(this.detailGroup)
     this.updateReveal({ knownPlaces: [], revealedRoads: [] })
 
@@ -555,6 +611,8 @@ class TerrainScene {
     this.controls.addEventListener('change', this.handleControlsChange)
     this.animate()
   }
+
+  private readonly inspectionLight = new THREE.DirectionalLight(0xfff6eb, 0)
 
   private setupLights(): void {
     const hemisphere = new THREE.HemisphereLight(COLORS.sky, COLORS.ground, 0.68)
@@ -574,7 +632,7 @@ class TerrainScene {
     this.scene.add(sun)
     const fill = new THREE.DirectionalLight(COLORS.fill, 0.26)
     fill.position.set(58, 32, -50)
-    this.scene.add(fill)
+    this.scene.add(fill, this.inspectionLight, this.inspectionLight.target)
   }
 
   private heightAtMap(x: number, y: number): number {
@@ -1462,10 +1520,16 @@ float terrainFbm(vec2 p) {
           continue
         }
         if (piece.kind === 'land') {
+          const profile =
+            styleKey === 'local'
+              ? countryRoadProfile(piece.points, (x, y) =>
+                  this.isCrossingAt(x, y, roadFootprintClearance(road))
+                )
+              : undefined
           appendRibbon(
             buffers.casingPositions,
             buffers.casingIndices,
-            piece.points,
+            profile?.points ?? piece.points,
             style.casingWidth,
             style.casingLift,
             surface,
@@ -1473,12 +1537,13 @@ float terrainFbm(vec2 p) {
             0,
             undefined,
             true,
-            style.casingWidth
+            style.casingWidth,
+            profile?.scales
           )
           appendRibbon(
             buffers.topPositions,
             buffers.topIndices,
-            piece.points,
+            profile?.points ?? piece.points,
             style.topWidth,
             style.topLift,
             surface,
@@ -1486,7 +1551,8 @@ float terrainFbm(vec2 p) {
             0,
             undefined,
             true,
-            style.casingWidth
+            style.casingWidth,
+            profile?.scales
           )
           if (style.centerWidth && style.centerColor !== undefined) {
             appendRibbon(
@@ -1680,7 +1746,7 @@ float terrainFbm(vec2 p) {
         buffers = { positions: [], indices: [] }
         junctionBuffers.set(roadClass, buffers)
       }
-      const radius = style.casingWidth * 0.7
+      const radius = style.casingWidth * 0.5 * (roadClass === 'local' ? COUNTRY_ROAD_SCALE : 1)
       const lift = 0.145
       const base = buffers.positions.length / 3
       const [worldX, worldZ] = mapToWorld(junction.x, junction.y)
@@ -2034,8 +2100,10 @@ float terrainFbm(vec2 p) {
     return Math.hypot(((right - left) * width) / 200, ((down - up) * height) / 200)
   }
 
-  private buildHatchSpurs(): void {
-    for (const hatch of this.detailSpecs.find((spec) => spec.kind === 'vaultHatch')?.items ?? []) {
+  private buildVaultSpurs(): void {
+    for (const hatch of this.detailSpecs.flatMap((spec) =>
+      spec.kind === 'vaultHatch' || spec.kind === 'vaultdoor' ? spec.items : []
+    )) {
       if (!hatch.accessSpur) continue
       const positions: number[] = []
       const indices: number[] = []
@@ -2052,8 +2120,8 @@ float terrainFbm(vec2 p) {
         true
       )
       const spur = meshFromRibbons(positions, indices, 0xaa906a)
-      this.hatchSpurs.set(hatch, spur)
-      this.hatchSpurGroup.add(spur)
+      this.vaultSpurs.set(hatch, spur)
+      this.vaultSpurGroup.add(spur)
     }
   }
 
@@ -2097,6 +2165,11 @@ float terrainFbm(vec2 p) {
     const rng = seededRandom(`${terrainAtlas.seed}:detail-v1`)
     const tau = Math.PI * 2
     const buckets: Record<DetailKind, DetailItem[]> = {
+      arctic: [],
+      subway: [],
+      pier: [],
+      highway: [],
+      market: [],
       tree: [],
       bush: [],
       rock: [],
@@ -2344,33 +2417,71 @@ float terrainFbm(vec2 p) {
           // trail, and nudge the full rotated footprint clear of rivers/water
           // while keeping the intentional trail approach connection.
           const usesHatch = !place.home && place.family !== 'threat'
+          let approach: TerrainRoute | undefined
+          let approachRotation: number | null = null
+          for (const route of terrainAtlas.roads) {
+            if (route.points.length < 2) continue
+            const adjacent =
+              route.from === place.id
+                ? route.points[1]
+                : route.to === place.id
+                  ? route.points[route.points.length - 2]
+                  : null
+            if (!adjacent) continue
+            const awayX = place.x - adjacent[0]
+            const awayY = place.y - adjacent[1]
+            if (Math.hypot(awayX, awayY) < 0.05) continue
+            approach = route
+            approachRotation = Math.atan2(awayX, awayY)
+            break
+          }
           if (!usesHatch) {
-            buckets.vaultdoor.push({
+            // Keep the routing node at the turnout. Face the entrance back
+            // toward it, with just a short unpaved approach to the steps.
+            const door: DetailItem = {
               x: place.x,
               y: place.y,
               rotation: randomRotation,
               scale,
               shade,
-            })
-          } else {
-            let approach: TerrainRoute | undefined
-            let approachRotation: number | null = null
-            for (const route of terrainAtlas.roads) {
-              if (route.points.length < 2) continue
-              const adjacent =
-                route.from === place.id
-                  ? route.points[1]
-                  : route.to === place.id
-                    ? route.points[route.points.length - 2]
-                    : null
-              if (!adjacent) continue
-              const awayX = place.x - adjacent[0]
-              const awayY = place.y - adjacent[1]
-              if (Math.hypot(awayX, awayY) < 0.05) continue
-              approach = route
-              approachRotation = Math.atan2(awayX, awayY)
-              break
             }
+            const facing = approachRotation === null ? 0 : approachRotation + Math.PI
+            offsets: for (const radius of [1.65, 2.05, 2.5]) {
+              for (let step = 0; step < 16; step++) {
+                const rotation = facing + (Math.ceil(step / 2) * (step % 2 ? 1 : -1) * tau) / 16
+                const x = place.x - Math.sin(rotation) * radius
+                const y = place.y - Math.cos(rotation) * radius
+                if (
+                  !footprintClearOfRoutes(
+                    x,
+                    y,
+                    rotation,
+                    'vaultdoor',
+                    scale,
+                    routeSegments,
+                    clearanceZones
+                  )
+                )
+                  continue
+                if (!footprintTerrainValid(x, y, rotation, 'vaultdoor', scale, 0.34)) continue
+                if (
+                  terrainAtlas.places.some(
+                    (other) => other !== place && Math.hypot(x - other.x, y - other.y) < 2.5
+                  )
+                )
+                  continue
+                const end: [number, number] = [
+                  x + Math.sin(rotation) * 0.5 * scale,
+                  y + Math.cos(rotation) * 0.5 * scale,
+                ]
+                const path = densify([[place.x, place.y], end], 0.1)
+                if (path.some(([px, py]) => this.isCrossingAt(px, py, RIVER_BANK_MARGIN))) continue
+                Object.assign(door, { x, y, rotation, accessSpur: path })
+                break offsets
+              }
+            }
+            buckets.vaultdoor.push(door)
+          } else {
             const hatchRotation = approachRotation ?? randomRotation
             const hatchSpotValid = (x: number, y: number): boolean => {
               if (x < 2 || x > 98 || y < 2 || y > 98) return false
@@ -2487,6 +2598,12 @@ float terrainFbm(vec2 p) {
         tryPlace('house', 0.55, 1.2, 0.7, 0.85, 0.22, 0.45)
         addRing('fence', 3, 1.05, 0.8, 0.95)
       } else if (place.role === 'ruin') {
+        const landmark = landmarks.get(place.id)
+        if (landmark) {
+          if (!tryPlace(landmark, 1.3, 2.7, 0.85, 1.1, 0.35))
+            tryPlace(landmark, 1, 3.2, 0.6, 0.85, 0.35)
+          continue
+        }
         for (let index = 0; index < 3; index++) {
           tryPlace('ruin', 0.35, 1.35, 0.85, 1.25, 0.28, 0.5)
         }
@@ -2850,7 +2967,7 @@ float terrainFbm(vec2 p) {
       }
     }
     const placeRoadStoryCandidates = (
-      kind: 'billboard' | 'bubbleCar' | 'serviceStation' | 'pylon',
+      kind: 'diner' | 'billboard' | 'bubbleCar' | 'serviceStation' | 'pylon',
       routeFilter: (route: TerrainRoute) => boolean,
       minLength: number,
       candidatesPerRoute: (length: number) => number,
@@ -2906,6 +3023,24 @@ float terrainFbm(vec2 p) {
         placed++
       }
     }
+    // Constrained town approaches can run out of clear sites on the new coastline.
+    const missingDiners =
+      terrainAtlas.places.filter((p) => p.role === 'major-town').length - buckets.diner.length
+    if (missingDiners > 0)
+      placeRoadStoryCandidates(
+        'diner',
+        isHighwayOrRegional,
+        6,
+        () => 3,
+        2.55,
+        0.22,
+        1.16,
+        1.28,
+        'along',
+        3.5,
+        1.35,
+        missingDiners
+      )
     placeRoadStoryCandidates(
       'serviceStation',
       isHighwayOrRegional,
@@ -3131,6 +3266,7 @@ float terrainFbm(vec2 p) {
       stash: 0.32,
     }
     for (const place of terrainAtlas.places) {
+      if (landmarks.has(place.id)) continue
       const plan = coveragePlan[place.role]
       if (!plan) continue
       for (const entry of plan) {
@@ -3452,7 +3588,14 @@ float terrainFbm(vec2 p) {
     const white = new THREE.Color(0xffffff)
     for (const kind of DETAIL_KINDS) {
       const items = buckets[kind]
-      if (items.length === 0) continue
+      const capacity =
+        items.length +
+        (Object.hasOwn(sceneryPalette, kind)
+          ? (this.callbacks?.editCapacity ??
+            this.scenery?.filter((p) => p.kind === kind).length ??
+            0)
+          : 0)
+      if (!capacity) continue
       const asset = DETAIL_ASSETS[kind]
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true,
@@ -3461,7 +3604,7 @@ float terrainFbm(vec2 p) {
         emissive: new THREE.Color(asset.emissive ?? 0x000000),
         emissiveIntensity: asset.emissiveIntensity ?? 0,
       })
-      const mesh = new THREE.InstancedMesh(asset.builder(), material, items.length)
+      const mesh = new THREE.InstancedMesh(asset.builder(), material, capacity)
       mesh.name = `detail-${kind}`
       mesh.frustumCulled = false
       mesh.castShadow = asset.castShadow
@@ -3473,17 +3616,89 @@ float terrainFbm(vec2 p) {
     }
   }
 
+  // Keep the procedural silhouettes until the Blender kit arrives. Swapping only
+  // geometry preserves the instance transforms, visibility mask and shadow settings.
+  private async loadLandmarks(): Promise<void> {
+    const { scene } = await new GLTFLoader().loadAsync(landmarkUrl)
+    for (const model of scene.children) {
+      if (!(model instanceof THREE.Mesh)) continue
+      const spec = this.detailSpecs.find(({ kind }) => kind === model.name)
+      if (!this.disposed && spec) {
+        // The compact GLB shares vertices and omits normals. Split sharp edges for flat shading.
+        const geometry = model.geometry.toNonIndexed()
+        geometry.computeVertexNormals()
+        spec.mesh.geometry.dispose()
+        spec.mesh.geometry = geometry
+      }
+      model.geometry.dispose()
+      if (Array.isArray(model.material)) model.material.forEach((material) => material.dispose())
+      else model.material.dispose()
+    }
+    if (!this.disposed) this.renderer.shadowMap.needsUpdate = true
+  }
+
+  generatedStructures() {
+    return this.detailSpecs.flatMap(({ kind, items }) =>
+      DETAIL_FOOTPRINTS[kind] ? items.map(({ x, y, scale }) => ({ kind, x, y, scale })) : []
+    )
+  }
+
+  setScenery(items: NonNullable<TerrainAtlas['scenery']>) {
+    this.scenery = items
+    this.updateDetailVisibility()
+  }
+
+  highlight(x: number, y: number, radius: number, blocked: boolean) {
+    if (!this.cursor) {
+      this.cursor = new THREE.Mesh(
+        new THREE.RingGeometry(0.945, 1, 48),
+        new THREE.MeshBasicMaterial({
+          depthTest: false,
+          depthWrite: false,
+          transparent: true,
+          opacity: 0.8,
+        })
+      )
+      this.cursor.rotation.x = -Math.PI / 2
+      this.cursor.renderOrder = 100
+      this.scene.add(this.cursor)
+    }
+    this.cursor.visible = radius > 0
+    if (!radius) return
+    const [wx, wz] = mapToWorld(x, y)
+    this.cursor.position.set(wx, this.surfaceAtMap(x, y) + 0.04, wz)
+    this.cursor.scale.setScalar(Math.max(radius, 0.95))
+    this.cursor.material.color.setHex(blocked ? 0xff5533 : 0x00ff55)
+  }
+
+  pick(event: PointerEvent) {
+    this.handlePointerMove(event)
+    return this.updateHover()
+  }
+
   private updateDetailVisibility(): void {
-    for (const [hatch, spur] of this.hatchSpurs) spur.visible = this.isRevealedAt(hatch.x, hatch.y)
+    for (const [hatch, spur] of this.vaultSpurs) spur.visible = this.isRevealedAt(hatch.x, hatch.y)
     const matrix = new THREE.Matrix4()
     const position = new THREE.Vector3()
     const rotation = new THREE.Quaternion()
     const scale = new THREE.Vector3()
     const up = new THREE.Vector3(0, 1, 0)
     const color = new THREE.Color()
+    const clearings = this.scenery.map((p) => ({
+      x: p.x,
+      y: p.y,
+      squared: (sceneryRadius(p) + 0.12) ** 2,
+    }))
     for (const spec of this.detailSpecs) {
       let visibleCount = 0
-      for (const item of spec.items) {
+      const added = this.scenery
+        .filter((p) => p.kind === spec.kind)
+        .map((p) => ({ ...p, shade: 0.65 }))
+      const natural =
+        this.scenery.length > 0 && ['tree', 'bush', 'rock', 'deadTree'].includes(spec.kind)
+      for (const item of added.length ? [...spec.items, ...added] : spec.items) {
+        if (natural && clearings.some((p) => (item.x - p.x) ** 2 + (item.y - p.y) ** 2 < p.squared))
+          continue
         if (!this.isRevealedAt(item.x, item.y)) continue
         const [worldX, worldZ] = mapToWorld(item.x, item.y)
         position.set(worldX, this.surfaceAtMap(item.x, item.y) - 0.02, worldZ)
@@ -3603,7 +3818,7 @@ float terrainFbm(vec2 p) {
     }
     if (layer === 'details') {
       this.detailGroup.visible = visible
-      this.hatchSpurGroup.visible = visible
+      this.vaultSpurGroup.visible = visible
       this.renderer.shadowMap.needsUpdate = true
       return
     }
@@ -3709,13 +3924,26 @@ float terrainFbm(vec2 p) {
     this.reportCameraDistance()
   }
 
-  focusOn(x: number, y: number): void {
+  inspectLandmark(kind: LandmarkKind): void {
+    const item = this.detailSpecs.find((spec) => spec.kind === kind)?.items[0]
+    if (!item) return
+    const [x, z] = mapToWorld(item.x, item.y)
+    const angle = item.rotation + 0.38
+    this.controls.target.set(x, this.surfaceAtMap(item.x, item.y) + 0.55, z)
+    this.camera.position
+      .set(6 * Math.sin(angle), 4.25, 6 * Math.cos(angle))
+      .add(this.controls.target)
+    this.controls.update()
+    this.reportCameraDistance()
+  }
+
+  focusOn(x: number, y: number, zoom?: number): void {
     const targetX = clamp(x, 2, 98)
     const targetY = clamp(y, 2, 98)
     const [worldX, worldZ] = mapToWorld(targetX, targetY)
     const target = new THREE.Vector3(worldX, this.surfaceAtMap(targetX, targetY) + 1.2, worldZ)
     const offset = this.camera.position.clone().sub(this.controls.target)
-    const distance = clamp(offset.length() * 0.5, 40, 66)
+    const distance = zoom ?? clamp(offset.length() * 0.5, 40, 66)
     offset.setLength(distance)
     this.controls.target.copy(target)
     this.camera.position.copy(target).add(offset)
@@ -3726,6 +3954,9 @@ float terrainFbm(vec2 p) {
 
   private reportCameraDistance(): void {
     const distance = this.camera.position.distanceTo(this.controls.target)
+    this.inspectionLight.intensity = 1.6 * clamp((16 - distance) / 8, 0, 1)
+    this.inspectionLight.position.copy(this.camera.position)
+    this.inspectionLight.target.position.copy(this.controls.target)
     if (Math.abs(distance - this.lastReportedDistance) < 0.5) return
     this.lastReportedDistance = distance
     this.callbacks.onCameraDistance?.(distance)
@@ -3759,6 +3990,8 @@ float terrainFbm(vec2 p) {
     const height = Math.max(1, this.container.clientHeight)
     this.renderer.setSize(width, height, false)
     this.camera.aspect = width / height
+    // Fit the full country across narrow screens, including the rotated corners.
+    this.camera.zoom = Math.min(1, this.camera.aspect / 1.35)
     this.camera.updateProjectionMatrix()
   }
 
@@ -3780,16 +4013,16 @@ float terrainFbm(vec2 p) {
     this.callbacks.onHover?.(null)
   }
 
-  private updateHover(): void {
-    if (!this.pointerInside) return
-    if (!this.hoverDirty) return
+  private updateHover(): HoverInfo | undefined {
+    if (!this.pointerInside) return undefined
+    if (!this.hoverDirty) return undefined
     this.hoverDirty = false
     this.raycaster.setFromCamera(this.pointer, this.camera)
     const hits = this.raycaster.intersectObject(this.terrainMesh, false)
     const hit = hits[0]
     if (!hit) {
       this.callbacks.onHover?.(null)
-      return
+      return undefined
     }
     const x = clamp(hit.point.x + HALF, 0, 100)
     const y = clamp(hit.point.z + HALF, 0, 100)
@@ -3799,17 +4032,19 @@ float terrainFbm(vec2 p) {
     const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
     if (!this.isRevealedAt(x, y)) {
       this.callbacks.onHover?.(null)
-      return
+      return undefined
     }
     const water = waterBytes[iy * width + ix] > 0
-    this.callbacks.onHover?.({
+    const info = {
       x,
       y,
       elevation: hit.point.y / HEIGHT_SCALE,
       water,
       biome: this.biomeAtMap(x, y),
       regionId: this.regionAtMap(x, y),
-    })
+    }
+    this.callbacks.onHover?.(info)
+    return info
   }
 
   private projectOverlays(): void {
@@ -3916,7 +4151,8 @@ function appendRibbon(
   lateralOffset = 0,
   overrideHeights?: readonly number[],
   drapeEdges = false,
-  referenceWidth?: number
+  referenceWidth?: number,
+  scales?: readonly number[]
 ): void {
   if (points.length < 2) return
   const heights = overrideHeights ? [...overrideHeights] : points.map(([x, y]) => surface(x, y))
@@ -3929,8 +4165,9 @@ function appendRibbon(
     }
   }
   const base = positions.length / 3
-  const half = width / 2
   for (let index = 0; index < points.length; index++) {
+    const scale = scales?.[index] ?? 1
+    const half = (width * scale) / 2
     const [x, y] = points[index]
     const prev = points[Math.max(0, index - 1)]
     const next = points[Math.min(points.length - 1, index + 1)]
@@ -3947,7 +4184,7 @@ function appendRibbon(
     let leftY: number
     let rightY: number
     if (drapeEdges && !overrideHeights) {
-      const refHalf = Math.max(half, (referenceWidth ?? width) / 2)
+      const refHalf = Math.max(half, ((referenceWidth ?? width) * scale) / 2)
       const groundCenter = surface(x, y)
       const groundLeft = surface(x + nx * -refHalf, y + ny * -refHalf)
       const groundRight = surface(x + nx * refHalf, y + ny * refHalf)

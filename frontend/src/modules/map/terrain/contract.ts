@@ -98,6 +98,7 @@ export interface TerrainRiver {
 }
 
 export interface TerrainAtlas {
+  scenery?: import('./assets').Prop[]
   version: number
   seed: string
   title: string

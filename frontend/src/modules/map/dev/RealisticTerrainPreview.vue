@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { landmarks } from '../terrain/assets/landmarks'
+import { artwork } from './landmarks'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import DevScenarioBar from '@/core/views/dev/DevScenarioBar.vue'
@@ -44,6 +46,8 @@ const scenario = useDevQuery<ScenarioId>('scenario', SCENARIO_IDS, 'progress')
 const filter = useDevQuery<FilterId>('filter', FILTER_IDS, 'all')
 const focus = useDevQuery<FocusId>('place', FOCUS_IDS, 'home')
 
+const mobileTools = ['Sites', 'Layers', 'Legend'] as const
+const openTool = ref<(typeof mobileTools)[number] | null>(null)
 const showFog = ref(true)
 const showRegions = ref(true)
 const showRivers = ref(true)
@@ -211,6 +215,9 @@ const rawFocusedPlace = computed(() => {
 })
 const selectedPlace = computed(
   () => visiblePlaces.value.find((place) => place.id === focus.value) ?? null
+)
+const selectedLandmark = computed(
+  () => selectedPlace.value && landmarks.get(selectedPlace.value.id)
 )
 const selectedParty = computed(() => (focus.value === PARTY_ID ? partyMarker.value : null))
 
@@ -430,6 +437,7 @@ function layoutOverlays(): void {
   for (const marker of overlayMarkers.value) {
     const projection = projectedAnchors.get(`marker-${marker.id}`)
     if (!projection?.visible) continue
+    if (cameraDistance.value < 12 && marker.id === focus.value && selectedLandmark.value) continue
     if (marker.tier > maxTier && !isProtected(marker)) continue
     candidates.push({ marker, x: projection.x, y: projection.y })
   }
@@ -592,6 +600,13 @@ function selectFilter(id: FilterId): void {
   }
 }
 
+function inspectLandmark() {
+  if (!selectedLandmark.value) return
+  showDetails.value = true
+  scene?.inspectLandmark(selectedLandmark.value)
+  containerRef.value?.scrollIntoView({ block: 'nearest' })
+}
+
 function selectPlace(id: string): void {
   const playtest = activePlaytest.value
   if (playtest && id !== playtest.from && id !== playtest.to && id !== playtest.waypoint) {
@@ -729,13 +744,18 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="terrain-preview">
-    <section class="atlas-sheet" aria-label="Blueprint terrain atlas prototype">
+    <section
+      class="atlas-sheet"
+      aria-label="3D terrain atlas"
+      :class="openTool && `show-${openTool}`"
+      @keydown.esc="openTool = null"
+    >
       <header class="atlas-masthead">
         <div class="masthead-copy">
-          <h2 class="masthead-title">Blueprint Terrain Atlas</h2>
+          <h2 class="masthead-title">3D Terrain Atlas</h2>
           <p class="masthead-sub">
-            Six region blueprints guide a continuous heightfield: erosion, rivers, climate and A*
-            roads. Dev prototype, fixtures only.
+            Explore six regions and plan routes on a sample map. Changes here won’t affect your
+            vault.
           </p>
         </div>
         <dl class="sheet-stamp">
@@ -758,8 +778,27 @@ onBeforeUnmount(() => {
         </dl>
       </header>
 
+      <div class="mobile-tools" role="group" aria-label="Map controls">
+        <Button
+          v-for="tool in mobileTools"
+          :key="tool"
+          type="button"
+          size="sm"
+          :variant="openTool === tool ? 'default' : 'outline'"
+          :aria-expanded="openTool === tool"
+          :aria-controls="tool === 'Layers' ? 'atlas-Layers atlas-fog' : `atlas-${tool}`"
+          @click="openTool = openTool === tool ? null : tool"
+        >
+          {{ tool }}
+          <span v-if="tool === 'Sites' && filter !== 'all'">{{ filterCounts[filter] }}</span>
+          <Icon
+            :icon="openTool === tool ? 'mdi:chevron-up' : 'mdi:chevron-down'"
+            aria-hidden="true"
+          />
+        </Button>
+      </div>
       <div class="atlas-toolbar">
-        <div class="toolbar-group" role="group" aria-label="Filter sites">
+        <div id="atlas-Sites" class="toolbar-group" role="group" aria-label="Filter sites">
           <span class="toolbar-label">Sites</span>
           <div class="filter-row">
             <Button
@@ -779,7 +818,7 @@ onBeforeUnmount(() => {
             </Button>
           </div>
         </div>
-        <div class="toolbar-group" role="group" aria-label="Map layers">
+        <div id="atlas-Layers" class="toolbar-group" role="group" aria-label="Map layers">
           <span class="toolbar-label">Layers</span>
           <div class="filter-row">
             <Button
@@ -803,32 +842,11 @@ onBeforeUnmount(() => {
 
       <div class="atlas-workspace">
         <div class="map-column">
+          <div id="atlas-fog" class="scenario-controls">
+            <DevScenarioBar v-model="scenario" label="Fog" :options="SCENARIO_OPTIONS" />
+          </div>
           <div ref="containerRef" class="terrain-frame">
             <div class="terrain-overlay">
-              <div class="scenario-controls">
-                <DevScenarioBar v-model="scenario" label="Fog" :options="SCENARIO_OPTIONS" />
-              </div>
-              <div class="camera-controls" role="group" aria-label="Camera">
-                <span class="zoom-tier" aria-live="polite">{{ zoomTierLabel }}</span>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  class="filter-chip camera-button"
-                  @click="resetCamera(false)"
-                >
-                  Reset view
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  class="filter-chip camera-button"
-                  @click="resetCamera(true)"
-                >
-                  Top view
-                </Button>
-              </div>
               <div
                 v-for="region in terrainAtlas.regions"
                 v-show="showRegions"
@@ -934,7 +952,28 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="map-legend">
+          <div class="camera-controls" role="group" aria-label="Camera">
+            <span class="zoom-tier" aria-live="polite">{{ zoomTierLabel }}</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              class="filter-chip camera-button"
+              @click="resetCamera(false)"
+            >
+              Reset view
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              class="filter-chip camera-button"
+              @click="resetCamera(true)"
+            >
+              Top view
+            </Button>
+          </div>
+          <div id="atlas-Legend" class="map-legend">
             <div class="legend-block" aria-label="Biome legend">
               <span class="legend-title">Biomes</span>
               <span v-for="biome in terrainAtlas.biomes" :key="biome" class="legend-item">
@@ -991,6 +1030,24 @@ onBeforeUnmount(() => {
                 <p class="note-status">{{ selectedPlace.status }}</p>
               </div>
             </header>
+            <button
+              v-if="selectedLandmark"
+              type="button"
+              class="relative mt-4 block w-full cursor-zoom-in"
+              @click="inspectLandmark"
+            >
+              <img
+                :src="artwork[selectedLandmark]"
+                :alt="selectedPlace.name"
+                width="1000"
+                height="740"
+                class="aspect-[50/37] w-full rounded-sm object-contain"
+              />
+              <span
+                class="absolute bottom-2 right-2 rounded-sm bg-black/85 px-2 py-1 text-xs text-theme-primary"
+                >Inspect in 3D</span
+              >
+            </button>
             <p class="note-copy">{{ selectedPlace.description }}</p>
             <div
               v-if="previewSaferPlan"
@@ -1267,8 +1324,8 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <section class="notes-section" aria-label="Travel playtests">
-            <h3 class="section-label">Travel playtests</h3>
+          <section class="notes-section" aria-label="Sample journeys">
+            <h3 class="section-label">Sample journeys</h3>
             <div class="playtest-list">
               <Button
                 v-for="playtest in TRAVEL_PLAYTEST_SCENARIOS"
@@ -1542,6 +1599,10 @@ onBeforeUnmount(() => {
   color: var(--color-theme-primary);
 }
 
+.mobile-tools {
+  display: none;
+}
+
 .atlas-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1611,6 +1672,7 @@ onBeforeUnmount(() => {
 }
 
 .map-column {
+  position: relative;
   min-width: 0;
   padding: 12px 14px 10px;
   background: var(--color-surface-sunken);
@@ -1660,8 +1722,8 @@ onBeforeUnmount(() => {
 
 .scenario-controls {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 22px;
+  left: 24px;
   z-index: 8;
   max-width: calc(100% - 190px);
   padding: 4px 7px;
@@ -1690,8 +1752,8 @@ onBeforeUnmount(() => {
 
 .camera-controls {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 22px;
+  right: 24px;
   z-index: 8;
   display: flex;
   gap: 4px;
@@ -2718,12 +2780,55 @@ onBeforeUnmount(() => {
     display: none;
   }
 
+  .mobile-tools {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .mobile-tools button,
+  .filter-chip,
+  .scenario-controls :deep(button) {
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .atlas-sheet:not(.show-Sites, .show-Layers) .atlas-toolbar,
+  .atlas-sheet:not(.show-Sites) #atlas-Sites,
+  .atlas-sheet:not(.show-Layers) :is(#atlas-Layers, .scenario-controls),
+  .atlas-sheet:not(.show-Legend) .map-legend,
+  .toolbar-label {
+    display: none;
+  }
+
   .atlas-toolbar {
-    padding: 10px 14px;
+    padding: 0 10px 10px;
   }
 
   .map-column {
-    padding: 10px 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 10px 8px;
+  }
+
+  .map-legend {
+    order: -1;
+    padding: 10px 4px;
+    font-size: 12px;
+    color: var(--color-theme-primary);
+  }
+
+  .terrain-frame {
+    aspect-ratio: auto;
+    height: clamp(320px, 86vw, 440px);
+    max-height: none;
+  }
+
+  .terrain-pin.is-home:not(.is-selected, :focus-visible) .terrain-pin__label {
+    opacity: 0;
   }
 
   .terrain-pin {
@@ -2749,14 +2854,27 @@ onBeforeUnmount(() => {
   }
 
   .scenario-controls {
-    top: 6px;
-    left: 6px;
-    max-width: calc(100% - 12px);
+    position: static;
+    max-width: none;
+    border: none;
+    padding: 6px 0 0;
+  }
+
+  .scenario-controls :deep(nav > span) {
+    width: 100%;
+  }
+
+  .scenario-controls :deep(button) {
+    flex: 1;
+    padding: 0 2px;
+    font-size: clamp(10px, 3vw, 12px);
   }
 
   .camera-controls {
-    top: 40px;
-    right: 6px;
+    position: static;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
   }
 
   .note-sheet,

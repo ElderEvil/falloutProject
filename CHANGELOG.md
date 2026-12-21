@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.156.0 (2026-12-21)
+
+### Features
+
+* **animation:** coordinate vault firefights and give legendary dwellers expressive routines ([#2011](https://github.com/ElderEvil/falloutProject/issues/2011)) 2d6726f
+
 ## 3.155.0 (2026-12-21)
 
 ### Features

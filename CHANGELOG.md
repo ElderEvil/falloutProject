@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.159.1 (2026-12-21)
+
+### Bug Fixes
+
+* **dwellers:** keep hair inside all helmets ([#2016](https://github.com/ElderEvil/falloutProject/issues/2016)) 3c2e8cd
+
 ## 3.159.0 (2026-12-21)
 
 ### Features

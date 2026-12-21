@@ -26,7 +26,7 @@ import {
 import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
 import VaultActor from './VaultActor.vue'
-import { vaultPet } from '@/modules/pets/models/pet'
+import { vaultPetHeight, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
@@ -331,19 +331,19 @@ function measureWander() {
     const avatarWidth = el.offsetWidth
     const left = el.offsetLeft - host.scrollLeft
     const right = width - (left + avatarWidth)
-    const hasPet = !!dweller.pet && !!vaultPet(dweller.pet)
+    const pet = dweller.pet && vaultPet(dweller.pet)
     // The stride sway rotates the whole figure a few degrees around its feet.
     const buffer = Math.max(6, avatarWidth * 0.1)
     let anchor: number | undefined
     let overhang = 0
-    if (hasPet && avatarWidth > 0) {
-      // Keep the pet canvas inside both walls; shift its anchor toward the
-      // owner when a tight room leaves less room than its 62% overhang.
-      const clear = Math.max(0, Math.min(left, right) - buffer)
-      const full = avatarWidth * 0.62
-      const used = Math.min(full, clear)
-      overhang = used
-      anchor = (used / avatarWidth) * 100
+    if (pet && avatarWidth > 0) {
+      // The avatar is 1:2. Reserve half the square pet frame on either side
+      // of its centre, including when the owner turns at the wall.
+      const halfFrame = avatarWidth * vaultPetHeight(pet.species)
+      const clear = Math.min(left, right) - buffer + avatarWidth / 2
+      const offset = Math.max(0, Math.min(avatarWidth * 0.62, clear - halfFrame))
+      overhang = Math.max(0, offset + halfFrame - avatarWidth / 2)
+      anchor = (offset / avatarWidth) * 100
     }
     const cap = ((1.4 * (0.75 + (seed % 5) / 10)) / Math.sqrt(occupants)) * 16
     const task = activity(dweller)
@@ -449,6 +449,8 @@ function wanderStyle(dweller: DwellerShort): Record<string, string> {
     '--wander-delay': `-${seed % 9}s`,
     '--wander-stride': stride.toFixed(2),
   }
+  const pet = dweller.pet && vaultPet(dweller.pet)
+  if (pet) style['--pet-width'] = `${vaultPetHeight(pet.species) * 200}%`
   if (bounds?.anchor !== undefined) style['--pet-anchor'] = `${bounds.anchor.toFixed(2)}%`
   return style
 }
@@ -804,7 +806,7 @@ const handleDragEnd = () => {
 }
 
 .room-dwellers--living .dweller-avatar :deep(canvas[data-pet]) {
-  right: var(--pet-anchor, 62%);
+  right: calc(var(--pet-anchor, 62%) + (100% - var(--pet-width, 100%)) / 2);
 }
 
 .room-dwellers--living .dweller-figure {
@@ -939,7 +941,13 @@ const handleDragEnd = () => {
   animation-name: look, var(--stride-name);
 }
 
-/* Keep crowded defenders out of the invaders' lane. Single defenders hold centre. */
+/* Keep crowded defenders out of the invaders' lane. Wide creatures need room even against one defender. */
+.room-dwellers[data-intrusion='left']:has(.invader-art[data-creature]) {
+  padding-left: 32%;
+}
+.room-dwellers[data-intrusion='right']:has(.invader-art[data-creature]) {
+  padding-right: 32%;
+}
 .room-dwellers[data-intrusion='left']:has(.dweller-avatar ~ .dweller-avatar) {
   padding-left: 42%;
 }
@@ -953,11 +961,11 @@ const handleDragEnd = () => {
   animation: none;
 }
 .room-dwellers[data-intrusion] .dweller-avatar :deep(canvas[data-pet]) {
-  right: -38%;
+  --pet-anchor: -48%;
   transition: translate calc(0.24s / var(--speed)) ease-out;
 }
 .room-dwellers[data-intrusion] .dweller-avatar :deep(canvas[data-clip='Fight_Attack']) {
-  translate: 40% 0;
+  translate: 32% 0;
 }
 /* Incident: hold ground facing the threat, lean into the fight and take hits. */
 .room-dwellers[data-scene] .dweller-avatar {

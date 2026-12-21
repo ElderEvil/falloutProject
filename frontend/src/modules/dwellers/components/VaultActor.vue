@@ -149,7 +149,7 @@ const canvasClasses = computed(() => {
   }
   return [
     'pointer-events-none absolute bottom-0 max-w-none',
-    humanoid.value ? '-left-1/2 w-[200%]' : 'right-[62%] w-full',
+    humanoid.value ? '-left-1/2 w-[200%]' : 'right-[62%] w-[var(--pet-width,100%)]',
   ]
 })
 const modelAttrs = computed(() => {

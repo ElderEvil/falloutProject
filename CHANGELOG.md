@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.157.0 (2026-12-21)
+
+### Features
+
+* **map:** ship the signed-in terrain atlas and standalone world editor ([#2012](https://github.com/ElderEvil/falloutProject/issues/2012)) 4a9b495
+
 ## 3.156.0 (2026-12-21)
 
 ### Features

@@ -34,6 +34,11 @@ class ProfileUpdate(SQLModel):
             validate_profile_preferences(preferences)
             if "pause_on_incident" in preferences and type(preferences["pause_on_incident"]) is not bool:
                 raise ValueError("pause_on_incident must be a boolean")
+            if (
+                "classic_legendary_portraits" in preferences
+                and type(preferences["classic_legendary_portraits"]) is not bool
+            ):
+                raise ValueError("classic_legendary_portraits must be a boolean")
         return preferences
 
 

@@ -9,6 +9,8 @@ import HappinessModifierPopover from './HappinessModifierPopover.vue'
 import DwellerCardActions from './DwellerCardActions.vue'
 import type { components } from '@/core/types/api.generated'
 import { getStaticImageUrl } from '@/core/utils/image'
+import { applyLegendaryArtPreference } from '../../utils/legendaryPortraitArt'
+import { useClassicLegendaryPortraits } from '../../composables/useClassicLegendaryPortraits'
 import {
   canUseRadaway as isRadawayEligible,
   getEffectiveMaxHealth,
@@ -43,7 +45,12 @@ const emit = defineEmits<{
   (e: 'send-wasteland'): void
 }>()
 
-const getImageUrl = (imagePath: string) => {
+const classicLegendaryPortraits = useClassicLegendaryPortraits()
+const effectiveImageUrl = computed(() =>
+  applyLegendaryArtPreference(props.imageUrl, classicLegendaryPortraits.value)
+)
+
+const getImageUrl = (imagePath: string | null | undefined) => {
   return getStaticImageUrl(imagePath) ?? ''
 }
 
@@ -63,7 +70,7 @@ const carriedRadaways = computed(() => props.dweller.radaway || 0)
 // Curated portraits (defaults and legendary art) share the framed 1.1 zoom.
 // Non-humanoid companion art keeps its own framing instead.
 const isCuratedPortrait = computed(() => {
-  const source = props.imageUrl
+  const source = effectiveImageUrl.value
   return (
     Boolean(source) &&
     (source!.startsWith('/static/dweller_images/') ||
@@ -72,7 +79,7 @@ const isCuratedPortrait = computed(() => {
   )
 })
 const isNonHumanoidPortrait = computed(() =>
-  Boolean(props.imageUrl?.endsWith('/FOS_Dw_Snip_Snip.png'))
+  Boolean(effectiveImageUrl.value?.endsWith('/FOS_Dw_Snip_Snip.png'))
 )
 const usesCuratedFrame = computed(() => isCuratedPortrait.value && !isNonHumanoidPortrait.value)
 
@@ -127,7 +134,7 @@ const canHealRadaway = computed(
       <div class="portrait-container" :class="{ 'default-portrait-frame': usesCuratedFrame }">
         <template v-if="imageUrl">
           <img
-            :src="getImageUrl(imageUrl)"
+            :src="getImageUrl(effectiveImageUrl)"
             alt="Dweller Portrait"
             :class="[
               'portrait-image',

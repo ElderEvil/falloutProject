@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { getStaticImageUrl, normalizeImageUrl } from '@/core/utils/image'
+import { applyLegendaryArtPreference } from '../utils/legendaryPortraitArt'
+import { useClassicLegendaryPortraits } from '../composables/useClassicLegendaryPortraits'
 
 interface Props {
   imageUrl?: string | null
@@ -36,10 +38,18 @@ const portraitSource = computed(() =>
     ? props.thumbnailUrl || props.imageUrl
     : props.imageUrl || props.thumbnailUrl
 )
+const classicLegendaryPortraits = useClassicLegendaryPortraits()
+// The classic/ rewrite runs on the raw static path before URL resolution so the
+// resulting path still carries the legendary_dweller_images/ prefix.
+const effectivePortraitSource = computed(() =>
+  applyLegendaryArtPreference(portraitSource.value, classicLegendaryPortraits.value)
+)
 // Backend static paths (/static/...) must resolve against the API origin;
 // data:, blob:, absolute, and schemeless-host URLs pass through unchanged
 // (issue #620). normalizeImageUrl repairs the schemeless-hostname legacy case.
-const portraitUrl = computed(() => getStaticImageUrl(normalizeImageUrl(portraitSource.value)) ?? '')
+const portraitUrl = computed(
+  () => getStaticImageUrl(normalizeImageUrl(effectivePortraitSource.value)) ?? ''
+)
 
 const isThumbnailPreview = computed(
   () => portraitSource.value === props.thumbnailUrl && Boolean(props.thumbnailUrl)
@@ -66,17 +76,17 @@ const STANDARD_PORTRAIT_PREFIXES = [
 const NON_HUMANOID_PORTRAIT_FILES = ['/FOS_Dw_Snip_Snip.png'] as const
 
 const isCuratedPortrait = computed(() => {
-  const source = portraitSource.value
+  const source = effectivePortraitSource.value
   return Boolean(source) && CURATED_PORTRAIT_PREFIXES.some((prefix) => source!.startsWith(prefix))
 })
 
 const isStandardPortrait = computed(() => {
-  const source = portraitSource.value
+  const source = effectivePortraitSource.value
   return Boolean(source) && STANDARD_PORTRAIT_PREFIXES.some((prefix) => source!.startsWith(prefix))
 })
 
 const isNonHumanoidPortrait = computed(() => {
-  const source = portraitSource.value
+  const source = effectivePortraitSource.value
   return Boolean(source) && NON_HUMANOID_PORTRAIT_FILES.some((suffix) => source!.endsWith(suffix))
 })
 

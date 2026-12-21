@@ -37,7 +37,9 @@ const entry = (id: string, name: string, roomId: string | null): ArenaRosterEntr
   room_id: roomId,
 })
 
-const seated = ['s1', 's2', 's3', 's4'].map((id, index) => entry(id, `Seated ${index + 1}`, 'room-1'))
+const seated = ['s1', 's2', 's3', 's4'].map((id, index) =>
+  entry(id, `Seated ${index + 1}`, 'room-1')
+)
 const outsiders = [entry('o1', 'Outsider One', 'room-2'), entry('o2', 'Outsider Two', 'room-2')]
 
 const stateRef = ref<ArenaRoomState | null>(null)
@@ -46,6 +48,7 @@ const controller: ArenaRoomController = {
   roomState: computed(() => stateRef.value),
   isLoading: ref(false),
   loadFailed: ref(false),
+  skillsEnabled: ref(true),
   pendingSkills: ref(new Set<string>()),
   damageNumbers: ref([]),
   attackingTeam: ref(null),

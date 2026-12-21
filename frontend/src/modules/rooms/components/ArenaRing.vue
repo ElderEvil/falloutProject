@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef, watchPostEffect } from 'vue'
+import { playArenaMotion } from './arenaMotion'
 import { Icon } from '@iconify/vue/offline'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import type { ArenaFighter, ArenaRoomState } from '../api/arena'
@@ -55,6 +56,7 @@ const props = withDefaults(
     teamALabel?: string
     teamBLabel?: string
     statusLabel?: string
+    fixedControls?: boolean
     skillEnabled: boolean
     pendingSkills?: Set<string>
     attackingTeam?: 'A' | 'B' | null
@@ -68,6 +70,13 @@ const props = withDefaults(
     attackingTeam: null,
   }
 )
+const ring = useTemplateRef<HTMLElement>('ring')
+watchPostEffect((onCleanup) => {
+  const { fixedControls, activeAction, combatPhase } = props
+  if (!fixedControls || !ring.value || !activeAction || !combatPhase) return
+  const cancel = playArenaMotion(ring.value, activeAction, combatPhase)
+  if (cancel) onCleanup(cancel)
+})
 const emit = defineEmits<{ skill: [fighterId: string] }>()
 const { url: scene, onError: imageFailed } = useFallbackImage(() => [props.sceneImageUrl])
 const teams = computed<Array<{ side: 'A' | 'B'; fighters: ArenaFighter[] }>>(() => [
@@ -128,9 +137,14 @@ const actionFor = (fighter: ArenaFighter) => {
   if (!skill) return null
   return {
     name: skill.name,
+    description: skill.description,
     icon: skill.icon,
     charge: skill.charge,
     queued: skill.queued,
+    executing:
+      props.fixedControls &&
+      props.activeAction?.action.actor_id === fighter.id &&
+      !!props.activeAction.action.skill,
     pending: props.pendingSkills.has(fighter.id),
     enabled: props.skillEnabled && fighter.health > 0,
   }
@@ -140,9 +154,11 @@ const actionFor = (fighter: ArenaFighter) => {
 <template>
   <TooltipProvider :delay-duration="200">
     <section
+      ref="ring"
       v-bind="$attrs"
       class="arena-ring isolate min-w-0 overflow-hidden rounded-lg border border-theme-primary/30 bg-surface-sunken [container-type:size]"
       :class="{
+        'arena-ring--fixed': fixedControls,
         'arena-ring--encounter': encounter,
         'arena-ring--wide': encounter && wideSceneImageUrl,
         'relative w-full': !contained,
@@ -186,6 +202,31 @@ const actionFor = (fighter: ArenaFighter) => {
         }}</span>
       </div>
       <div
+        v-if="fixedControls"
+        class="absolute inset-x-1 top-8 z-20 grid grid-cols-2 gap-2 sm:inset-x-3 sm:gap-6"
+      >
+        <div
+          v-for="team in teams"
+          :key="team.side"
+          class="flex min-w-0 gap-1 sm:gap-2"
+          :class="{ 'flex-row-reverse': team.side === 'B' }"
+        >
+          <CombatantMeters
+            v-for="fighter in team.fighters"
+            :key="fighter.id"
+            fixed
+            class="fighter-meters min-w-0 flex-1"
+            :class="{ 'ring-2 ring-warning': isAttacking(fighter, team.side) }"
+            :name="fighter.name"
+            :health="fighter.health"
+            :max-health="fighter.max_health"
+            :tone="team.side === 'A' ? 'success' : 'danger'"
+            :action="actionFor(fighter)"
+            @skill="emit('skill', fighter.id)"
+          />
+        </div>
+      </div>
+      <div
         v-if="state.fight_started && !state.match_done && (state.countdown_remaining ?? 0) > 0"
         class="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 bg-black/30"
         role="status"
@@ -201,10 +242,26 @@ const actionFor = (fighter: ArenaFighter) => {
           >
         </Transition>
       </div>
+      <template v-if="fixedControls && activeAction && combatPhase">
+        <span
+          v-for="target in activeAction.action.targets"
+          :key="target.target_id"
+          aria-hidden="true"
+          class="arena-tracer pointer-events-none absolute left-0 top-0 z-10 h-0.5 w-px origin-left opacity-0"
+          :class="[
+            ['beam', 'pulse'].includes(activeAction.action.effect) ? 'bg-info' : 'bg-warning',
+            { 'h-1': activeAction.action.skill },
+            `arena-tracer--${activeAction.action.effect}`,
+          ]"
+        />
+      </template>
       <!-- Reserve meters and stagger headroom for the largest (1.5x) actor. -->
       <div
-        class="absolute grid grid-cols-2 [--scene-actor-height:min(36cqh,max(0px,calc((100cqh-7rem-var(--scene-stagger))/1.5)))]"
+        class="absolute grid grid-cols-2"
         :class="[
+          fixedControls
+            ? '[--scene-actor-height:min(46cqh,calc((100cqh-10rem-var(--scene-stagger))/1.5))] lg:[--scene-actor-height:min(46cqh,calc((100cqh-8rem-var(--scene-stagger))/1.5)))]'
+            : '[--scene-actor-height:min(36cqh,max(0px,calc((100cqh-7rem-var(--scene-stagger))/1.5)))]',
           contained
             ? 'inset-x-[6%] bottom-[6%] gap-[12%]'
             : 'inset-x-3 bottom-5 gap-8 sm:inset-x-8 sm:bottom-8 sm:gap-16',
@@ -228,20 +285,24 @@ const actionFor = (fighter: ArenaFighter) => {
               {
                 'bottom-[var(--scene-stagger)] z-0 scale-90': index % 2 === 1,
                 'z-10': index % 2 === 0,
+                'z-15!': fixedControls && activeAction?.action.actor_id === fighter.id,
               },
               // Center solo fighters; offset only multi-fighter lanes.
-              team.fighters.length > 1 && {
-                'left-4 sm:left-6': index % 2 === 0 && team.side === 'A',
-                'right-4 sm:right-6': index % 2 === 0 && team.side === 'B',
-                'right-2 sm:right-3': index % 2 === 1 && team.side === 'A',
-                'left-2 sm:left-3': index % 2 === 1 && team.side === 'B',
-              },
+              !fixedControls &&
+                team.fighters.length > 1 && {
+                  'left-4 sm:left-6': index % 2 === 0 && team.side === 'A',
+                  'right-4 sm:right-6': index % 2 === 0 && team.side === 'B',
+                  'right-2 sm:right-3': index % 2 === 1 && team.side === 'A',
+                  'left-2 sm:left-3': index % 2 === 1 && team.side === 'B',
+                },
             ]"
           >
             <CombatDamageNumbers
+              :class="{ '-translate-y-6 overflow-visible!': fixedControls }"
               :numbers="damageNumbers.filter((d) => d.fighterId === fighter.id)"
             />
             <CombatantMeters
+              v-if="!fixedControls"
               class="fighter-meters max-w-32"
               :class="[
                 getCreatureHoverClass(creatureKeyOf(fighter.id)),
@@ -255,10 +316,12 @@ const actionFor = (fighter: ArenaFighter) => {
               @skill="emit('skill', fighter.id)"
             />
             <div
+              v-bind="{ 'data-arena-actor': fixedControls ? fighter.id : undefined }"
               class="fighter-portrait relative flex shrink-0 items-end justify-center"
               :class="actorSizeClass(fighter)"
             >
               <div
+                v-if="!fixedControls"
                 class="absolute inset-x-0 top-1/3 z-20 flex flex-wrap justify-center gap-1"
                 :class="getCreatureHoverClass(creatureKeyOf(fighter.id))"
               >
@@ -383,7 +446,7 @@ const actionFor = (fighter: ArenaFighter) => {
               >KO</span
             >
             <span
-              v-else-if="fighter.active_skill?.queued"
+              v-else-if="!fixedControls && fighter.active_skill?.queued"
               class="absolute -bottom-4 text-[9px] text-warning"
               >QUEUED</span
             >
@@ -398,6 +461,40 @@ const actionFor = (fighter: ArenaFighter) => {
 .arena-ring {
   min-height: 250px;
   aspect-ratio: 2 / 1;
+}
+.arena-ring--fixed {
+  min-height: 320px;
+  max-height: 54dvh;
+}
+.arena-tracer--pulse,
+.arena-tracer--blast,
+.arena-tracer--debris {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--color-warning);
+}
+.arena-tracer--pulse {
+  box-shadow:
+    0 0 4px white,
+    0 0 12px var(--color-info);
+}
+.arena-tracer--debris {
+  border-radius: 2px;
+  background: var(--color-muted-foreground);
+}
+.arena-tracer--flame {
+  height: 2rem;
+  background: linear-gradient(90deg, var(--color-warning), var(--color-danger));
+  clip-path: polygon(0 45%, 100% 0, 85% 40%, 100% 60%, 82% 65%, 100% 100%, 0 55%);
+}
+.arena-ring--fixed :deep(.combat-effect) {
+  inset: 25%;
+  width: 50%;
+  height: 50%;
+}
+.arena-ring--fixed :deep(.combat-effect--beam) {
+  color: var(--color-info);
 }
 .arena-ring--encounter {
   min-height: 0;

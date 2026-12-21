@@ -366,6 +366,73 @@ test('raider attackers switch to their equipped weapon clip', async ({ page }) =
   await expect(melee).toHaveAttribute('data-clip', 'attackBat')
 })
 
+for (const actor of ['Alpha', 'Bravo']) {
+  test(`Arena melee closes the gap and recovers in both directions — ${actor}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: actor === 'Alpha' ? 390 : 1280, height: 800 })
+    await page.goto(
+      `/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pet-attack&actor=${actor}&effect=punch`
+    )
+    const result = await page
+      .locator('.fighter-portrait > .combatant-motion')
+      .evaluateAll((nodes, id) => {
+        const [a, b] = id === 'Alpha' ? nodes : nodes.reverse()
+        const center = (el: Element) => {
+          const rect = el.getBoundingClientRect()
+          return rect.x + rect.width / 2
+        }
+        const gap = Math.abs(center(a.parentElement!) - center(b.parentElement!))
+        const seek = (ms: number) => {
+          for (const el of [a, b])
+            for (const animation of el.getAnimations()) {
+              animation.pause()
+              animation.currentTime = ms
+            }
+          return Math.abs(center(a) - center(b))
+        }
+        return { gap, contact: seek(0), recoil: seek(45), recovered: seek(200) }
+      }, actor)
+    expect(result.contact).toBeLessThan(result.gap / 2)
+    expect(result.recoil).toBeGreaterThan(result.contact)
+    expect(result.recovered).toBeCloseTo(result.gap, 0)
+  })
+}
+
+test('Arena energy shots connect the lanes without moving the shooter', async ({ page }) => {
+  await page.goto(
+    '/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pet-attack&effect=beam&skill-hit'
+  )
+  const ray = page.locator('.arena-tracer')
+  await expect(ray).toHaveCount(1)
+  const span = await ray.evaluate((node) => {
+    const [animation] = node.getAnimations()
+    animation.pause()
+    animation.currentTime = 20
+    return node.getBoundingClientRect().width / node.parentElement!.clientWidth
+  })
+  expect(span).toBeGreaterThan(0.3)
+  expect(
+    await page
+      .locator('.fighter-portrait > .combatant-motion')
+      .first()
+      .evaluate((el) => el.getAnimations().length)
+  ).toBe(0)
+})
+
+test('Arena skips lane movement with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(
+    '/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pet-attack&effect=punch&skill-hit'
+  )
+  await expect(page.locator('.skill-hit')).toBeVisible()
+  expect(
+    await page
+      .locator('[data-arena-actor] > .combatant-motion')
+      .evaluateAll((nodes) => nodes.flatMap((node) => node.getAnimations()).length)
+  ).toBe(0)
+})
+
 test('raider braces for a blast and reacts on impact', async ({ page }) => {
   for (const [phase, clip] of [
     ['prepare', 'cower'],
@@ -376,6 +443,25 @@ test('raider braces for a blast and reacts on impact', async ({ page }) => {
     )
     await expect(page.locator('canvas[data-raider="jinx"]')).toHaveAttribute('data-clip', clip)
   }
+})
+
+test('a plasma bolt travels toward the opponent before the skill hits', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(
+    '/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pet-attack&effect=pulse&skill-hit&phase=prepare'
+  )
+  const bolt = page.locator('.arena-tracer')
+  await expect(bolt).toHaveCount(1)
+  const positions = await bolt.evaluate((node) => {
+    const [flight] = node.getAnimations()
+    flight.pause()
+    return [160, 240].map((time) => {
+      flight.currentTime = time
+      return node.getBoundingClientRect().x
+    })
+  })
+  expect(positions[1] - positions[0]).toBeGreaterThan(80)
+  await expect(page.locator('.combat-body--damaged')).toHaveCount(0)
 })
 
 test('a legendary dweller uses the specialist attack through both combat phases', async ({

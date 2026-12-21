@@ -81,6 +81,7 @@
         render: () =>
           h(ArenaRing, {
             state,
+            fixedControls: params.has('live'),
             sceneImageUrl: '/assets/room-scenes/arena-cartoon-tier-3-v1.webp',
             skillEnabled: state.countdown_remaining === 0,
             pendingSkills: new Set(),

@@ -209,13 +209,13 @@ async def test_full_password_reset_flow(
     assert "access_token" in new_login_response.json()
 
 
-async def test_full_change_password_flow(
-    async_client: AsyncClient, verified_user, mock_email_send, mock_redis_client, async_session
-):
+async def test_full_change_password_flow(async_client: AsyncClient, verified_user, mock_email_send, _shared_fake_redis):
     user, old_password = verified_user
 
     login_response, headers = await _login(async_client, user.email, old_password)
     assert login_response.status_code == 200
+    refresh_token = login_response.json()["refresh_token"]
+    assert await security.verify_refresh_token(refresh_token, _shared_fake_redis) == str(user.id)
 
     new_password = "NewSecurePassword123!"
     change_response = await async_client.put(
@@ -224,6 +224,12 @@ async def test_full_change_password_flow(
         json={"current_password": old_password, "new_password": new_password},
     )
     assert change_response.status_code == 200
+    mock_email_send["send_password_changed_email"].assert_awaited_once_with(email_to=user.email, username=user.username)
+
+    # Check before another login replaces the stored refresh token.
+    refresh = await async_client.post("auth/refresh", json={"refresh_token": refresh_token})
+    assert refresh.status_code == 400
+    assert refresh.json()["detail"] == "Invalid refresh token"
 
     old_login_response = await async_client.post("auth/login", data={"username": user.email, "password": old_password})
     assert old_login_response.status_code == 400

@@ -11,6 +11,7 @@ from redis.asyncio import Redis
 from app.api.deps import CurrentActiveUser, CurrentUser, DBSession, get_redis_client
 from app.schemas.responses import MessageResponse
 from app.schemas.token import Token
+from app.schemas.user import NewPassword
 from app.services.auth_service import auth_service
 
 logger = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ async def forgot_password(
 @router.post("/reset-password", response_model=MessageResponse)
 async def reset_password(
     token: Annotated[str, Body()],
-    new_password: Annotated[str, Body(min_length=8, max_length=128)],
+    new_password: Annotated[NewPassword, Body()],
     db_session: DBSession,
     redis_client: Annotated[Redis, Depends(get_redis_client)],
 ) -> MessageResponse:
@@ -116,7 +117,7 @@ async def reset_password(
 @router.put("/change-password", response_model=MessageResponse)
 async def change_password(
     current_password: Annotated[str, Body()],
-    new_password: Annotated[str, Body(min_length=8, max_length=128)],
+    new_password: Annotated[NewPassword, Body()],
     user: CurrentActiveUser,
     db_session: DBSession,
     redis_client: Annotated[Redis, Depends(get_redis_client)],

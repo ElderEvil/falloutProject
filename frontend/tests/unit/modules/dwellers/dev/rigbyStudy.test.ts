@@ -1026,6 +1026,9 @@ it.each(ASSEMBLED_IDS)('exports every outfit and expression layers for %s', (bod
       expression: 'angry',
       headwear: 'military_cap',
     })
+    // The shared skeleton test round-trips every clip once per body.
+    // Only the skin and setup pose need to round-trip for each outfit.
+    rig.animations.length = 0
     const { json, warnings } = writeSkeletonJson(rig)
     expect(warnings).toEqual([])
     const { skeleton } = readSkeletonJson(json)

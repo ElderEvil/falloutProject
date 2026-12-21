@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.150.0 (2026-12-21)
+
+### Features
+
+* **ui:** storage search/filter/sort and roster name search ([#1982](https://github.com/ElderEvil/falloutProject/issues/1982)) e0af478
+
 ## 3.149.0 (2026-12-20)
 
 ### Features

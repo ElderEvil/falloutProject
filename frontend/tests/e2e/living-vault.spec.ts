@@ -452,3 +452,59 @@ test('keeps a trailing pet inside a narrow Storage room', async ({ page }) => {
   expect(result.maxWalk).toBe(0)
   expect(result.span).toBeLessThanOrEqual(1)
 })
+
+test('room routines share the walk clock and yield to fire response', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 1450 })
+  await page.goto('/dev/living-vault')
+  const actor = (name: string) => page.locator(`canvas[data-body="${name}"]`)
+  await expect(actor('betty')).toBeVisible()
+  const seek = (cycle: number) =>
+    page.locator('.dweller-avatar').evaluateAll((avatars, position) => {
+      for (const avatar of avatars) {
+        for (const animation of avatar.getAnimations({ subtree: true })) {
+          // Remove the seeded delay before seeking. Negative currentTime
+          // can otherwise put a late starter before its first iteration.
+          animation.effect!.updateTiming({ delay: 0 })
+          const { duration } = animation.effect!.getTiming()
+          animation.playbackRate = 0
+          animation.currentTime = Number(duration) * position
+        }
+      }
+    }, cycle)
+  await seek(0.4)
+  await expect(actor('betty')).toHaveAttribute('data-clip', 'operate')
+  await expect(actor('maximus')).toHaveAttribute('data-clip', 'lift')
+  await expect(actor('ma june')).toHaveAttribute('data-clip', 'cook')
+  await expect(actor('moira brown')).toHaveAttribute('data-clip', 'water')
+  await expect(actor('three dog')).toHaveAttribute('data-clip', 'broadcast')
+  await expect(actor('butch')).toHaveAttribute('data-clip', 'repair')
+  await expect(actor('norm')).toHaveAttribute('data-clip', 'read')
+  await expect(actor('chet')).toHaveAttribute('data-clip', 'attack')
+  await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
+  await expect(actor('james')).toHaveAttribute('data-clip', 'idle')
+  const dog = page.locator('canvas[data-pet="dog"]')
+  await expect(dog).toHaveAttribute('data-clip', 'Idle04')
+  await seek(0.6)
+  await expect(actor('amata')).toHaveAttribute('data-clip', 'idle')
+  await expect(actor('james')).toHaveAttribute('data-clip', 'talk')
+  const panel = page
+    .locator('section[data-units]')
+    .filter({ has: actor('piper') })
+    .locator('.work-panel')
+  const station = await panel.boundingBox()
+  await seek(0.8)
+  await expect(actor('piper')).toHaveAttribute('data-clip', 'walk')
+  await expect(dog).toHaveAttribute('data-clip', 'Walk')
+  expect(await panel.boundingBox()).toEqual(station)
+  await seek(1.4)
+  await expect(actor('betty')).toHaveAttribute('data-clip', 'work')
+  await expect(actor('amata')).toHaveAttribute('data-clip', 'sit')
+  await expect(dog).toHaveAttribute('data-clip', 'Idle05')
+  await seek(3.4)
+  await expect(actor('james')).toHaveAttribute('data-clip', 'doze')
+  await page.getByRole('button', { name: 'fire', exact: true }).click()
+  await expect(actor('piper')).toHaveAttribute('data-clip', 'extinguish')
+  await expect(dog).toHaveAttribute('data-clip', 'Stand_Sad')
+  await page.getByRole('button', { name: 'Resolve', exact: true }).click()
+  await expect(actor('piper')).toHaveAttribute('data-clip', 'victory')
+})

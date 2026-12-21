@@ -6,21 +6,36 @@ import LivingVaultLab from '@/modules/dwellers/views/LivingVaultLab.vue'
 const templates = vi.hoisted(() => vi.fn())
 vi.mock('@/modules/dwellers/api/management', () => ({ readDwellerTemplates: templates }))
 
-it('mounts three floors and twelve fallback residents without a backend', async () => {
+it('mounts four floors and nineteen fallback residents without a backend', async () => {
   templates.mockRejectedValueOnce(new Error('offline'))
   const wrapper = mount(LivingVaultLab, {
     global: { plugins: [createPinia()] },
   })
   await flushPromises()
   expect(wrapper.text()).toContain('Fallback portraits')
-  expect(wrapper.findAll('[data-shaft]')).toHaveLength(3)
-  expect(wrapper.findAll('[data-dweller-id]')).toHaveLength(12)
+  expect(wrapper.findAll('[data-shaft]')).toHaveLength(4)
+  expect(wrapper.findAll('[data-dweller-id]')).toHaveLength(19)
   expect(
     new Set(wrapper.findAll('[data-activity]').map((a) => a.attributes('data-activity')))
-  ).toEqual(new Set(['glint', 'bubble', 'rest', 'look', 'rep']))
+  ).toEqual(
+    new Set([
+      'water',
+      'broadcast',
+      'repair',
+      'read',
+      'cook',
+      'bubble',
+      'power',
+      'look',
+      'speaker',
+      'listener',
+      'lift',
+      'box',
+    ])
+  )
   const trip = wrapper.findAll('button').find((b) => b.text() === 'Send to the wasteland')!
   await trip.trigger('click')
-  expect(wrapper.findAll('[data-dweller-id]')).toHaveLength(11)
+  expect(wrapper.findAll('[data-dweller-id]')).toHaveLength(18)
   expect(wrapper.find('[data-explorer="lab-0"]').exists()).toBe(true)
   await trip.trigger('click')
   expect(
@@ -29,7 +44,7 @@ it('mounts three floors and twelve fallback residents without a backend', async 
   wrapper.unmount()
 })
 
-it('keeps the thumbnails until the two legendary residents and pets can render', async () => {
+it('keeps the thumbnails until the legendary residents and pets can render', async () => {
   const thumbnail_url = '/static/dweller_thumbnails/base/resident.webp'
   templates.mockResolvedValueOnce([
     { image_url: '/large.webp' },
@@ -38,11 +53,11 @@ it('keeps the thumbnails until the two legendary residents and pets can render',
   const wrapper = mount(LivingVaultLab, { global: { plugins: [createPinia()] } })
   await flushPromises()
   const figures = wrapper.findAll('[data-dweller-id] img')
-  expect(figures).toHaveLength(12)
+  expect(figures).toHaveLength(19)
   for (const figure of figures) expect(figure.attributes('src')).toContain('/dweller_thumbnails/')
   expect(wrapper.get('[data-dweller-id="lab-1"] img').attributes('src')).toContain('/child/')
   expect(wrapper.get('[data-dweller-id="lab-7"] img').attributes('src')).toContain('Behemoth')
-  expect(wrapper.findAll('canvas[data-body]')).toHaveLength(2)
+  expect(wrapper.findAll('canvas[data-body]')).toHaveLength(11)
   expect(
     wrapper.get('[data-body="piper"]').element.parentElement?.querySelector('[data-pet="dog"]')
   ).toBeTruthy()

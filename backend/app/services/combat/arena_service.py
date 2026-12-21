@@ -896,6 +896,7 @@ class ArenaService:
                 room_id=room.id,
                 round_seq=seq,
                 kind="finish",
+                actor_id=winner.key,
                 message=f"{winner_label} defeated {loser_label}!",
             )
         )

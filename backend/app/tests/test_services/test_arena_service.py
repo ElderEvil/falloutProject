@@ -929,7 +929,9 @@ async def test_process_arena_ticks_brawl_resolves_winner(
     assert (fighter_b.health, fighter_d.health) == (1, 1)
     state = await _view(async_session, arena_room)
     assert state.winner_name == f"{fighter_a.display_name} & {fighter_c.display_name}"
-    assert next(e.message for e in state.events if e.kind == "finish") == "Team A defeated Team B!"
+    finish = next(e for e in state.events if e.kind == "finish")
+    assert finish.message == "Team A defeated Team B!"
+    assert finish.actor_id == result["arena"]["rounds"][0]["winner_id"]
 
 
 @pytest.mark.parametrize(("keys", "expected_hp"), [(["radroach-swarm"], [0]), (["yao-guai", "radstag"], [0, 0])])

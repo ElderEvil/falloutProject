@@ -22,6 +22,28 @@ without new systems on the backend.
 > occupants) and suppress walk clips/sway when displacement is negligible. Living-quarters rest uses
 > the rig's existing `sit` clip.
 
+## Room routines
+
+The vault grid and `/dev/living-vault` use the same room clock. `RoomDwellers.vue` measures
+the available space between neighbours and walls, places fixed panels where they fit, and
+sets facing and travel. `roomMotion.ts` selects clips from the CSS animation phase. Keep
+its walk intervals (10–30% and 70–90%) aligned with the wander, stride and facing keyframes.
+The middle 40% is for stationary activity. A tight slot can skip walking entirely.
+
+- Power workers alternate controls and maintenance. Lab workers operate a panel.
+- Diner cooks flip food in a pan, gardeners water a planter, radio hosts use a microphone,
+  and water workers turn a wrench. The lab includes a classroom for checking the reading pose.
+- Pairs in living quarters face each other, trade speaking turns, then sit or doze.
+- Training uses the room's SPECIAL ability to select curls, shadowboxing, reading,
+  running, dancing or conversation.
+- Fire interrupts work with a two-handed extinguisher and a crouching pet. Intruders still trigger
+  combat. Victory and defeat briefly override the normal routine.
+- Cats and dogs follow their owner and cycle through species-specific idle clips.
+
+These routines are cosmetic. The Rigby2D renderer layers gestures on the existing poses
+and draws held props at the hand joint. Unsupported residents keep their portrait fallback.
+Run `tests/e2e/living-vault.spec.ts` to check the room clock and incident transitions.
+
 ## Ground rules (read first)
 
 1. **Art:** original CSS, SVG, AI dweller portraits, room backgrounds and Iconify icons remain the static
@@ -52,13 +74,13 @@ without new systems on the backend.
 `frontend/src/modules/dwellers/views/LivingVaultLab.vue`, registered next to the other dev routes with
 `devTitle` and `devDescription` meta so it lists itself on `/dev`.
 
-- **Scene:** a fixture vault of three floors laid out with the real grid constants from
+- **Scene:** a fixture vault of four floors laid out with the real grid constants from
   `rooms/models/grid.ts` (`UNITS_PER_ROOM`, `SHAFT_X`, room widths 1, 2 and 3), with the elevator shaft at
   `SHAFT_X`, a vault door on the top floor and room backgrounds from `roomGridImages.json`.
 - **Rooms:** room cards render real `RoomDwellers`-style avatars with `data-dweller-id`, so
   `useDwellerTravel` finds them exactly as it does on the real grid.
 - **Dwellers:** load portraits from `GET /api/v1/dwellers/read_data/` when the local backend is up (as
-  `AssetGalleryView.vue` does), else use `DwellerPortrait`'s fallback. About 12 fixture dwellers with
+  `AssetGalleryView.vue` does), else use `DwellerPortrait`'s fallback. The lab includes 19 residents with
   room, level, activity and facing.
 - **Controls:** play/pause; speed (0.5×, 1×, 2×); simulate reduced motion; "move a random dweller";
   "move to…" for a chosen dweller; "send to the wasteland" and "come home"; "room-seeking burst" (four

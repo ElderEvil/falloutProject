@@ -58,11 +58,17 @@ const floors = [
     room('Water Treatment', 3, 'production', 'perception', 'Water1'),
     room('Armory', 1, 'training', 'perception'),
   ],
+  [
+    room('Garden', 2, 'production', 'agility'),
+    shaft,
+    room('Radio Studio', 3, 'production', 'charisma', 'Radio'),
+    room('Classroom', 2, 'training', 'intelligence'),
+  ],
 ]
 const rooms = floors.flat().filter((r) => r !== shaft)
 // The top floor is ordered by level so all eight body types share a baseline.
 const residents = [
-  ['Ada', 'Power Generator', 'adult', 'human', null, 30],
+  ['Betty', 'Power Generator', 'adult', 'human', null, 30],
   [
     'Bo',
     'Power Generator',
@@ -120,8 +126,15 @@ const residents = [
   ],
   ['Piper', 'Medbay', 'adult', 'human', null, 26],
   ['Amata', 'Living Quarters', 'adult', 'human', null, 29],
-  ['Kit', 'Weight Room', 'adult', 'human', null, 32],
+  ['Maximus', 'Weight Room', 'adult', 'human', null, 32],
   ['Lou', 'Storage', 'adult', 'synth', 'gen_3', 35, 'base/FOS_Dw_Default_Synth_Female_Gen3'],
+  ['James', 'Living Quarters', 'adult', 'human', null, 25],
+  ['Chet', 'Armory', 'adult', 'human', null, 23],
+  ['Ma June', 'Diner', 'adult', 'human', null, 44],
+  ['Butch', 'Water Treatment', 'adult', 'human', null, 20],
+  ['Moira Brown', 'Garden', 'adult', 'human', null, 27],
+  ['Three Dog', 'Radio Studio', 'adult', 'human', null, 35],
+  ['Norm', 'Classroom', 'adult', 'human', null, 15],
 ] as const
 function companion(name: string): NonNullable<DwellerShort['pet']> {
   return {
@@ -163,7 +176,8 @@ const roster = ref<DwellerShort[]>(
     thumbnail_url: null,
     status: 'working',
     gender: 'female',
-    rarity: first_name === 'Piper' || first_name === 'Amata' ? 'legendary' : 'common',
+    // Non-rig residents retain their explicit portrait fixture in the seventh column.
+    rarity: residents[i]?.[6] ? 'common' : 'legendary',
     pet:
       first_name === 'Piper'
         ? companion('Dogmeat')

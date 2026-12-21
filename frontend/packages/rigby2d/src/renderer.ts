@@ -1,3 +1,4 @@
+import { drawGesture, gestures, poseGesture } from './gestures'
 import { Pose, WebGLRenderer, parseAtlas, type Skeleton, type TextureLookup } from '../runtime'
 import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
 import {
@@ -128,12 +129,16 @@ export function animateRig(
     }
     const { clip: requested, speed, beat } = state()
     const guard = requested === 'guard'
-    const animation = resolveAnimation(skeleton.animations, guard ? 'attack' : requested)
+    const gesture = gestures.has(requested)
+    const animation = resolveAnimation(
+      skeleton.animations,
+      guard ? 'attack' : requested === 'doze' ? 'sit' : gesture ? 'idle' : requested
+    )
     if (!animation) {
       ready?.(false)
       return
     }
-    const clip = guard ? 'guard' : animation.name
+    const clip = guard || gesture ? requested : animation.name
     if (!speed && previous === clip) return
     if (previous !== clip || previousPhase !== beat?.phase) time = 0
     previousPhase = beat?.phase
@@ -154,6 +159,7 @@ export function animateRig(
     }
     pose.reset(skeleton)
     pose.apply(skeleton, animation, sample, 1)
+    if (gesture) poseGesture(pose, skeleton, clip, time)
     time += dt * speed
     const root = pose.local[0]
     root.x = size / 2
@@ -165,7 +171,9 @@ export function animateRig(
     renderer.drawSkeleton(skeleton, pose, lookup)
     renderer.end()
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(surface, 0, 0, canvas.width, canvas.height)
+    if (gesture || clip === 'sit') {
+      drawGesture(ctx, surface, pose, skeleton, clip, time)
+    } else ctx.drawImage(surface, 0, 0, canvas.width, canvas.height)
     if (previous !== clip) {
       previous = canvas.dataset.clip = clip
       ready?.(true)

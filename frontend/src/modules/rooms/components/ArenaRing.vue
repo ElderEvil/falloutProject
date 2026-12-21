@@ -47,7 +47,7 @@ const props = withDefaults(
       ArenaRoomState,
       'team_a' | 'team_b' | 'match_done' | 'fight_started' | 'next_attack_team'
     > &
-      Partial<Pick<ArenaRoomState, 'mode' | 'countdown_remaining'>>
+      Partial<Pick<ArenaRoomState, 'mode' | 'countdown_remaining' | 'events'>>
     sceneImageUrl?: string | null
     sceneSrcset?: string
     wideSceneImageUrl?: string
@@ -79,8 +79,7 @@ const { width, height } = useElementSize(ring)
 const inFight = computed(
   () =>
     props.fixedControls &&
-    props.state.fight_started &&
-    !props.state.match_done &&
+    (props.state.fight_started || props.state.match_done) &&
     !props.state.countdown_remaining &&
     reducedMotion.value !== 'reduce'
 )
@@ -100,6 +99,16 @@ const teams = computed<Array<{ side: 'A' | 'B'; fighters: ArenaFighter[] }>>(() 
   { side: 'A', fighters: props.state.team_a },
   { side: 'B', fighters: props.state.team_b },
 ])
+const winningSide = computed(() => {
+  if (!props.fixedControls || !props.state.match_done) return undefined
+  const id = [...(props.state.events ?? [])]
+    .reverse()
+    .find((event) => event.kind === 'finish')?.actor_id
+  if (!id) return undefined
+  return teams.value.find((team) => team.fighters.some((fighter) => fighter.id === id))?.side
+})
+const outcome = (side: 'A' | 'B') =>
+  winningSide.value ? (side === winningSide.value ? 'victory' : 'defeat') : undefined
 const executingSkill = (fighter: ArenaFighter) =>
   props.fixedControls &&
   props.activeAction?.action.actor_id === fighter.id &&
@@ -160,7 +169,7 @@ const isAttacking = (fighter: ArenaFighter, side: 'A' | 'B') =>
 
 const actionFor = (fighter: ArenaFighter) => {
   const skill = fighter.active_skill
-  if (!skill) return null
+  if (!skill || (props.fixedControls && props.state.match_done)) return null
   return {
     name: skill.name,
     description: skill.description,
@@ -392,6 +401,7 @@ const actionFor = (fighter: ArenaFighter) => {
               </div>
               <CombatantMotion
                 class="actor-ground-shadow"
+                v-bind="{ 'data-outcome': outcome(team.side) }"
                 :class="{ 'opacity-40 grayscale': fighter.health <= 0 }"
                 :fighter-id="fighter.id"
                 :facing="team.side === 'B' ? 'left' : 'right'"
@@ -446,7 +456,9 @@ const actionFor = (fighter: ArenaFighter) => {
                       ? arenaWeapon(fighter)
                       : undefined
                   "
-                  :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                  :clip="
+                    outcome(team.side) ?? combatActorClip(activeAction, combatPhase, fighter.id)
+                  "
                   :facing="team.side === 'B' ? 'left' : 'right'"
                   :label="fighter.name"
                   variant="fill"
@@ -475,7 +487,7 @@ const actionFor = (fighter: ArenaFighter) => {
                 :owner-name="fighter.name"
                 :owner-id="fighter.id"
                 :arena="fixedControls"
-                :owner-down="fighter.health <= 0"
+                :owner-down="fighter.health <= 0 || outcome(team.side) === 'defeat'"
                 :action="activeAction"
                 :phase="combatPhase"
                 :facing="team.side === 'B' ? 'left' : 'right'"
@@ -602,6 +614,25 @@ const actionFor = (fighter: ArenaFighter) => {
 }
 .arena-ring--fixed :deep(.combat-effect--beam) {
   color: var(--color-info);
+}
+/* Static portraits and non-human rigs share the same short result beat. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-outcome='victory']:not(:has(canvas[data-body]:not(.invisible))) :deep(.combat-body) {
+    animation: arena-cheer 420ms ease-out 2;
+  }
+  [data-outcome='defeat']:not(:has(canvas[data-body]:not(.invisible))) :deep(.combat-body) {
+    animation: arena-slump 500ms ease-out both;
+  }
+}
+@keyframes arena-cheer {
+  42% {
+    transform: translateY(-8%);
+  }
+}
+@keyframes arena-slump {
+  to {
+    transform: scaleY(0.85) rotate(5deg);
+  }
 }
 .arena-ring--encounter {
   min-height: 0;

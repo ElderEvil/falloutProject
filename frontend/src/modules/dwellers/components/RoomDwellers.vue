@@ -111,6 +111,7 @@ const fighting = computed(
     scene.value?.room_id === props.roomId &&
     (scene.value.status === 'active' || scene.value.status === 'spreading')
 )
+const firefighting = computed(() => fighting.value && scene.value?.type === 'fire')
 const threatFace = computed(() => (side.value === 'left' ? -1 : 1))
 // A finished incident gets a short beat, a cheer or a slump; its loot glints until collected.
 const outcome = ref<'victory' | 'defeat' | null>(null)
@@ -135,10 +136,46 @@ const explorers = computed(() =>
 )
 function activity(dweller: DwellerShort) {
   const room = props.room
-  if (!room || !dweller.room_id || dweller.status === 'idle') return 'look'
-  if (room.category === 'production') return room.ability === 'intelligence' ? 'bubble' : 'glint'
-  if (room.category === 'training') return 'rep'
-  if (room.category === 'capacity' && room.ability === 'charisma') return 'rest'
+  if (!room || !dweller.room_id) return 'look'
+  if (room.category === 'capacity' && room.ability === 'charisma') {
+    const index = roomDwellers.value.indexOf(dweller)
+    if (index % 2) return 'listener'
+    return roomDwellers.value[index + 1] ? 'speaker' : 'rest'
+  }
+  if (dweller.status === 'idle') return 'look'
+  if (room.category === 'crafting') return 'glint'
+  if (room.category === 'production') {
+    switch (room.ability) {
+      case 'strength':
+        return 'power'
+      case 'intelligence':
+        return 'bubble'
+      case 'agility':
+        return room.name.trim().toLowerCase() === 'garden' ? 'water' : 'cook'
+      case 'charisma':
+        return 'broadcast'
+      case 'perception':
+        return 'repair'
+      default:
+        return 'glint'
+    }
+  }
+  if (room.category === 'training') {
+    switch (room.ability) {
+      case 'strength':
+        return 'lift'
+      case 'intelligence':
+        return 'read'
+      case 'charisma':
+        return 'dance'
+      case 'perception':
+        return 'box'
+      case 'luck':
+        return 'play'
+      default:
+        return 'exercise'
+    }
+  }
   return 'look'
 }
 
@@ -148,12 +185,35 @@ function wanderSeed(id: string) {
   return seed
 }
 
+// Neighbours in the living quarters share a clock and take opposite roles.
+function motionSeed(dweller: DwellerShort) {
+  const partner = roomDwellers.value[roomDwellers.value.indexOf(dweller) - 1]
+  return wanderSeed(activity(dweller) === 'listener' && partner ? partner.id : dweller.id)
+}
+
+function cycleSeconds(dweller: DwellerShort, seed: number) {
+  return activity(dweller) === 'look' ? 4 + (seed % 4) * 0.8 : 8 + (seed % 4)
+}
+
+function direction(dweller: DwellerShort, seed: number) {
+  if (activity(dweller) === 'speaker') return 1
+  if (activity(dweller) === 'listener') return -1
+  if (activity(dweller) === 'power')
+    return roomDwellers.value.indexOf(dweller) < roomDwellers.value.length / 2 ? 1 : -1
+  return seed % 2 === 0 ? 1 : -1
+}
+
 function wanderStride(spanPx: number, duration: number) {
-  const speedPx = spanPx / (duration * 0.3)
+  const speedPx = spanPx / (duration * 0.2)
   return speedPx < 6 ? 0 : Math.max(0.2, Math.min(0.9, speedPx / 55))
 }
 
-type WanderBounds = { span: number; stride: number; anchor?: number }
+type WanderBounds = {
+  span: number
+  stride: number
+  anchor?: number
+  station?: { left: string; width: string; height: string }
+}
 const band = ref<Element | null>(null)
 const wanderBounds = reactive<Record<string, WanderBounds>>({})
 let bandObserver: ResizeObserver | undefined
@@ -182,9 +242,9 @@ function measureWander() {
   for (const dweller of roomDwellers.value) {
     const el = avatars.get(dweller.id)
     if (!el) continue
-    const seed = wanderSeed(dweller.id)
-    const duration = 4 + (seed % 4) * 0.8
-    const out = seed % 2 === 0 ? 1 : -1
+    const seed = motionSeed(dweller)
+    const duration = cycleSeconds(dweller, seed)
+    const out = direction(dweller, seed)
     const avatarWidth = el.offsetWidth
     const left = el.offsetLeft - host.scrollLeft
     const right = width - (left + avatarWidth)
@@ -204,8 +264,32 @@ function measureWander() {
     }
     const cap = ((1.4 * (0.75 + (seed % 5) / 10)) / Math.sqrt(occupants)) * 16
     const edge = out > 0 ? right : left
-    const span = Math.max(0, Math.min(cap, edge - overhang - buffer))
-    next[dweller.id] = { span, stride: wanderStride(span, duration), anchor }
+    // The midpoint between neighbouring slots is the furthest safe work position.
+    const neighbour = avatars.get(roomDwellers.value[roomDwellers.value.indexOf(dweller) + out]?.id)
+    const clearance = neighbour
+      ? (out > 0
+          ? neighbour.offsetLeft - el.offsetLeft - avatarWidth
+          : el.offsetLeft - neighbour.offsetLeft - neighbour.offsetWidth) / 2
+      : edge
+    const task = activity(dweller)
+    const panel = (task === 'power' || task === 'bubble') && clearance >= avatarWidth * 0.22
+    const planter = task === 'water' && clearance >= avatarWidth * 0.55
+    const reserve = avatarWidth * (planter ? 0.55 : panel ? 0.22 : 0)
+    const reach =
+      task === 'speaker' || task === 'listener'
+        ? Math.max(cap, clearance - avatarWidth * 0.35)
+        : cap
+    const travel = Math.max(0, Math.min(reach, clearance - reserve, edge - overhang - buffer))
+    const span = wanderStride(travel, duration) ? travel : 0
+    const station =
+      panel || planter
+        ? {
+            left: `${left + avatarWidth / 2 + out * (span + avatarWidth * (planter ? 0.82 : 0.51))}px`,
+            width: `${avatarWidth * 0.4}px`,
+            height: `${el.offsetHeight * (planter ? 0.11 : 0.5)}px`,
+          }
+        : undefined
+    next[dweller.id] = { span, stride: wanderStride(span, duration), anchor, station }
   }
   for (const key of Object.keys(wanderBounds)) if (!(key in next)) delete wanderBounds[key]
   Object.assign(wanderBounds, next)
@@ -231,7 +315,7 @@ watch(band, () => {
 watch(
   () =>
     `${livingVault.value ? 1 : 0}:${roomDwellers.value
-      .map((d) => `${d.id}:${getDwellerFigureScale(d)}:${d.pet?.id ?? ''}`)
+      .map((d) => `${d.id}:${activity(d)}:${getDwellerFigureScale(d)}:${d.pet?.id ?? ''}`)
       .join('|')}`,
   () => void nextTick(measureWander)
 )
@@ -239,12 +323,12 @@ onScopeDispose(() => bandObserver?.disconnect())
 
 function wanderStyle(dweller: DwellerShort): Record<string, string> {
   const occupants = Math.max(1, roomDwellers.value.length)
-  const seed = wanderSeed(dweller.id)
+  const seed = motionSeed(dweller)
   // Keep the trip inside the room even in compact single-unit rooms, while
   // scaling each actor's share down as the room fills.
   const spanRem = (1.4 * (0.75 + (seed % 5) / 10)) / Math.sqrt(occupants)
-  const duration = 4 + (seed % 4) * 0.8
-  const out = seed % 2 === 0 ? 1 : -1
+  const duration = cycleSeconds(dweller, seed)
+  const out = direction(dweller, seed)
   const bounds = wanderBounds[dweller.id]
   const stride = bounds?.stride ?? wanderStride(spanRem * 16, duration)
   const style: Record<string, string> = {
@@ -312,6 +396,16 @@ const handleDragEnd = () => {
       :side="side"
       :nearby="scene.room_id !== roomId"
     />
+    <template v-if="livingVault">
+      <template v-for="resident in roomDwellers" :key="resident.id">
+        <span
+          v-if="wanderBounds[resident.id]?.station"
+          :class="activity(resident) === 'water' ? 'planter' : 'work-panel'"
+          aria-hidden="true"
+          :style="wanderBounds[resident.id].station"
+        />
+      </template>
+    </template>
     <Tooltip v-for="dweller in roomDwellers" :key="dweller.id">
       <TooltipTrigger as-child>
         <div
@@ -320,7 +414,7 @@ const handleDragEnd = () => {
           :style="livingVault ? wanderStyle(dweller) : undefined"
           v-bind="{
             'data-dweller-id': dweller.id,
-            'data-activity': livingVault && !fighting ? activity(dweller) : undefined,
+            'data-activity': livingVault && !fighting && !outcome ? activity(dweller) : undefined,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           :class="{
@@ -352,6 +446,9 @@ const handleDragEnd = () => {
                 <VaultActor
                   :model="getDwellerDisplayName(dweller).trim().toLowerCase()"
                   :fighting="fighting"
+                  :clip="
+                    firefighting ? 'extinguish' : fighting ? undefined : (outcome ?? undefined)
+                  "
                 >
                   <DwellerPortrait
                     :thumbnail-url="dweller.thumbnail_url"
@@ -379,7 +476,13 @@ const handleDragEnd = () => {
               :living="livingVault"
             >
               <template v-if="livingVault && vaultPet(dweller.pet)">
-                <VaultActor :model="vaultPet(dweller.pet)" :fighting="fighting">
+                <VaultActor
+                  :model="vaultPet(dweller.pet)"
+                  :fighting="fighting"
+                  :clip="
+                    firefighting || (!fighting && outcome === 'defeat') ? 'Stand_Sad' : undefined
+                  "
+                >
                   <span
                     class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
                     aria-hidden="true"
@@ -607,6 +710,57 @@ const handleDragEnd = () => {
   animation-play-state: paused;
 }
 
+.planter {
+  position: absolute;
+  bottom: 5px;
+  translate: -50% 0;
+  border-radius: 0 0 30% 30%;
+  background: var(--color-surface-warm-hover);
+  border-top: 2px solid var(--color-warning);
+  pointer-events: none;
+}
+.planter::before,
+.planter::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  width: 48%;
+  height: 110%;
+  background: var(--color-success);
+  border-radius: 0 100%;
+}
+.planter::after {
+  right: 0;
+  scale: -1 1;
+}
+.work-panel {
+  position: absolute;
+  bottom: 5px;
+  translate: -50% 0;
+  background: linear-gradient(
+    90deg,
+    transparent 22%,
+    color-mix(in srgb, var(--color-muted-foreground) 28%, var(--color-surface-raised)) 22% 68%,
+    var(--color-surface-raised) 68% 80%,
+    transparent 80%
+  );
+  pointer-events: none;
+}
+.work-panel::before {
+  content: '';
+  display: block;
+  height: 34%;
+  border-radius: 2px;
+  border: 2px solid
+    color-mix(in srgb, var(--color-muted-foreground) 32%, var(--color-surface-raised));
+  background: linear-gradient(
+    var(--color-surface-sunken) 35%,
+    var(--color-success) 35% 52%,
+    var(--color-surface-sunken) 52%
+  );
+  box-shadow: 0 2px var(--color-surface-dark);
+}
+
 /* Work between strides. Each avatar owns only one activity accent. */
 .room-dwellers--living [data-activity]::after {
   position: absolute;
@@ -619,6 +773,7 @@ const handleDragEnd = () => {
   animation: glint calc(3.7s / var(--speed)) ease-in-out calc(var(--wander-delay) / var(--speed))
     infinite var(--play);
 }
+.room-dwellers--living [data-activity='power']::after,
 .room-dwellers--living [data-activity='glint']::after {
   content: '✦';
   color: var(--color-warning);
@@ -637,7 +792,9 @@ const handleDragEnd = () => {
   animation-name: drift;
   animation-duration: calc(7s / var(--speed));
 }
-.room-dwellers--living [data-activity='rep'] .dweller-figure {
+.room-dwellers--living
+  :is([data-activity='lift'], [data-activity='exercise'], [data-activity='box'])
+  .dweller-figure:not(:has(canvas[data-body]:not(.invisible))) {
   animation-name: dweller-face, var(--stride-name), reps;
   animation-composition: replace, replace, add;
 }
@@ -653,7 +810,7 @@ const handleDragEnd = () => {
 }
 
 /* Incident: hold ground facing the threat, lean into the fight and take hits. */
-.room-dwellers[data-scene='fight'] .dweller-avatar {
+.room-dwellers[data-scene] .dweller-avatar {
   z-index: 1;
   animation: none;
 }
@@ -767,19 +924,19 @@ const handleDragEnd = () => {
 @keyframes look {
   0%,
   6%,
-  14%,
+  9%,
   50%,
   56%,
-  59.9%,
+  69.9%,
   95%,
   100% {
     scale: var(--wander-face) 1;
   }
   7%,
-  13%,
+  8%,
   51%,
   55%,
-  60%,
+  70%,
   94% {
     scale: calc(-1 * var(--wander-face)) 1;
   }
@@ -816,20 +973,20 @@ const handleDragEnd = () => {
 /* One short stride in each direction, planted throughout both pauses. */
 @keyframes dweller-stride {
   0%,
-  15%,
-  45%,
-  60%,
+  10%,
+  30%,
+  70%,
   90%,
   100% {
     transform: none;
   }
-  30% {
+  20% {
     transform: rotate(3deg) scaleY(1.02);
   }
-  75% {
+  80% {
     transform: rotate(-3deg) scaleY(1.02);
   }
-  43%,
+  28%,
   88% {
     transform: scale(1.04, 0.94);
   }
@@ -837,11 +994,11 @@ const handleDragEnd = () => {
 
 @keyframes dweller-wander {
   0%,
-  15% {
+  10% {
     translate: 0;
   }
-  45%,
-  60% {
+  30%,
+  70% {
     translate: var(--wander-span) 0;
   }
   90%,
@@ -852,10 +1009,10 @@ const handleDragEnd = () => {
 
 @keyframes dweller-face {
   0%,
-  59.9% {
+  69.9% {
     scale: var(--wander-face) 1;
   }
-  60%,
+  70%,
   89.9% {
     scale: calc(var(--wander-face) * -1) 1;
   }

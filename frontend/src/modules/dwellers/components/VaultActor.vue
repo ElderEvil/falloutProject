@@ -6,6 +6,7 @@ import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
 import type { PetLook } from '@fallout/rigby2d/pets'
 import type { StudyWeapon } from '@fallout/rigby2d/weapons'
+import { companionClip, roomClip } from '../models/roomMotion'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
 const props = defineProps<{
@@ -57,7 +58,7 @@ watch(
       stop?.()
     })
     const owner = target.closest<HTMLElement>('.dweller-avatar') ?? target.parentElement!
-    const pet = typeof model !== 'string' && !isRaiderLook(model)
+    const pet = typeof model !== 'string' && !isRaiderLook(model) ? model : undefined
     const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))
     function state() {
       const speed = props.speed ?? pace()
@@ -75,26 +76,19 @@ watch(
       if (wander?.playState === 'paused' && target?.dataset.clip) {
         return { speed: 0, clip: target.dataset.clip }
       }
-      const phase = wander?.effect?.getComputedTiming().progress ?? 0
+      const timing = wander?.effect?.getComputedTiming()
+      const phase = timing?.progress ?? 0
+      const cycle = timing?.currentIteration ?? 0
       const rawStride = owner.style.getPropertyValue('--wander-stride')
       const stride = rawStride ? Number(rawStride) : 1
-      const walking =
-        wander?.playState === 'running' &&
-        stride > 0 &&
-        ((phase >= 0.15 && phase < 0.45) || (phase >= 0.6 && phase < 0.9))
-      const activity = owner.dataset.activity ?? ''
-      const working = ['glint', 'bubble', 'rep'].includes(activity)
-      const clip = pet
-        ? walking
-          ? 'Walk'
-          : 'Idle01'
-        : walking
-          ? 'walk'
-          : activity === 'rest'
-            ? 'sit'
-            : working
-              ? 'work'
-              : 'idle'
+      const action = roomClip(
+        owner.dataset.activity ?? '',
+        phase,
+        cycle,
+        wander?.playState === 'running' && stride > 0
+      )
+      const walking = action === 'walk'
+      const clip = pet ? companionClip(pet.species, action, phase, cycle) : action
       const frameSpeed = walking
         ? Math.min(1, speed * (pet ? Math.min(1, stride * 1.25) : stride))
         : speed

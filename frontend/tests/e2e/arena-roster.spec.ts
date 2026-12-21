@@ -64,8 +64,18 @@ for (const width of [1280, 390]) {
                 fight_started: fighting,
                 match_done: finished,
                 countdown_remaining: fighting && !finished ? 5 : 0,
-                winner_name: null,
-                events: [],
+                winner_name: finished ? names[0] : null,
+                events: finished
+                  ? [
+                      {
+                        id: 'finish',
+                        kind: 'finish',
+                        actor_id: fighterA,
+                        round_seq: 1,
+                        message: 'Lucy wins',
+                      },
+                    ]
+                  : [],
               },
             ],
           },
@@ -135,6 +145,13 @@ for (const width of [1280, 390]) {
     finished = true
     await expect(management.getByRole('button', { name: 'Unassign All Dwellers' })).toBeEnabled()
     await expect(management.getByRole('button', { name: 'Destroy Room' })).toBeEnabled()
+    await expect(
+      dialog.locator('[data-arena-actor="dweller-0"] [data-outcome="victory"]')
+    ).toBeVisible()
+    await expect(
+      dialog.locator('[data-arena-actor="dweller-1"] [data-outcome="defeat"]')
+    ).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /change fighters/i })).toBeInViewport()
   })
 }
 

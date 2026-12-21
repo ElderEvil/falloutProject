@@ -281,6 +281,32 @@ describe('ArenaPreview', () => {
     expect(arenaStoreMock.setFighters).not.toHaveBeenCalled()
   })
 
+  it('keeps the ring visible and uses the winning representative even with duplicate names', async () => {
+    const wrapper = await mountPreview(
+      state({
+        mode: 'brawl',
+        match_done: true,
+        team_a: [fighter('a', { name: 'Alex' })],
+        team_b: [fighter('b', { name: 'Alex' }), fighter('c')],
+        events: [
+          {
+            id: 'end',
+            round_seq: 3,
+            kind: 'finish',
+            actor_id: 'c',
+            message: 'Team B defeated Team A!',
+          },
+        ],
+      })
+    )
+    expect(wrapper.findAll('[data-outcome="victory"]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-outcome="defeat"]')).toHaveLength(1)
+    expect(wrapper.find('.arena-ring button').exists()).toBe(false)
+    await wrapper.get('.result-banner').findAll('button').at(-1)!.trigger('click')
+    expect(wrapper.find('.arena-ring').exists()).toBe(false)
+    expect(wrapper.find('.arena-preview').exists()).toBe(true)
+  })
+
   it('places recovery next to the rematch action and heals through the match draft', async () => {
     const wrapper = await mountPreview(
       state({
@@ -319,6 +345,7 @@ describe('ArenaPreview', () => {
         })
       )
       const banner = wrapper.get('.result-banner').text()
+      expect(wrapper.find('[data-outcome]').exists()).toBe(false)
       expect(banner).not.toContain('Old fighter')
       expect(banner.includes('Alpha +120 XP')).toBe(hasReward)
     }

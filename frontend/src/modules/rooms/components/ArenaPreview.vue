@@ -55,6 +55,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ skill: [fighterId: string]; stop: []; assignDwellers: [] }>()
 const state = computed(() => props.match.roomState)
+const showingResult = computed(() => props.match.stage === 'fight' && props.match.isDone)
 const { url: scene, onError: imageFailed } = useFallbackImage(() => [props.sceneImageUrl])
 const search = ref('')
 const fighterPicker = ref<HTMLElement | null>(null)
@@ -208,7 +209,7 @@ const modeLabel = computed(
 <template>
   <div class="arena-preview-shell relative w-full">
     <nav
-      v-if="state && !match.isFighting"
+      v-if="state && !match.isFighting && !showingResult"
       aria-label="Match mode"
       class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
     >
@@ -234,7 +235,7 @@ const modeLabel = computed(
       </Button>
     </nav>
     <ArenaRing
-      v-if="match.isFighting && state"
+      v-if="state && (match.isFighting || showingResult)"
       fixed-controls
       :state="state"
       :scene-image-url="sceneImageUrl"
@@ -442,32 +443,30 @@ const modeLabel = computed(
           </div>
         </div>
       </div>
-      <div
-        v-if="match.stage === 'fight' && match.isDone"
-        class="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4 text-center"
-      >
-        <div class="result-banner flex flex-col items-center gap-2">
-          <p class="text-sm font-bold text-theme-primary">
-            {{ match.winnerName ? `${match.winnerName} wins!` : 'Match complete' }}
-          </p>
-          <p v-if="match.matchReward" class="max-w-md text-xs text-muted-foreground">
-            {{ match.matchReward }}
-          </p>
-          <div class="flex flex-wrap justify-center gap-2">
-            <Button :disabled="match.isStarting || !match.canStart" @click="match.rematch()">{{
-              match.isStarting ? 'Starting…' : 'FIGHT AGAIN'
-            }}</Button
-            ><Button
-              v-if="match.injuredFighters.length"
-              variant="secondary"
-              :disabled="match.isHealing"
-              @click="match.healInjured()"
-              >HEAL INJURED ({{ match.injuredFighters.length }})</Button
-            ><Button variant="outline" @click="match.setStage('fighters')">CHANGE FIGHTERS</Button>
-          </div>
-        </div>
-      </div>
     </section>
+    <div
+      v-if="showingResult"
+      class="result-banner mt-2 flex flex-col items-center gap-2 text-center"
+    >
+      <p role="status" class="text-sm font-bold text-theme-primary">
+        {{ match.winnerName ? `${match.winnerName} wins!` : 'Match complete' }}
+      </p>
+      <p v-if="match.matchReward" class="max-w-md text-xs text-muted-foreground">
+        {{ match.matchReward }}
+      </p>
+      <div class="flex flex-wrap justify-center gap-2">
+        <Button :disabled="match.isStarting || !match.canStart" @click="match.rematch()">{{
+          match.isStarting ? 'Starting…' : 'FIGHT AGAIN'
+        }}</Button
+        ><Button
+          v-if="match.injuredFighters.length"
+          variant="secondary"
+          :disabled="match.isHealing"
+          @click="match.healInjured()"
+          >HEAL INJURED ({{ match.injuredFighters.length }})</Button
+        ><Button variant="outline" @click="match.setStage('fighters')">CHANGE FIGHTERS</Button>
+      </div>
+    </div>
     <section
       v-if="match.openPicker"
       ref="fighterPicker"

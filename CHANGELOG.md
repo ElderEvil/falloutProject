@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.151.0 (2026-12-21)
+
+### Features
+
+* **map:** add blueprint-guided 3D terrain atlas prototype ([#1983](https://github.com/ElderEvil/falloutProject/issues/1983)) 9a2623f
+
 ## 3.150.0 (2026-12-21)
 
 ### Features

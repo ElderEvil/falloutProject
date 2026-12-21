@@ -8,6 +8,7 @@ import {
 import {
   DETAIL_FOOTPRINTS,
   buildDetailRouteFootprintData,
+  buildRiverFootprintCorridors,
   collectDetailScatterData,
   footprintClearOfRoutes,
   type RouteFootprintCorridor,
@@ -106,6 +107,8 @@ describe('M9a deterministic scatter placement', () => {
 
     const { corridors, zones } = buildDetailRouteFootprintData()
     expect(zones.length).toBeGreaterThan(0)
+    const riverCorridors = buildRiverFootprintCorridors()
+    expect(riverCorridors.length).toBeGreaterThan(0)
     const placedKinds = [
       'house',
       'shack',
@@ -137,7 +140,30 @@ describe('M9a deterministic scatter placement', () => {
           footprintClearOfRoutes(item.x, item.y, item.rotation, kind, item.scale, corridors, zones),
           `${kind} at ${item.x.toFixed(2)}, ${item.y.toFixed(2)} overlaps a road corridor or portal`
         ).toBe(true)
+        expect(
+          footprintClearOfRoutes(item.x, item.y, item.rotation, kind, item.scale, riverCorridors),
+          `${kind} at ${item.x.toFixed(2)}, ${item.y.toFixed(2)} overlaps a river corridor`
+        ).toBe(true)
       }
+    }
+
+    for (const farm of items.farmPlot ?? []) {
+      const nearestRiver = Math.min(
+        ...riverCorridors.map((river) => {
+          const dx = river.bx - river.ax
+          const dy = river.by - river.ay
+          const lengthSquared = dx * dx + dy * dy
+          const t =
+            lengthSquared <= 0
+              ? 0
+              : Math.min(
+                  1,
+                  Math.max(0, ((farm.x - river.ax) * dx + (farm.y - river.ay) * dy) / lengthSquared)
+                )
+          return Math.hypot(farm.x - (river.ax + dx * t), farm.y - (river.ay + dy * t))
+        })
+      )
+      expect(nearestRiver).toBeLessThan(3)
     }
 
     const naturalKinds = ['tree', 'bush', 'rock', 'deadTree'] as const

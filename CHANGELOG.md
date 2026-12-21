@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.153.2 (2026-12-21)
+
+### Bug Fixes
+
+* **combat:** avoid repeated clip exports in outfit tests ([#2001](https://github.com/ElderEvil/falloutProject/issues/2001)) ba39040
+
 ## 3.153.1 (2026-12-21)
 
 ### Bug Fixes

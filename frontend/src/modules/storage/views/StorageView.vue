@@ -22,6 +22,19 @@ import GearPlanBar from '../components/GearPlanBar.vue'
 import LunchboxOpenModal from '../components/LunchboxOpenModal.vue'
 import PetCarrierOpenModal from '../components/PetCarrierOpenModal.vue'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
+import { Input } from '@/core/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/core/components/ui/select'
+import {
+  filterStorageItems,
+  type FilterableStorageItem,
+  type StorageSortKey,
+} from '@/modules/storage/utils/storageFilters'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -188,6 +201,33 @@ const activeItems = computed<DisplayStorageItem[]>(() => {
       return []
   }
 })
+
+const searchQuery = ref('')
+const rarityFilter = ref('all')
+const sortBy = ref<StorageSortKey | 'none'>('none')
+const rarityOptions = [
+  { value: 'all', label: 'All rarities' },
+  { value: 'common', label: 'Common' },
+  { value: 'rare', label: 'Rare' },
+  { value: 'legendary', label: 'Legendary' },
+]
+const sortOptions = computed<Array<{ value: StorageSortKey | 'none'; label: string }>>(() => [
+  { value: 'none', label: 'Default order' },
+  { value: 'name', label: 'Name' },
+  { value: 'value', label: 'Value' },
+  ...(activeTab.value === 'weapons' ? [{ value: 'damage' as const, label: 'Damage' }] : []),
+  { value: 'rarity', label: 'Rarity' },
+])
+
+/** The grid shows the filtered view; tab counts and sell-all groups stay on the full list. */
+const visibleItems = computed(() =>
+  filterStorageItems(activeItems.value, {
+    query: searchQuery.value,
+    rarity: rarityFilter.value === 'all' ? '' : rarityFilter.value,
+    sort: sortBy.value === 'none' ? '' : sortBy.value,
+    getItem: (entry) => entry.item as unknown as FilterableStorageItem,
+  })
+)
 
 // Sell item handler
 const handleSellItem = async (itemId: string | string[], itemType: string) => {
@@ -446,6 +486,42 @@ const closePetCarrierModal = async () => {
 
     <GearPlanBar v-if="vaultId" :vault-id="vaultId" class="mb-4" />
 
+    <div class="mb-4 flex flex-wrap items-center gap-3 font-mono">
+      <Input
+        v-model="searchQuery"
+        class="w-full max-w-xs"
+        placeholder="Search by name..."
+        aria-label="Search storage by name"
+        :maxlength="64"
+      />
+      <Select
+        :model-value="rarityFilter"
+        @update:model-value="(value) => (rarityFilter = String(value))"
+      >
+        <SelectTrigger size="sm" class="min-w-[8rem]" aria-label="Filter by rarity">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="option in rarityOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <Select
+        :model-value="sortBy"
+        @update:model-value="(value) => (sortBy = String(value) as StorageSortKey | 'none')"
+      >
+        <SelectTrigger size="sm" class="min-w-[8rem]" aria-label="Sort storage">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="option in sortOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+
     <!-- Tabs -->
     <Tabs :model-value="activeTab" @update:model-value="(value) => selectTab(String(value))">
       <TabsList>
@@ -480,9 +556,17 @@ const closePetCarrierModal = async () => {
           :description="`You don't have any ${activeTab} in storage.`"
         />
 
+        <!-- Filters hide every row in a non-empty tab -->
+        <TerminalEmptyState
+          v-else-if="visibleItems.length === 0"
+          icon="mdi:filter-remove-outline"
+          title="No Matches"
+          description="No items in this category match the current search or filter."
+        />
+
         <div v-else class="grid grid-cols-1 gap-3 pb-8 md:grid-cols-2 xl:grid-cols-3">
           <StorageItemCard
-            v-for="item in activeItems"
+            v-for="item in visibleItems"
             :key="item.id"
             :item="item.item"
             :item-type="cardItemType(item)"

@@ -21,6 +21,7 @@ import { useDwellerTravel } from '../composables/useDwellerTravel'
 import type { DwellerShort } from '../models/dweller'
 
 import type { Room } from '@/modules/rooms/models/room'
+const tier = ref(1)
 function room(
   name: string,
   width: number,
@@ -34,10 +35,25 @@ function room(
     category,
     ability,
     units: width * UNITS_PER_ROOM,
-    image: images[`/static/room_images/${key}.png` as keyof typeof images],
+    size: width * UNITS_PER_ROOM,
+    get tier() {
+      return tier.value
+    },
+    get image() {
+      const upgraded = key.replace(' 1-', ` ${tier.value}-`)
+      return images[`/static/room_images/${upgraded}.png` as keyof typeof images]
+    },
   }
 }
-const shaft = { name: 'Lift', category: 'misc.' as const, ability: null, units: 1, image: '' }
+const shaft = {
+  name: 'Lift',
+  category: 'misc.' as const,
+  ability: null,
+  units: 1,
+  size: 1,
+  tier: 1,
+  image: '',
+}
 const floors = [
   [
     room('Vault Door', SHAFT_X / UNITS_PER_ROOM, 'misc.', null),
@@ -164,6 +180,12 @@ function companion(name: string): NonNullable<DwellerShort['pet']> {
     },
   }
 }
+const demoWeapons: Record<string, DwellerShort['weapon_type']> = {
+  Piper: 'energy',
+  Amata: 'gun',
+  Butch: 'melee',
+  James: 'heavy',
+}
 const roster = ref<DwellerShort[]>(
   residents.map(([first_name, room_id, age_group, race, state_of_being, level], i) => ({
     id: `lab-${i}`,
@@ -172,6 +194,7 @@ const roster = ref<DwellerShort[]>(
     age_group,
     level,
     visual_attributes: { race, state_of_being },
+    weapon_type: demoWeapons[first_name],
     last_name: null,
     thumbnail_url: null,
     status: 'working',
@@ -308,6 +331,15 @@ function randomMoves(count: number) {
           :variant="speed === rate ? 'default' : 'outline'"
           @click="speed = rate"
           >{{ rate }}×</Button
+        >
+        <Button
+          v-for="level in [1, 2, 3]"
+          :key="`tier-${level}`"
+          :aria-pressed="tier === level"
+          :variant="tier === level ? 'default' : 'outline'"
+          size="sm"
+          @click="tier = level"
+          >Tier {{ level }}</Button
         >
         <label class="flex items-center gap-2 text-sm"
           ><Switch v-model:checked="reduced" aria-label="Simulate reduced motion" />Simulate reduced

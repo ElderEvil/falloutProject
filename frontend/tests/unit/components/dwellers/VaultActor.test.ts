@@ -95,3 +95,23 @@ describe('VaultActor', () => {
     expect(stop).toHaveBeenCalled()
   })
 })
+
+it('keeps the last visible frame while the same actor equips a weapon', async () => {
+  const wrapper = mount(VaultActor, {
+    attachTo: document.body,
+    props: { model: 'piper' },
+    slots: { default: 'Portrait' },
+    global: {
+      provide: { [vaultMotion]: { enabled: ref(true), paused: ref(false), speed: ref(1) } },
+    },
+  })
+  await settle()
+  animateVaultActor.mock.calls[0]![3](true)
+  await wrapper.setProps({ weapon: 'laserPistol' })
+  await settle()
+  expect(wrapper.text()).not.toContain('Portrait')
+  await wrapper.setProps({ model: 'amata' })
+  await settle()
+  expect(wrapper.text()).toContain('Portrait')
+  wrapper.unmount()
+})

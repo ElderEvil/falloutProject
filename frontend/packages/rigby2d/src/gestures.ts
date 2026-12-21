@@ -9,6 +9,11 @@ export const gestures = new Set([
   'wipe',
   'stretch',
   'doze',
+  'laugh',
+  'glance',
+  'awkward',
+  'glare',
+  'argue',
 ])
 
 // Layer planted gestures over breathing, keeping both feet planted.
@@ -36,6 +41,21 @@ export function poseGesture(pose: Pose, skeleton: Skeleton, clip: string, time: 
     turn('frontForearm', speaking ? 83 : clip === 'water' ? 33 : 48 + flick * 21 + stroke * 5)
     turn('backArm', speaking ? 29 + 20 * stroke : 16)
     turn('backForearm', speaking ? 55 + 14 * stroke : 16)
+    return
+  }
+  if (clip === 'laugh' || clip === 'glance' || clip === 'awkward') {
+    const nod = Math.sin(time * (clip === 'laugh' ? 17 : 5))
+    turn('head', clip === 'laugh' ? 12 + nod * 6 : clip === 'glance' ? -4 + nod * 4 : -18)
+    turn('torso', clip === 'laugh' ? 5 + nod * 3 : clip === 'glance' ? -6 : 5)
+    turn('frontArm', 12)
+    turn('frontForearm', clip === 'laugh' ? 92 : 37)
+    return
+  }
+  if (clip === 'argue' || clip === 'glare') {
+    turn('torso', -9)
+    turn('head', 5)
+    turn('frontArm', clip === 'argue' ? 46 : 19)
+    turn('frontForearm', clip === 'argue' ? 70 + 21 * Math.sin(time * 8) : 92)
     return
   }
   if (clip === 'doze') {
@@ -102,7 +122,16 @@ export function poseGesture(pose: Pose, skeleton: Skeleton, clip: string, time: 
   if (!lift) return
   const pump = Math.sin(time * 13)
   pose.local[arm].rotation -= (113 + 11 * pump) * lift
-  turn('frontForearm', (-24 + 5 * pump) * lift)
+  // The near arm swings out behind the shoulder. Mirror the sleeve and
+  // wrist together, then bend the elbow up in the reflected coordinates.
+  pose.local[arm].scale_x *= -1
+  const elbow = skeleton.bones.findIndex((b) => b.name === 'frontForearm')
+  const wrist = skeleton.bones.findIndex((b) => b.name === 'frontHand')
+  pose.local[elbow].rotation = -pose.local[elbow].rotation + (24 - 5 * pump) * lift
+  pose.local[wrist].rotation *= 1 - lift
+  const fist = skeleton.slots.findIndex((s) => s.name === 'frontHand')
+  pose.attachment[fist] = 'raised'
+  if (!pose.slotAttachment(skeleton, fist)) pose.attachment[fist] = 'fist'
   turn('head', 8 * lift)
   turn('backArm', (116 + 11 * pump) * lift)
   turn('backForearm', (28 - 5 * pump) * lift)
@@ -127,9 +156,9 @@ export function drawGesture(
   pose: Pose,
   skeleton: Skeleton,
   clip: string,
-  time: number
+  time: number,
+  size: number
 ) {
-  const size = surface.width
   if (clip === 'sit' || clip === 'doze') {
     ctx.save()
     ctx.scale(ctx.canvas.width / size, ctx.canvas.height / size)
@@ -140,7 +169,17 @@ export function drawGesture(
     ctx.fillRect(63, 110, 40, 9)
     ctx.restore()
   }
-  ctx.drawImage(surface, 0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.drawImage(
+    surface,
+    0,
+    surface.height - size,
+    size,
+    size,
+    0,
+    0,
+    ctx.canvas.width,
+    ctx.canvas.height
+  )
   // Ground the props in the same hand joint for every outfit and facing.
   if (held.has(clip)) {
     const hand = gripPoint(pose, skeleton, 'frontHand')

@@ -46,3 +46,37 @@ export function invadersDown(progress: RoomIncident['progress'], count: number) 
   if (!(progress?.target > 0)) return 0
   return Math.min(count, Math.floor((count * progress.current) / progress.target))
 }
+
+// Two steps for entry, then a pair of staggered strikes from each side.
+// Rotate large squads through the two slots without inventing extra hits.
+export const exchangeStepMs = 400
+export function exchangeStrike(step: number, defenders: number, invaders: number) {
+  if (step < 3 || !defenders || !invaders) return undefined
+  const beat = (step - 3) % 8
+  const slot = beat % 4
+  const incoming = beat >= 4
+  const attackers = incoming ? invaders : defenders
+  const targets = incoming ? defenders : invaders
+  if (slot >= 2 || slot >= attackers) return undefined
+  const turn = 2 * Math.floor((step - 3) / 8) + slot
+  return { incoming, source: turn % attackers, target: turn % targets }
+}
+
+export function exchangeAction(
+  step: number,
+  rank: number,
+  invader: boolean,
+  defenders = 2,
+  invaders = 2
+) {
+  if (step < 2) return { clip: invader && step >= 0 ? 'special' : 'idle' }
+  const contact = exchangeStrike(step, defenders, invaders)
+  if (contact && contact.incoming !== invader && contact.target === rank) return { clip: 'hit' }
+  const seconds = exchangeStepMs / 1000
+  if (contact?.incoming === invader && contact.source === rank)
+    return { clip: 'attack', roomBeat: { phase: 'impact' as const, seconds } }
+  const windup = exchangeStrike(step + 1, defenders, invaders)
+  if (windup?.incoming === invader && windup.source === rank)
+    return { clip: 'attack', roomBeat: { phase: 'prepare' as const, seconds } }
+  return { clip: 'idle' }
+}

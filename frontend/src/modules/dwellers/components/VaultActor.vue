@@ -4,16 +4,19 @@ import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
+import type { PlaybackState } from '@fallout/rigby2d/renderer'
 import type { PetLook } from '@fallout/rigby2d/pets'
-import type { StudyWeapon } from '@fallout/rigby2d/weapons'
-import { companionClip, roomClip } from '../models/roomMotion'
+import { isMeleeWeapon, type StudyWeapon } from '@fallout/rigby2d/weapons'
+import { companionClip, faceFor, roomClip } from '../models/roomMotion'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
 const props = defineProps<{
   model?: string | PetLook | RaiderLook
   fighting?: boolean
+  happiness?: number
   weapon?: StudyWeapon
   clip?: string
+  roomBeat?: PlaybackState['beat']
   speed?: number
   facing?: 'left' | 'right'
   variant?: 'vault' | 'fill'
@@ -47,10 +50,14 @@ watch(
     () => reducedMotion.value === 'reduce',
     enabled,
   ],
-  async ([target, shown, weapon, , reduced, active], _, cleanup) => {
+  async ([target, shown, weapon, key, reduced, active], previous, cleanup) => {
     const model = props.model
-    ready.value = false
-    if (!target || !shown || !model || reduced || !active) return
+    if (!target || !shown || !model || reduced || !active) {
+      ready.value = false
+      return
+    }
+    // The same canvas retains its last frame while equipment changes.
+    if (previous[0] !== target || previous[3] !== key) ready.value = false
     let cancelled = false
     let stop: (() => void) | undefined
     cleanup(() => {
@@ -62,7 +69,10 @@ watch(
     const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))
     function state() {
       const speed = props.speed ?? pace()
-      if (props.clip) return { speed, clip: props.clip, beat: beat?.() }
+      if (props.clip) {
+        const swing = props.weapon && isMeleeWeapon(props.weapon) ? props.roomBeat : undefined
+        return { speed, clip: props.clip, beat: swing ?? beat?.() }
+      }
       if (!speed && target?.dataset.clip) return { speed, clip: target.dataset.clip }
       if (props.fighting) return { speed, clip: pet ? 'Fight_Attack' : 'attack' }
       // Read the real CSS timeline, including stagger, pause and speed changes.
@@ -85,7 +95,8 @@ watch(
         owner.dataset.activity ?? '',
         phase,
         cycle,
-        wander?.playState === 'running' && stride > 0
+        wander?.playState === 'running' && stride > 0,
+        owner.dataset.ambient
       )
       const walking = action === 'walk'
       const clip = pet ? companionClip(pet.species, action, phase, cycle) : action
@@ -97,22 +108,33 @@ watch(
     try {
       const { animateVaultActor } = await import('../models/vaultRenderer')
       if (cancelled) return
+      const withExpression = (playback: PlaybackState) =>
+        typeof model === 'string'
+          ? {
+              ...playback,
+              expression: faceFor(playback.clip, props.happiness, props.fighting),
+            }
+          : playback
       travelRenderers.set(target, (copy, options) =>
-        animateVaultActor(copy, model, () => ({
-          clip: props.clip ?? (pet ? 'Walk' : 'walk'),
-          speed: (props.speed ?? pace()) * (options?.stride ?? 1),
-        }))
+        animateVaultActor(copy, model, () =>
+          withExpression({
+            clip: props.clip ?? (pet ? 'Walk' : 'walk'),
+            speed: (props.speed ?? pace()) * (options?.stride ?? 1),
+          })
+        )
       )
       stop = animateVaultActor(
         target,
         model,
-        state,
+        () => withExpression(state()),
         (value) => {
-          ready.value = value
+          if (!cancelled) ready.value = value
         },
         weapon
       )
+      if (!stop) ready.value = false
     } catch (error) {
+      if (!cancelled) ready.value = false
       console.warn('Vault animation unavailable', error)
     }
   }
@@ -153,3 +175,12 @@ const modelAttrs = computed(() => {
     :class="[canvasClasses, { invisible: !ready, '-scale-x-100': facing === 'left' }]"
   />
 </template>
+
+<style scoped>
+/* Match the extra drawing space around a melee swing, anchored at the feet. */
+canvas[data-body],
+canvas[data-raider] {
+  transform-origin: center bottom;
+  transform: scale(var(--frame-scale, 1));
+}
+</style>

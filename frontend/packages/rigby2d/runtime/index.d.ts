@@ -56,6 +56,7 @@ export class Pose {
   reset(skeleton: Skeleton): void
   apply(skeleton: Skeleton, animation: Animation, time: number, alpha: number): void
   updateWorld(skeleton: Skeleton): void
+  quads(skeleton: Skeleton): Array<{ slot: number; positions: [number, number][] }>
   worldVertices(skeleton: Skeleton, slot: number, attachment: Attachment): number[]
   slotAttachment(skeleton: Skeleton, slot: number): Attachment | null
 }

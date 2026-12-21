@@ -4,6 +4,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, nextTick, reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { AMBIENT_LINES } from '@/modules/social/models/ambient'
 import type { Relationship } from '@/modules/social/models/relationship'
@@ -402,6 +403,28 @@ it('drops work to face an incident in the room, and only while it is being fough
     incident: { ...raid, type: 'fire', room_id: 'r2', rooms_affected: ['r1'] },
   })
   expect(nearby.get('.room-dwellers').attributes('data-scene')).toBeUndefined()
+})
+
+it('cancels a shot when the front raider falls before contact', async () => {
+  vi.useFakeTimers()
+  try {
+    const props = reactive({ incident: { ...raid } })
+    const room = mountRoom(props)
+    const layer = room.get('canvas.room-effects').element as HTMLCanvasElement
+    vi.spyOn(layer, 'getContext').mockReturnValue(null)
+    const measure = vi.spyOn(layer, 'getBoundingClientRect')
+    await vi.advanceTimersByTimeAsync(1056)
+    expect(measure).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(64)
+    expect(measure).toHaveBeenCalledOnce()
+    props.incident.progress = { ...raid.progress, current: 45 }
+    await nextTick()
+    expect(room.findAll('.invader.down')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(160)
+    expect(room.get('.invader:not(.down)').getComponent(VaultActor).props('clip')).not.toBe('hit')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('fells invaders as the fight is won', () => {

@@ -57,6 +57,7 @@ it('keeps the thumbnails until the legendary residents and pets can render', asy
   for (const figure of figures) expect(figure.attributes('src')).toContain('/dweller_thumbnails/')
   expect(wrapper.get('[data-dweller-id="lab-1"] img').attributes('src')).toContain('/child/')
   expect(wrapper.get('[data-dweller-id="lab-7"] img').attributes('src')).toContain('Behemoth')
+  expect(wrapper.get('[data-dweller-id="lab-3"]').find('canvas[data-body]').exists()).toBe(false)
   expect(wrapper.findAll('canvas[data-body]')).toHaveLength(11)
   expect(
     wrapper.get('[data-body="piper"]').element.parentElement?.querySelector('[data-pet="dog"]')

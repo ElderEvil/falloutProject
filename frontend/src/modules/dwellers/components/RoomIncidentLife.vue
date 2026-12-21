@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject } from 'vue'
 import {
+  RAIDER_WEAPONS,
+  raiderWeaponKind,
   creatureSeed,
   getCreatureImagePath,
   getCreatureModelSizeClass,
   raiderLookFor,
   type RaiderLook,
 } from '@/core/utils/creatureAssets'
-import { useRafFn } from '@vueuse/core'
 import { getStaticImageUrl } from '@/core/utils/image'
 import VaultActor from './VaultActor.vue'
 import { vaultMotion } from '../composables/useDwellerTravel'
 import {
+  exchangeAction,
   fireIntensity,
   invaderCount,
   invaderKeys,
@@ -19,7 +21,13 @@ import {
   type RoomIncident,
 } from '../models/roomIncident'
 
-const props = defineProps<{ incident: RoomIncident; side: 'left' | 'right'; nearby: boolean }>()
+const props = defineProps<{
+  incident: RoomIncident
+  side: 'left' | 'right'
+  nearby: boolean
+  step: number
+  defenders?: number
+}>()
 const motion = inject(vaultMotion, null)
 const creature = computed(() => invaderKeys[props.incident.type])
 const burrows = computed(() => creature.value === 'radroach' || creature.value === 'mole-rat')
@@ -27,38 +35,27 @@ const invaders = computed(() => {
   const key = creature.value
   if (!key) return []
   const seed = creatureSeed(props.incident.id)
-  return Array.from({ length: invaderCount(props.incident.difficulty) }, (_, i) => ({
+  const pack = Array.from({ length: invaderCount(props.incident.difficulty) }, (_, i) => ({
     url: getStaticImageUrl(getCreatureImagePath(key, seed + i)),
     raider: (key === 'raider' ? raiderLookFor(seed + i) : undefined) as RaiderLook | undefined,
   }))
+  // The first slot faces the defenders. Keep ranged attackers behind it.
+  const ranged = (member: (typeof pack)[number]) =>
+    member.raider && raiderWeaponKind(member.raider.variant) === 'rifle' ? 1 : 0
+  return pack.sort((a, b) => ranged(a) - ranged(b))
 })
 const down = computed(() => invadersDown(props.incident.progress, invaders.value.length))
-const ENTRANCE_MS = 4600
-const raiderEntrance = ref(true)
-const raiderIncoming = computed(() => invaders.value.some((invader) => invader.raider))
-const entranceElapsed = ref(0)
-const raiderClip = computed(() => (raiderEntrance.value ? 'special' : 'idle'))
-const { pause: pauseEntrance, resume: resumeEntrance } = useRafFn(
-  ({ delta }) => {
-    entranceElapsed.value += Math.min(delta, 100) * (motion?.speed.value ?? 1)
-    if (entranceElapsed.value >= ENTRANCE_MS) raiderEntrance.value = false
-  },
-  { immediate: false }
-)
-watch(
-  [
-    raiderIncoming,
-    raiderEntrance,
-    () => motion?.enabled.value ?? true,
-    () => motion?.paused.value ?? false,
-  ],
-  ([incoming, entrance, enabled, paused], _, onCleanup) => {
-    if (incoming && entrance && enabled && !paused) resumeEntrance()
-    else pauseEntrance()
-    onCleanup(pauseEntrance)
-  },
-  { immediate: true }
-)
+function action(i: number) {
+  return i < down.value
+    ? { clip: 'hit' }
+    : exchangeAction(
+        props.step,
+        i - down.value,
+        true,
+        props.defenders,
+        invaders.value.length - down.value
+      )
+}
 </script>
 
 <template>
@@ -74,10 +71,17 @@ watch(
         v-for="(invader, i) in invaders"
         :key="i"
         class="invader"
-        :class="[getCreatureModelSizeClass(creature), { down: i < down }]"
+        :style="{ '--shift': Math.min(i, down) }"
+        :class="[getCreatureModelSizeClass(creature), action(i).clip, { down: i < down }]"
       >
         <div v-if="invader.raider" class="invader-art invader-art--raider">
-          <VaultActor :model="invader.raider" :clip="raiderClip" facing="left" variant="fill">
+          <VaultActor
+            :model="invader.raider"
+            :weapon="RAIDER_WEAPONS[invader.raider.variant]"
+            v-bind="action(i)"
+            facing="left"
+            variant="fill"
+          >
             <img :src="invader.url ?? undefined" alt="" draggable="false" />
           </VaultActor>
         </div>
@@ -120,11 +124,12 @@ watch(
   }
 }
 .pack {
-  width: 42%;
+  width: 45%;
+  flex-direction: row-reverse;
   height: 100%;
   display: flex;
   align-items: flex-end;
-  justify-content: space-evenly;
+
   animation: enter calc(0.8s / var(--tempo)) ease-out both var(--play);
 }
 .pack.burrows {
@@ -134,6 +139,9 @@ watch(
   position: relative;
   width: 0;
   flex: 1;
+  max-width: 50%;
+  translate: calc(var(--shift) * 100%) 0;
+  transition: translate calc(0.6s / var(--tempo)) ease-in;
   margin-bottom: var(--floor);
   max-height: calc(100% - var(--floor));
 }
@@ -145,9 +153,12 @@ watch(
   height: 100%;
   max-width: 65cqw;
   transform-origin: bottom;
-  animation:
-    menace calc(2.2s / var(--tempo)) ease-in-out infinite var(--play),
-    struck calc(1.1s / var(--tempo)) steps(1) infinite var(--play);
+}
+.invader.hit:not(.down) .invader-art {
+  animation: struck calc(0.35s / var(--tempo)) ease-out var(--play);
+}
+.invader.attack:not(.down) img.invader-art {
+  animation: menace calc(0.8s / var(--tempo)) ease-in-out var(--play);
 }
 img.invader-art {
   width: auto;
@@ -169,9 +180,6 @@ img.invader-art {
 /* Beaten invaders keel over and fade; the rest fight on. */
 .invader.down .invader-art {
   animation: fall calc(0.7s / var(--tempo)) ease-in forwards var(--play);
-}
-.invader:nth-child(even) .invader-art {
-  animation-delay: -0.7s;
 }
 .burrows .invader {
   animation: rise calc(0.55s / var(--tempo)) ease-out both var(--play);
@@ -257,27 +265,14 @@ img.invader-art {
   }
 }
 @keyframes menace {
-  0%,
-  100% {
-    transform: rotate(-3deg);
-  }
-  60% {
-    transform: rotate(3deg);
-  }
-  75% {
-    transform: translateX(8%) rotate(8deg);
+  45% {
+    translate: calc(-50% + 22%) 0;
   }
 }
 @keyframes struck {
-  0%,
-  60% {
-    filter: none;
-  }
-  62% {
-    filter: brightness(2.2);
-  }
-  66% {
-    filter: none;
+  20% {
+    translate: calc(-50% - 12%) 0;
+    filter: brightness(1.65);
   }
 }
 @keyframes fall {

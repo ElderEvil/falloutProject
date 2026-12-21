@@ -34,6 +34,13 @@ The middle 40% is for stationary activity. A tight slot can skip walking entirel
 - Diner cooks flip food in a pan, gardeners water a planter, radio hosts use a microphone,
   and water workers turn a wrench. The lab includes a classroom for checking the reading pose.
 - Pairs in living quarters face each other, trade speaking turns, then sit or doze.
+  Existing relationship data adds laughter, glances, awkward pauses or arguments.
+- Expressions follow activity first, then happiness during idle, walking and conversation.
+  Non-legendary residents keep their existing portraits.
+- Work points in `roomMotion.ts` are horizontal percentages of the room art by tier and
+  merge width. Project them through the centered cover crop before selecting a station.
+  Walls, pets and adjacent workers limit travel, so a worker may face a distant machine
+  and use a local panel instead of reaching it.
 - Training uses the room's SPECIAL ability to select curls, shadowboxing, reading,
   running, dancing or conversation.
 - Fire interrupts work with a two-handed extinguisher and a crouching pet. Intruders still trigger
@@ -82,7 +89,7 @@ Run `tests/e2e/living-vault.spec.ts` to check the room clock and incident transi
 - **Dwellers:** load portraits from `GET /api/v1/dwellers/read_data/` when the local backend is up (as
   `AssetGalleryView.vue` does), else use `DwellerPortrait`'s fallback. The lab includes 19 residents with
   room, level, activity and facing.
-- **Controls:** play/pause; speed (0.5×, 1×, 2×); simulate reduced motion; "move a random dweller";
+- **Controls:** room tiers 1–3, play/pause; speed (0.5×, 1×, 2×); simulate reduced motion; "move a random dweller";
   "move to…" for a chosen dweller; "send to the wasteland" and "come home"; "room-seeking burst" (four
   simultaneous moves); a debug overlay that draws the route polyline.
 
@@ -129,7 +136,14 @@ frontend-only and reads the incident data the grid already has.
 - **Invaders** (`RoomIncidentLife.vue`): one to three creatures by difficulty (`invaderCount`), using the
   existing creature art at dweller-relative scale, entering from the side away from the elevator shaft
   (`entrySide`). Burrowers (radroaches, mole rats) rise from the floor. One falls each time progress
-  passes another share of the target (`invadersDown`).
+  passes another share of the target (`invadersDown`). Raiders look angry while defenders stay neutral until hit.
+  Melee raiders lead and remaining invaders close the gap. The shared room clock (`useRoomExchange`) alternates strikes, pet lunges, hit
+  reactions and recovery. It never awards kills or changes health. Raiders use their variant
+  weapons. Legendary defenders use representative gear from the roster's `weapon_type`
+  (pistol, laser pistol, bat or minigun) and fight unarmed if no category is available.
+- **Weapon effects** use the projected barrel position on the animated rig. The room clock
+  fires a tracer, laser, shotgun spread or minigun burst 160 ms before contact. The same
+  attacker and target drive the impact spark and hit pose. Melee hits skip the projectile.
 - **Fire**: original SVG flames and heat whose height follows containment (`fireIntensity`); rooms the fire
   has spread next to only warm up.
 - **Residents** (`RoomDwellers.vue`): while the incident in their own room is active or spreading, they

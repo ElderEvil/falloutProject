@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
+import { useRoomExchange } from '../composables/useRoomExchange'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import type { Room } from '@/modules/rooms/models/room'
@@ -12,8 +13,16 @@ import {
   isApprentice,
   orderRoomDwellers,
 } from '../models/dweller'
+import { workPoints } from '../models/roomMotion'
 import RoomIncidentLife from './RoomIncidentLife.vue'
-import { entrySide, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
+import {
+  entrySide,
+  exchangeAction,
+  invaderCount,
+  invadersDown,
+  type RoomAftermath,
+  type RoomIncident,
+} from '../models/roomIncident'
 import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
 import VaultActor from './VaultActor.vue'
@@ -30,7 +39,8 @@ import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTap
 import { vaultMotion } from '../composables/useDwellerTravel'
 
 interface Props {
-  room?: Pick<Room, 'name' | 'category' | 'ability'>
+  room?: Pick<Room, 'name' | 'category' | 'ability'> &
+    Partial<Pick<Room, 'tier' | 'size' | 'size_min'>>
   incident?: RoomIncident | null
   aftermath?: RoomAftermath | null
   roomX?: number
@@ -84,6 +94,34 @@ const tensionCount = computed(() => {
   ).length
 })
 
+// Only adjacent partners in the same conversation can react to one another.
+const conversation = computed(() => {
+  const kinds = new Map<string, string>()
+  if (
+    !livingVault.value ||
+    props.room?.category !== 'capacity' ||
+    props.room.ability !== 'charisma'
+  )
+    return kinds
+  const residents = roomDwellers.value
+  for (let i = 0; i + 1 < residents.length; i += 2) {
+    const a = residents[i].id
+    const b = residents[i + 1].id
+    const pair = relationshipStore.relationships.find(
+      (r) =>
+        (r.dweller_1_id === a && r.dweller_2_id === b) ||
+        (r.dweller_1_id === b && r.dweller_2_id === a)
+    )
+    if (!pair || pair.shares_room === false) continue
+    const kind = pair.ambient_kind ?? (hasTension(pair) ? pair.tension_tier : null)
+    if (kind) {
+      kinds.set(a, kind)
+      kinds.set(b, kind)
+    }
+  }
+  return kinds
+})
+
 const tensionLink = computed(() => ({
   name: 'relationships',
   params: { id: vaultId.value },
@@ -113,6 +151,50 @@ const fighting = computed(
 )
 const firefighting = computed(() => fighting.value && scene.value?.type === 'fire')
 const threatFace = computed(() => (side.value === 'left' ? -1 : 1))
+// Short rosters carry weapon class only. Use a matching grip without changing equipment.
+const roomWeapons = {
+  gun: 'pistol',
+  melee: 'bat',
+  heavy: 'minigun',
+  energy: 'laserPistol',
+} as const
+const intrusion = computed(() => fighting.value && !firefighting.value)
+const remaining = computed(() => {
+  const fight = scene.value
+  if (!fight || !intrusion.value) return 0
+  const count = invaderCount(fight.difficulty)
+  return count - invadersDown(fight.progress, count)
+})
+const effects = ref<HTMLCanvasElement | null>(null)
+const step = useRoomExchange(
+  // Re-form before striking again if a combatant leaves during a shot.
+  () =>
+    remaining.value && roomDwellers.value.length
+      ? [scene.value?.id, side.value, remaining.value, ...roomDwellers.value.map((d) => d.id)].join(
+          ':'
+        )
+      : undefined,
+  effects
+)
+function defenderRank(index: number) {
+  return side.value === 'left' ? index : roomDwellers.value.length - 1 - index
+}
+function defenderAction(index: number) {
+  if (firefighting.value) return { clip: 'extinguish' }
+  if (!intrusion.value) return { clip: outcome.value ?? undefined }
+  return exchangeAction(
+    step.value,
+    defenderRank(index),
+    false,
+    roomDwellers.value.length,
+    remaining.value
+  )
+}
+function petClip(index: number) {
+  if (firefighting.value || (!fighting.value && outcome.value === 'defeat')) return 'Stand_Sad'
+  if (intrusion.value)
+    return defenderAction(index).clip === 'attack' ? 'Fight_Attack' : 'Fight_Stand'
+}
 // A finished incident gets a short beat, a cheer or a slump; its loot glints until collected.
 const outcome = ref<'victory' | 'defeat' | null>(null)
 let outcomeTimer: ReturnType<typeof setTimeout> | undefined
@@ -209,6 +291,7 @@ function wanderStride(spanPx: number, duration: number) {
 }
 
 type WanderBounds = {
+  facing: number
   span: number
   stride: number
   anchor?: number
@@ -239,12 +322,12 @@ function measureWander() {
   })
   const occupants = Math.max(1, roomDwellers.value.length)
   const next: Record<string, WanderBounds> = {}
+  const points = workPoints(props.room, width, host.clientHeight)
   for (const dweller of roomDwellers.value) {
     const el = avatars.get(dweller.id)
     if (!el) continue
     const seed = motionSeed(dweller)
     const duration = cycleSeconds(dweller, seed)
-    const out = direction(dweller, seed)
     const avatarWidth = el.offsetWidth
     const left = el.offsetLeft - host.scrollLeft
     const right = width - (left + avatarWidth)
@@ -263,6 +346,23 @@ function measureWander() {
       anchor = (used / avatarWidth) * 100
     }
     const cap = ((1.4 * (0.75 + (seed % 5) / 10)) / Math.sqrt(occupants)) * 16
+    const task = activity(dweller)
+    const centre = left + avatarWidth / 2
+    const handReach = avatarWidth * (task === 'water' || task === 'cook' ? 0.82 : 0.51)
+    const target =
+      task === 'look'
+        ? undefined
+        : points.reduce<number | undefined>(
+            (best, x) =>
+              best === undefined || Math.abs(x - centre) < Math.abs(best - centre) ? x : best,
+            undefined
+          )
+    const desired = target === undefined ? direction(dweller, seed) : target < centre ? -1 : 1
+    const margin = task === 'cook' || task === 'water' ? avatarWidth * 0.52 : buffer
+    const out =
+      (desired > 0 ? right : left) < margin && (desired > 0 ? left : right) >= margin
+        ? -desired
+        : desired
     const edge = out > 0 ? right : left
     // The midpoint between neighbouring slots is the furthest safe work position.
     const neighbour = avatars.get(roomDwellers.value[roomDwellers.value.indexOf(dweller) + out]?.id)
@@ -271,25 +371,29 @@ function measureWander() {
           ? neighbour.offsetLeft - el.offsetLeft - avatarWidth
           : el.offsetLeft - neighbour.offsetLeft - neighbour.offsetWidth) / 2
       : edge
-    const task = activity(dweller)
     const panel = (task === 'power' || task === 'bubble') && clearance >= avatarWidth * 0.22
     const planter = task === 'water' && clearance >= avatarWidth * 0.55
     const reserve = avatarWidth * (planter ? 0.55 : panel ? 0.22 : 0)
     const reach =
       task === 'speaker' || task === 'listener'
         ? Math.max(cap, clearance - avatarWidth * 0.35)
-        : cap
-    const travel = Math.max(0, Math.min(reach, clearance - reserve, edge - overhang - buffer))
+        : target === undefined
+          ? cap
+          : Math.min(duration * 10, Math.abs(target - centre) - handReach)
+    const travel = Math.max(
+      0,
+      Math.min(reach, clearance - reserve, edge - Math.max(overhang + buffer, margin))
+    )
     const span = wanderStride(travel, duration) ? travel : 0
     const station =
       panel || planter
         ? {
-            left: `${left + avatarWidth / 2 + out * (span + avatarWidth * (planter ? 0.82 : 0.51))}px`,
+            left: `${left + avatarWidth / 2 + out * (span + handReach)}px`,
             width: `${avatarWidth * 0.4}px`,
             height: `${el.offsetHeight * (planter ? 0.11 : 0.5)}px`,
           }
         : undefined
-    next[dweller.id] = { span, stride: wanderStride(span, duration), anchor, station }
+    next[dweller.id] = { facing: out, span, stride: wanderStride(span, duration), anchor, station }
   }
   for (const key of Object.keys(wanderBounds)) if (!(key in next)) delete wanderBounds[key]
   Object.assign(wanderBounds, next)
@@ -314,7 +418,7 @@ watch(band, () => {
 })
 watch(
   () =>
-    `${livingVault.value ? 1 : 0}:${roomDwellers.value
+    `${livingVault.value ? 1 : 0}:${props.room?.name}:${props.room?.tier}:${props.room?.size}:${roomDwellers.value
       .map((d) => `${d.id}:${activity(d)}:${getDwellerFigureScale(d)}:${d.pet?.id ?? ''}`)
       .join('|')}`,
   () => void nextTick(measureWander)
@@ -328,8 +432,8 @@ function wanderStyle(dweller: DwellerShort): Record<string, string> {
   // scaling each actor's share down as the room fills.
   const spanRem = (1.4 * (0.75 + (seed % 5) / 10)) / Math.sqrt(occupants)
   const duration = cycleSeconds(dweller, seed)
-  const out = direction(dweller, seed)
   const bounds = wanderBounds[dweller.id]
+  const out = bounds?.facing ?? direction(dweller, seed)
   const stride = bounds?.stride ?? wanderStride(spanRem * 16, duration)
   const style: Record<string, string> = {
     '--occupants': String(occupants),
@@ -385,28 +489,39 @@ const handleDragEnd = () => {
     v-bind="showDoor ? { explorers } : {}"
     class="room-dwellers"
     :class="{ 'room-dwellers--living': livingVault }"
+    :data-intrusion="intrusion ? side : undefined"
     :data-scene="fighting ? 'fight' : (outcome ?? undefined)"
     :style="fighting ? { '--threat-face': threatFace } : undefined"
   >
     <span v-if="lootWaiting" class="loot-glint" aria-hidden="true">✦</span>
+    <canvas
+      v-if="step >= 0"
+      ref="effects"
+      class="room-effects pointer-events-none absolute inset-0 z-2 size-full"
+      width="1024"
+      height="288"
+      aria-hidden="true"
+    />
     <RoomIncidentLife
       v-if="scene"
       :key="scene.id"
       :incident="scene"
+      :step="step"
+      :defenders="roomDwellers.length"
       :side="side"
       :nearby="scene.room_id !== roomId"
     />
     <template v-if="livingVault">
       <template v-for="resident in roomDwellers" :key="resident.id">
         <span
-          v-if="wanderBounds[resident.id]?.station"
+          v-if="!fighting && wanderBounds[resident.id]?.station"
           :class="activity(resident) === 'water' ? 'planter' : 'work-panel'"
           aria-hidden="true"
           :style="wanderBounds[resident.id].station"
         />
       </template>
     </template>
-    <Tooltip v-for="dweller in roomDwellers" :key="dweller.id">
+    <Tooltip v-for="(dweller, index) in roomDwellers" :key="dweller.id">
       <TooltipTrigger as-child>
         <div
           class="dweller-avatar"
@@ -414,6 +529,8 @@ const handleDragEnd = () => {
           :style="livingVault ? wanderStyle(dweller) : undefined"
           v-bind="{
             'data-dweller-id': dweller.id,
+            'data-defender': intrusion ? defenderRank(index) : undefined,
+            'data-ambient': conversation.get(dweller.id),
             'data-activity': livingVault && !fighting && !outcome ? activity(dweller) : undefined,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
@@ -445,9 +562,15 @@ const handleDragEnd = () => {
               >
                 <VaultActor
                   :model="getDwellerDisplayName(dweller).trim().toLowerCase()"
+                  :happiness="dweller.happiness"
                   :fighting="fighting"
-                  :clip="
-                    firefighting ? 'extinguish' : fighting ? undefined : (outcome ?? undefined)
+                  v-bind="defenderAction(index)"
+                  :weapon="
+                    intrusion
+                      ? dweller.weapon_type
+                        ? roomWeapons[dweller.weapon_type]
+                        : 'none'
+                      : undefined
                   "
                 >
                   <DwellerPortrait
@@ -479,9 +602,7 @@ const handleDragEnd = () => {
                 <VaultActor
                   :model="vaultPet(dweller.pet)"
                   :fighting="fighting"
-                  :clip="
-                    firefighting || (!fighting && outcome === 'defeat') ? 'Stand_Sad' : undefined
-                  "
+                  :clip="petClip(index)"
                 >
                   <span
                     class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
@@ -699,6 +820,15 @@ const handleDragEnd = () => {
   --stride-name: none;
 }
 
+.room-dwellers--living:has(
+    :is([data-activity='speaker'], [data-activity='listener']):is(:hover, :focus-visible)
+  )
+  :is(
+    [data-activity='speaker'],
+    [data-activity='listener'],
+    [data-activity='speaker'] .dweller-figure,
+    [data-activity='listener'] .dweller-figure
+  ),
 .room-dwellers--living .dweller-avatar:is(:hover, :focus-visible),
 .room-dwellers--living .dweller-avatar:is(:hover, :focus-visible) .dweller-figure {
   animation-play-state: paused;
@@ -809,6 +939,26 @@ const handleDragEnd = () => {
   animation-name: look, var(--stride-name);
 }
 
+/* Keep crowded defenders out of the invaders' lane. Single defenders hold centre. */
+.room-dwellers[data-intrusion='left']:has(.dweller-avatar ~ .dweller-avatar) {
+  padding-left: 42%;
+}
+.room-dwellers[data-intrusion='right']:has(.dweller-avatar ~ .dweller-avatar) {
+  padding-right: 42%;
+}
+.room-dwellers[data-intrusion]:has(.dweller-avatar ~ .dweller-avatar) .dweller-avatar--figure {
+  --fitted-height: min(var(--adult-height), calc((58cqw - 8px) * 1.45 / var(--occupants)));
+}
+.room-dwellers[data-intrusion] .dweller-figure:has(canvas[data-body]:not(.invisible)) {
+  animation: none;
+}
+.room-dwellers[data-intrusion] .dweller-avatar :deep(canvas[data-pet]) {
+  right: -38%;
+  transition: translate calc(0.24s / var(--speed)) ease-out;
+}
+.room-dwellers[data-intrusion] .dweller-avatar :deep(canvas[data-clip='Fight_Attack']) {
+  translate: 40% 0;
+}
 /* Incident: hold ground facing the threat, lean into the fight and take hits. */
 .room-dwellers[data-scene] .dweller-avatar {
   z-index: 1;

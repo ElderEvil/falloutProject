@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { defineComponent, nextTick, provide, ref } from 'vue'
+import { defineComponent, nextTick, ref } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import RoomIncidentLife from '@/modules/dwellers/components/RoomIncidentLife.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { useRoomExchange } from '@/modules/dwellers/composables/useRoomExchange'
 import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
 import type { RoomIncident } from '@/modules/dwellers/models/roomIncident'
 
@@ -53,14 +54,13 @@ function mountWithMotion(
   }
 ) {
   const Host = defineComponent({
-    setup() {
-      provide(vaultMotion, motion)
-      return { value }
-    },
-    template: '<RoomIncidentLife :incident="value" side="left" :nearby="false" />',
     components: { RoomIncidentLife },
+    setup() {
+      return { value, step: useRoomExchange(() => value.id) }
+    },
+    template: '<RoomIncidentLife :incident="value" side="left" :nearby="false" :step="step" />',
   })
-  return mount(Host)
+  return mount(Host, { global: { provide: { [vaultMotion]: motion } } })
 }
 
 afterEach(() => {
@@ -77,7 +77,7 @@ describe('RoomIncidentLife', () => {
     expect(clip()).toBe('special')
 
     tick(0)
-    for (let i = 0; i < 10; i++) tick(100)
+    for (let i = 0; i < 3; i++) tick(100)
     expect(clip()).toBe('special')
 
     motion.paused.value = true
@@ -91,14 +91,27 @@ describe('RoomIncidentLife', () => {
     expect(frames.size).toBeGreaterThan(0)
     tick(0)
     motion.speed.value = 2
-    for (let i = 0; i < 10; i++) tick(100)
-    expect(clip()).toBe('special')
-    for (let i = 0; i < 8; i++) tick(100)
-    await nextTick()
-    expect(clip()).toBe('special')
     tick(100)
     await nextTick()
+    expect(clip()).toBe('special')
+    for (let i = 0; i < 2; i++) tick(100)
+    await nextTick()
     expect(clip()).toBe('idle')
+    for (let i = 0; i < 2; i++) tick(100)
+    await nextTick()
+    expect(clip()).toBe('hit')
+    for (let i = 0; i < 6; i++) tick(100)
+    await nextTick()
+    expect(clip()).toBe('attack')
+    expect(wrapper.findComponent(VaultActor).props()).toMatchObject({
+      roomBeat: { phase: 'prepare', seconds: 0.4 },
+    })
+    tick(100)
+    tick(100)
+    await nextTick()
+    expect(wrapper.findComponent(VaultActor).props()).toMatchObject({
+      roomBeat: { phase: 'impact', seconds: 0.4 },
+    })
     motion.speed.value = 1.5
     await nextTick()
     expect(wrapper.get('.incident-life').element.style.getPropertyValue('--tempo')).toBe('1.5')
@@ -107,14 +120,19 @@ describe('RoomIncidentLife', () => {
 
   it('keeps intrinsic artwork for non-raiders and a fixed rig box for raiders', async () => {
     const creature = mount(RoomIncidentLife, {
-      props: { incident: incident({ type: 'radroach_infestation' }), side: 'left', nearby: false },
+      props: {
+        incident: incident({ type: 'radroach_infestation' }),
+        side: 'left',
+        nearby: false,
+        step: 0,
+      },
     })
     expect(creature.find('img.invader-art').exists()).toBe(true)
     expect(creature.find('.invader-art--raider').exists()).toBe(false)
     creature.unmount()
 
     const raider = mount(RoomIncidentLife, {
-      props: { incident: incident(), side: 'left', nearby: false },
+      props: { incident: incident(), side: 'left', nearby: false, step: 0 },
     })
     expect(raider.find('.invader-art--raider').exists()).toBe(true)
     expect(raider.find('.invader-art--raider img').exists()).toBe(true)

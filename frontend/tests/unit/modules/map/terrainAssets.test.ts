@@ -30,9 +30,9 @@ describe('terrain asset registry', () => {
     for (const kind of freeKinds) expect(DETAIL_FOOTPRINTS[kind]).toBeUndefined()
   })
 
-  it('builds a ground-level horizontal vault hatch', () => {
+  it('builds a ground-level horizontal vault hatch covered by its footprint', () => {
     const asset = DETAIL_ASSETS.vaultHatch
-    expect(asset.footprint).toEqual({ halfWidth: 0.93, halfDepth: 0.93 })
+    expect(asset.footprint).toEqual({ halfWidth: 1.06, halfDepth: 1.0 })
     expect(asset).toMatchObject({ roughness: 0.82, metalness: 0.08, castShadow: true })
     const geometry = asset.builder()
     geometry.computeBoundingBox()
@@ -45,6 +45,32 @@ describe('terrain asset registry', () => {
     expect(size.y).toBeLessThan(0.5)
     expect(box!.min.y).toBeCloseTo(0, 5)
     expect(box!.max.y).toBeCloseTo(size.y, 5)
+    expect(Math.max(Math.abs(box!.min.x), Math.abs(box!.max.x))).toBeLessThanOrEqual(
+      asset.footprint!.halfWidth
+    )
+    expect(Math.max(Math.abs(box!.min.z), Math.abs(box!.max.z))).toBeLessThanOrEqual(
+      asset.footprint!.halfDepth
+    )
+    geometry.dispose()
+  })
+
+  it('builds the taller Red Rocket pylon and gravel approach within its footprint', () => {
+    const asset = DETAIL_ASSETS.redRocket
+    expect(asset.footprint).toEqual({ halfWidth: 1.38, halfDepth: 1.44 })
+    const geometry = asset.builder()
+    geometry.computeBoundingBox()
+    const box = geometry.boundingBox
+    expect(box).not.toBeNull()
+    const size = new THREE.Vector3()
+    box!.getSize(size)
+    expect(size.y).toBeGreaterThan(1.9)
+    expect(box!.max.z).toBeGreaterThan(1.3)
+    expect(Math.max(Math.abs(box!.min.x), Math.abs(box!.max.x))).toBeLessThanOrEqual(
+      asset.footprint!.halfWidth
+    )
+    expect(Math.max(Math.abs(box!.min.z), Math.abs(box!.max.z))).toBeLessThanOrEqual(
+      asset.footprint!.halfDepth
+    )
     geometry.dispose()
   })
 
@@ -56,7 +82,7 @@ describe('terrain asset registry', () => {
     expect(DETAIL_ASSETS.redRocket).toMatchObject({
       roughness: 0.76,
       metalness: 0.08,
-      footprint: { halfWidth: 1.36, halfDepth: 0.82 },
+      footprint: { halfWidth: 1.38, halfDepth: 1.44 },
     })
     expect(DETAIL_ASSETS.bubbleCar).toMatchObject({ roughness: 0.72, metalness: 0.12 })
     expect(DETAIL_ASSETS.salvageYard).toMatchObject({ roughness: 0.78, metalness: 0.1 })

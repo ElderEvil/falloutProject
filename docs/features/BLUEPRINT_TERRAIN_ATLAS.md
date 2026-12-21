@@ -107,8 +107,8 @@ optional Blender-authored glTF overlay sharing the same registry metadata.
 
 A headless Blender 5.3.0 (Flatpak) spike generated five optional low-poly GLBs using one mesh, one
 material, vertex colors (`COLOR_0`) and no textures: vault entrance (1,248 tris / ~80 KB), horizontal
-ground vault hatch (560 tris / ~37 KB), Red Rocket truck stop (712 tris / ~49 KB), finned diner
-(1,304 tris / ~86 KB) and ruined ranch house (872 tris / ~62 KB) — 4,696 tris / ~313 KB total.
+ground vault hatch (572 tris / ~38 KB), Red Rocket truck stop (764 tris / ~52 KB), finned diner
+(1,304 tris / ~86 KB) and ruined ranch house (872 tris / ~62 KB) — 4,760 tris / ~317 KB total.
 Three.js `GLTFLoader` loaded and instanced all five with ground-centered pivots matching the atlas
 unit scale. Visual comparison kept the enriched diner, vault entrance/hatch and Red Rocket as strong
 candidates for an optional close-up hero-asset tier; the procedural kit remains better for repeated
@@ -209,7 +209,8 @@ procedural until an optional glTF override loader and mobile performance measure
 - M4 inhabit pass: details now come from a reusable instanced structure kit keyed by place role,
   with cleared footprints around every site. Home/threat vaults get concrete portal frames, blast doors and
   approach slabs while quieter abandoned/serviced vaults use a laid-flat horizontal vault
-  hatch; major towns get houses, shacks, water tower, radio mast, warehouse and fence
+  hatch (hinge oriented away from the approach trail, rotated footprint nudged clear of rivers
+  and water); major towns get houses, shacks, water tower, radio mast, warehouse and fence
   segments around the perimeter; minor settlements get shacks, farmhouse, water tower, storage tank
   and fences; industry gets warehouses, smokestacks, tanks and wrecks; signals get lattice masts and
   service huts; ruins get broken foundations/walls plus burnt vehicles; caches get crate/barrel
@@ -288,8 +289,9 @@ procedural until an optional glTF override loader and mobile performance measure
   bulbous bubble-canopy car wrecks along highway/regional shoulders plus station aprons, and
   three ruined suburban ranch blocks (Bazaar/Rivet approaches plus a Cedar Pass outlying block)
   with pastel roofs, carport, TV antenna, cul-de-sac crescent and roofless foundation stub, plus
-  one hero Red Rocket truck stop (cream station, red canopy, twin pumps and rocket pylon) on a
-  highway/regional corridor using an independent seed so earlier scatter stays stable.
+  one hero Red Rocket truck stop (cream station, red canopy, twin pumps, taller rocket pylon and
+  short gravel driveway) on a highway/regional corridor using an independent seed so earlier
+  scatter stays stable.
   Three service stations and four lattice pylons are seeded along highway/regional corridors
   using the existing M7b assets. Hero footprints clear natural scatter and validate scaled
   rotated extents against roads, pins, water and slopes so sightlines remain readable; all

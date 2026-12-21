@@ -101,8 +101,8 @@ function buildAtomicDinerGeometry(): THREE.BufferGeometry {
 function buildRedRocketGeometry(): THREE.BufferGeometry {
   const pump = (x: number) =>
     mergePainted([
-      paintGeometry(new THREE.BoxGeometry(0.14, 0.3, 0.16).translate(x, 0.25, 0.26), 0xc9bfa8),
-      paintGeometry(new THREE.BoxGeometry(0.16, 0.06, 0.18).translate(x, 0.43, 0.26), 0xb94336),
+      paintGeometry(new THREE.BoxGeometry(0.14, 0.3, 0.16).translate(x, 0.25, 0.26), 0xe8dcc3),
+      paintGeometry(new THREE.BoxGeometry(0.16, 0.06, 0.18).translate(x, 0.43, 0.26), 0xcb4d3a),
       paintGeometry(new THREE.BoxGeometry(0.08, 0.1, 0.025).translate(x, 0.31, 0.35), 0x34484a),
       paintGeometry(
         new THREE.BoxGeometry(0.022, 0.2, 0.022).translate(x + 0.1, 0.17, 0.28),
@@ -111,77 +111,81 @@ function buildRedRocketGeometry(): THREE.BufferGeometry {
     ])
   const fin = (angle: number) =>
     paintGeometry(
-      new THREE.BoxGeometry(0.05, 0.26, 0.2)
-        .translate(0, 0.12, 0.18)
+      new THREE.BoxGeometry(0.06, 0.3, 0.2)
+        .translate(0, 0.14, 0.2)
         .rotateY(angle)
-        .translate(1.06, 0.95, 0.47),
-      0xa8382c
+        .translate(1.06, 0.94, 0.47),
+      0xb54032
     )
   const post = (x: number, z: number) =>
-    paintGeometry(new THREE.BoxGeometry(0.055, 0.6, 0.055).translate(x, 0.36, z), 0xbeb5a0)
+    paintGeometry(new THREE.BoxGeometry(0.055, 0.6, 0.055).translate(x, 0.36, z), 0xd1c8b2)
   return mergePainted([
-    // Paved forecourt and parking bay stripes.
-    paintGeometry(new THREE.BoxGeometry(2.56, 0.06, 1.56).translate(0, 0.03, 0), 0x605c54),
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(-0.42, 0.068, 0.48), 0xb9ac8c),
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(-0.04, 0.068, 0.48), 0xb9ac8c),
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(0.34, 0.068, 0.48), 0xb9ac8c),
+    // Paved forecourt, gravel approach driveway and parking bay stripes.
+    paintGeometry(new THREE.BoxGeometry(2.56, 0.06, 1.56).translate(0, 0.03, 0), 0x7a7468),
+    paintGeometry(new THREE.BoxGeometry(0.84, 0.032, 0.66).translate(0.56, 0.016, 1.1), 0xa59d8a),
+    paintGeometry(new THREE.BoxGeometry(0.13, 0.012, 0.66).translate(0.38, 0.038, 1.1), 0x8c8372),
+    paintGeometry(new THREE.BoxGeometry(0.13, 0.012, 0.66).translate(0.74, 0.038, 1.1), 0x8c8372),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(-0.42, 0.068, 0.48), 0xcbbf9f),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(-0.04, 0.068, 0.48), 0xcbbf9f),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.016, 0.46).translate(0.34, 0.068, 0.48), 0xcbbf9f),
     // Cream station building with red fascia, glazed frontage and service door.
-    paintGeometry(new THREE.BoxGeometry(1.28, 0.62, 0.68).translate(-0.52, 0.36, -0.32), 0xe2d2b2),
-    paintGeometry(new THREE.BoxGeometry(1.44, 0.09, 0.84).translate(-0.52, 0.71, -0.32), 0xb94336),
+    paintGeometry(new THREE.BoxGeometry(1.28, 0.62, 0.68).translate(-0.52, 0.36, -0.32), 0xeadcc0),
+    paintGeometry(new THREE.BoxGeometry(1.44, 0.09, 0.84).translate(-0.52, 0.71, -0.32), 0xc74d3c),
     paintGeometry(
       new THREE.BoxGeometry(1.36, 0.045, 0.78).translate(-0.52, 0.777, -0.32),
-      0xf1e3c3
+      0xf6ead0
     ),
     paintGeometry(new THREE.BoxGeometry(0.84, 0.27, 0.045).translate(-0.62, 0.43, 0.03), 0x355459),
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.29, 0.05).translate(-0.7, 0.43, 0.055), 0xdcd1b8),
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.29, 0.05).translate(-0.42, 0.43, 0.055), 0xdcd1b8),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.29, 0.05).translate(-0.7, 0.43, 0.055), 0xe6dcc3),
+    paintGeometry(new THREE.BoxGeometry(0.05, 0.29, 0.05).translate(-0.42, 0.43, 0.055), 0xe6dcc3),
     paintGeometry(new THREE.BoxGeometry(0.26, 0.46, 0.05).translate(0.08, 0.3, 0.03), 0x9d4838),
     paintGeometry(new THREE.BoxGeometry(0.14, 0.17, 0.03).translate(0.08, 0.39, 0.06), 0x314c50),
-    paintGeometry(new THREE.BoxGeometry(1.07, 0.045, 0.05).translate(-0.52, 0.64, 0.04), 0xc9483b),
-    paintGeometry(new THREE.BoxGeometry(0.25, 0.14, 0.22).translate(-0.95, 0.86, -0.35), 0xb6aa92),
+    paintGeometry(new THREE.BoxGeometry(1.07, 0.045, 0.05).translate(-0.52, 0.64, 0.04), 0xd24d3b),
+    paintGeometry(new THREE.BoxGeometry(0.25, 0.14, 0.22).translate(-0.95, 0.86, -0.35), 0xbfb49d),
     // Red pump canopy on four posts with a cream edge stripe.
-    paintGeometry(new THREE.BoxGeometry(1.32, 0.1, 0.62).translate(0.6, 0.67, 0.26), 0xc84a3b),
-    paintGeometry(new THREE.BoxGeometry(1.32, 0.035, 0.06).translate(0.6, 0.635, 0.58), 0xf1e3c3),
+    paintGeometry(new THREE.BoxGeometry(1.32, 0.1, 0.62).translate(0.6, 0.67, 0.26), 0xd34f3d),
+    paintGeometry(new THREE.BoxGeometry(1.32, 0.035, 0.06).translate(0.6, 0.635, 0.58), 0xf6ead0),
     post(0.05, -0.03),
     post(1.15, -0.03),
     post(0.05, 0.55),
     post(1.15, 0.55),
     // Pump island, twin vintage pumps and service drums.
-    paintGeometry(new THREE.BoxGeometry(0.95, 0.045, 0.28).translate(0.6, 0.075, 0.27), 0x8e887a),
+    paintGeometry(new THREE.BoxGeometry(0.95, 0.045, 0.28).translate(0.6, 0.075, 0.27), 0xa39c8d),
     pump(0.36),
     pump(0.84),
     paintGeometry(
       new THREE.CylinderGeometry(0.11, 0.11, 0.22, 8).translate(1.14, 0.13, -0.48),
-      0x8a4a3b
+      0x9a5543
     ),
     paintGeometry(
       new THREE.CylinderGeometry(0.11, 0.11, 0.22, 8).translate(1.24, 0.13, -0.24),
-      0x605d54
+      0x736f64
     ),
-    // Iconic red rocket pylon sign on the forecourt corner.
-    paintGeometry(new THREE.BoxGeometry(0.12, 0.14, 0.26).translate(1.06, 0.13, 0.47), 0x5f5a51),
+    // Iconic elongated red rocket pylon sign on the forecourt corner.
+    paintGeometry(new THREE.BoxGeometry(0.12, 0.14, 0.26).translate(1.06, 0.13, 0.47), 0x6b665e),
     paintGeometry(
       new THREE.CylinderGeometry(0.035, 0.05, 0.72, 6).translate(1.06, 0.55, 0.47),
-      0x777267
+      0x8d887b
     ),
     fin(0),
     fin((Math.PI * 2) / 3),
     fin((Math.PI * 4) / 3),
     paintGeometry(
-      new THREE.CylinderGeometry(0.135, 0.175, 0.52, 8).translate(1.06, 1.2, 0.47),
-      0xc9483b
+      new THREE.CylinderGeometry(0.15, 0.19, 0.6, 8).translate(1.06, 1.24, 0.47),
+      0xd24d3b
     ),
     paintGeometry(
-      new THREE.CylinderGeometry(0.16, 0.17, 0.075, 8).translate(1.06, 1.1, 0.47),
-      0xeadfc4
+      new THREE.CylinderGeometry(0.19, 0.195, 0.085, 8).translate(1.06, 1.14, 0.47),
+      0xf8eed6
     ),
     paintGeometry(
       new THREE.CylinderGeometry(0.055, 0.055, 0.03, 8)
         .rotateX(Math.PI / 2)
-        .translate(1.06, 1.31, 0.625),
+        .translate(1.06, 1.39, 0.63),
       0x2f4c52
     ),
-    paintGeometry(new THREE.ConeGeometry(0.135, 0.28, 8).translate(1.06, 1.6, 0.47), 0xc9483b),
+    paintGeometry(new THREE.ConeGeometry(0.15, 0.34, 8).translate(1.06, 1.71, 0.47), 0xd24d3b),
+    paintGeometry(new THREE.ConeGeometry(0.062, 0.1, 8).translate(1.06, 1.93, 0.47), 0xf0b93f),
   ])
 }
 

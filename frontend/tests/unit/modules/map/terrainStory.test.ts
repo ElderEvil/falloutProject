@@ -84,12 +84,34 @@ describe('M9a deterministic scatter placement', () => {
     const vaults = terrainAtlas.places.filter((place) => place.role === 'vault')
     const expectedHatches = vaults.filter((place) => !place.home && place.family !== 'threat')
     const expectedPortals = vaults.filter((place) => place.home || place.family === 'threat')
+    const riverCorridors = buildRiverFootprintCorridors()
     for (const place of expectedHatches) {
-      expect(
-        items.vaultHatch?.some((item) => item.x === place.x && item.y === place.y),
-        `${place.id} should use a horizontal hatch`
-      ).toBe(true)
+      const hatch = items.vaultHatch?.find(
+        (item) => Math.hypot(item.x - place.x, item.y - place.y) <= 3.5
+      )
+      expect(hatch, `${place.id} should use a horizontal hatch`).toBeDefined()
       expect(items.vaultdoor?.some((item) => item.x === place.x && item.y === place.y)).toBe(false)
+      expect(
+        footprintClearOfRoutes(
+          hatch!.x,
+          hatch!.y,
+          hatch!.rotation,
+          'vaultHatch',
+          hatch!.scale,
+          riverCorridors
+        ),
+        `${place.id} hatch overlaps a river corridor`
+      ).toBe(true)
+      const route = terrainAtlas.roads.find(
+        (entry) => entry.from === place.id || entry.to === place.id
+      )
+      expect(route, `${place.id} needs an approach route`).toBeDefined()
+      const adjacent =
+        route!.from === place.id ? route!.points[1] : route!.points[route!.points.length - 2]
+      expect(hatch!.rotation).toBeCloseTo(
+        Math.atan2(place.x - adjacent[0], place.y - adjacent[1]),
+        6
+      )
     }
     for (const place of expectedPortals) {
       expect(

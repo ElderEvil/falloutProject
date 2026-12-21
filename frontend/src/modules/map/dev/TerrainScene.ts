@@ -2273,16 +2273,117 @@ float terrainFbm(vec2 p) {
       }
       if (place.role === 'vault') {
         if (terrainValid(place.x, place.y, 0.4, false)) {
-          const rotation = rng() * tau
+          const randomRotation = rng() * tau
           const scale = place.home ? 1.18 : 0.95 + rng() * 0.16
           const shade = rng()
           // Home and hostile vaults use the upright portal; quieter vaults use
           // a ground hatch entrance (e.g. Rivet Deep's service hatch and the
-          // abandoned silo vault). Unlike scatter, these anchors sit at the
-          // trail endpoint, so the approach ribbon intentionally meets them.
-          const kind: DetailKind =
-            !place.home && place.family !== 'threat' ? 'vaultHatch' : 'vaultdoor'
-          buckets[kind].push({ x: place.x, y: place.y, rotation, scale, shade })
+          // abandoned silo vault). Orient the hinge away from the approach
+          // trail, and nudge the full rotated footprint clear of rivers/water
+          // while keeping the intentional trail approach connection.
+          const usesHatch = !place.home && place.family !== 'threat'
+          if (!usesHatch) {
+            buckets.vaultdoor.push({
+              x: place.x,
+              y: place.y,
+              rotation: randomRotation,
+              scale,
+              shade,
+            })
+          } else {
+            let approachRotation: number | null = null
+            for (const route of terrainAtlas.roads) {
+              if (route.points.length < 2) continue
+              const adjacent =
+                route.from === place.id
+                  ? route.points[1]
+                  : route.to === place.id
+                    ? route.points[route.points.length - 2]
+                    : null
+              if (!adjacent) continue
+              const awayX = place.x - adjacent[0]
+              const awayY = place.y - adjacent[1]
+              if (Math.hypot(awayX, awayY) < 0.05) continue
+              approachRotation = Math.atan2(awayX, awayY)
+              break
+            }
+            const hatchRotation = approachRotation ?? randomRotation
+            const hatchSpotValid = (x: number, y: number): boolean => {
+              if (x < 2 || x > 98 || y < 2 || y > 98) return false
+              for (const other of terrainAtlas.places) {
+                if (other.id === place.id) continue
+                if (Math.hypot(x - other.x, y - other.y) < 2.8) return false
+              }
+              if (
+                !footprintClearOfRoutes(x, y, hatchRotation, 'vaultHatch', scale, riverCorridors)
+              ) {
+                return false
+              }
+              return footprintTerrainValid(x, y, hatchRotation, 'vaultHatch', scale, 0.34)
+            }
+            let placedHatch = false
+            if (hatchSpotValid(place.x, place.y)) {
+              buckets.vaultHatch.push({
+                x: place.x,
+                y: place.y,
+                rotation: hatchRotation,
+                scale,
+                shade,
+              })
+              placedHatch = true
+            } else {
+              // Prefer nudging away from the nearest river into the same land
+              // pocket as the approach trail instead of hopping the channel.
+              let nearestRiverVector: [number, number] | null = null
+              let nearestRiverDistance = Infinity
+              for (const segment of riverCorridors) {
+                const dx = segment.bx - segment.ax
+                const dy = segment.by - segment.ay
+                const lengthSquared = dx * dx + dy * dy
+                const t =
+                  lengthSquared <= 0
+                    ? 0
+                    : clamp(
+                        ((place.x - segment.ax) * dx + (place.y - segment.ay) * dy) / lengthSquared,
+                        0,
+                        1
+                      )
+                const qx = segment.ax + dx * t
+                const qy = segment.ay + dy * t
+                const distance = Math.hypot(place.x - qx, place.y - qy)
+                if (distance < nearestRiverDistance) {
+                  nearestRiverDistance = distance
+                  nearestRiverVector = [place.x - qx, place.y - qy]
+                }
+              }
+              const awayAngle = nearestRiverVector
+                ? Math.atan2(nearestRiverVector[1], nearestRiverVector[0])
+                : hatchRotation
+              const offsetAngles = [0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90].map(
+                (degrees) => awayAngle + (degrees * Math.PI) / 180
+              )
+              for (const radius of [1.1, 1.4, 1.7, 2.0, 2.3, 2.6, 2.9, 3.2]) {
+                for (const angle of offsetAngles) {
+                  if (placedHatch) break
+                  const x = place.x + Math.cos(angle) * radius
+                  const y = place.y + Math.sin(angle) * radius
+                  if (!hatchSpotValid(x, y)) continue
+                  buckets.vaultHatch.push({ x, y, rotation: hatchRotation, scale, shade })
+                  placedHatch = true
+                }
+                if (placedHatch) break
+              }
+            }
+            if (!placedHatch) {
+              buckets.vaultdoor.push({
+                x: place.x,
+                y: place.y,
+                rotation: randomRotation,
+                scale,
+                shade,
+              })
+            }
+          }
         }
       } else if (place.role === 'major-town') {
         for (let index = 0; index < 8; index++) {
@@ -3116,7 +3217,7 @@ float terrainFbm(vec2 p) {
         if (!base) continue
         for (const routeSide of [1, -1] as const) {
           if (redRocketPlaced) break
-          for (const offset of [2.45, 2.85]) {
+          for (const offset of [2.28, 2.42]) {
             if (redRocketPlaced) break
             const x = base.x + base.nx * offset * routeSide
             const y = base.y + base.ny * offset * routeSide

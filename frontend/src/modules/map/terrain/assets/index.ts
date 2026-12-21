@@ -115,7 +115,7 @@ export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
     'vaultHatch',
     'building',
     primitives.vaultHatch,
-    { halfWidth: 0.93, halfDepth: 0.93 },
+    { halfWidth: 1.06, halfDepth: 1.0 },
     { roughness: 0.82, metalness: 0.08 }
   ),
   stash: defineAsset(
@@ -174,7 +174,7 @@ export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
     'redRocket',
     'story',
     story.redRocket,
-    { halfWidth: 1.36, halfDepth: 0.82 },
+    { halfWidth: 1.38, halfDepth: 1.44 },
     { roughness: 0.76, metalness: 0.08 }
   ),
   scrapWall: defineAsset('scrapWall', 'settlement', settlement.scrapWall, {

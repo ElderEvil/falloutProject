@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
+  HAZARD_ZONES,
   PARTY_ID,
   SITE_FILTERS,
   TERRAIN_SCENARIOS,
   TRAVEL_PLAYTEST_SCENARIOS,
   biomeBytes,
   biomeCounts,
+  contaminationAt,
   decodeBase64Bytes,
+  environmentalHazardAt,
   elevationBytes,
   partyPosition,
   placeById,
@@ -402,6 +405,27 @@ describe('blueprint terrain fixture', () => {
     expect(Math.hypot(party![0] - coyote.x, party![1] - coyote.y)).toBeGreaterThan(1)
     expect(partyPosition(['home'])).toBeNull()
     expect(PARTY_ID).toBe('party-1')
+  })
+
+  it('shares deterministic hazard zones between contamination visuals and travel danger', () => {
+    expect(HAZARD_ZONES.filter((zone) => zone.kind === 'blast')).toHaveLength(1)
+    expect(HAZARD_ZONES.filter((zone) => zone.kind === 'industry').length).toBeGreaterThanOrEqual(4)
+    expect(HAZARD_ZONES.filter((zone) => zone.kind === 'rival')).toHaveLength(2)
+    const crater = HAZARD_ZONES.find((zone) => zone.kind === 'blast')!
+    expect(environmentalHazardAt(crater.x, crater.y)).toBeGreaterThanOrEqual(0.9)
+    expect(contaminationAt(crater.x, crater.y)).toBe(environmentalHazardAt(crater.x, crater.y))
+    const industry = terrainAtlas.places.find((place) => place.role === 'industry')!
+    expect(contaminationAt(industry.x, industry.y)).toBeGreaterThanOrEqual(0.4)
+    const clinic = placeById('clinic')!
+    expect(environmentalHazardAt(clinic.x, clinic.y)).toBeLessThan(0.05)
+    // Snowy highest peak stays clean for contrast.
+    let peakIndex = 0
+    for (let index = 0; index < elevationBytes.length; index++) {
+      if (elevationBytes[index] > elevationBytes[peakIndex]) peakIndex = index
+    }
+    const peakX = ((peakIndex % terrainAtlas.width) / terrainAtlas.width) * 100
+    const peakY = (Math.floor(peakIndex / terrainAtlas.width) / terrainAtlas.height) * 100
+    expect(environmentalHazardAt(peakX, peakY)).toBeLessThan(0.15)
   })
 
   it('exposes one filter entry for every site category used by places', () => {

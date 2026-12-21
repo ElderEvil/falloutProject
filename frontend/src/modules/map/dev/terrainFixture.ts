@@ -233,7 +233,11 @@ export function routeTravelCost(route: TerrainRoute): number {
   return route.length * ROAD_TRAVEL_MULTIPLIERS[roadClassOf(route)]
 }
 
-interface HazardZone {
+export type HazardZoneKind = 'blast' | 'industry' | 'rival'
+
+export interface HazardZone {
+  id: string
+  kind: HazardZoneKind
   x: number
   y: number
   radius: number
@@ -247,18 +251,74 @@ const ROUTE_CLASS_DANGER: Record<RoadClass, number> = {
   trail: 0.8,
 }
 
-const hazardZones: HazardZone[] = terrainAtlas.places.flatMap((place) => {
-  if (place.id === 'glass-crater') {
-    return [{ x: place.x, y: place.y, radius: 18, strength: 0.9 }]
+/** Deterministic fixture hazard sites shared by terrain/water visuals and travel danger. */
+export const HAZARD_ZONES: readonly HazardZone[] = terrainAtlas.places.flatMap(
+  (place): HazardZone[] => {
+    if (place.id === 'glass-crater') {
+      return [
+        {
+          id: 'blast-glass-crater',
+          kind: 'blast',
+          x: place.x,
+          y: place.y,
+          radius: 18,
+          strength: 0.9,
+        },
+      ]
+    }
+    if (place.role === 'industry') {
+      return [
+        {
+          id: `industry-${place.id}`,
+          kind: 'industry',
+          x: place.x,
+          y: place.y,
+          radius: 9,
+          strength: 0.5,
+        },
+      ]
+    }
+    if (place.raidable && !place.home) {
+      return [
+        {
+          id: `rival-${place.id}`,
+          kind: 'rival',
+          x: place.x,
+          y: place.y,
+          radius: 7,
+          strength: 0.35,
+        },
+      ]
+    }
+    return []
   }
-  if (place.role === 'industry') {
-    return [{ x: place.x, y: place.y, radius: 9, strength: 0.5 }]
+)
+
+/** Geographic hazard exposure (0..1) sampled by visuals and route danger alike. */
+export function environmentalHazardAt(x: number, y: number): number {
+  let hazard = 0
+  for (const zone of HAZARD_ZONES) {
+    const distance = Math.hypot(x - zone.x, y - zone.y)
+    if (distance < zone.radius) {
+      hazard += zone.strength * (1 - distance / zone.radius)
+    }
   }
-  if (place.raidable && !place.home) {
-    return [{ x: place.x, y: place.y, radius: 7, strength: 0.35 }]
-  }
-  return []
-})
+  const ix = Math.min(
+    terrainAtlas.width - 1,
+    Math.max(0, Math.floor((x / 100) * terrainAtlas.width))
+  )
+  const iy = Math.min(
+    terrainAtlas.height - 1,
+    Math.max(0, Math.floor((y / 100) * terrainAtlas.height))
+  )
+  const biome = terrainAtlas.biomes[biomeBytes[iy * terrainAtlas.width + ix]]
+  if (biome === 'badlands' || biome === 'marsh') hazard += 0.1
+  return Math.min(1, hazard)
+}
+
+export function contaminationAt(x: number, y: number): number {
+  return environmentalHazardAt(x, y)
+}
 
 const routeDangerCache = new Map<string, number>()
 
@@ -279,24 +339,7 @@ export function routeDanger(route: TerrainRoute): number {
       const t = (step + 0.5) / steps
       const x = a[0] + (b[0] - a[0]) * t
       const y = a[1] + (b[1] - a[1]) * t
-      let danger = base
-      for (const hazard of hazardZones) {
-        const distance = Math.hypot(x - hazard.x, y - hazard.y)
-        if (distance < hazard.radius) {
-          danger += hazard.strength * (1 - distance / hazard.radius)
-        }
-      }
-      const ix = Math.min(
-        terrainAtlas.width - 1,
-        Math.max(0, Math.floor((x / 100) * terrainAtlas.width))
-      )
-      const iy = Math.min(
-        terrainAtlas.height - 1,
-        Math.max(0, Math.floor((y / 100) * terrainAtlas.height))
-      )
-      const biome = terrainAtlas.biomes[biomeBytes[iy * terrainAtlas.width + ix]]
-      if (biome === 'badlands' || biome === 'marsh') danger += 0.1
-      weighted += Math.min(1, danger) * stepLength
+      weighted += Math.min(1, base + environmentalHazardAt(x, y)) * stepLength
       total += stepLength
     }
   }

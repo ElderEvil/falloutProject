@@ -14,7 +14,7 @@ import {
   type RouteFootprintCorridor,
   type RouteFootprintZone,
 } from '@/modules/map/dev/TerrainScene'
-import { terrainAtlas } from '@/modules/map/dev/terrainFixture'
+import { contaminationAt, terrainAtlas } from '@/modules/map/dev/terrainFixture'
 
 const EXPECTED_MIN_SIZE: Record<StoryDetailKind, { x: number; y: number; z: number }> = {
   diner: { x: 2.0, y: 1.1, z: 1.1 },
@@ -92,6 +92,14 @@ describe('M9a deterministic scatter placement', () => {
     expect(items.farmPlot?.length ?? 0).toBeGreaterThanOrEqual(3)
     expect(items.salvageYard?.length ?? 0).toBeGreaterThanOrEqual(4)
     expect(items.freightDepot?.length ?? 0).toBeGreaterThanOrEqual(3)
+    expect(items.ashPile?.length ?? 0).toBeGreaterThanOrEqual(35)
+    expect(items.toxicPool?.length ?? 0).toBeGreaterThanOrEqual(10)
+    for (const tree of items.tree ?? []) {
+      expect(contaminationAt(tree.x, tree.y)).toBeLessThanOrEqual(0.241)
+    }
+    for (const bush of items.bush ?? []) {
+      expect(contaminationAt(bush.x, bush.y)).toBeLessThanOrEqual(0.341)
+    }
     for (const kind of [
       'house',
       'shack',
@@ -132,6 +140,8 @@ describe('M9a deterministic scatter placement', () => {
       'farmPlot',
       'salvageYard',
       'freightDepot',
+      'ashPile',
+      'toxicPool',
     ] as const
     for (const kind of placedKinds) {
       expect(DETAIL_FOOTPRINTS[kind]).toBeDefined()

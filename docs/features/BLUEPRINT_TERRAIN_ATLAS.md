@@ -78,6 +78,8 @@ Files:
   geometry builders (corrugated scrap-wall segment, brahmin pen with two-headed stock, irrigated
   Divide farm plot with scarecrow, salvage yard with A-frame hoist, container/gantry freight
   depot) merged from painted primitives.
+- `frontend/src/modules/map/dev/terrainFallout.ts` — nuclear-aftermath geometry builders (ash
+  pile with charred beams and glassy shards, luminous toxic runoff pool with tipped barrel).
 - `frontend/src/modules/map/dev/RealisticTerrainPreview.vue` + `terrainFixture.ts` — dev view and
   decoded fixture/helpers; route registered in `router/devRoutes.ts`.
 
@@ -276,6 +278,20 @@ Files:
   assert minimum coverage, actual bridge/portal-zone clearance, dry-land river clearance,
   riverbank farm placement, zero vegetation inside footprints, and seeded placement counts;
   visual acceptance rechecked clean vs overlays at overview and local close-ups.
+- M10 nuclear aftermath pass: exported deterministic `HAZARD_ZONES` (Glasslight Crater blast
+  radius 18/strength 0.9, 5 industrial runoff sites radius 9/0.5, 2 rival vaults radius 7/0.35)
+  plus `environmentalHazardAt`/`contaminationAt` (adds badlands/marsh baseline 0.1) are now the
+  single shared field for terrain/water/vegetation visuals and `routeDanger` travel exposure.
+  Terrain vertex colors add localized ash/scorch halos, concentric blast rings and a glassy
+  trinitite core at Glasslight Crater while leaving healthy green valleys and snowy peaks clean.
+  Water vertices carry `aContamination` into the shader for sickly green/turquoise toxic water,
+  scum flecks and glow near industrial runoff; river ribbon vertices are tinted downstream of
+  hazard zones. 49 seeded ash piles and 15 toxic runoff pools sit around hazard sites (clear of
+  roads, rails, portals, rivers, structures and story landmarks, clearing natural scatter
+  beneath them). Living trees in high contamination (>0.24) convert to dead trees, bushes
+  (>0.34) drop out, and extra charred snags spawn around hazard zones, while the clinic valley
+  and highest snowy peak remain hazard-free for contrast. Visual acceptance checked clean vs
+  overlays at overview and local close-ups.
 
 ### Prototype controls shown
 

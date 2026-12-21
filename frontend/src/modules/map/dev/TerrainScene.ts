@@ -1,13 +1,16 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
+  HAZARD_ZONES,
   biomeBytes,
+  contaminationAt,
   elevationBytes,
   terrainAtlas,
   waterBytes,
   type TerrainPlace,
   type TerrainRoute,
 } from './terrainFixture'
+import { FALLOUT_DETAIL_KINDS, FALLOUT_GEOMETRY_BUILDERS } from './terrainFallout'
 import { SETTLEMENT_DETAIL_KINDS, SETTLEMENT_GEOMETRY_BUILDERS } from './terrainSettlement'
 import {
   STORY_DETAIL_KINDS,
@@ -55,6 +58,10 @@ const COLORS = {
   sky: 0xa9c8d2,
   ground: 0x241e15,
   fill: 0x8fb6c9,
+  ash: 0x5a554e,
+  scorch: 0x2d2823,
+  glass: 0x4f8b7c,
+  toxic: 0x6da652,
 }
 
 interface RoadClassStyle {
@@ -531,6 +538,7 @@ const DETAIL_KINDS = [
   'checkpoint',
   ...STORY_DETAIL_KINDS,
   ...SETTLEMENT_DETAIL_KINDS,
+  ...FALLOUT_DETAIL_KINDS,
 ] as const
 
 type DetailKind = (typeof DETAIL_KINDS)[number]
@@ -565,6 +573,8 @@ export const DETAIL_FOOTPRINTS: Partial<Record<DetailKind, DetailFootprint>> = {
   farmPlot: { halfWidth: 0.72, halfDepth: 0.55 },
   salvageYard: { halfWidth: 0.84, halfDepth: 0.67 },
   freightDepot: { halfWidth: 1.0, halfDepth: 0.62 },
+  ashPile: { halfWidth: 0.48, halfDepth: 0.4 },
+  toxicPool: { halfWidth: 0.58, halfDepth: 0.42 },
 }
 
 export interface RouteFootprintCorridor {
@@ -1002,10 +1012,14 @@ class TerrainScene {
       rock: new THREE.Color(COLORS.rock),
       wet: new THREE.Color(COLORS.wetEarth),
       underwater: new THREE.Color(COLORS.underwater),
+      ash: new THREE.Color(COLORS.ash),
+      scorch: new THREE.Color(COLORS.scorch),
+      glass: new THREE.Color(COLORS.glass),
       biomes: Object.fromEntries(
         Object.entries(BIOME_HEX).map(([name, value]) => [name, new THREE.Color(value)])
       ) as Record<string, THREE.Color>,
     }
+    const blastZones = HAZARD_ZONES.filter((zone) => zone.kind === 'blast')
     for (let iy = 0; iy < height; iy++) {
       for (let ix = 0; ix < width; ix++) {
         const index = iy * width + ix
@@ -1024,7 +1038,8 @@ class TerrainScene {
         let color = (palette.biomes[biomeName] ?? palette.biomes.grassland).clone()
         // Deterministic tonal breakup keeps flat plains from reading as one painted sheet.
         const hash = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453
-        const variation = 0.9 + (hash - Math.floor(hash)) * 0.2
+        const hashNoise = hash - Math.floor(hash)
+        const variation = 0.9 + hashNoise * 0.2
         color.multiplyScalar(variation)
         const left = elevationBytes[iy * width + Math.max(0, ix - 1)] / 255
         const right = elevationBytes[iy * width + Math.min(width - 1, ix + 1)] / 255
@@ -1059,6 +1074,27 @@ class TerrainScene {
         const valley = clamp((surround - elevation) / 0.038, 0, 1)
         const ridge = clamp((elevation - surround) / 0.038, 0, 1)
         color.multiplyScalar(1 - 0.3 * valley + 0.055 * ridge)
+        const mapX = (ix / (width - 1)) * 100
+        const mapY = (iy / (height - 1)) * 100
+        const hazard = contaminationAt(mapX, mapY)
+        if (hazard > 0.12) {
+          const ashAmount = smoothstep(0.12, 0.56, hazard)
+          color = colorMix(color, palette.ash, ashAmount * 0.78)
+          const scorchAmount = smoothstep(0.34, 0.9, hazard)
+          color = colorMix(color, palette.scorch, scorchAmount * 0.58)
+          for (const zone of blastZones) {
+            const distance = Math.hypot(mapX - zone.x, mapY - zone.y)
+            if (distance >= zone.radius) continue
+            const relative = 1 - distance / zone.radius
+            const ringWave = 0.5 + 0.5 * Math.sin(distance * 2.35 + hashNoise * 1.5)
+            const ring = Math.pow(ringWave, 5) * smoothstep(0.05, 0.16, relative)
+            color = colorMix(color, palette.scorch, Math.min(1, ring * 0.72))
+            const paleRing = Math.pow(1 - ringWave, 5) * smoothstep(0.07, 0.2, relative)
+            color = colorMix(color, palette.ash, Math.min(1, paleRing * 0.36))
+            const glassMask = smoothstep(0.64, 0.98, relative) * 0.52
+            color = colorMix(color, palette.glass, glassMask)
+          }
+        }
         color = colorMix(color, palette.snow, smoothstep(0.68, 0.79, elevation))
 
         let nearWater = false
@@ -1261,6 +1297,7 @@ float terrainFbm(vec2 p) {
     }
     const positions = new Float32Array(count * 3)
     const depths = new Float32Array(count)
+    const contamination = new Float32Array(count)
     for (let iy = 0; iy < height; iy++) {
       for (let ix = 0; ix < width; ix++) {
         const index = iy * width + ix
@@ -1272,6 +1309,7 @@ float terrainFbm(vec2 p) {
         positions[index * 3 + 2] = z
         const ground = elevationBytes[index] / 255
         depths[index] = clamp((level - ground) / 0.17, 0, 1)
+        contamination[index] = contaminationAt((ix / (width - 1)) * 100, (iy / (height - 1)) * 100)
       }
     }
     const indices = new Uint32Array(wetCells.length * 6)
@@ -1293,6 +1331,7 @@ float terrainFbm(vec2 p) {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     geometry.setAttribute('aDepth', new THREE.BufferAttribute(depths, 1))
+    geometry.setAttribute('aContamination', new THREE.BufferAttribute(contamination, 1))
     geometry.setIndex(new THREE.BufferAttribute(indices, 1))
     geometry.computeVertexNormals()
     const timeUniform = { value: 0 }
@@ -1307,14 +1346,17 @@ float terrainFbm(vec2 p) {
       },
       vertexShader: /* glsl */ `
         attribute float aDepth;
+        attribute float aContamination;
         varying vec3 vWaterWorld;
         varying vec3 vWaterNormal;
         varying float vWaterDepth;
+        varying float vWaterContamination;
         void main() {
           vec4 world = modelMatrix * vec4(position, 1.0);
           vWaterWorld = world.xyz;
           vWaterNormal = normalize(mat3(modelMatrix) * normal);
           vWaterDepth = aDepth;
+          vWaterContamination = aContamination;
           gl_Position = projectionMatrix * viewMatrix * world;
         }
       `,
@@ -1327,6 +1369,7 @@ float terrainFbm(vec2 p) {
         varying vec3 vWaterWorld;
         varying vec3 vWaterNormal;
         varying float vWaterDepth;
+        varying float vWaterContamination;
         float waterHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float waterNoise(vec2 p) {
           vec2 i = floor(p);
@@ -1361,6 +1404,18 @@ float terrainFbm(vec2 p) {
           float foam = (1.0 - smoothstep(0.0, 0.09, vWaterDepth))
             * (0.55 + 0.25 * waterNoise(p * 7.0 + t * 0.15));
           color = mix(color, vec3(0.82, 0.88, 0.85), clamp(foam, 0.0, 1.0) * 0.28);
+          float toxicAmount = smoothstep(0.06, 0.38, vWaterContamination);
+          vec3 toxicBase = mix(vec3(0.16, 0.38, 0.27), vec3(0.47, 0.72, 0.36),
+            waterNoise(p * 1.8 + vec2(t * 0.05, 0.0)));
+          color = mix(
+            color,
+            toxicBase * (0.62 + 0.48 * diffuse) + vec3(0.9, 1.0, 0.62) * spec * 0.9,
+            toxicAmount * 0.84
+          );
+          float scum = smoothstep(0.54, 0.82, waterNoise(p * 5.3 + vec2(t * 0.05, -t * 0.04)))
+            * toxicAmount;
+          color = mix(color, vec3(0.58, 0.8, 0.43), scum * 0.42);
+          color += vec3(0.12, 0.23, 0.09) * toxicAmount * (0.35 + 0.65 * scum);
           float alpha = mix(0.72, 0.9, smoothstep(0.0, 0.55, vWaterDepth));
           gl_FragColor = vec4(color, alpha);
           #include <colorspace_fragment>
@@ -1395,7 +1450,32 @@ float terrainFbm(vec2 p) {
     const bank = meshFromRibbons(bankPositions, bankIndices, 0x4d4d3a, 0.95)
     bank.receiveShadow = true
     group.add(bank)
-    const water = meshFromRibbons(waterPositions, waterIndices, COLORS.river, 0.24)
+    const clean = new THREE.Color(COLORS.river)
+    const toxic = new THREE.Color(0x4e8a62)
+    const riverColors = new Float32Array(waterPositions.length)
+    for (let index = 0; index < waterPositions.length; index += 3) {
+      const mapX = waterPositions[index] + HALF
+      const mapY = waterPositions[index + 2] + HALF
+      const toxicMix = smoothstep(0.08, 0.42, contaminationAt(mapX, mapY))
+      const color = clean.clone().lerp(toxic, toxicMix * 0.9)
+      riverColors[index] = color.r
+      riverColors[index + 1] = color.g
+      riverColors[index + 2] = color.b
+    }
+    const waterGeometry = new THREE.BufferGeometry()
+    waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3))
+    waterGeometry.setAttribute('color', new THREE.BufferAttribute(riverColors, 3))
+    waterGeometry.setIndex(waterIndices)
+    waterGeometry.computeVertexNormals()
+    const water = new THREE.Mesh(
+      waterGeometry,
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.28,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      })
+    )
     water.receiveShadow = true
     group.add(water)
     return group
@@ -2367,6 +2447,8 @@ float terrainFbm(vec2 p) {
       farmPlot: [],
       salvageYard: [],
       freightDepot: [],
+      ashPile: [],
+      toxicPool: [],
     }
     const roadMask = new Uint8Array(count)
     const placeMask = new Uint8Array(count)
@@ -3385,6 +3467,112 @@ float terrainFbm(vec2 p) {
       }
     }
 
+    // M10 nuclear aftermath: localized ash piles, toxic runoff pools and dead
+    // vegetation driven by the same deterministic hazard field as route danger.
+    const falloutSpotFree = (
+      x: number,
+      y: number,
+      rotation: number,
+      kind: DetailKind,
+      scale: number,
+      maxSlope: number
+    ): boolean => {
+      if (x < 2 || x > 98 || y < 2 || y > 98) return false
+      if (!footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones)) {
+        return false
+      }
+      if (!footprintTerrainValid(x, y, rotation, kind, scale, maxSlope)) return false
+      const radius = kindRadius(kind, scale)
+      for (const spot of storySpots) {
+        if (Math.hypot(x - spot.x, y - spot.y) < radius + spot.radius + 0.08) return false
+      }
+      for (const item of occupied) {
+        if (Math.hypot(x - item.x, y - item.y) < radius + item.radius + 0.08) return false
+      }
+      for (const [ux, uy] of usedRoadside) {
+        if (Math.hypot(x - ux, y - uy) < radius + 0.45) return false
+      }
+      return true
+    }
+    for (const zone of HAZARD_ZONES) {
+      const ashWanted = zone.kind === 'blast' ? 18 : zone.kind === 'industry' ? 5 : 3
+      let ashPlaced = 0
+      for (let attempt = 0; attempt < ashWanted * 18 && ashPlaced < ashWanted; attempt++) {
+        const angle = rng() * tau
+        const radius = zone.radius * (0.12 + Math.sqrt(rng()) * 0.88)
+        const x = zone.x + Math.cos(angle) * radius
+        const y = zone.y + Math.sin(angle) * radius
+        const rotation = rng() * tau
+        const scale = 0.72 + rng() * 0.55
+        const shade = rng()
+        if (!falloutSpotFree(x, y, rotation, 'ashPile', scale, 0.32)) continue
+        registerSettlementItem('ashPile', x, y, rotation, scale, shade)
+        ashPlaced += 1
+      }
+      const poolWanted = zone.kind === 'blast' ? 4 : zone.kind === 'industry' ? 2 : 1
+      let poolsPlaced = 0
+      for (let attempt = 0; attempt < poolWanted * 24 && poolsPlaced < poolWanted; attempt++) {
+        const angle = rng() * tau
+        const radius = zone.radius * (0.08 + Math.sqrt(rng()) * 0.82)
+        const x = zone.x + Math.cos(angle) * radius
+        const y = zone.y + Math.sin(angle) * radius
+        const rotation = rng() * tau
+        const scale = 0.78 + rng() * 0.42
+        const shade = rng()
+        if (!falloutSpotFree(x, y, rotation, 'toxicPool', scale, 0.18)) continue
+        registerSettlementItem('toxicPool', x, y, rotation, scale, shade)
+        poolsPlaced += 1
+      }
+    }
+    const deadTreeSpotFree = (x: number, y: number): boolean => {
+      if (x < 2 || x > 98 || y < 2 || y > 98) return false
+      if (!terrainValid(x, y, 0.28, false)) return false
+      const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
+      const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      if (roadMask[iy * width + ix]) return false
+      const radius = 0.32
+      for (const spot of storySpots) {
+        if (Math.hypot(x - spot.x, y - spot.y) < radius + spot.radius + 0.06) return false
+      }
+      for (const item of occupied) {
+        if (Math.hypot(x - item.x, y - item.y) < radius + item.radius + 0.05) return false
+      }
+      return true
+    }
+    for (const zone of HAZARD_ZONES) {
+      const wanted = zone.kind === 'blast' ? 16 : zone.kind === 'industry' ? 4 : 2
+      let placed = 0
+      for (let attempt = 0; attempt < wanted * 20 && placed < wanted; attempt++) {
+        const angle = rng() * tau
+        const radius = zone.radius * (0.08 + Math.sqrt(rng()) * 0.86)
+        const x = zone.x + Math.cos(angle) * radius
+        const y = zone.y + Math.sin(angle) * radius
+        if (!deadTreeSpotFree(x, y)) continue
+        buckets.deadTree.push({
+          x,
+          y,
+          rotation: rng() * tau,
+          scale: 0.75 + rng() * 0.65,
+          shade: rng(),
+        })
+        placed += 1
+      }
+    }
+    const deadConversions: DetailItem[] = []
+    buckets.tree = buckets.tree.filter((item) => {
+      if (contaminationAt(item.x, item.y) <= 0.24) return true
+      if (rng() < 0.7) {
+        deadConversions.push({
+          ...item,
+          rotation: item.rotation + (rng() - 0.5) * 0.6,
+          scale: item.scale * 0.88,
+        })
+      }
+      return false
+    })
+    buckets.deadTree.push(...deadConversions)
+    buckets.bush = buckets.bush.filter((item) => contaminationAt(item.x, item.y) <= 0.34)
+
     // Global exact rotated-footprint vegetation clearing: remove trees, bushes,
     // rocks and dead trees inside any placed structure/story footprint.
     const footprintItems: {
@@ -3462,6 +3650,8 @@ float terrainFbm(vec2 p) {
       farmPlot: SETTLEMENT_GEOMETRY_BUILDERS.farmPlot(),
       salvageYard: SETTLEMENT_GEOMETRY_BUILDERS.salvageYard(),
       freightDepot: SETTLEMENT_GEOMETRY_BUILDERS.freightDepot(),
+      ashPile: FALLOUT_GEOMETRY_BUILDERS.ashPile(),
+      toxicPool: FALLOUT_GEOMETRY_BUILDERS.toxicPool(),
     }
     const white = new THREE.Color(0xffffff)
     for (const kind of DETAIL_KINDS) {
@@ -3469,16 +3659,21 @@ float terrainFbm(vec2 p) {
       if (items.length === 0) continue
       const storyKind = kind === 'diner' || kind === 'billboard' || kind === 'bubbleCar'
       const freightKind = kind === 'salvageYard' || kind === 'freightDepot'
+      const toxicKind = kind === 'toxicPool'
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: storyKind
-          ? 0.72
-          : freightKind
-            ? 0.78
-            : kind === 'rock' || kind === 'ruin'
-              ? 0.98
-              : 0.9,
-        metalness: storyKind ? 0.12 : freightKind ? 0.1 : 0.02,
+        roughness: toxicKind
+          ? 0.34
+          : storyKind
+            ? 0.72
+            : freightKind
+              ? 0.78
+              : kind === 'rock' || kind === 'ruin'
+                ? 0.98
+                : 0.9,
+        metalness: toxicKind ? 0.05 : storyKind ? 0.12 : freightKind ? 0.1 : 0.02,
+        emissive: toxicKind ? new THREE.Color(0x27421d) : new THREE.Color(0x000000),
+        emissiveIntensity: toxicKind ? 0.42 : 0,
       })
       const mesh = new THREE.InstancedMesh(geometries[kind], material, items.length)
       mesh.name = `detail-${kind}`

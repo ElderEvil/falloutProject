@@ -1030,10 +1030,11 @@ onBeforeUnmount(() => {
                 <p class="note-status">{{ selectedPlace.status }}</p>
               </div>
             </header>
-            <button
+            <Button
+              variant="ghost"
               v-if="selectedLandmark"
               type="button"
-              class="relative mt-4 block w-full cursor-zoom-in"
+              class="relative mt-4 block h-auto w-full cursor-zoom-in p-0"
               @click="inspectLandmark"
             >
               <img
@@ -1047,7 +1048,7 @@ onBeforeUnmount(() => {
                 class="absolute bottom-2 right-2 rounded-sm bg-black/85 px-2 py-1 text-xs text-theme-primary"
                 >Inspect in 3D</span
               >
-            </button>
+            </Button>
             <p class="note-copy">{{ selectedPlace.description }}</p>
             <div
               v-if="previewSaferPlan"

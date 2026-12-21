@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useFileDialog } from '@vueuse/core'
+import { Input } from '@/core/components/ui/input'
+import { Slider } from '@/core/components/ui/slider'
 import { Button } from '@/core/components/ui/button'
 import { TerrainScene, type HoverInfo } from '../TerrainScene'
 import { terrainAtlas as atlas } from '../../terrain/contract'
@@ -8,7 +11,14 @@ import { artwork } from '../landmarks'
 import { createValidator, generate, limit, parseProject } from './world'
 
 const viewport = ref<HTMLElement>()
-const fileInput = ref<HTMLInputElement>()
+const { open: openWorld, onChange } = useFileDialog({
+  accept: '.json',
+  multiple: false,
+  reset: true,
+})
+onChange((files) => {
+  if (files?.[0]) void load(files[0])
+})
 const hover = shallowRef<HoverInfo | null>(null)
 const seed = ref(atlas.seed)
 const draftStatus = ref('Tab draft')
@@ -209,17 +219,7 @@ onBeforeUnmount(() => scene?.dispose())
         "
         >↷ Redo</Button
       >
-      <input
-        ref="fileInput"
-        hidden
-        type="file"
-        accept=".json"
-        @change="
-          fileInput?.files?.[0] && load(fileInput.files[0]);
-          if (fileInput) fileInput.value = ''
-        "
-      />
-      <Button variant="outline" @click="fileInput?.click()">Open world</Button>
+      <Button variant="outline" @click="openWorld()">Open world</Button>
       <Button :disabled="errors.some(Boolean) || !validate" @click="save">Export world ↓</Button>
     </header>
     <div
@@ -229,10 +229,12 @@ onBeforeUnmount(() => scene?.dispose())
         <h2 class="mb-3 text-xs font-bold uppercase tracking-widest text-muted-foreground">
           Asset library
         </h2>
-        <button
+        <Button
+          type="button"
+          variant="ghost"
           v-for="(src, kind) in artwork"
           :key="kind"
-          class="mb-1 flex w-full items-center gap-3 rounded border border-transparent p-1 text-left hover:bg-surface-hover aria-pressed:border-theme-primary aria-pressed:text-theme-primary"
+          class="mb-1 flex h-auto w-full justify-start whitespace-normal items-center gap-3 rounded border border-transparent p-1 text-left hover:bg-surface-hover aria-pressed:border-theme-primary aria-pressed:text-theme-primary"
           :aria-pressed="tool === kind"
           @click="
             select();
@@ -240,12 +242,14 @@ onBeforeUnmount(() => scene?.dispose())
           "
         >
           <img :src="src" alt="" class="h-10 w-14 rounded-sm object-cover" />{{ palette[kind] }}
-        </button>
+        </Button>
         <div class="my-3 border-t border-border"></div>
         <template v-for="(name, kind) in palette" :key="kind">
-          <button
+          <Button
+            type="button"
+            variant="ghost"
             v-if="!(kind in artwork)"
-            class="flex w-full gap-2 rounded px-2 py-1.5 hover:bg-surface-hover aria-pressed:bg-theme-secondary aria-pressed:text-theme-primary"
+            class="flex h-auto w-full justify-start gap-2 rounded px-2 py-1.5 hover:bg-surface-hover aria-pressed:bg-theme-secondary aria-pressed:text-theme-primary"
             :aria-pressed="tool === kind"
             @click="
               select();
@@ -253,7 +257,7 @@ onBeforeUnmount(() => scene?.dispose())
             "
           >
             <span class="text-theme-primary">+</span>{{ name }}
-          </button>
+          </Button>
         </template>
       </aside>
       <section class="relative flex min-h-0 flex-col bg-surface-sunken">
@@ -262,16 +266,18 @@ onBeforeUnmount(() => scene?.dispose())
         >
           <Button size="xs" variant="outline" @click="scene?.resetView()">Orbit</Button>
           <Button size="xs" variant="outline" @click="scene?.resetView(true)">Top view</Button>
-          <label
-            v-for="(_, layer) in layers"
+          <Button
+            v-for="(visible, layer) in layers"
             :key="layer"
-            class="flex items-center gap-1 capitalize"
-            ><input
-              v-model="layers[layer]"
-              type="checkbox"
-              class="accent-theme-primary"
-              @change="scene?.setLayerVisibility(layer, layers[layer])"
-            />{{ layer }}</label
+            size="xs"
+            :variant="visible ? 'default' : 'outline'"
+            :aria-pressed="visible"
+            class="capitalize"
+            @click="
+              layers[layer] = !visible;
+              scene?.setLayerVisibility(layer, !visible)
+            "
+            >{{ layer }}</Button
           >
         </div>
         <div
@@ -302,7 +308,7 @@ onBeforeUnmount(() => scene?.dispose())
         <form @submit.prevent="load()">
           <label class="text-xs uppercase tracking-widest text-muted-foreground"
             >World seed
-            <input
+            <Input
               v-model="seed"
               required
               maxlength="64"
@@ -331,32 +337,23 @@ onBeforeUnmount(() => scene?.dispose())
               <label class="flex justify-between"
                 >Rotation <span>{{ Math.round((current.rotation * 180) / Math.PI) }}°</span></label
               >
-              <input
+              <Slider
                 :key="'r' + current.rotation + status"
                 aria-label="Rotation"
-                class="w-full accent-theme-primary"
-                type="range"
-                min="0"
-                max="360"
-                step="15"
-                :value="Math.round((current.rotation * 180) / Math.PI)"
-                @change="
-                  change({
-                    rotation: (Number(($event.target as HTMLInputElement).value) * Math.PI) / 180,
-                  })
-                "
+                :max="360"
+                :step="15"
+                :default-value="[Math.round((current.rotation * 180) / Math.PI)]"
+                @value-commit="change({ rotation: ($event[0] * Math.PI) / 180 })"
               />
               <label class="flex justify-between">Scale <span>{{ current.scale }}×</span></label>
-              <input
+              <Slider
                 :key="'s' + current.scale + status"
                 aria-label="Scale"
-                class="w-full accent-theme-primary"
-                type="range"
-                min="0.5"
-                max="2"
-                step="0.1"
-                :value="current.scale"
-                @change="change({ scale: Number(($event.target as HTMLInputElement).value) })"
+                :min="0.5"
+                :max="2"
+                :step="0.1"
+                :default-value="[current.scale]"
+                @value-commit="change({ scale: $event[0] })"
               />
               <div class="mt-2 flex gap-2">
                 <Button
@@ -401,11 +398,13 @@ onBeforeUnmount(() => scene?.dispose())
         <p v-if="errors.some(Boolean)" class="mb-2 text-warning">
           Move or delete conflicting assets before export.
         </p>
-        <button
+        <Button
+          type="button"
+          variant="ghost"
           v-for="(p, i) in items"
           :key="i"
           :aria-pressed="selected === i"
-          class="block w-full rounded px-2 py-2 text-left hover:bg-surface-hover aria-pressed:bg-theme-secondary aria-pressed:text-theme-primary"
+          class="block h-auto w-full whitespace-normal rounded px-2 py-2 text-left hover:bg-surface-hover aria-pressed:bg-theme-secondary aria-pressed:text-theme-primary"
           @click="
             select(i);
             scene?.focusOn(p.x, p.y, 14)
@@ -413,7 +412,7 @@ onBeforeUnmount(() => scene?.dispose())
         >
           {{ i + 1 }} · {{ palette[p.kind] }}
           <span class="block text-xs text-warning">{{ errors[i] }}</span>
-        </button>
+        </Button>
       </aside>
     </div>
   </main>

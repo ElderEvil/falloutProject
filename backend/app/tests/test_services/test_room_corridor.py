@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import update
 
 from app import crud
+from app.core.event_bus import GameEvent, event_bus
 from app.models.room import Room
 from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
@@ -13,6 +14,7 @@ from app.schemas.room import RoomBuild, RoomCreate
 from app.services.room_assignment_policy import validate_room_assignment
 from app.services.room_service import room_service
 from app.tests.factory.dwellers import create_rush_dweller_payload
+from app.tests.test_services._transaction_helpers import fail_sql
 from app.utils.exceptions import ValidationException, VaultOperationException
 from app.utils.room_rules import room_refund
 from app.utils.static_data import game_data_store
@@ -168,3 +170,30 @@ async def test_corridor_refuses_dwellers_and_incident_targeting(async_session, v
         async_session, vault.id, exclude_room_id=UUID(int=0), coord_x=4, coord_y=0
     )
     assert corridor.id not in {room.id for room in adjacent}
+
+
+async def test_conversion_failure_preserves_corridor_and_caps(async_session, vault):
+    await _rich_vault(async_session, vault)
+    corridor = await _seed(async_session, vault, "Corridor", coordinate_x=4, size=1)
+    vault_id, room_id, before = vault.id, corridor.id, vault.bottle_caps
+    built = []
+
+    async def on_built(*args):
+        built.append(args)
+
+    def after_charge(sql: str) -> bool:
+        return sql.startswith("UPDATE room SET") and vault.bottle_caps < before
+
+    event_bus.subscribe(GameEvent.ROOM_BUILT, on_built)
+    try:
+        async with fail_sql(async_session, after_charge, "conversion failed"):
+            with pytest.raises(RuntimeError, match="conversion failed"):
+                await room_service.convert_room(async_session, room_id, "Diner")
+    finally:
+        event_bus.unsubscribe(GameEvent.ROOM_BUILT, on_built)
+        await async_session.rollback()
+
+    assert not built
+    assert (await crud.vault.get(async_session, vault_id)).bottle_caps == before
+    saved = await crud.room.get(async_session, room_id)
+    assert (saved.name, saved.size, saved.coordinate_x) == ("Corridor", 1, 4)

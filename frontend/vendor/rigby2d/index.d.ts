@@ -23,11 +23,28 @@ export interface Animation {
   name: string
   duration: number
 }
+export interface SkinEntry {
+  slot: number
+  attachments: Array<Record<string, unknown>>
+}
+export interface Skin {
+  name: string
+  slots: SkinEntry[]
+  bones: number[]
+  ik: number[]
+}
 export interface Skeleton {
   bones: Array<{ name: string; parent: number | null; setup: Transform }>
-  slots: Array<{ name: string; bone: number; attachment: string | null }>
+  slots: Array<{
+    name: string
+    bone: number
+    attachment: string | null
+    attachments: Array<Record<string, unknown>>
+  }>
+  skins: Skin[]
   animations: Animation[]
   skin: string | null
+  findSkin(name: string): Skin | undefined
   validate(): string | null
 }
 export class Pose {

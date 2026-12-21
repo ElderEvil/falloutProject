@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import {
   creatureSeed,
   getCreatureImagePath,
@@ -7,6 +7,7 @@ import {
   raiderLookFor,
   type RaiderLook,
 } from '@/core/utils/creatureAssets'
+import { useRafFn } from '@vueuse/core'
 import { getStaticImageUrl } from '@/core/utils/image'
 import VaultActor from './VaultActor.vue'
 import { vaultMotion } from '../composables/useDwellerTravel'
@@ -32,29 +33,40 @@ const invaders = computed(() => {
   }))
 })
 const down = computed(() => invadersDown(props.incident.progress, invaders.value.length))
+const ENTRANCE_MS = 4600
 const raiderEntrance = ref(true)
-let entranceTimer: ReturnType<typeof setTimeout> | undefined
-onMounted(() => {
-  entranceTimer = setTimeout(() => {
-    raiderEntrance.value = false
-  }, 4600)
-})
-onBeforeUnmount(() => clearTimeout(entranceTimer))
-const raiderClip = () => (raiderEntrance.value ? 'special' : 'idle')
+const raiderIncoming = computed(() => invaders.value.some((invader) => invader.raider))
+const entranceElapsed = ref(0)
+const raiderClip = computed(() => (raiderEntrance.value ? 'special' : 'idle'))
+const { pause: pauseEntrance, resume: resumeEntrance } = useRafFn(
+  ({ delta }) => {
+    entranceElapsed.value += Math.min(delta, 100) * (motion?.speed.value ?? 1)
+    if (entranceElapsed.value >= ENTRANCE_MS) raiderEntrance.value = false
+  },
+  { immediate: false }
+)
+watch(
+  [
+    raiderIncoming,
+    raiderEntrance,
+    () => motion?.enabled.value ?? true,
+    () => motion?.paused.value ?? false,
+  ],
+  ([incoming, entrance, enabled, paused], _, onCleanup) => {
+    if (incoming && entrance && enabled && !paused) resumeEntrance()
+    else pauseEntrance()
+    onCleanup(pauseEntrance)
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
   <div
     class="incident-life pointer-events-none absolute inset-0"
     aria-hidden="true"
-    :class="[
-      side,
-      {
-        paused: motion?.paused.value,
-        slow: motion?.speed.value === 0.5,
-        fast: motion?.speed.value === 2,
-      },
-    ]"
+    :class="[side, { paused: motion?.paused.value }]"
+    :style="{ '--tempo': String(motion?.speed.value ?? 1) }"
   >
     <div v-if="nearby" class="heat nearby" />
     <div v-else-if="creature" class="pack" :class="{ burrows }">
@@ -64,18 +76,12 @@ const raiderClip = () => (raiderEntrance.value ? 'special' : 'idle')
         class="invader"
         :class="[getCreatureModelSizeClass(creature), { down: i < down }]"
       >
-        <div class="invader-art">
-          <VaultActor
-            v-if="invader.raider"
-            :model="invader.raider"
-            :clip="raiderClip()"
-            facing="left"
-            variant="fill"
-          >
+        <div v-if="invader.raider" class="invader-art invader-art--raider">
+          <VaultActor :model="invader.raider" :clip="raiderClip" facing="left" variant="fill">
             <img :src="invader.url ?? undefined" alt="" draggable="false" />
           </VaultActor>
-          <img v-else :src="invader.url ?? undefined" alt="" draggable="false" />
         </div>
+        <img v-else class="invader-art" :src="invader.url ?? undefined" alt="" draggable="false" />
       </div>
     </div>
     <div v-else class="fire absolute inset-0" :class="fireIntensity(incident.progress)">
@@ -104,12 +110,6 @@ const raiderClip = () => (raiderEntrance.value ? 'special' : 'idle')
 }
 .paused {
   --play: paused;
-}
-.slow {
-  --tempo: 0.5;
-}
-.fast {
-  --tempo: 2;
 }
 .right {
   transform: scaleX(-1);
@@ -143,14 +143,21 @@ const raiderClip = () => (raiderEntrance.value ? 'special' : 'idle')
   left: 50%;
   translate: -50% 0;
   height: 100%;
-  aspect-ratio: 2 / 3;
   max-width: 65cqw;
   transform-origin: bottom;
   animation:
     menace calc(2.2s / var(--tempo)) ease-in-out infinite var(--play),
     struck calc(1.1s / var(--tempo)) steps(1) infinite var(--play);
 }
-.invader-art img {
+img.invader-art {
+  width: auto;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.invader-art--raider {
+  aspect-ratio: 2 / 3;
+}
+.invader-art--raider img {
   width: 100%;
   height: 100%;
   object-fit: contain;

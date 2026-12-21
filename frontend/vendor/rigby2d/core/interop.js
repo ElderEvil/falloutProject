@@ -618,7 +618,7 @@ function readAnimation(name, a, { v4, bone, slot, ikIndex, warnings }) {
           stretch: !!k.stretch,
         }
         if (k.curve !== undefined) value.curve = clone(k.curve)
-        return makeKey(k.time ?? 0, value, LINEAR)
+        return makeKey(k.time ?? 0, value, k.curve === 'stepped' ? STEPPED : LINEAR)
       }),
     })
   }

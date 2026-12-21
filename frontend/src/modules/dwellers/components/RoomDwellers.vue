@@ -190,7 +190,7 @@ function measureWander() {
     const right = width - (left + avatarWidth)
     const hasPet = !!dweller.pet && !!vaultPet(dweller.pet)
     // The stride sway rotates the whole figure a few degrees around its feet.
-    const buffer = Math.max(4, avatarWidth * 0.08)
+    const buffer = Math.max(6, avatarWidth * 0.1)
     let anchor: number | undefined
     let overhang = 0
     if (hasPet && avatarWidth > 0) {

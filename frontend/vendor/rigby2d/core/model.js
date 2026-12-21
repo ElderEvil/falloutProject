@@ -428,13 +428,18 @@ export class Skeleton {
       c.target = map(c.target)
       c.bones = c.bones.map(map)
     }
+    const remapIk = (i) => i - removedIk.filter((r) => r < i).length
+    if (removedIk.length) {
+      for (const skin of this.skins)
+        skin.ik = skin.ik.filter((i) => !removedIk.includes(i)).map(remapIk)
+      for (const a of this.animations) {
+        a.ik = a.ik.filter((t) => !removedIk.includes(t.constraint))
+        for (const t of a.ik) t.constraint = remapIk(t.constraint)
+      }
+    }
     for (const a of this.animations) {
       a.bones = a.bones.filter((t) => keep(t.bone))
       for (const t of a.bones) t.bone = map(t.bone)
-      if (removedIk.length) {
-        a.ik = a.ik.filter((t) => !removedIk.includes(t.constraint))
-        for (const t of a.ik) t.constraint -= removedIk.filter((r) => r < t.constraint).length
-      }
     }
   }
 }

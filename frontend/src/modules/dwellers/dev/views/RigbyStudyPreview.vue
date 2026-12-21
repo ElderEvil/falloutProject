@@ -19,6 +19,7 @@ import RigbyStudyStage from '../components/RigbyStudyStage.vue'
 import {
   ASSEMBLED,
   ASSEMBLED_IDS,
+  bakeActiveSkinAttachments,
   ATLAS_TEXT,
   PET_ATLAS,
   ATLAS_IMAGES,
@@ -242,6 +243,7 @@ function exportRig() {
   if (!pet.value && !robot.value) {
     skeleton.slots.find((slot) => slot.name === 'weapon')!.attachment =
       weapon.value === 'none' ? null : weapon.value
+    bakeActiveSkinAttachments(skeleton)
   }
   download(
     pet.value ? `pet-${species.value}.json` : `dweller-quarter-${character.value}.json`,
@@ -423,7 +425,7 @@ function reloadRig() {
             <span>blend {{ activeState.transitionDuration.toFixed(1) }}s</span>
             <span v-if="activeEvents.length" class="flex flex-wrap gap-x-2">
               <span v-for="(event, index) in activeEvents" :key="index"
-                >{{ event.time.toFixed(2) }}s {{ eventLabel(event) }}</span
+                >{{ (event.time * duration).toFixed(2) }}s {{ eventLabel(event) }}</span
               >
             </span>
           </div>

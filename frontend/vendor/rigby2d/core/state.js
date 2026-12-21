@@ -111,7 +111,8 @@ export class AnimationState {
   clearTrack(track) {
     const current = this.tracks[track]
     if (!current) return
-    for (const e of [current.previous, current, ...current.queue]) if (e) this.notify('end', e)
+    for (const e of [...previousEntries(current), current, ...current.queue])
+      if (e) this.notify('end', e)
     this.tracks[track] = undefined
   }
 
@@ -130,11 +131,13 @@ export class AnimationState {
   }
 
   replace(from, to) {
-    // A fade that has not finished keeps fading out from the newest pose.
-    if (from.previous) this.notify('end', from.previous)
-    from.previous = null
-    to.previous = to.mixDuration > 0 ? from : null
-    if (!to.previous) this.notify('end', from)
+    // Keep the whole fading chain when interrupting a fade so the displayed blend stays continuous.
+    if (to.mixDuration > 0) {
+      to.previous = from
+    } else {
+      to.previous = null
+      for (const e of [from, ...previousEntries(from)]) this.notify('end', e)
+    }
     this.tracks[to.track] = to
     this.notify('start', to)
   }
@@ -145,44 +148,66 @@ export class AnimationState {
     if (typeof sk === 'number') [sk, dt] = [null, sk]
     dt *= this.speed
     this.physicsDelta += dt
-    for (const entry of [...this.tracks]) {
-      if (!entry) continue
-      this.advance(sk, entry, dt)
-      // Start the next queued entry once its time comes.
-      const next = entry.queue[0]
-      if (next && sk) {
+    for (const initial of [...this.tracks]) {
+      if (!initial) continue
+      let entry = initial
+      let remaining = dt
+      while (true) {
+        const next = sk ? entry.queue[0] : null
+        if (!next) {
+          this.advance(sk, entry, remaining)
+          break
+        }
         const anim = sk.animations[entry.animation]
         const start = next.delay ?? Math.max(0, (anim?.duration ?? 0) - next.mixDuration)
-        if (entry.time >= start) {
-          entry.queue.shift()
-          next.queue = entry.queue
-          entry.queue = []
-          // Carry over the time past the switch point.
-          next.time = Math.max(0, entry.time - start)
-          next.mixTime = next.time
-          next.lastTime = -1
-          next.fresh = false
-          this.replace(entry, next)
-          this.fireEvents(sk, next)
+        let until
+        if (entry.time >= start) until = 0
+        else if (entry.timeScale > 0) until = (start - entry.time) / entry.timeScale
+        else {
+          this.advance(sk, entry, remaining)
+          break
         }
+        if (remaining < until) {
+          this.advance(sk, entry, remaining)
+          break
+        }
+        this.advance(sk, entry, until)
+        remaining -= until
+        const carry = Math.max(0, entry.time - start)
+        entry.queue.shift()
+        next.queue = entry.queue
+        entry.queue = []
+        next.time = carry
+        next.mixTime = carry
+        next.lastTime = -1
+        next.fresh = true
+        this.replace(entry, next)
+        entry = next
       }
     }
   }
 
   advance(sk, entry, dt) {
     const step = dt * entry.timeScale
+    const mixBefore = entry.mixTime
     entry.lastTime = entry.fresh ? -1 : entry.time
     entry.fresh = false
     entry.time += step
     entry.mixTime += step
     if (sk) this.fireEvents(sk, entry)
     if (entry.previous) {
-      // The entry fading out keeps playing, firing its events, until the mix ends.
-      entry.previous.lastTime = entry.previous.time
-      entry.previous.time += dt * entry.previous.timeScale
-      if (sk) this.fireEvents(sk, entry.previous)
+      // The entry fading out keeps playing, firing its events, only until the mix ends.
+      const chain = previousEntries(entry)
+      const fadeReal =
+        entry.timeScale > 0 ? Math.max(0, entry.mixDuration - mixBefore) / entry.timeScale : 0
+      const previousDt = Math.min(dt, fadeReal)
+      for (const previous of chain) {
+        previous.lastTime = previous.time
+        previous.time += previousDt * previous.timeScale
+        if (sk) this.fireEvents(sk, previous)
+      }
       if (entry.mixTime >= entry.mixDuration) {
-        this.notify('end', entry.previous)
+        for (const previous of chain) this.notify('end', previous)
         entry.previous = null
       }
     }
@@ -224,14 +249,39 @@ export class AnimationState {
     this.physicsDelta = 0
     for (const entry of this.tracks) {
       if (!entry) continue
-      const layer = entry.track === 0 ? 1 : entry.alpha
-      if (entry.previous) applyEntry(sk, pose, entry.previous, layer * entry.previous.alpha)
-      applyEntry(
-        sk,
-        pose,
-        entry,
-        (entry.previous ? entry.mix() : 1) * (entry.track === 0 ? entry.alpha : layer)
-      )
+      const chain = [...previousEntries(entry)].reverse()
+      chain.push(entry)
+      const base = entry.track > 0 && chain.length > 1 ? pose.capture() : null
+      const weights = new Array(chain.length).fill(0)
+      let remaining = 1
+      for (let i = chain.length - 1; i >= 1; i--) {
+        weights[i] = remaining * chain[i].mix() * chain[i].alpha
+        remaining *= 1 - chain[i].mix()
+      }
+      weights[0] = remaining * chain[0].alpha
+      const alphas = new Array(chain.length).fill(0)
+      let suffix = 0
+      for (let i = chain.length - 1; i >= 0; i--) {
+        const denom = 1 - suffix
+        alphas[i] = denom > 0 ? Math.min(1, weights[i] / denom) : 0
+        suffix += weights[i]
+      }
+      let selected = chain[0].alpha >= 0.5 ? chain[0] : null
+      for (let i = 1; i < chain.length; i++) {
+        if (chain[i].mix() >= 0.5) selected = chain[i].alpha >= 0.5 ? chain[i] : null
+      }
+      for (let i = 0; i < chain.length; i++) {
+        const current = chain[i]
+        applyEntry(
+          sk,
+          pose,
+          current,
+          alphas[i],
+          i > 0,
+          i > 0 ? base : null,
+          current === selected
+        )
+      }
     }
     pose.updateWorld(sk)
   }
@@ -257,12 +307,18 @@ export function remEuclid(a, b) {
   return ((a % b) + b) % b
 }
 
-function applyEntry(sk, pose, entry, alpha) {
+function previousEntries(entry) {
+  const out = []
+  for (let previous = entry.previous; previous; previous = previous.previous) out.push(previous)
+  return out
+}
+
+function applyEntry(sk, pose, entry, alpha, fadeOmitted = false, omitted = null, discrete = null) {
   const anim = sk.animations[entry.animation]
   if (!anim || alpha <= 0) return
   const time =
     entry.looping && anim.duration > 0
       ? remEuclid(entry.time, anim.duration)
       : Math.min(entry.time, anim.duration)
-  pose.apply(sk, anim, time, Math.min(1, alpha))
+  pose.apply(sk, anim, time, Math.min(1, alpha), fadeOmitted, omitted, discrete)
 }

@@ -257,44 +257,55 @@ export function constraintActive(sk, c) {
 
 // ---- animation ---------------------------------------------------------------------------------
 
-/** Applies the constraint timelines of `anim` at `time` to `states`, blended by `alpha`. */
-export function applyConstraintTimelines(list, states, anim, time, alpha) {
+/**
+ * Applies the constraint timelines of `anim` at `time` to `states`, blended by `alpha`.
+ * With `fadeOmitted`, channels the animation does not key blend toward setup values.
+ */
+export function applyConstraintTimelines(list, states, anim, time, alpha, fadeOmitted = false, omittedStates = null) {
   const extra = anim.extra ?? {}
-  if (!extra.transform && !extra.path && !extra.physics && !extra.slider) return
   list.forEach((c, i) => {
     const state = states[i]
     if (c.type === 'transform') {
       const keys = extra.transform?.[c.name]
-      if (!Array.isArray(keys) || !keys.length) return
-      const legacy = keys.some(
-        (k) =>
-          k.rotateMix !== undefined ||
-          k.translateMix !== undefined ||
-          k.scaleMix !== undefined ||
-          k.shearMix !== undefined
-      )
-      const values = legacy
-        ? sampleRaw(keys, time, (k) => {
-            const t = k.translateMix ?? 1
-            const s = k.scaleMix ?? 1
-            return [k.rotateMix ?? 1, t, t, s, s, k.shearMix ?? 1]
-          })
-        : sampleRaw(keys, time, (k) => {
-            const x = k.mixX ?? 1
-            const sx = k.mixScaleX ?? 1
-            return [k.mixRotate ?? 1, x, k.mixY ?? x, sx, k.mixScaleY ?? sx, k.mixShearY ?? 1]
-          })
-      PROPS.forEach((p, j) => (state.mix[p] += (values[j] - state.mix[p]) * alpha))
+      if (Array.isArray(keys) && keys.length) {
+        const legacy = keys.some(
+          (k) =>
+            k.rotateMix !== undefined ||
+            k.translateMix !== undefined ||
+            k.scaleMix !== undefined ||
+            k.shearMix !== undefined
+        )
+        const values = legacy
+          ? sampleRaw(keys, time, (k) => {
+              const t = k.translateMix ?? 1
+              const s = k.scaleMix ?? 1
+              return [k.rotateMix ?? 1, t, t, s, s, k.shearMix ?? 1]
+            })
+          : sampleRaw(keys, time, (k) => {
+              const x = k.mixX ?? 1
+              const sx = k.mixScaleX ?? 1
+              return [k.mixRotate ?? 1, x, k.mixY ?? x, sx, k.mixScaleY ?? sx, k.mixShearY ?? 1]
+            })
+        PROPS.forEach((p, j) => (state.mix[p] += (values[j] - state.mix[p]) * alpha))
+      } else if (fadeOmitted) {
+        const base = omittedStates?.[i]?.mix ?? c.mix
+        for (const p of PROPS) state.mix[p] += (base[p] - state.mix[p]) * alpha
+      }
     } else if (c.type === 'slider') {
       const t = extra.slider?.[c.name]
-      if (!t) return
       for (const key of ['time', 'mix']) {
-        if (!Array.isArray(t[key]) || !t[key].length) continue
-        const [v] = sampleRaw(t[key], time, (k) => [k.value ?? (key === 'mix' ? 1 : 0)])
-        state[key] += (v - state[key]) * alpha
+        const keys = t?.[key]
+        if (Array.isArray(keys) && keys.length) {
+          const [v] = sampleRaw(keys, time, (k) => [k.value ?? (key === 'mix' ? 1 : 0)])
+          state[key] += (v - state[key]) * alpha
+        } else if (fadeOmitted) {
+          const base = omittedStates?.[i] ?? c.setup
+          state[key] += (base[key] - state[key]) * alpha
+        }
       }
     } else if (c.type === 'physics') {
       // Keys of this constraint, then skeleton-wide keys ("") for values flagged global.
+      const animated = new Set()
       for (const [source, global] of [
         [extra.physics?.[c.name], false],
         [extra.physics?.[''], true],
@@ -303,22 +314,34 @@ export function applyConstraintTimelines(list, states, anim, time, alpha) {
         for (const key of PHYSICS_VALUES) {
           const keys = source[key]
           if (!Array.isArray(keys) || !keys.length || (global && !c.globals[key])) continue
+          animated.add(key)
           const [v] = sampleRaw(keys, time, (k) => [k.value ?? 0])
           state[key] += (v - state[key]) * alpha
         }
       }
+      if (fadeOmitted) {
+        const base = omittedStates?.[i] ?? c.setup
+        for (const key of PHYSICS_VALUES) {
+          if (!animated.has(key)) state[key] += (base[key] - state[key]) * alpha
+        }
+      }
     } else if (c.type === 'path') {
       const t = extra.path?.[c.name]
-      if (!t) return
-      if (t.position?.length) {
+      if (t?.position?.length) {
         const [v] = sampleRaw(t.position, time, (k) => [k.value ?? k.position ?? 0])
         state.position += (v - state.position) * alpha
+      } else if (fadeOmitted) {
+        const base = omittedStates?.[i] ?? c.setup
+        state.position += (base.position - state.position) * alpha
       }
-      if (t.spacing?.length) {
+      if (t?.spacing?.length) {
         const [v] = sampleRaw(t.spacing, time, (k) => [k.value ?? k.spacing ?? 0])
         state.spacing += (v - state.spacing) * alpha
+      } else if (fadeOmitted) {
+        const base = omittedStates?.[i] ?? c.setup
+        state.spacing += (base.spacing - state.spacing) * alpha
       }
-      if (t.mix?.length) {
+      if (t?.mix?.length) {
         const [r, x, y] = sampleRaw(t.mix, time, (k) =>
           k.rotateMix !== undefined || k.translateMix !== undefined
             ? [k.rotateMix ?? 1, k.translateMix ?? 1, k.translateMix ?? 1]
@@ -327,6 +350,11 @@ export function applyConstraintTimelines(list, states, anim, time, alpha) {
         state.mixRotate += (r - state.mixRotate) * alpha
         state.mixX += (x - state.mixX) * alpha
         state.mixY += (y - state.mixY) * alpha
+      } else if (fadeOmitted) {
+        const base = omittedStates?.[i] ?? c.setup
+        state.mixRotate += (base.mixRotate - state.mixRotate) * alpha
+        state.mixX += (base.mixX - state.mixX) * alpha
+        state.mixY += (base.mixY - state.mixY) * alpha
       }
     }
   })

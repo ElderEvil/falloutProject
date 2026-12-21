@@ -71,10 +71,11 @@ export function readScene(o) {
         )
       ),
     }))
+  const focal =
+    typeof o.focal === 'number' && Number.isFinite(o.focal) && o.focal > 0 ? o.focal : DEFAULT_FOCAL
   const depth = {}
   for (const [bone, z] of Object.entries(o.depth && typeof o.depth === 'object' ? o.depth : {}))
-    if (typeof z === 'number' && Number.isFinite(z) && z > -DEFAULT_FOCAL * 0.95) depth[bone] = z
-  const focal = typeof o.focal === 'number' && o.focal > 0 ? o.focal : DEFAULT_FOCAL
+    if (typeof z === 'number' && Number.isFinite(z) && z > -focal * 0.95) depth[bone] = z
   return { actors, depth, focal }
 }
 
@@ -208,7 +209,8 @@ export function poseActor(stage, stagePose, actor, actorDoc, shot, t, pose, phys
   pose.reset(actorDoc)
   const st = actorStateAt(actor, actorDoc, shot, t)
   if (st?.from?.anim) pose.apply(actorDoc, st.from.anim, st.from.time, 1)
-  if (st?.anim) pose.apply(actorDoc, st.anim, st.time, st.from?.anim ? st.alpha : 1)
+  if (st?.anim)
+    pose.apply(actorDoc, st.anim, st.time, st.from?.anim ? st.alpha : 1, !!st.from?.anim)
   // A pose made with `new Pose(actorDoc)` simulated its setup pose at the origin: start physics
   // afresh where the actor stands, or its hair would whip across the stage on the first frame.
   if (!pose.placement) pose.resetPhysics()
@@ -269,9 +271,11 @@ export function setupCameraPosition(stage) {
  *
  *   const player = new ScenePlayer(stage, actorDocs);   // actorDocs: Map actor id -> Skeleton
  *   player.play('intro');
- *   // every frame:
+ *   // every frame: draw the stage's own layers, then:
  *   player.update(dt);
- *   player.draw((sk, pose, actor) => renderer.drawSkeleton(sk, pose, lookupFor(actor)));
+ *   player.forEachLayer((doc, pose, actor, tint) =>
+ *     renderer.drawSkeleton(doc, pose, lookupFor(actor))
+ *   );
  */
 export class ScenePlayer {
   constructor(stage, actorDocs) {
@@ -280,10 +284,7 @@ export class ScenePlayer {
     this.actorDocs = actorDocs
     this.pose = new Pose(stage)
     this.actorPoses = new Map(
-      this.scene.actors.map((a) => [
-        a.id,
-        actorDocs.get(a.id) ? new Pose(actorDocs.get(a.id)) : null,
-      ])
+      this.scene.actors.map((a) => [a, actorDocs.get(a.id) ? new Pose(actorDocs.get(a.id)) : null])
     )
     this.setupCamera = setupCameraPosition(stage)
     this.shot = stage.animations[0]?.name ?? null
@@ -327,7 +328,7 @@ export class ScenePlayer {
     applyParallax(this.stage, this.scene, this.pose, this.setupCamera)
     for (const a of this.scene.actors) {
       const doc = this.actorDocs.get(a.id)
-      const pose = this.actorPoses.get(a.id)
+      const pose = this.actorPoses.get(a)
       if (doc && pose) poseActor(this.stage, this.pose, a, doc, this.shot, this.time, pose, dt)
     }
   }
@@ -340,7 +341,7 @@ export class ScenePlayer {
     for (const item of sceneDrawList(this.stage, this.scene, this.pose)) {
       if (!item.actor) continue
       const doc = this.actorDocs.get(item.actor.id)
-      const pose = this.actorPoses.get(item.actor.id)
+      const pose = this.actorPoses.get(item.actor)
       if (doc && pose) drawActor(doc, pose, item.actor, item.tint)
     }
   }

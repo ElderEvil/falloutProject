@@ -98,7 +98,7 @@ export class Pose {
         this.drawOrder[i] = i
       }
     }
-    /** Deform deltas keyed by `${slot}/${attachment name}`. */
+    /** Deform deltas keyed by the resolved attachment (or inherited mesh source). */
     if (this.deform) this.deform.clear()
     else this.deform = new Map()
     if (!this.ik || this.ik.length !== sk.ik.length) this.ik = sk.ik.map(() => ({}))
@@ -124,89 +124,231 @@ export class Pose {
     return list
   }
 
-  /** Applies `anim` at `time` on top of the current pose, blended by `alpha` (1 = fully). */
-  apply(sk, anim, time, alpha) {
-    const hold = alpha >= 0.5
-    for (const t of anim.bones) {
-      const bone = sk.bones[t.bone]
-      if (!bone) continue
-      const setup = bone.setup
-      const L = this.local[t.bone]
-      let { x, y, rotation, scale_x: sx, scale_y: sy, shear_x: hx, shear_y: hy } = L
-      const has = (keys) => keys !== undefined && keys.length > 0
-      if (has(t.rotate)) rotation = setup.rotation + sampleComponent(t.rotate, time, 0)
-      if (has(t.translate)) {
-        x = setup.x + sampleComponent(t.translate, time, 0)
-        y = setup.y + sampleComponent(t.translate, time, 1)
+  /** Copies the animated channels so a layered transition can fade back toward this pose. */
+  capture() {
+    return {
+      local: this.local.map(cloneTransform),
+      inherit: this.inherit.slice(),
+      attachment: this.attachment.slice(),
+      color: this.color.map((c) => c.slice()),
+      dark: this.dark.map((d) => (d ? d.slice() : null)),
+      deform: new Map([...this.deform].map(([key, values]) => [key, values.slice()])),
+      sequence: this.sequence.slice(),
+      drawOrder: this.drawOrder.slice(),
+      ik: this.ik.map((state) => ({ ...state })),
+      constraintState: this.constraintState.map((state) =>
+        state.mix && typeof state.mix === 'object'
+          ? { mix: { ...state.mix } }
+          : { ...state }
+      ),
+    }
+  }
+
+  /**
+   * Applies `anim` at `time` on top of the current pose, blended by `alpha` (1 = fully).
+   * With `fadeOmitted`, channels the animation does not key blend toward setup values, or
+   * toward `omitted` (a pose capture) when one is supplied.
+   */
+  apply(sk, anim, time, alpha, fadeOmitted = false, omitted = null, discrete = null) {
+    const hold = discrete ?? alpha >= 0.5
+    const has = (keys) => keys !== undefined && keys.length > 0
+    if (fadeOmitted) {
+      const timelines = new Map(anim.bones.map((t) => [t.bone, t]))
+      for (let i = 0; i < sk.bones.length; i++) {
+        const bone = sk.bones[i]
+        const t = timelines.get(i)
+        const setup = bone.setup
+        const base = omitted?.local[i] ?? setup
+        const L = this.local[i]
+        let x = base.x
+        let y = base.y
+        let rotation = base.rotation
+        let sx = base.scale_x
+        let sy = base.scale_y
+        let hx = base.shear_x ?? 0
+        let hy = base.shear_y ?? 0
+        if (t) {
+          if (has(t.rotate)) rotation = setup.rotation + sampleComponent(t.rotate, time, 0)
+          if (has(t.translate)) {
+            x = setup.x + sampleComponent(t.translate, time, 0)
+            y = setup.y + sampleComponent(t.translate, time, 1)
+          }
+          if (has(t.translateX)) x = setup.x + sampleComponent(t.translateX, time, 0)
+          if (has(t.translateY)) y = setup.y + sampleComponent(t.translateY, time, 0)
+          if (has(t.scale)) {
+            sx = setup.scale_x * sampleComponent(t.scale, time, 0)
+            sy = setup.scale_y * sampleComponent(t.scale, time, 1)
+          }
+          if (has(t.scaleX)) sx = setup.scale_x * sampleComponent(t.scaleX, time, 0)
+          if (has(t.scaleY)) sy = setup.scale_y * sampleComponent(t.scaleY, time, 0)
+          if (has(t.shear)) {
+            hx = (setup.shear_x ?? 0) + sampleComponent(t.shear, time, 0)
+            hy = (setup.shear_y ?? 0) + sampleComponent(t.shear, time, 1)
+          }
+          if (has(t.shearX)) hx = (setup.shear_x ?? 0) + sampleComponent(t.shearX, time, 0)
+          if (has(t.shearY)) hy = (setup.shear_y ?? 0) + sampleComponent(t.shearY, time, 0)
+        }
+        if (hold) {
+          if (t && has(t.inherit)) this.inherit[i] = sample(t.inherit, time)
+          else this.inherit[i] = omitted?.inherit[i] ?? bone.inherit ?? 'normal'
+        }
+        if (alpha >= 1) {
+          L.x = x
+          L.y = y
+          L.rotation = rotation
+          L.scale_x = sx
+          L.scale_y = sy
+          L.shear_x = hx
+          L.shear_y = hy
+        } else {
+          L.x = lerp(L.x, x, alpha)
+          L.y = lerp(L.y, y, alpha)
+          L.rotation = lerp(L.rotation, rotation, alpha)
+          L.scale_x = lerp(L.scale_x, sx, alpha)
+          L.scale_y = lerp(L.scale_y, sy, alpha)
+          L.shear_x = lerp(L.shear_x ?? 0, hx, alpha)
+          L.shear_y = lerp(L.shear_y ?? 0, hy, alpha)
+        }
       }
-      if (has(t.translateX)) x = setup.x + sampleComponent(t.translateX, time, 0)
-      if (has(t.translateY)) y = setup.y + sampleComponent(t.translateY, time, 0)
-      if (has(t.scale)) {
-        sx = setup.scale_x * sampleComponent(t.scale, time, 0)
-        sy = setup.scale_y * sampleComponent(t.scale, time, 1)
-      }
-      if (has(t.scaleX)) sx = setup.scale_x * sampleComponent(t.scaleX, time, 0)
-      if (has(t.scaleY)) sy = setup.scale_y * sampleComponent(t.scaleY, time, 0)
-      if (has(t.shear)) {
-        hx = (setup.shear_x ?? 0) + sampleComponent(t.shear, time, 0)
-        hy = (setup.shear_y ?? 0) + sampleComponent(t.shear, time, 1)
-      }
-      if (has(t.shearX)) hx = (setup.shear_x ?? 0) + sampleComponent(t.shearX, time, 0)
-      if (has(t.shearY)) hy = (setup.shear_y ?? 0) + sampleComponent(t.shearY, time, 0)
-      if (hold && has(t.inherit)) this.inherit[t.bone] = sample(t.inherit, time)
-      if (alpha >= 1) {
-        L.x = x
-        L.y = y
-        L.rotation = rotation
-        L.scale_x = sx
-        L.scale_y = sy
-        L.shear_x = hx
-        L.shear_y = hy
-      } else {
-        L.x = lerp(L.x, x, alpha)
-        L.y = lerp(L.y, y, alpha)
-        L.rotation = lerp(L.rotation, rotation, alpha)
-        L.scale_x = lerp(L.scale_x, sx, alpha)
-        L.scale_y = lerp(L.scale_y, sy, alpha)
-        L.shear_x = lerp(L.shear_x ?? 0, hx ?? 0, alpha)
-        L.shear_y = lerp(L.shear_y ?? 0, hy ?? 0, alpha)
+    } else {
+      for (const t of anim.bones) {
+        const bone = sk.bones[t.bone]
+        if (!bone) continue
+        const setup = bone.setup
+        const L = this.local[t.bone]
+        let { x, y, rotation, scale_x: sx, scale_y: sy, shear_x: hx, shear_y: hy } = L
+        if (has(t.rotate)) rotation = setup.rotation + sampleComponent(t.rotate, time, 0)
+        if (has(t.translate)) {
+          x = setup.x + sampleComponent(t.translate, time, 0)
+          y = setup.y + sampleComponent(t.translate, time, 1)
+        }
+        if (has(t.translateX)) x = setup.x + sampleComponent(t.translateX, time, 0)
+        if (has(t.translateY)) y = setup.y + sampleComponent(t.translateY, time, 0)
+        if (has(t.scale)) {
+          sx = setup.scale_x * sampleComponent(t.scale, time, 0)
+          sy = setup.scale_y * sampleComponent(t.scale, time, 1)
+        }
+        if (has(t.scaleX)) sx = setup.scale_x * sampleComponent(t.scaleX, time, 0)
+        if (has(t.scaleY)) sy = setup.scale_y * sampleComponent(t.scaleY, time, 0)
+        if (has(t.shear)) {
+          hx = (setup.shear_x ?? 0) + sampleComponent(t.shear, time, 0)
+          hy = (setup.shear_y ?? 0) + sampleComponent(t.shear, time, 1)
+        }
+        if (has(t.shearX)) hx = (setup.shear_x ?? 0) + sampleComponent(t.shearX, time, 0)
+        if (has(t.shearY)) hy = (setup.shear_y ?? 0) + sampleComponent(t.shearY, time, 0)
+        if (hold && has(t.inherit)) this.inherit[t.bone] = sample(t.inherit, time)
+        if (alpha >= 1) {
+          L.x = x
+          L.y = y
+          L.rotation = rotation
+          L.scale_x = sx
+          L.scale_y = sy
+          L.shear_x = hx
+          L.shear_y = hy
+        } else {
+          L.x = lerp(L.x, x, alpha)
+          L.y = lerp(L.y, y, alpha)
+          L.rotation = lerp(L.rotation, rotation, alpha)
+          L.scale_x = lerp(L.scale_x, sx, alpha)
+          L.scale_y = lerp(L.scale_y, sy, alpha)
+          L.shear_x = lerp(L.shear_x ?? 0, hx ?? 0, alpha)
+          L.shear_y = lerp(L.shear_y ?? 0, hy ?? 0, alpha)
+        }
       }
     }
-    for (const t of anim.slots) {
-      const i = t.slot
-      if (i >= this.attachment.length) continue
-      let s
-      if (hold && (s = sample(t.attachment, time)) !== undefined) this.attachment[i] = s
-      const color = this.color[i].slice()
-      let dark = this.dark[i] ? this.dark[i].slice() : null
-      if ((s = sample(t.color, time)) !== undefined) color.splice(0, 4, ...s)
-      if ((s = sample(t.rgb, time)) !== undefined) color.splice(0, 3, ...s)
-      if ((s = sample(t.alpha, time)) !== undefined) color[3] = s
-      if ((s = sample(t.rgba2, time)) !== undefined) {
-        color.splice(0, 4, ...s.slice(0, 4))
-        dark = s.slice(4, 7)
+    if (fadeOmitted) {
+      const timelines = new Map(anim.slots.map((t) => [t.slot, t]))
+      for (let i = 0; i < sk.slots.length; i++) {
+        const slot = sk.slots[i]
+        const t = timelines.get(i)
+        const color = omitted?.color[i] ? omitted.color[i].slice() : slot.color.slice()
+        let dark = omitted?.dark[i]
+          ? omitted.dark[i].slice()
+          : slot.dark
+            ? slot.dark.slice()
+            : null
+        let s
+        if (t) {
+          if ((s = sample(t.color, time)) !== undefined) color.splice(0, 4, ...s)
+          if ((s = sample(t.rgb, time)) !== undefined) color.splice(0, 3, ...s)
+          if ((s = sample(t.alpha, time)) !== undefined) color[3] = s
+          if ((s = sample(t.rgba2, time)) !== undefined) {
+            color.splice(0, 4, ...s.slice(0, 4))
+            dark = s.slice(4, 7)
+          }
+          if ((s = sample(t.rgb2, time)) !== undefined) {
+            color.splice(0, 3, ...s.slice(0, 3))
+            dark = s.slice(3, 6)
+          }
+        }
+        if (hold) {
+          const attachment = t ? sample(t.attachment, time) : undefined
+          const fallback = omitted ? omitted.attachment[i] : slot.attachment
+          this.attachment[i] = attachment !== undefined ? attachment : fallback
+        }
+        const current = this.color[i]
+        for (let k = 0; k < 4; k++) current[k] = lerp(current[k], color[k], alpha)
+        if (dark) this.dark[i] = (this.dark[i] ?? dark).map((c, k) => lerp(c, dark[k], alpha))
+        else if (this.dark[i]) this.dark[i] = this.dark[i].map((c) => lerp(c, 0, alpha))
       }
-      if ((s = sample(t.rgb2, time)) !== undefined) {
-        color.splice(0, 3, ...s.slice(0, 3))
-        dark = s.slice(3, 6)
+    } else {
+      for (const t of anim.slots) {
+        const i = t.slot
+        if (i >= this.attachment.length) continue
+        let s
+        if (hold && (s = sample(t.attachment, time)) !== undefined) this.attachment[i] = s
+        const color = this.color[i].slice()
+        let dark = this.dark[i] ? this.dark[i].slice() : null
+        if ((s = sample(t.color, time)) !== undefined) color.splice(0, 4, ...s)
+        if ((s = sample(t.rgb, time)) !== undefined) color.splice(0, 3, ...s)
+        if ((s = sample(t.alpha, time)) !== undefined) color[3] = s
+        if ((s = sample(t.rgba2, time)) !== undefined) {
+          color.splice(0, 4, ...s.slice(0, 4))
+          dark = s.slice(4, 7)
+        }
+        if ((s = sample(t.rgb2, time)) !== undefined) {
+          color.splice(0, 3, ...s.slice(0, 3))
+          dark = s.slice(3, 6)
+        }
+        const current = this.color[i]
+        for (let k = 0; k < 4; k++) current[k] = lerp(current[k], color[k], alpha)
+        if (dark) this.dark[i] = (this.dark[i] ?? dark).map((c, k) => lerp(c, dark[k], alpha))
       }
-      const current = this.color[i]
-      for (let k = 0; k < 4; k++) current[k] = lerp(current[k], color[k], alpha)
-      if (dark) this.dark[i] = (this.dark[i] ?? dark).map((c, k) => lerp(c, dark[k], alpha))
     }
+    const keyedDeform = fadeOmitted ? new Set() : null
     for (const t of anim.deform) {
       if (!t.keys.length) continue
       const slot = sk.slots[t.slot]
-      const att = slot && sk.attachment(t.slot, t.attachment, t.skin ?? sk.skin)
+      const att = slot && sk.attachment(t.slot, t.attachment, t.skin ?? null)
       if (!att) continue
       const source = sk.meshSource(t.slot, att) ?? att
       const deltas = sampleDeform(t.keys, time, deformLength(source))
-      const key = `${t.slot}/${t.attachment}`
+      const key = deformTarget(sk, t.slot, att)
+      keyedDeform?.add(key)
       const prev = this.deform.get(key)
-      this.deform.set(
-        key,
-        prev && alpha < 1 ? prev.map((p, j) => lerp(p, deltas[j], alpha)) : deltas
-      )
+      const blended =
+        alpha >= 1
+          ? deltas
+          : prev && prev.length === deltas.length
+            ? prev.map((p, j) => lerp(p, deltas[j], alpha))
+            : deltas.map((d) => d * alpha)
+      this.deform.set(key, blended)
+    }
+    if (keyedDeform) {
+      for (const [key, values] of [...this.deform]) {
+        if (keyedDeform.has(key)) continue
+        const base = omitted?.deform.get(key)
+        if (base) {
+          if (alpha >= 1) this.deform.set(key, base.slice())
+          else this.deform.set(key, values.map((v, j) => lerp(v, base[j] ?? 0, alpha)))
+        } else if (alpha >= 1) this.deform.delete(key)
+        else this.deform.set(key, values.map((v) => v * (1 - alpha)))
+      }
+      for (const [key, base] of omitted?.deform ?? []) {
+        if (this.deform.has(key) || keyedDeform.has(key)) continue
+        if (alpha >= 1) this.deform.set(key, base.slice())
+        else this.deform.set(key, base.map((v) => v * alpha))
+      }
     }
     // Sequence keys: the frame of the image sequence a slot's attachment shows.
     if (hold && anim.extra?.attachments) {
@@ -230,12 +372,22 @@ export class Pose {
       const i = keyIndexAt(anim.drawOrder, time)
       if (i >= 0) this.drawOrder = applyDrawOrder(sk.slots.length, anim.drawOrder[i].value)
     }
-    applyConstraintTimelines(this.ensureConstraints(sk), this.constraintState, anim, time, alpha)
+    applyConstraintTimelines(
+      this.ensureConstraints(sk),
+      this.constraintState,
+      anim,
+      time,
+      alpha,
+      fadeOmitted,
+      omitted?.constraintState ?? null
+    )
+    const keyedIk = fadeOmitted ? new Set() : null
     for (const t of anim.ik) {
       const state = this.ik[t.constraint]
       if (!state) continue
       const i = keyIndexAt(t.keys, time)
       if (i < 0) continue
+      keyedIk?.add(t.constraint)
       const a = t.keys[i]
       const b = t.keys[i + 1]
       const frac =
@@ -251,6 +403,21 @@ export class Pose {
         state.bendPositive = a.value.bendPositive ?? true
         state.compress = a.value.compress ?? false
         state.stretch = a.value.stretch ?? false
+      }
+    }
+    if (keyedIk) {
+      for (let i = 0; i < sk.ik.length; i++) {
+        if (keyedIk.has(i)) continue
+        const c = sk.ik[i]
+        const base = omitted?.ik[i] ?? c
+        const state = this.ik[i]
+        state.mix = lerp(state.mix, base.mix, alpha)
+        state.softness = lerp(state.softness, base.softness, alpha)
+        if (hold) {
+          state.bendPositive = base.bendPositive
+          state.compress = base.compress
+          state.stretch = base.stretch
+        }
       }
     }
   }
@@ -467,9 +634,7 @@ export class Pose {
   worldVertices(sk, slot, att) {
     const source = sk.meshSource(slot, att)
     if (!source) return []
-    const deformKey =
-      att.type === 'linkedmesh' && att.deform ? `${slot}/${att.parent}` : `${slot}/${att.name}`
-    const deform = this.deform.get(deformKey)
+    const deform = this.deform.get(deformTarget(sk, slot, att))
     const out = []
     if (source.weights) {
       let k = 0
@@ -577,6 +742,12 @@ function sampleDeform(keys, time, n) {
   const e = ease(a.curve, (time - a.time) / (b.time - a.time), 0)
   for (let j = 0; j < n; j++) from[j] += (to[j] - from[j]) * e
   return from
+}
+
+/** Deformation identity: a linked mesh inherits its parent mesh unless `deform` is disabled. */
+function deformTarget(sk, slot, att) {
+  const source = sk.meshSource(slot, att)
+  return att.type === 'linkedmesh' && att.deform && source ? source : att
 }
 
 /** Number of floats a deform key covers for `att` (one x/y pair per vertex or per bone weight). */

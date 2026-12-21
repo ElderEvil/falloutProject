@@ -577,6 +577,20 @@ function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unkno
   return raw
 }
 
+/** Copy the active skin's attachments into the default slots so an exported rig stands alone. */
+export function bakeActiveSkinAttachments(skeleton: Skeleton) {
+  const skin = skeleton.skin ? skeleton.findSkin(skeleton.skin) : null
+  for (const entry of skin?.slots ?? []) {
+    const slot = skeleton.slots[entry.slot]
+    if (!slot) continue
+    for (const attachment of entry.attachments) {
+      if (!slot.attachments.some((existing) => existing.name === attachment.name)) {
+        slot.attachments.push(attachment)
+      }
+    }
+  }
+}
+
 /** A single three-quarter setup shared by every clip. */
 export function createStudySkeleton(
   body: StudyBody,

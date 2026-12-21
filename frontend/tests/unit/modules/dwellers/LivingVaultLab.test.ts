@@ -37,7 +37,11 @@ it('keeps the thumbnails until the two legendary residents and pets can render',
   ])
   const wrapper = mount(LivingVaultLab, { global: { plugins: [createPinia()] } })
   await flushPromises()
-  expect(wrapper.findAll('[data-dweller-id] img')).toHaveLength(12)
+  const figures = wrapper.findAll('[data-dweller-id] img')
+  expect(figures).toHaveLength(12)
+  for (const figure of figures) expect(figure.attributes('src')).toContain('/dweller_thumbnails/')
+  expect(wrapper.get('[data-dweller-id="lab-1"] img').attributes('src')).toContain('/child/')
+  expect(wrapper.get('[data-dweller-id="lab-7"] img').attributes('src')).toContain('Behemoth')
   expect(wrapper.findAll('canvas[data-body]')).toHaveLength(2)
   expect(
     wrapper.get('[data-body="piper"]').element.parentElement?.querySelector('[data-pet="dog"]')

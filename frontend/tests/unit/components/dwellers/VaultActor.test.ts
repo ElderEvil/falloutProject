@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { defineComponent, nextTick, provide, ref } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
+
+const animateVaultActor = vi.hoisted(() => vi.fn())
+vi.mock('@/modules/dwellers/models/vaultRenderer', () => ({ animateVaultActor }))
+
+class VisibleObserver {
+  constructor(private callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    this.callback(
+      [{ isIntersecting: true, time: 0, target } as unknown as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver
+    )
+  }
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return []
+  }
+  root = null
+  rootMargin = ''
+  thresholds = []
+}
+
+const stop = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', VisibleObserver)
+  animateVaultActor.mockReset()
+  animateVaultActor.mockImplementation(() => {
+    stop.mockReset()
+    return stop
+  })
+  stop.mockReset()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function mountActor(options: { provideMotion?: boolean } = {}) {
+  const Host = defineComponent({
+    components: { VaultActor },
+    setup() {
+      if (options.provideMotion) {
+        provide(vaultMotion, {
+          enabled: ref(true),
+          paused: ref(false),
+          speed: ref(1),
+        })
+      }
+      return {}
+    },
+    template:
+      '<VaultActor model="piper" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
+  })
+  return mount(Host, { attachTo: document.body })
+}
+
+async function settle() {
+  await flushPromises()
+  await nextTick()
+  await flushPromises()
+  await nextTick()
+}
+
+describe('VaultActor', () => {
+  it('keeps the static fallback and does not load a rig when Living Vault is off', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor()
+    await settle()
+
+    expect(animateVaultActor).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-fallback]').exists()).toBe(true)
+    expect(wrapper.find('canvas[data-body]').attributes('data-clip')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('lets the lab motion provider override the stored preference', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor({ provideMotion: true })
+    await settle()
+
+    expect(animateVaultActor).toHaveBeenCalledTimes(1)
+    const [canvas, model, , ready] = animateVaultActor.mock.calls[0]!
+    expect(canvas).toBeInstanceOf(HTMLCanvasElement)
+    expect(model).toBe('piper')
+    ready(true)
+    await nextTick()
+    expect(wrapper.find('[data-fallback]').exists()).toBe(false)
+    wrapper.unmount()
+    expect(stop).toHaveBeenCalled()
+  })
+})

@@ -384,29 +384,69 @@ test('keeps a trailing pet inside a narrow Storage room', async ({ page }) => {
       { timeout: 12000 }
     )
     .toBe(true)
-  const room = avatar.locator('xpath=ancestor::section')
-  const roomBox = await room.boundingBox()
-  expect(roomBox).not.toBeNull()
-  const result = await avatar.evaluate(async (el, box) => {
+  await expect(avatar.locator('canvas[data-pet]')).toBeVisible()
+  await expect(avatar.locator('canvas[data-body]')).toBeVisible()
+  await expect
+    .poll(
+      () =>
+        avatar.evaluate((el) => {
+          const pet = el.querySelector<HTMLCanvasElement>('canvas[data-pet]')
+          const body = el.querySelector<HTMLCanvasElement>('canvas[data-body]')
+          const petBox = pet?.getBoundingClientRect()
+          const bodyBox = body?.getBoundingClientRect()
+          return (
+            !!pet &&
+            !!body &&
+            !!petBox &&
+            !!bodyBox &&
+            petBox.width > 0 &&
+            bodyBox.width > 0 &&
+            getComputedStyle(pet).visibility !== 'hidden' &&
+            getComputedStyle(body).visibility !== 'hidden' &&
+            !!pet.dataset.clip &&
+            !!body.dataset.clip
+          )
+        }),
+      { timeout: 8000 }
+    )
+    .toBe(true)
+  const result = await avatar.evaluate(async (el) => {
+    const room = el.closest('section')!
     let gapLeft = Infinity
     let gapRight = Infinity
     let maxWalk = 0
     let span = 0
+    let samples = 0
     const end = performance.now() + 4500
     while (performance.now() < end) {
       const pet = el.querySelector<HTMLCanvasElement>('canvas[data-pet]')
       const body = el.querySelector<HTMLCanvasElement>('canvas[data-body]')
-      if (pet && body) {
-        const petBox = pet.getBoundingClientRect()
-        gapLeft = Math.min(gapLeft, petBox.left - (box!.x + 1))
-        gapRight = Math.min(gapRight, box!.x + box!.width - 1 - petBox.right)
-        if (body.dataset.clip === 'walk') maxWalk++
-        span = Math.max(span, Math.abs(parseFloat(el.style.getPropertyValue('--wander-span')) || 0))
+      if (!pet?.isConnected || !body?.isConnected) {
+        throw new Error('Piper and her pet canvases must stay mounted in Storage')
       }
+      const petBox = pet.getBoundingClientRect()
+      const bodyBox = body.getBoundingClientRect()
+      if (
+        petBox.width === 0 ||
+        bodyBox.width === 0 ||
+        getComputedStyle(pet).visibility === 'hidden' ||
+        getComputedStyle(body).visibility === 'hidden' ||
+        !pet.dataset.clip ||
+        !body.dataset.clip
+      ) {
+        throw new Error('Piper and her pet canvases must stay visible and initialized in Storage')
+      }
+      const roomBox = room.getBoundingClientRect()
+      gapLeft = Math.min(gapLeft, petBox.left - (roomBox.left + 1))
+      gapRight = Math.min(gapRight, roomBox.right - 1 - petBox.right)
+      if (body.dataset.clip === 'walk') maxWalk++
+      span = Math.max(span, Math.abs(parseFloat(el.style.getPropertyValue('--wander-span')) || 0))
+      samples++
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
-    return { gapLeft, gapRight, maxWalk, span }
-  }, roomBox)
+    return { gapLeft, gapRight, maxWalk, span, samples }
+  })
+  expect(result.samples).toBeGreaterThan(0)
   expect(result.gapLeft).toBeGreaterThanOrEqual(0)
   expect(result.gapRight).toBeGreaterThanOrEqual(0)
   expect(result.maxWalk).toBe(0)

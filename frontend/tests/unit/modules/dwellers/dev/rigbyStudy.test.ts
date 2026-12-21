@@ -23,6 +23,7 @@ import {
   ASSEMBLED,
   ASSEMBLED_IDS,
   REGIONS,
+  bakeActiveSkinAttachments,
   bodySex,
   createStudySkeleton,
   isAssembledBody,
@@ -195,6 +196,26 @@ describe('Rigby2D study integration', () => {
     )
     expect(skeleton.slots.find((slot) => slot.name === 'hat')?.attachment).toBe('fedora')
     expect(skeleton.slots.find((slot) => slot.name === 'weapon')?.attachment).toBe('rifle')
+  })
+
+  it('bakes the selected assembled skin into exported default attachments', () => {
+    const original = createStudySkeleton('piper')
+    const torso = original.slots.findIndex((slot) => slot.name === 'torso')
+    const weapon = original.slots.findIndex((slot) => slot.name === 'weapon')
+    original.slots[weapon]!.attachment = 'rifle'
+    const expected = new Pose(original).slotAttachment(original, torso)!
+    bakeActiveSkinAttachments(original)
+
+    const { skeleton: exported } = readSkeletonJson(
+      JSON.parse(JSON.stringify(writeSkeletonJson(original).json))
+    )
+    const pose = new Pose(exported)
+    expect(exported.skin).toBeNull()
+    expect(pose.slotAttachment(exported, torso)?.image).toBe(expected.image)
+    expect(exported.slots[weapon]?.attachment).toBe('rifle')
+    expect(exported.slots[weapon]?.attachments.length).toBe(
+      original.slots[weapon]!.attachments.length
+    )
   })
 
   it('fills the neck gap with a skin underlay behind the torso and head', () => {

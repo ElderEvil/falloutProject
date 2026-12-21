@@ -2,6 +2,7 @@
 import { computed, inject, ref, watch } from 'vue'
 import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import type { PetLook } from '../dev/models/petRig'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
@@ -15,6 +16,10 @@ const props = defineProps<{
   label?: string
 }>()
 const motion = inject(vaultMotion, null)
+const visualEffects = motion ? null : useVisualEffects()
+const enabled = computed(() =>
+  motion ? motion.enabled.value : (visualEffects?.livingVault.value ?? false)
+)
 const canvas = ref<HTMLCanvasElement>()
 const visible = useElementVisibility(canvas)
 const reducedMotion = usePreferredReducedMotion()
@@ -29,11 +34,11 @@ const modelKey = (model: typeof props.model | undefined) =>
         : `pet:${model.species}:${model.coat}`
 
 watch(
-  [canvas, visible, () => modelKey(props.model), () => reducedMotion.value === 'reduce'],
-  async ([target, shown, , reduced], _, cleanup) => {
+  [canvas, visible, () => modelKey(props.model), () => reducedMotion.value === 'reduce', enabled],
+  async ([target, shown, , reduced, active], _, cleanup) => {
     const model = props.model
     ready.value = false
-    if (!target || !shown || !model || reduced) return
+    if (!target || !shown || !model || reduced || !active) return
     let cancelled = false
     let stop: (() => void) | undefined
     cleanup(() => {
@@ -103,14 +108,17 @@ watch(
 )
 
 const humanoid = computed(() => typeof props.model === 'string' || isRaiderLook(props.model))
-const canvasClasses = computed(() =>
-  props.variant === 'fill'
-    ? ['pointer-events-none absolute inset-0 size-full object-contain']
-    : [
-        'pointer-events-none absolute bottom-0 max-w-none',
-        humanoid.value ? '-left-1/2 w-[200%]' : 'right-[62%] w-full',
-      ]
-)
+const canvasClasses = computed(() => {
+  if (props.variant === 'fill') {
+    return humanoid.value
+      ? ['pointer-events-none absolute bottom-0 left-1/2 h-full w-auto max-w-none -translate-x-1/2']
+      : ['pointer-events-none absolute inset-0 size-full object-contain']
+  }
+  return [
+    'pointer-events-none absolute bottom-0 max-w-none',
+    humanoid.value ? '-left-1/2 w-[200%]' : 'right-[62%] w-full',
+  ]
+})
 const modelAttrs = computed(() => {
   const model = props.model
   if (!model) return {}

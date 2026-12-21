@@ -20,7 +20,7 @@ function createStage() {
   const surface = document.createElement('canvas')
   const size = 160
   surface.width = surface.height = size
-  const gl = surface.getContext('webgl', { premultipliedAlpha: false })
+  const gl = surface.getContext('webgl', { premultipliedAlpha: true })
   if (!gl) return undefined
   const renderer = new WebGLRenderer(gl)
   const pages = new Map<Page, Promise<TextureLookup>>()

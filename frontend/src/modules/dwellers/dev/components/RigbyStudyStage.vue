@@ -75,7 +75,7 @@ onMounted(async () => {
     if (disposed || !canvas.value) return
     gl = canvas.value.getContext('webgl', {
       alpha: true,
-      premultipliedAlpha: false,
+      premultipliedAlpha: true,
       antialias: true,
       preserveDrawingBuffer: true,
     })

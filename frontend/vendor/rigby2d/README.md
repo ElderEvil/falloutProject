@@ -6,5 +6,5 @@ Only reachable modules are included. Unused constants and an unused parameter bi
 
 MIT OR Apache-2.0; both upstream licenses are included. No upstream demo artwork is included.
 
-Only the development motion and vault labs use this runtime. Production builds exclude it.
+Both the development motion and vault labs and production actors (through `frontend/src/modules/dwellers/models/vaultRenderer.ts`) use this runtime; lazy loading does not exclude it from production builds.
 `index.d.ts` describes the API surface used by both views.

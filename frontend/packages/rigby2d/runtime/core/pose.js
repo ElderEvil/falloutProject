@@ -137,9 +137,7 @@ export class Pose {
       drawOrder: this.drawOrder.slice(),
       ik: this.ik.map((state) => ({ ...state })),
       constraintState: this.constraintState.map((state) =>
-        state.mix && typeof state.mix === 'object'
-          ? { mix: { ...state.mix } }
-          : { ...state }
+        state.mix && typeof state.mix === 'object' ? { mix: { ...state.mix } } : { ...state }
       ),
     }
   }
@@ -262,11 +260,7 @@ export class Pose {
         const slot = sk.slots[i]
         const t = timelines.get(i)
         const color = omitted?.color[i] ? omitted.color[i].slice() : slot.color.slice()
-        let dark = omitted?.dark[i]
-          ? omitted.dark[i].slice()
-          : slot.dark
-            ? slot.dark.slice()
-            : null
+        let dark = omitted?.dark[i] ? omitted.dark[i].slice() : slot.dark ? slot.dark.slice() : null
         let s
         if (t) {
           if ((s = sample(t.color, time)) !== undefined) color.splice(0, 4, ...s)
@@ -340,14 +334,26 @@ export class Pose {
         const base = omitted?.deform.get(key)
         if (base) {
           if (alpha >= 1) this.deform.set(key, base.slice())
-          else this.deform.set(key, values.map((v, j) => lerp(v, base[j] ?? 0, alpha)))
+          else
+            this.deform.set(
+              key,
+              values.map((v, j) => lerp(v, base[j] ?? 0, alpha))
+            )
         } else if (alpha >= 1) this.deform.delete(key)
-        else this.deform.set(key, values.map((v) => v * (1 - alpha)))
+        else
+          this.deform.set(
+            key,
+            values.map((v) => v * (1 - alpha))
+          )
       }
       for (const [key, base] of omitted?.deform ?? []) {
         if (this.deform.has(key) || keyedDeform.has(key)) continue
         if (alpha >= 1) this.deform.set(key, base.slice())
-        else this.deform.set(key, base.map((v) => v * alpha))
+        else
+          this.deform.set(
+            key,
+            base.map((v) => v * alpha)
+          )
       }
     }
     // Sequence keys: the frame of the image sequence a slot's attachment shows.

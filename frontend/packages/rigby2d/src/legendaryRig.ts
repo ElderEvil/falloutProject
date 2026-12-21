@@ -1,4 +1,4 @@
-import { readSkeletonJson } from '../../../../../vendor/rigby2d'
+import { readSkeletonJson } from '../runtime'
 import cast from '../assets/legendary/cast.json'
 import clips from '../assets/legendary/clips.json'
 import { flattenAttackOverhead, type EquipmentClip } from './sourceMotion'

@@ -8,7 +8,7 @@ import {
   writeSkeletonJson,
   type Skeleton,
   type TextureLookup,
-} from '../../../../../vendor/rigby2d'
+} from '@fallout/rigby2d'
 import {
   ATLAS_IMAGES,
   ATLAS_TEXT,
@@ -19,10 +19,10 @@ import {
   type ModularBody,
   type StudyLook,
   type StudyWeapon,
-} from '../models/rigbyStudy'
-import type { RobotTools } from '../models/legendaryRig'
-import { petRig, type PetLook } from '../models/petRig'
-import type { SourceClip } from '../models/sourceMotion'
+} from '@fallout/rigby2d/dwellers'
+import type { RobotTools } from '@fallout/rigby2d/cast'
+import { petRig, type PetLook } from '@fallout/rigby2d/pets'
+import type { SourceClip } from '@fallout/rigby2d/motion'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 
 const props = defineProps<{

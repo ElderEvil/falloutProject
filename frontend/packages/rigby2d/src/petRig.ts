@@ -1,4 +1,4 @@
-import { readSkeletonJson } from '../../../../../vendor/rigby2d'
+import { readSkeletonJson } from '../runtime'
 import pets from '../assets/pets/pets.json'
 
 export type PetSpecies = keyof typeof pets

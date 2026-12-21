@@ -8,7 +8,7 @@ import avatarMotion from '../assets/legendary/avatarMotion.json'
 import { cast, castRegions, legendaryRig, type RobotTools } from './legendaryRig'
 import castUrl from '../assets/legendary/cast.webp'
 import { portraitRig, portraitRegions } from './portraitRig'
-import { Pose, readSkeletonJson, type Skeleton } from '../../../../../vendor/rigby2d'
+import { Pose, readSkeletonJson, type Skeleton } from '../runtime'
 import {
   sourceClips,
   isMeleeAttack,

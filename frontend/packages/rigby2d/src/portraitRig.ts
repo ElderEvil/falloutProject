@@ -1,4 +1,4 @@
-import { readSkeletonJson } from '../../../../../vendor/rigby2d'
+import { readSkeletonJson } from '../runtime'
 import { sourceDuration, sourceRows } from './sourceMotion'
 
 // Pivot coordinates on the 150 × 300 portrait, in atlas draw order.

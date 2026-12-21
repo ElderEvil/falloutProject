@@ -42,6 +42,7 @@ jobs:
           filters: |
             src:
               - 'frontend/src/**'
+              - 'frontend/packages/**'
               - 'frontend/tests/**'
               - 'frontend/e2e/**'
               - 'frontend/scripts/**'

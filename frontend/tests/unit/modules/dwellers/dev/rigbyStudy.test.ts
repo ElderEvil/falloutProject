@@ -1,25 +1,13 @@
-import { resolveAnimation } from '@/modules/dwellers/models/vaultRenderer'
+import { resolveAnimation } from '@fallout/rigby2d/renderer'
 import { vaultPet } from '@/modules/pets/models/pet'
-import {
-  coats,
-  PET_SPECIES,
-  petMotion,
-  petRig,
-  petAttacks,
-  petIdles,
-} from '@/modules/dwellers/dev/models/petRig'
-import pets from '@/modules/dwellers/dev/assets/pets/pets.json'
-import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/dev/models/raiderRig'
+import { coats, PET_SPECIES, petMotion, petRig, petAttacks, petIdles } from '@fallout/rigby2d/pets'
+import pets from '../../../../../packages/rigby2d/assets/pets/pets.json'
+import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/models/raiderRig'
 import { raiderLookFor } from '@/core/utils/creatureAssets'
-import { firearms, isStudyWeapon } from '@/modules/dwellers/dev/models/studyWeapons'
-import { cast, legendaryRig, clipSeconds } from '@/modules/dwellers/dev/models/legendaryRig'
+import { firearms, isStudyWeapon } from '@fallout/rigby2d/weapons'
+import { cast, legendaryRig, clipSeconds } from '@fallout/rigby2d/cast'
 import { describe, expect, it } from 'vitest'
-import {
-  Pose,
-  readSkeletonJson,
-  writeSkeletonJson,
-  type Skeleton,
-} from '../../../../../vendor/rigby2d'
+import { Pose, readSkeletonJson, writeSkeletonJson, type Skeleton } from '@fallout/rigby2d'
 import {
   ASSEMBLED,
   ASSEMBLED_IDS,
@@ -29,7 +17,7 @@ import {
   createStudySkeleton,
   isAssembledBody,
   stride,
-} from '@/modules/dwellers/dev/models/rigbyStudy'
+} from '@fallout/rigby2d/dwellers'
 import {
   controllerState,
   equipmentClip,
@@ -41,7 +29,7 @@ import {
   specialistFamilies,
   isSpecialistAttack,
   specialistContact,
-} from '@/modules/dwellers/dev/models/sourceMotion'
+} from '@fallout/rigby2d/motion'
 
 function positionsFinite(values: number[]) {
   expect(values.every((value) => Number.isFinite(value))).toBe(true)

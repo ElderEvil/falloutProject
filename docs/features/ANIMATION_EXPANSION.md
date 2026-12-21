@@ -9,6 +9,13 @@ Current branch wiring covers the 52 assembled humanoids plus Snip Snip, all six 
 transfers, incidents, Arena ring, arena preview, wasteland exploration, trivia encounters, and
 room dweller slots. `CombatPet` drives companions in all of those views.
 
+## Shared animation package
+
+The motion lab and production actors use [@fallout/rigby2d](../../frontend/packages/rigby2d/README.md).
+Add new motion sources and rigs under `frontend/packages/rigby2d/`. Keep raider presets in
+`frontend/src/modules/dwellers/models/raiderRig.ts` and gameplay clip selection in the app.
+The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers regeneration.
+
 ## Current coverage
 
 - **Actors wired:** 52 assembled humanoids from 49 `UniqueDwellerData` presets plus two explicit

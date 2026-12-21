@@ -4,7 +4,7 @@ import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
-import type { PetLook } from '../dev/models/petRig'
+import type { PetLook } from '@fallout/rigby2d/pets'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
 const props = defineProps<{

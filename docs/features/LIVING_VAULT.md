@@ -26,14 +26,16 @@ without new systems on the backend.
 
 1. **Art:** original CSS, SVG, AI dweller portraits, room backgrounds and Iconify icons remain the static
    fallback layer. Animated actors use the locally supplied Fallout Shelter 2.8.0 rigs/atlases under
-   `frontend/src/modules/dwellers/dev/assets` (maintainer-directed for this rollout), rendered through the
+   `frontend/packages/rigby2d/assets` (maintainer-directed for this rollout), rendered through the
    shared `VaultActor` / Rigby2D pipeline. Do not substitute unrelated external art; keep fallbacks intact.
 2. **Where it lives:** the labs (`/dev/living-vault`, `/dev/dweller-motion-lab`) remain development routes
    and share the production components. Production follows the Preferences switch
    `visual-effects:living-vault` (`useVisualEffects().livingVault`, on by default) and never runs the
    animated rigs under `prefers-reduced-motion`.
-3. **Ownership:** the dwellers module owns it. Use `frontend/src/modules/dwellers/` for the view, the
-   composables and the pure helpers. Don't add a new module.
+3. **Ownership** — The dwellers module owns Vue components, visibility, fallbacks and the
+   `models/vaultRenderer.ts` adapter. The private [@fallout/rigby2d package](../../frontend/packages/rigby2d/README.md)
+   owns skeletons, animation tracks, atlas loading and the shared WebGL stage. Keep the adapter
+   behind the dynamic import in `VaultActor.vue` so static views can skip the renderer.
 4. **One implementation:** the lab drives the *same* composables and CSS that production uses
    (`useDwellerTravel.ts`, the wander CSS in `RoomDwellers.vue`), so whatever looks right in the lab ships
    by flipping the switch. Don't fork a lab-only copy of the motion code.

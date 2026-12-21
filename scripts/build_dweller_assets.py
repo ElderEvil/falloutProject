@@ -14,7 +14,7 @@ Requires UnityPy, Pillow and NumPy. Example::
     uv run --with UnityPy --with pillow --with numpy python \\
         scripts/build_dweller_assets.py \\
         --bundle /home/elder/Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d \\
-        --out frontend/src/modules/dwellers/dev/assets/rigby
+        --out frontend/packages/rigby2d/assets/rigby
 
 Add a character by editing ``scripts/dweller_characters.json``. A recipe can
 reference an existing ``UniqueDwellerData`` preset (``preset``) or list an
@@ -842,7 +842,7 @@ def main() -> None:
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path("frontend/src/modules/dwellers/dev/assets/rigby"),
+        default=Path("frontend/packages/rigby2d/assets/rigby"),
     )
     args = parser.parse_args()
 

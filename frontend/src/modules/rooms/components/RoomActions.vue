@@ -10,6 +10,14 @@ import {
 } from '../utils/room'
 import { Icon } from '@iconify/vue/offline'
 import type { Room } from '../models/room'
+import type { AcceptableValue } from 'reka-ui'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/core/components/ui/select'
 import { Button } from '@/core/components/ui/button'
 import {
   Tooltip,
@@ -49,6 +57,9 @@ const isInnerRoom = computed(
 )
 
 const convertTarget = ref('')
+const updateConvertTarget = (value: AcceptableValue) => {
+  convertTarget.value = typeof value === 'string' ? value : ''
+}
 const convertTargets = computed(() =>
   roomStore.availableRooms.filter(
     (room) => room.name !== 'Corridor' && room.name.toLowerCase() !== 'vault door'
@@ -127,17 +138,20 @@ const emit = defineEmits<{
       </Button>
 
       <template v-if="isCorridorRoom">
-        <select
-          v-model="convertTarget"
+        <Select
+          :model-value="convertTarget"
           :disabled="busy"
-          aria-label="Room to convert this corridor into"
-          class="action-btn rounded border border-theme-primary bg-surface-sunken px-2 text-sm"
+          @update:model-value="updateConvertTarget"
         >
-          <option value="">Choose a room…</option>
-          <option v-for="target in convertTargets" :key="target.name" :value="target.name">
-            {{ target.name }} ({{ target.base_cost }} caps)
-          </option>
-        </select>
+          <SelectTrigger class="action-btn" aria-label="Room to convert this corridor into">
+            <SelectValue placeholder="Choose a room…" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="target in convertTargets" :key="target.name" :value="target.name">
+              {{ target.name }} ({{ target.base_cost }} caps)
+            </SelectItem>
+          </SelectContent>
+        </Select>
         <Button
           :disabled="busy || !convertTarget"
           @click="emit('convert', convertTarget)"

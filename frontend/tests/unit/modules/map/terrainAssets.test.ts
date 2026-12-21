@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vite-plus/test'
+import { DETAIL_ASSETS, DETAIL_FOOTPRINTS, DETAIL_KINDS } from '@/modules/map/terrain/assets'
+
+describe('terrain asset registry', () => {
+  it('registers one colored geometry builder and footprint metadata per detail kind', () => {
+    expect(Object.keys(DETAIL_ASSETS)).toHaveLength(DETAIL_KINDS.length)
+    for (const kind of DETAIL_KINDS) {
+      const asset = DETAIL_ASSETS[kind]
+      expect(asset.kind).toBe(kind)
+      expect(asset.roughness).toBeGreaterThan(0)
+      expect(asset.metalness).toBeGreaterThanOrEqual(0)
+      const geometry = asset.builder()
+      const position = geometry.getAttribute('position')
+      const color = geometry.getAttribute('color')
+      expect(position.count).toBeGreaterThan(0)
+      expect(color.count).toBe(position.count)
+      expect(DETAIL_FOOTPRINTS[kind]).toEqual(asset.footprint)
+      geometry.dispose()
+    }
+
+    const footprintKinds = DETAIL_KINDS.filter((kind) => DETAIL_ASSETS[kind].footprint)
+    expect(footprintKinds.length).toBeGreaterThan(20)
+    for (const kind of footprintKinds) {
+      const footprint = DETAIL_ASSETS[kind].footprint!
+      expect(footprint.halfWidth).toBeGreaterThan(0)
+      expect(footprint.halfDepth).toBeGreaterThan(0)
+    }
+    const freeKinds = DETAIL_KINDS.filter((kind) => !DETAIL_ASSETS[kind].footprint)
+    for (const kind of freeKinds) expect(DETAIL_FOOTPRINTS[kind]).toBeUndefined()
+  })
+
+  it('preserves material, shadow and emissive profiles for asset families', () => {
+    expect(DETAIL_ASSETS.bush.castShadow).toBe(false)
+    expect(DETAIL_ASSETS.rock.castShadow).toBe(false)
+    expect(DETAIL_ASSETS.rock.roughness).toBe(0.98)
+    expect(DETAIL_ASSETS.diner).toMatchObject({ roughness: 0.72, metalness: 0.12 })
+    expect(DETAIL_ASSETS.bubbleCar).toMatchObject({ roughness: 0.72, metalness: 0.12 })
+    expect(DETAIL_ASSETS.salvageYard).toMatchObject({ roughness: 0.78, metalness: 0.1 })
+    expect(DETAIL_ASSETS.toxicPool).toMatchObject({
+      roughness: 0.34,
+      metalness: 0.05,
+      emissive: 0x27421d,
+      emissiveIntensity: 0.42,
+    })
+  })
+})

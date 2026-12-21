@@ -4,9 +4,9 @@ import {
   STORY_DETAIL_KINDS,
   STORY_GEOMETRY_BUILDERS,
   type StoryDetailKind,
-} from '@/modules/map/dev/terrainStory'
+} from '@/modules/map/terrain/assets/story'
+import { DETAIL_FOOTPRINTS } from '@/modules/map/terrain/assets'
 import {
-  DETAIL_FOOTPRINTS,
   buildDetailRouteFootprintData,
   buildRiverFootprintCorridors,
   collectDetailScatterData,

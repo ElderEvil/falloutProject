@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mergePainted, paintGeometry } from './terrainStory'
+import { mergePainted, paintGeometry } from './painting'
 
 /** Nuclear-aftermath details for the blueprint terrain dev atlas (M10). */
 export const FALLOUT_DETAIL_KINDS = ['ashPile', 'toxicPool'] as const

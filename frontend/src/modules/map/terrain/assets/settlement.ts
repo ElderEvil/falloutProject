@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mergePainted, paintGeometry } from './terrainStory'
+import { mergePainted, paintGeometry } from './painting'
 
 /** Post-war settlement life silhouettes for the blueprint terrain dev atlas (M9b). */
 export const SETTLEMENT_DETAIL_KINDS = [

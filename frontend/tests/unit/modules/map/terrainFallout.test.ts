@@ -4,7 +4,7 @@ import {
   FALLOUT_DETAIL_KINDS,
   FALLOUT_GEOMETRY_BUILDERS,
   type FalloutDetailKind,
-} from '@/modules/map/dev/terrainFallout'
+} from '@/modules/map/terrain/assets/fallout'
 
 const EXPECTED_MIN_SIZE: Record<FalloutDetailKind, { x: number; y: number; z: number }> = {
   ashPile: { x: 0.6, y: 0.18, z: 0.5 },

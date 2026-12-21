@@ -4,7 +4,7 @@ import {
   SETTLEMENT_DETAIL_KINDS,
   SETTLEMENT_GEOMETRY_BUILDERS,
   type SettlementDetailKind,
-} from '@/modules/map/dev/terrainSettlement'
+} from '@/modules/map/terrain/assets/settlement'
 
 const EXPECTED_MIN_SIZE: Record<SettlementDetailKind, { x: number; y: number; z: number }> = {
   scrapWall: { x: 0.9, y: 0.55, z: 0.1 },

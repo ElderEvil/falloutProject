@@ -10,14 +10,8 @@ import {
   type TerrainPlace,
   type TerrainRoute,
 } from './terrainFixture'
-import { FALLOUT_DETAIL_KINDS, FALLOUT_GEOMETRY_BUILDERS } from './terrainFallout'
-import { SETTLEMENT_DETAIL_KINDS, SETTLEMENT_GEOMETRY_BUILDERS } from './terrainSettlement'
-import {
-  STORY_DETAIL_KINDS,
-  STORY_GEOMETRY_BUILDERS,
-  mergePainted,
-  paintGeometry,
-} from './terrainStory'
+import { DETAIL_ASSETS, DETAIL_FOOTPRINTS, DETAIL_KINDS, type DetailKind } from '../terrain/assets'
+import { mergePainted, paintGeometry } from '../terrain/assets/painting'
 
 const WORLD_SIZE = 100
 const HALF = WORLD_SIZE / 2
@@ -194,389 +188,6 @@ function seededRandom(seed: string): () => number {
   }
 }
 
-function buildTreeGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.CylinderGeometry(0.075, 0.11, 0.52, 5).translate(0, 0.26, 0), 0x5a4632),
-    paintGeometry(new THREE.ConeGeometry(0.46, 0.72, 6).translate(0, 0.68, 0), 0x2c472b),
-    paintGeometry(new THREE.ConeGeometry(0.35, 0.62, 6).translate(0, 1.02, 0), 0x365435),
-    paintGeometry(new THREE.ConeGeometry(0.24, 0.5, 6).translate(0, 1.32, 0), 0x456540),
-  ])
-}
-
-function buildBushGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(
-      new THREE.IcosahedronGeometry(0.4, 0).scale(1, 0.68, 1).translate(0, 0.23, 0),
-      0x52623a
-    ),
-    paintGeometry(new THREE.IcosahedronGeometry(0.28, 0).translate(0.3, 0.16, 0.08), 0x445436),
-  ])
-}
-
-function buildRockGeometry(): THREE.BufferGeometry {
-  return paintGeometry(
-    new THREE.DodecahedronGeometry(0.38, 0).scale(1, 0.72, 0.86).rotateY(0.35).translate(0, 0.2, 0),
-    0x786f64
-  )
-}
-
-function buildHouseGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.66, 0.44, 0.54).translate(0, 0.22, 0), 0xa18e73),
-    paintGeometry(
-      new THREE.ConeGeometry(0.52, 0.34, 4).rotateY(Math.PI / 4).translate(0, 0.61, 0),
-      0x53463a
-    ),
-    paintGeometry(new THREE.BoxGeometry(0.14, 0.22, 0.03).translate(0, 0.11, 0.285), 0x3f3329),
-    paintGeometry(new THREE.BoxGeometry(0.12, 0.1, 0.03).translate(-0.2, 0.27, 0.285), 0xd8b87a),
-    paintGeometry(new THREE.BoxGeometry(0.12, 0.1, 0.03).translate(0.2, 0.27, 0.285), 0xd8b87a),
-    paintGeometry(new THREE.BoxGeometry(0.03, 0.1, 0.12).translate(0.345, 0.27, 0), 0xd8b87a),
-    paintGeometry(new THREE.BoxGeometry(0.09, 0.28, 0.09).translate(0.16, 0.68, 0.05), 0x6b5e52),
-  ])
-}
-
-function buildTowerGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.62, 0.62, 0.62).translate(0, 0.31, 0), 0x7a7061),
-    paintGeometry(new THREE.BoxGeometry(0.42, 0.36, 0.42).translate(0, 0.8, 0), 0x6d6254),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.09, 0.13, 0.95, 6).translate(0.22, 0.95, -0.12),
-      0x4a443d
-    ),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.23, 0.23, 0.45, 8).translate(-0.27, 0.225, 0.18),
-      0x5d584f
-    ),
-    paintGeometry(new THREE.BoxGeometry(0.1, 0.14, 0.02).translate(0, 0.44, 0.315), 0xd8b87a),
-  ])
-}
-
-function buildBunkerGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(1.0, 0.26, 0.74).translate(0, 0.13, 0), 0x8a8a80),
-    paintGeometry(new THREE.BoxGeometry(0.62, 0.24, 0.5).translate(0, 0.38, 0), 0x74756d),
-    paintGeometry(new THREE.BoxGeometry(0.26, 0.2, 0.04).translate(0, 0.25, 0.38), 0x424a48),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.02, 0.02, 0.5, 4).translate(-0.34, 0.5, -0.2),
-      0x5c5c58
-    ),
-  ])
-}
-
-function buildShackGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.46, 0.3, 0.38).translate(0, 0.15, 0), 0x9b896c),
-    paintGeometry(new THREE.BoxGeometry(0.56, 0.07, 0.48).translate(0, 0.33, 0), 0x574a3c),
-    paintGeometry(new THREE.BoxGeometry(0.12, 0.18, 0.03).translate(0, 0.09, 0.2), 0x3f3329),
-    paintGeometry(new THREE.BoxGeometry(0.08, 0.06, 0.02).translate(0.14, 0.2, 0.2), 0xd0aa6a),
-  ])
-}
-
-function buildWaterTowerGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.55, 0.05).translate(-0.18, 0.275, -0.18), 0x62584c),
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.55, 0.05).translate(0.18, 0.275, -0.18), 0x62584c),
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.55, 0.05).translate(-0.18, 0.275, 0.18), 0x62584c),
-    paintGeometry(new THREE.BoxGeometry(0.05, 0.55, 0.05).translate(0.18, 0.275, 0.18), 0x62584c),
-    paintGeometry(new THREE.BoxGeometry(0.38, 0.04, 0.04).translate(0, 0.28, -0.18), 0x554c41),
-    paintGeometry(new THREE.BoxGeometry(0.38, 0.04, 0.04).translate(0, 0.28, 0.18), 0x554c41),
-    paintGeometry(new THREE.CylinderGeometry(0.28, 0.28, 0.42, 8).translate(0, 0.76, 0), 0x8a8174),
-    paintGeometry(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 8).translate(0, 0.6, 0), 0x5c5449),
-    paintGeometry(new THREE.ConeGeometry(0.33, 0.18, 8).translate(0, 1.06, 0), 0x55493d),
-  ])
-}
-
-function buildWarehouseGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(1.1, 0.48, 0.62).translate(0, 0.24, 0), 0x8d8170),
-    paintGeometry(new THREE.BoxGeometry(1.16, 0.08, 0.68).translate(0, 0.52, 0), 0x5c5044),
-    paintGeometry(new THREE.BoxGeometry(0.34, 0.28, 0.03).translate(0.26, 0.14, 0.32), 0x433a30),
-    paintGeometry(new THREE.BoxGeometry(0.16, 0.1, 0.03).translate(-0.24, 0.32, 0.32), 0xd0b377),
-    paintGeometry(new THREE.BoxGeometry(0.16, 0.1, 0.03).translate(-0.04, 0.32, 0.32), 0xd0b377),
-    paintGeometry(new THREE.BoxGeometry(0.46, 0.04, 0.12).translate(0.22, 0.02, 0.4), 0x6e6559),
-  ])
-}
-
-function buildChimneyGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.CylinderGeometry(0.13, 0.18, 1.15, 7).translate(0, 0.58, 0), 0x7f6f61),
-    paintGeometry(new THREE.CylinderGeometry(0.16, 0.16, 0.07, 7).translate(0, 0.95, 0), 0x5c5044),
-    paintGeometry(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 7).translate(0, 1.16, 0), 0x3e3832),
-  ])
-}
-
-function buildTankGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.CylinderGeometry(0.26, 0.26, 0.5, 8).translate(0, 0.28, 0), 0x8a6f58),
-    paintGeometry(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 8).translate(0, 0.55, 0), 0x5a4b3e),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.04, 0.04, 0.16, 5).rotateZ(0.6).translate(0.31, 0.48, 0),
-      0x4d443a
-    ),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.06, 0.06, 0.44, 6).translate(-0.24, 0.25, 0.18),
-      0x6f5a46
-    ),
-  ])
-}
-
-function buildMastGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(
-      new THREE.BoxGeometry(0.045, 0.98, 0.045).translate(-0.14, 0.49, -0.14),
-      0x6d675d
-    ),
-    paintGeometry(new THREE.BoxGeometry(0.045, 0.98, 0.045).translate(0.14, 0.49, -0.14), 0x6d675d),
-    paintGeometry(new THREE.BoxGeometry(0.045, 0.98, 0.045).translate(-0.14, 0.49, 0.14), 0x6d675d),
-    paintGeometry(new THREE.BoxGeometry(0.045, 0.98, 0.045).translate(0.14, 0.49, 0.14), 0x6d675d),
-    paintGeometry(new THREE.BoxGeometry(0.34, 0.035, 0.035).translate(0, 0.34, 0), 0x5f5a51),
-    paintGeometry(new THREE.BoxGeometry(0.24, 0.035, 0.035).translate(0, 0.64, 0), 0x5f5a51),
-    paintGeometry(new THREE.BoxGeometry(0.13, 0.035, 0.035).translate(0, 0.88, 0), 0x5f5a51),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.018, 0.018, 0.42, 4).translate(0, 1.18, 0),
-      0x8c877c
-    ),
-    paintGeometry(new THREE.BoxGeometry(0.09, 0.09, 0.09).translate(0, 1.42, 0), 0x8a3f31),
-    paintGeometry(new THREE.BoxGeometry(0.24, 0.17, 0.22).translate(0.27, 0.085, 0), 0x8b8172),
-    paintGeometry(new THREE.BoxGeometry(0.1, 0.1, 0.02).translate(0.27, 0.1, 0.12), 0xd0aa6a),
-  ])
-}
-
-function buildRuinGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.9, 0.08, 0.72).translate(0, 0.04, 0), 0x777268),
-    paintGeometry(new THREE.BoxGeometry(0.78, 0.36, 0.09).translate(0, 0.22, -0.3), 0x8f8678),
-    paintGeometry(new THREE.BoxGeometry(0.09, 0.28, 0.5).translate(-0.37, 0.18, 0), 0x81786c),
-    paintGeometry(new THREE.BoxGeometry(0.09, 0.18, 0.34).translate(0.37, 0.13, 0.12), 0x8a8175),
-    paintGeometry(
-      new THREE.IcosahedronGeometry(0.18, 0).scale(1, 0.6, 1).translate(0.15, 0.08, 0.18),
-      0x6c665d
-    ),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.5, 4).rotateZ(1.2).translate(-0.1, 0.2, 0.15),
-      0x5a4d40
-    ),
-  ])
-}
-
-function buildWreckGeometry(): THREE.BufferGeometry {
-  const wheel = () => new THREE.CylinderGeometry(0.08, 0.08, 0.06, 8).rotateX(Math.PI / 2)
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.68, 0.16, 0.34).translate(0, 0.14, 0), 0x6a5040),
-    paintGeometry(new THREE.BoxGeometry(0.3, 0.16, 0.3).translate(-0.06, 0.29, 0), 0x57483d),
-    paintGeometry(new THREE.BoxGeometry(0.16, 0.08, 0.36).translate(0.28, 0.1, 0), 0x4f4036),
-    paintGeometry(wheel().translate(-0.22, 0.08, 0.17), 0x242220),
-    paintGeometry(wheel().translate(0.22, 0.08, 0.17), 0x242220),
-    paintGeometry(wheel().translate(-0.22, 0.08, -0.17), 0x242220),
-    paintGeometry(wheel().translate(0.22, 0.08, -0.17), 0x242220),
-  ])
-}
-
-function buildVaultDoorGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.34, 0.72, 0.32).translate(-0.55, 0.36, 0), 0x9a9488),
-    paintGeometry(new THREE.BoxGeometry(0.34, 0.72, 0.32).translate(0.55, 0.36, 0), 0x9a9488),
-    paintGeometry(new THREE.BoxGeometry(1.44, 0.26, 0.38).translate(0, 0.78, 0), 0xa8a194),
-    paintGeometry(new THREE.BoxGeometry(1.56, 0.1, 0.46).translate(0, 0.96, 0), 0x8b857a),
-    paintGeometry(new THREE.BoxGeometry(0.76, 0.68, 0.08).translate(0, 0.38, -0.06), 0x4e4b46),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.28, 0.28, 0.1, 12).rotateX(Math.PI / 2).translate(0, 0.38, 0.03),
-      0x6f6b62
-    ),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.1, 0.1, 0.13, 8).rotateX(Math.PI / 2).translate(0, 0.38, 0.08),
-      0x8a857a
-    ),
-    paintGeometry(new THREE.BoxGeometry(0.46, 0.045, 0.05).translate(0, 0.38, 0.09), 0x4a4741),
-    paintGeometry(new THREE.BoxGeometry(0.045, 0.46, 0.05).translate(0, 0.38, 0.09), 0x4a4741),
-    paintGeometry(new THREE.BoxGeometry(0.62, 0.06, 0.62).translate(0, 0.03, 0.36), 0x8e887d),
-    paintGeometry(new THREE.BoxGeometry(0.16, 0.2, 0.03).translate(0, 0.67, 0.4), 0xc9a43c),
-  ])
-}
-
-function buildStashGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.28, 0.2, 0.22).translate(0, 0.1, 0), 0x6f5a40),
-    paintGeometry(new THREE.BoxGeometry(0.3, 0.04, 0.24).translate(0, 0.22, 0), 0x504233),
-    paintGeometry(new THREE.BoxGeometry(0.04, 0.21, 0.23).translate(-0.06, 0.11, 0), 0x3c3228),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.06, 0.06, 0.2, 6).translate(0.2, 0.1, 0.08),
-      0x5b5348
-    ),
-  ])
-}
-
-function buildDeadTreeGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.CylinderGeometry(0.04, 0.085, 0.72, 5).translate(0, 0.36, 0), 0x5b4f42),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.02, 0.035, 0.42, 4).rotateZ(-0.7).translate(-0.16, 0.62, 0),
-      0x51463b
-    ),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.02, 0.035, 0.36, 4).rotateZ(0.8).translate(0.14, 0.78, 0.02),
-      0x4c4137
-    ),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.015, 0.03, 0.3, 4)
-        .rotateX(0.7)
-        .rotateZ(0.2)
-        .translate(0.03, 0.62, -0.12),
-      0x4c4137
-    ),
-  ])
-}
-
-function buildFenceGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.07, 0.42, 0.07).translate(-0.26, 0.21, 0), 0x5a4b3a),
-    paintGeometry(new THREE.BoxGeometry(0.07, 0.42, 0.07).translate(0.26, 0.21, 0), 0x5a4b3a),
-    paintGeometry(new THREE.BoxGeometry(0.52, 0.045, 0.035).translate(0, 0.3, 0), 0x665442),
-    paintGeometry(new THREE.BoxGeometry(0.52, 0.045, 0.035).translate(0, 0.17, 0), 0x665442),
-  ])
-}
-
-function buildServiceStationGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(1.1, 0.06, 0.7).translate(0, 0.03, 0), 0x6d675c),
-    paintGeometry(new THREE.BoxGeometry(0.06, 0.58, 0.06).translate(-0.45, 0.32, -0.24), 0x7d7466),
-    paintGeometry(new THREE.BoxGeometry(0.06, 0.58, 0.06).translate(0.45, 0.32, -0.24), 0x7d7466),
-    paintGeometry(new THREE.BoxGeometry(0.06, 0.58, 0.06).translate(-0.45, 0.32, 0.24), 0x7d7466),
-    paintGeometry(new THREE.BoxGeometry(0.06, 0.58, 0.06).translate(0.45, 0.32, 0.24), 0x7d7466),
-    paintGeometry(new THREE.BoxGeometry(1.16, 0.09, 0.76).translate(0, 0.64, 0), 0x8d8474),
-    paintGeometry(new THREE.BoxGeometry(1.0, 0.12, 0.03).translate(0, 0.72, 0.39), 0xa88955),
-    paintGeometry(new THREE.BoxGeometry(0.42, 0.34, 0.36).translate(-0.27, 0.2, -0.14), 0x8d8170),
-    paintGeometry(new THREE.BoxGeometry(0.11, 0.1, 0.03).translate(-0.27, 0.22, 0.05), 0xd0b377),
-    paintGeometry(new THREE.BoxGeometry(0.16, 0.22, 0.14).translate(0.16, 0.2, 0.12), 0x9b4a3b),
-    paintGeometry(new THREE.BoxGeometry(0.16, 0.22, 0.14).translate(-0.08, 0.2, 0.12), 0x9b4a3b),
-  ])
-}
-
-function buildHighwaySignGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.7, 4).translate(-0.24, 0.35, 0),
-      0x5c5952
-    ),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.7, 4).translate(0.24, 0.35, 0),
-      0x5c5952
-    ),
-    paintGeometry(new THREE.BoxGeometry(0.7, 0.34, 0.05).translate(0, 0.72, 0), 0x8e9a8a),
-    paintGeometry(new THREE.BoxGeometry(0.45, 0.1, 0.04).translate(0, 0.43, 0), 0xb8ad8d),
-    paintGeometry(new THREE.BoxGeometry(0.08, 0.16, 0.055).translate(0.1, 0.72, 0.005), 0xd5c9a4),
-  ])
-}
-
-function buildPylonGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.04, 1.5, 0.04).translate(-0.17, 0.75, -0.17), 0x4f504b),
-    paintGeometry(new THREE.BoxGeometry(0.04, 1.5, 0.04).translate(0.17, 0.75, -0.17), 0x4f504b),
-    paintGeometry(new THREE.BoxGeometry(0.04, 1.5, 0.04).translate(-0.17, 0.75, 0.17), 0x4f504b),
-    paintGeometry(new THREE.BoxGeometry(0.04, 1.5, 0.04).translate(0.17, 0.75, 0.17), 0x4f504b),
-    paintGeometry(new THREE.BoxGeometry(0.38, 0.04, 0.04).translate(0, 0.45, -0.17), 0x454641),
-    paintGeometry(new THREE.BoxGeometry(0.38, 0.04, 0.04).translate(0, 0.45, 0.17), 0x454641),
-    paintGeometry(new THREE.BoxGeometry(0.04, 0.04, 0.38).translate(-0.17, 0.9, 0), 0x454641),
-    paintGeometry(new THREE.BoxGeometry(0.04, 0.04, 0.38).translate(0.17, 0.9, 0), 0x454641),
-    paintGeometry(new THREE.BoxGeometry(0.82, 0.05, 0.05).translate(0, 1.18, 0), 0x545550),
-    paintGeometry(new THREE.BoxGeometry(0.64, 0.045, 0.045).translate(0, 1.0, 0), 0x545550),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.03, 0.03, 0.08, 5).translate(-0.4, 1.24, 0),
-      0x8a8f8c
-    ),
-    paintGeometry(
-      new THREE.CylinderGeometry(0.03, 0.03, 0.08, 5).translate(0.4, 1.24, 0),
-      0x8a8f8c
-    ),
-    paintGeometry(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 4).translate(0, 1.62, 0), 0x6a6c67),
-  ])
-}
-
-function buildCheckpointGeometry(): THREE.BufferGeometry {
-  return mergePainted([
-    paintGeometry(new THREE.BoxGeometry(0.34, 0.44, 0.34).translate(-0.44, 0.22, 0), 0x8e8677),
-    paintGeometry(new THREE.BoxGeometry(0.1, 0.12, 0.03).translate(-0.44, 0.25, 0.18), 0xd0b377),
-    paintGeometry(new THREE.BoxGeometry(0.07, 0.52, 0.07).translate(-0.12, 0.26, 0), 0x56514b),
-    paintGeometry(new THREE.BoxGeometry(0.07, 0.52, 0.07).translate(0.62, 0.26, 0), 0x56514b),
-    paintGeometry(new THREE.BoxGeometry(0.26, 0.07, 0.07).translate(0.01, 0.43, 0), 0xb9a44f),
-    paintGeometry(new THREE.BoxGeometry(0.26, 0.07, 0.07).translate(0.27, 0.43, 0), 0x3a352f),
-    paintGeometry(new THREE.BoxGeometry(0.26, 0.07, 0.07).translate(0.53, 0.43, 0), 0xb9a44f),
-    paintGeometry(new THREE.BoxGeometry(0.45, 0.2, 0.18).translate(0.22, 0.1, 0.34), 0x7b7468),
-  ])
-}
-
-export interface DetailItem {
-  x: number
-  y: number
-  rotation: number
-  scale: number
-  shade: number
-}
-
-const DETAIL_KINDS = [
-  'tree',
-  'bush',
-  'rock',
-  'house',
-  'tower',
-  'bunker',
-  'shack',
-  'watertower',
-  'warehouse',
-  'chimney',
-  'tank',
-  'mast',
-  'ruin',
-  'wreck',
-  'vaultdoor',
-  'stash',
-  'deadTree',
-  'fence',
-  'serviceStation',
-  'highwaySign',
-  'pylon',
-  'checkpoint',
-  ...STORY_DETAIL_KINDS,
-  ...SETTLEMENT_DETAIL_KINDS,
-  ...FALLOUT_DETAIL_KINDS,
-] as const
-
-type DetailKind = (typeof DETAIL_KINDS)[number]
-
-export interface DetailFootprint {
-  halfWidth: number
-  halfDepth: number
-}
-
-/** Conservative rotated footprints (local x = width, local z = depth) before instance scale. */
-export const DETAIL_FOOTPRINTS: Partial<Record<DetailKind, DetailFootprint>> = {
-  house: { halfWidth: 0.42, halfDepth: 0.38 },
-  shack: { halfWidth: 0.32, halfDepth: 0.28 },
-  watertower: { halfWidth: 0.37, halfDepth: 0.37 },
-  warehouse: { halfWidth: 0.62, halfDepth: 0.48 },
-  chimney: { halfWidth: 0.2, halfDepth: 0.2 },
-  tank: { halfWidth: 0.46, halfDepth: 0.34 },
-  mast: { halfWidth: 0.42, halfDepth: 0.26 },
-  tower: { halfWidth: 0.55, halfDepth: 0.42 },
-  ruin: { halfWidth: 0.52, halfDepth: 0.44 },
-  wreck: { halfWidth: 0.38, halfDepth: 0.2 },
-  fence: { halfWidth: 0.3, halfDepth: 0.08 },
-  stash: { halfWidth: 0.25, halfDepth: 0.2 },
-  diner: { halfWidth: 1.25, halfDepth: 0.78 },
-  billboard: { halfWidth: 0.82, halfDepth: 0.16 },
-  bubbleCar: { halfWidth: 0.64, halfDepth: 0.38 },
-  suburbBlock: { halfWidth: 1.56, halfDepth: 1.15 },
-  serviceStation: { halfWidth: 0.62, halfDepth: 0.42 },
-  pylon: { halfWidth: 0.42, halfDepth: 0.22 },
-  scrapWall: { halfWidth: 0.52, halfDepth: 0.2 },
-  brahminPen: { halfWidth: 0.58, halfDepth: 0.42 },
-  farmPlot: { halfWidth: 0.72, halfDepth: 0.55 },
-  salvageYard: { halfWidth: 0.84, halfDepth: 0.67 },
-  freightDepot: { halfWidth: 1.0, halfDepth: 0.62 },
-  ashPile: { halfWidth: 0.48, halfDepth: 0.4 },
-  toxicPool: { halfWidth: 0.62, halfDepth: 0.42 },
-}
-
 export interface RouteFootprintCorridor {
   ax: number
   ay: number
@@ -740,6 +351,14 @@ export function footprintClearOfRoutes(
     }
   }
   return true
+}
+
+export interface DetailItem {
+  x: number
+  y: number
+  rotation: number
+  scale: number
+  shade: number
 }
 
 interface DetailSpec {
@@ -3618,67 +3237,22 @@ float terrainFbm(vec2 p) {
       buckets[kind] = buckets[kind].filter(outsideAllFootprints)
     }
 
-    const geometries: Record<DetailKind, THREE.BufferGeometry> = {
-      tree: buildTreeGeometry(),
-      bush: buildBushGeometry(),
-      rock: buildRockGeometry(),
-      house: buildHouseGeometry(),
-      tower: buildTowerGeometry(),
-      bunker: buildBunkerGeometry(),
-      shack: buildShackGeometry(),
-      watertower: buildWaterTowerGeometry(),
-      warehouse: buildWarehouseGeometry(),
-      chimney: buildChimneyGeometry(),
-      tank: buildTankGeometry(),
-      mast: buildMastGeometry(),
-      ruin: buildRuinGeometry(),
-      wreck: buildWreckGeometry(),
-      vaultdoor: buildVaultDoorGeometry(),
-      stash: buildStashGeometry(),
-      deadTree: buildDeadTreeGeometry(),
-      fence: buildFenceGeometry(),
-      serviceStation: buildServiceStationGeometry(),
-      highwaySign: buildHighwaySignGeometry(),
-      pylon: buildPylonGeometry(),
-      checkpoint: buildCheckpointGeometry(),
-      diner: STORY_GEOMETRY_BUILDERS.diner(),
-      billboard: STORY_GEOMETRY_BUILDERS.billboard(),
-      bubbleCar: STORY_GEOMETRY_BUILDERS.bubbleCar(),
-      suburbBlock: STORY_GEOMETRY_BUILDERS.suburbBlock(),
-      scrapWall: SETTLEMENT_GEOMETRY_BUILDERS.scrapWall(),
-      brahminPen: SETTLEMENT_GEOMETRY_BUILDERS.brahminPen(),
-      farmPlot: SETTLEMENT_GEOMETRY_BUILDERS.farmPlot(),
-      salvageYard: SETTLEMENT_GEOMETRY_BUILDERS.salvageYard(),
-      freightDepot: SETTLEMENT_GEOMETRY_BUILDERS.freightDepot(),
-      ashPile: FALLOUT_GEOMETRY_BUILDERS.ashPile(),
-      toxicPool: FALLOUT_GEOMETRY_BUILDERS.toxicPool(),
-    }
     const white = new THREE.Color(0xffffff)
     for (const kind of DETAIL_KINDS) {
       const items = buckets[kind]
       if (items.length === 0) continue
-      const storyKind = kind === 'diner' || kind === 'billboard' || kind === 'bubbleCar'
-      const freightKind = kind === 'salvageYard' || kind === 'freightDepot'
-      const toxicKind = kind === 'toxicPool'
+      const asset = DETAIL_ASSETS[kind]
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: toxicKind
-          ? 0.34
-          : storyKind
-            ? 0.72
-            : freightKind
-              ? 0.78
-              : kind === 'rock' || kind === 'ruin'
-                ? 0.98
-                : 0.9,
-        metalness: toxicKind ? 0.05 : storyKind ? 0.12 : freightKind ? 0.1 : 0.02,
-        emissive: toxicKind ? new THREE.Color(0x27421d) : new THREE.Color(0x000000),
-        emissiveIntensity: toxicKind ? 0.42 : 0,
+        roughness: asset.roughness,
+        metalness: asset.metalness,
+        emissive: new THREE.Color(asset.emissive ?? 0x000000),
+        emissiveIntensity: asset.emissiveIntensity ?? 0,
       })
-      const mesh = new THREE.InstancedMesh(geometries[kind], material, items.length)
+      const mesh = new THREE.InstancedMesh(asset.builder(), material, items.length)
       mesh.name = `detail-${kind}`
       mesh.frustumCulled = false
-      mesh.castShadow = kind !== 'bush' && kind !== 'rock' && kind !== 'stash'
+      mesh.castShadow = asset.castShadow
       mesh.receiveShadow = true
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       mesh.setColorAt(0, white)

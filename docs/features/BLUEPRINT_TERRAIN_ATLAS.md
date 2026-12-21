@@ -68,20 +68,53 @@ Files:
   spacing/buildability, connectivity, network shape, starting discoveries and rival-distance
   heuristics for each seed; exits non-zero on failure. Defaults to 96² validation grids for fast
   sweeps (`--size 0` runs the full blueprint grid).
-- `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene (terrain, water, rivers,
-  roads, rails, region lines, fog shader, route preview, raid arc, orbit controls, raycast hover,
-  marker projection, seeded structure/roadside scatter and fog-culled instanced details).
-- `frontend/src/modules/map/dev/terrainStory.ts` — original atomic-age roadside geometry
+- `frontend/src/modules/map/terrain/contract.ts` — generic versioned terrain dataset
+  interfaces, fixture import, base64 layer decoding and layer helpers (no game rules). Kept
+  separate from game semantics so a renderer can consume another dataset later.
+- `frontend/src/modules/map/terrain/assets/painting.ts` — painted-primitive helpers shared by
+  all procedural geometry collections.
+- `frontend/src/modules/map/terrain/assets/primitives.ts` — reusable procedural geometry
+  builders for settlement/vault/roadside kit primitives (houses, shacks, towers, industrial
+  props, vegetation, wrecks, signs, checkpoints).
+- `frontend/src/modules/map/terrain/assets/story.ts` — original atomic-age roadside geometry
   builders (finned streamline diner, double-faced optimistic billboard, bulbous bubble-canopy
-  car wreck, ruined ranch-house suburban block) merged from painted primitives.
-- `frontend/src/modules/map/dev/terrainSettlement.ts` — original post-war settlement life
+  car wreck, ruined ranch-house suburban block).
+- `frontend/src/modules/map/terrain/assets/settlement.ts` — original post-war settlement life
   geometry builders (corrugated scrap-wall segment, brahmin pen with two-headed stock, irrigated
   Divide farm plot with scarecrow, salvage yard with A-frame hoist, container/gantry freight
-  depot) merged from painted primitives.
-- `frontend/src/modules/map/dev/terrainFallout.ts` — nuclear-aftermath geometry builders (ash
-  pile with charred beams and glassy shards, luminous toxic runoff pool with tipped barrel).
+  depot).
+- `frontend/src/modules/map/terrain/assets/fallout.ts` — nuclear-aftermath geometry builders
+  (ash pile with charred beams and glassy shards, luminous toxic runoff pool with tipped barrel).
+- `frontend/src/modules/map/terrain/assets/index.ts` — declarative detail asset registry:
+  kinds, builders, conservative footprint metadata, categories and material/shadow/emissive
+  profiles.
+- `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene runtime (terrain, water,
+  rivers, roads, rails, region lines, fog shader, route preview, raid arc, orbit controls,
+  raycast hover, marker projection, seeded placement and fog-culled instanced rendering).
 - `frontend/src/modules/map/dev/RealisticTerrainPreview.vue` + `terrainFixture.ts` — dev view and
-  decoded fixture/helpers; route registered in `router/devRoutes.ts`.
+  game-specific fixture helpers; `terrainFixture.ts` keeps scenario, place-threat, travel and
+  fog semantics while re-exporting the reusable dataset contract from `terrain/contract.ts`.
+  Registered in `router/devRoutes.ts`.
+
+The reusable boundary is now explicit: `map/terrain/contract.ts` owns the dataset schema and
+decoding, `map/terrain/assets/*` owns reusable procedural geometry and its registry, while
+`map/dev/*` remains the game-specific fixture semantics, dev inspector shell and scene runtime.
+That is the seam for a later workspace package, a potential standalone asset library, or an
+optional Blender-authored glTF overlay sharing the same registry metadata.
+
+### Blender asset spike (evaluated, not adopted yet)
+
+A headless Blender 5.3.0 (Flatpak) spike generated three optional hero-style low-poly GLBs using one
+mesh, one material, vertex colors (`COLOR_0`) and no textures: vault entrance (1,248 tris / ~80 KB),
+finned diner (1,304 tris / ~86 KB) and ruined ranch house (872 tris / ~62 KB), 4,000-tri budget
+respected at 3,424 tris / ~227 KB total. Three.js `GLTFLoader` loaded and instanced all three with
+ground-centered pivots matching the atlas unit scale. Visual comparison kept the enriched diner and
+vault entrance as strong candidates for an optional close-up hero-asset tier; the procedural kit
+remains better for repeated neighborhood ranches (the detailed ranch alone is about the cost of the
+existing three-house block at 864 tris). Spike artifacts (build script, `.blend`, `.glb`, renders,
+stats and report) live outside the repository; Blender stays offline authoring with no CI dependency.
+Runtime remains fully procedural until an optional glTF override loader and mobile performance
+measurements are added.
 
 ### Current prototype output (seed `wasteland-blueprint-v1`, 384×384)
 

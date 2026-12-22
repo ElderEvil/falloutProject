@@ -43,16 +43,17 @@ export function useObjectiveClaim(vaultId: Ref<string | null>) {
   ): Promise<void> {
     const id = vaultId.value
     if (!id || claiming.value) return
+    const isCurrent = objectivesStore.captureSession()
     claiming.value = true
     error.value = null
     try {
       const claimed = await objectivesStore.completeObjective(id, objectiveId)
-      if (vaultId.value !== id) return
+      if (vaultId.value !== id || !isCurrent()) return
       playSound('objectiveClaim')
       onClaimed?.(claimed)
       refreshAfterClaim(id, [claimed])
     } catch (err) {
-      if (vaultId.value === id) error.value = getErrorMessage(err)
+      if (vaultId.value === id && isCurrent()) error.value = getErrorMessage(err)
       return
     } finally {
       claiming.value = false
@@ -64,20 +65,21 @@ export function useObjectiveClaim(vaultId: Ref<string | null>) {
   async function claimAll(objectiveIds: string[]): Promise<Objective[]> {
     const id = vaultId.value
     if (!id || claiming.value || objectiveIds.length === 0) return []
+    const isCurrent = objectivesStore.captureSession()
     claiming.value = true
     error.value = null
     const claimed: Objective[] = []
     try {
       for (const objectiveId of objectiveIds) {
-        if (vaultId.value !== id) break
+        if (vaultId.value !== id || !isCurrent()) break
         claimed.push(await objectivesStore.completeObjective(id, objectiveId))
       }
     } catch (err) {
-      if (vaultId.value === id) error.value = getErrorMessage(err)
+      if (vaultId.value === id && isCurrent()) error.value = getErrorMessage(err)
     } finally {
       claiming.value = false
     }
-    if (vaultId.value !== id) return []
+    if (vaultId.value !== id || !isCurrent()) return []
     if (claimed.length > 0) {
       playSound('objectiveClaim')
       refreshAfterClaim(id, claimed)

@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as objectiveService from '../services/objectiveService'
@@ -10,13 +12,23 @@ export const useObjectivesStore = defineStore('objectives', () => {
   const objectivesVaultId = ref<string | null>(null)
   let fetchGeneration = 0
 
+  function captureSession() {
+    const vault = useVaultStore()
+    const auth = useAuthStore()
+    const generation = vault.currentSessionGeneration()
+    const session = auth.sessionGeneration
+    return () =>
+      generation === vault.currentSessionGeneration() && session === auth.sessionGeneration
+  }
+
   // Actions
   async function fetchObjectives(vaultId: string, skip = 0, limit = 100): Promise<void> {
+    const isCurrent = captureSession()
     const generation = ++fetchGeneration
     if (objectivesVaultId.value !== vaultId) objectives.value = []
     objectivesVaultId.value = vaultId
     const objectivesData = await objectiveService.fetchObjectives(vaultId, skip, limit)
-    if (generation === fetchGeneration) objectives.value = objectivesData
+    if (generation === fetchGeneration && isCurrent()) objectives.value = objectivesData
   }
 
   async function addObjective(vaultId: string, objectiveData: ObjectiveCreate): Promise<void> {
@@ -32,9 +44,11 @@ export const useObjectivesStore = defineStore('objectives', () => {
     const objective = objectives.value.find((item) => item.id === objectiveId)
     if (!objective) throw new Error('Objective no longer available')
     ++fetchGeneration
+    const isCurrent = captureSession()
     const progress = await objectiveService.claimObjective(vaultId, objectiveId)
-    void refreshNukaColaCount(vaultId)
     const completed = { ...objective, ...progress }
+    if (!isCurrent()) return completed
+    void refreshNukaColaCount(vaultId)
     if (objectivesVaultId.value === vaultId) {
       ++fetchGeneration
       const index = objectives.value.findIndex((item) => item.id === objectiveId)
@@ -65,6 +79,7 @@ export const useObjectivesStore = defineStore('objectives', () => {
     addObjective,
     getObjective,
     completeObjective,
+    captureSession,
     updateProgress,
   }
 })

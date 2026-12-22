@@ -30,6 +30,33 @@ describe('useObjectiveClaim', () => {
     useVaultStore().gameState = { is_paused: true }
   })
 
+  it.each(['single', 'batch'])(
+    'ignores a %s claim after the vault session resets',
+    async (mode) => {
+      const store = useObjectivesStore()
+      store.objectivesVaultId = 'vault-1'
+      store.objectives = [objective, { ...objective, id: 'another' }]
+      vi.mocked(axios.post).mockImplementation(async () => {
+        useVaultStore().clearSession()
+        return { data: { is_completed: true, recruited_dweller_id: 'new' } }
+      })
+      const refresh = vi
+        .spyOn(useDwellerFilterStore(), 'refreshDwellerProjections')
+        .mockResolvedValue(undefined)
+      const flow = useObjectiveClaim({ value: 'vault-1' })
+      const callback = vi.fn()
+      const result =
+        mode === 'single'
+          ? await flow.claim(objective.id, callback)
+          : await flow.claimAll([objective.id, 'another'])
+      expect(result).toEqual(mode === 'single' ? undefined : [])
+      expect(axios.post).toHaveBeenCalledTimes(1)
+      expect(store.objectives[0].is_completed).toBe(false)
+      expect(callback).not.toHaveBeenCalled()
+      expect(refresh).not.toHaveBeenCalled()
+    }
+  )
+
   it('refreshes the vault caps and roster after a successful claim', async () => {
     useObjectivesStore().objectives = [objective]
     const dwellers = useDwellerFilterStore()

@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
-import { mount, flushPromises } from '@vue/test-utils'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
+import { enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import HomeView from '@/modules/vault/views/HomeView.vue'
@@ -11,6 +11,7 @@ import { audioManager } from '@/core/audio/audioManager'
 import axios from '@/core/plugins/axios'
 
 vi.mock('@/core/plugins/axios')
+enableAutoUnmount(afterEach)
 
 const vault = (overrides: Record<string, unknown> = {}) => ({
   id: 'vault-1',
@@ -93,6 +94,7 @@ describe('HomeView', () => {
 
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.clearAllMocks()
+    vi.mocked(axios.post).mockReset()
     serveApi()
   })
 
@@ -653,13 +655,19 @@ describe('HomeView', () => {
       await wrapper.get('input[type="number"]').setValue('68')
       await continueStep(wrapper)
       await wrapper.get('#boosted-start').trigger('click')
-      await continueStep(wrapper)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        await wrapper.get('form').trigger('submit')
+        expect(play).not.toHaveBeenCalledWith('cardDrop', 'ui')
+        await vi.advanceTimersByTimeAsync(300)
+        expect(play).toHaveBeenCalledWith('cardDrop', 'ui')
+      } finally {
+        vi.useRealTimers()
+      }
       expect(wrapper.text()).toContain('Boosted Start')
       expect(wrapper.text()).toContain('legendary dwellers')
       expect(wrapper.text()).toContain('skip the starter objectives')
       expect(play).toHaveBeenCalledWith('upgrade', 'ui')
-      expect(play).not.toHaveBeenCalledWith('cardDrop', 'ui')
-      await vi.waitFor(() => expect(play).toHaveBeenCalledWith('cardDrop', 'ui'))
       expect(play).not.toHaveBeenCalledWith('vaultBuild', 'sfx')
       expect(wrapper.text()).not.toContain('earn your first recruit')
       await wrapper.get('form').trigger('submit')

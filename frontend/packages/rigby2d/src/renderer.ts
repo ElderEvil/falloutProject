@@ -24,7 +24,7 @@ export type PlaybackState = {
 }
 export type AtlasPage = keyof typeof ATLAS_IMAGES
 
-type Tick = (seconds: number) => void
+type Tick = (now: number, group: number) => void
 
 // One offscreen context for all actors. Each actor keeps a small 2D
 // canvas so clipping, travel, hover and stacking remain owned by the room.
@@ -41,12 +41,10 @@ function createStage() {
   const textures = new Set<WebGLTexture>()
   const ticks = new Set<Tick>()
   let frame = 0
-  let last = 0
+  let group = 0
   function update(now: number) {
-    if (now - last >= 50) {
-      for (const tick of ticks) tick(Math.min(now - last, 100) / 1000)
-      last = now
-    }
+    for (const tick of ticks) tick(now, ticks.size > 16 ? group : -1)
+    group = (group + 1) % 6
     if (ticks.size) frame = requestAnimationFrame(update)
   }
   async function load(page: AtlasPage) {
@@ -186,6 +184,8 @@ export function meleeFrameScale(weapon: string | null | undefined) {
   return weapon && isMeleeWeapon(weapon) ? 2 : 1
 }
 
+let nextCohort = 0
+
 export function animateRig(
   canvas: HTMLCanvasElement,
   rig: {
@@ -193,6 +193,7 @@ export function animateRig(
     pages: AtlasPage[]
     height: number
     displayScale?: number
+    cadence?: () => 'paused' | 'ambient' | 'normal'
     resolution?: 1 | 2
     sex: SourceSex
     images?: Record<string, string>
@@ -220,8 +221,22 @@ export function animateRig(
   const hat = skeleton.slots.findIndex((s) => s.name === 'headwear')
   let facesReady = pages.includes('faces.webp')
   let lookup: TextureLookup | undefined
-  const stop = shared.subscribe((dt) => {
+  // Spread busy grids over successive frames. Dialogs and combat keep the
+  // regular 20 Hz cadence, independent of how many rooms are visible.
+  let last = 0
+  const cohort = nextCohort++ % 6
+  const stop = shared.subscribe((now, group) => {
     if (!lookup) return
+    const cadence = rig.cadence?.()
+    if (cadence === 'paused') {
+      last = now
+      return
+    }
+    const ambient = group >= 0 && cadence === 'ambient'
+    const elapsed = now - last
+    if (ambient ? group !== cohort || elapsed < 75 : elapsed < 50) return
+    const dt = Math.min(elapsed, ambient ? 250 : 100) / 1000
+    last = now
     if (gl.isContextLost()) {
       ready?.(false)
       return

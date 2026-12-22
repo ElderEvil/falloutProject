@@ -519,22 +519,28 @@ function softenStride(
   return tracks
 }
 
+// Decoded timelines index bones and hand slots. Live bodies share the same
+// bind pose per sex, but clothing changes foot contact and slot ordering.
+const sharedMotion = new Map<string, Skeleton['animations']>()
+const strideMotion = new Map<string, Skeleton['animations']>()
+const isStride = (name: string) => name.startsWith('walk') || name.startsWith('run')
+
 function buildAvatarAnimations(
   sex: 'm' | 'w',
   setup: BoneJson[],
   clothing: AssembledCharacter['bindings'],
   originalStride = false,
-  mode: 'lab' | 'live' = 'lab'
+  selected: SourceClip[],
+  live: boolean
 ) {
   const clips: Record<SourceClip, AvatarTracks> = avatarMotion[sex].clips
   const raw: Record<string, AnimationJson> = {}
-  for (const clip of mode === 'live' ? liveClips : sourceClips) {
+  for (const clip of selected) {
     const tracks =
       !originalStride && (clip.startsWith('walk') || clip.startsWith('run'))
         ? softenStride(clips[clip], clothing, clip.startsWith('run'))
         : clips[clip]
-    const frames =
-      mode === 'live' && isSpecialistAttack(clip) ? volleyFrames : sourceRows(sex, clip).length
+    const frames = live && isSpecialistAttack(clip) ? volleyFrames : sourceRows(sex, clip).length
     const bones: AnimationJson['bones'] = {}
     const keys = (channel: number[]) =>
       Array.from({ length: frames + 1 }, (_, i) => channel[i % channel.length])
@@ -1116,8 +1122,21 @@ export function createStudySkeleton(
     slots,
     skins: { default: defaults, ...skins },
   }
+  const live = !!assembled && mode === 'live'
+  const layout = [sex, slotIndex('frontHand'), slotIndex('backHand')].join(':')
+  const strideKey = live
+    ? JSON.stringify([
+        layout,
+        look?.originalStride || [clothing.foot.outline, clothing.backFoot.outline],
+      ])
+    : ''
+  const common = live && sharedMotion.get(layout)
+  const strides = live && strideMotion.get(strideKey)
+  const selected = live
+    ? liveClips.filter((name) => (isStride(name) ? !strides : !common))
+    : sourceClips
   const animations = assembled
-    ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride, mode)
+    ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride, selected, live)
     : buildEquipmentAnimations(sex, baseJson)
   // Both rig builders close loops with a copy of frame zero. Death poses
   // instead keep the last authored sample through the end of the timeline.
@@ -1133,6 +1152,26 @@ export function createStudySkeleton(
   }
   const { skeleton, warnings } = readSkeletonJson({ ...baseJson, animations })
   if (warnings.length) throw new Error(warnings.join('; '))
+  if (live) {
+    const loaded = skeleton.animations
+    if (!common)
+      sharedMotion.set(
+        layout,
+        loaded.filter((a) => !isStride(a.name))
+      )
+    if (!strides) {
+      // Bound the number of retained footwear profiles across vault switches.
+      if (strideMotion.size >= 12) strideMotion.delete(strideMotion.keys().next().value!)
+      strideMotion.set(
+        strideKey,
+        loaded.filter((a) => isStride(a.name))
+      )
+    }
+    const byName = new Map(
+      [...sharedMotion.get(layout)!, ...strideMotion.get(strideKey)!].map((a) => [a.name, a])
+    )
+    skeleton.animations = liveClips.map((name) => byName.get(name)!)
+  }
   skeleton.skin = assembled ? body : butch ? 'leather' : female ? 'female-vault' : 'vault'
   return skeleton
 }

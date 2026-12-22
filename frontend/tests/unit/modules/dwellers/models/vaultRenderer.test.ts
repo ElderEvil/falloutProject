@@ -334,3 +334,31 @@ it('ignores malformed portrait names with repeated hair segments', () => {
     )
   ).toBeUndefined()
 })
+
+it('shares live motion tracks without sharing mutable actor slots', () => {
+  function actor(): Skeleton {
+    animateVaultActor(canvas(), 'piper', () => ({ clip: 'idle', speed: 1 }))
+    return animateRig.mock.lastCall![1].skeleton
+  }
+  const a = actor()
+  const b = actor()
+  expect(a.slots).not.toBe(b.slots)
+  for (const clip of ['idle', 'attack', 'walk']) {
+    const motion = a.animations.find((entry) => entry.name === clip)
+    expect(motion).toBeDefined()
+    expect(motion === b.animations.find((entry) => entry.name === clip)).toBe(true)
+  }
+})
+
+it('pauses covered grid actors and keeps incident playback at full speed', () => {
+  const grid = document.createElement('div')
+  grid.className = 'room-grid'
+  grid.innerHTML = '<div class="room-dwellers"><canvas></canvas></div>'
+  animateVaultActor(grid.querySelector('canvas')!, 'piper', () => ({ clip: 'idle', speed: 1 }))
+  const timing = animateRig.mock.lastCall![1].cadence
+  expect(timing()).toBe('ambient')
+  grid.firstElementChild!.setAttribute('data-scene', 'fight')
+  expect(timing()).toBe('normal')
+  grid.className = 'room-grid room-grid--covered'
+  expect(timing()).toBe('paused')
+})

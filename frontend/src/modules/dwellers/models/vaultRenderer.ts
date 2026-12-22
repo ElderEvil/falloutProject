@@ -206,9 +206,27 @@ export function animateVaultActor(
   } else delete canvas.dataset.weapon
   // The enclosed power helmet sits lower than the hair on the standard rig.
   const displayScale = arena && armored && !look ? 1.1 : 1
+  const grid = canvas.closest('.room-grid')
+  const room = grid && canvas.closest('.room-dwellers')
+  const cadence = grid
+    ? () => {
+        if (grid.classList.contains('room-grid--covered')) return 'paused' as const
+        return room?.hasAttribute('data-scene') ? ('normal' as const) : ('ambient' as const)
+      }
+    : undefined
   return animateRig(
     canvas,
-    { skeleton, pages, height, sex, images, framing, displayScale, resolution: arena ? 2 : 1 },
+    {
+      skeleton,
+      pages,
+      height,
+      sex,
+      images,
+      framing,
+      displayScale,
+      cadence,
+      resolution: arena ? 2 : 1,
+    },
     equipped
       ? () => {
           const playback = state()

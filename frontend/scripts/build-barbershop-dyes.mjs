@@ -38,7 +38,9 @@ const profiles = {
   Piper: [30, 112, 64],
   Scribe_Valdez: [32, 114, 45],
 }
+const tints = JSON.parse(readFileSync(legends + '/tints.json'))
 const palettes = {
+  ...Object.fromEntries(Object.entries(tints).map(([name, rgb]) => [name, Array(4).fill(rgb)])),
   violet: [
     [68, 7, 105],
     [174, 9, 104],
@@ -80,8 +82,11 @@ try {
     })
   }
   for (const [dye, palette] of Object.entries(palettes)) {
+    const tint = Object.hasOwn(tints, dye)
+    const maskOnly = dye === Object.keys(tints)[0]
+    const inputs = tint ? rows.filter((row) => row.part) : rows
     const result = await page.evaluate(
-      async ({ rows, faces, palette }) => {
+      async ({ rows, faces, palette, tint, maskOnly }) => {
         function surface(w, h) {
           const canvas = document.createElement('canvas')
           canvas.width = w
@@ -107,7 +112,7 @@ try {
         for (const row of rows) {
           const { profile, name } = row
           const [depth, ceiling, reference] = profile ?? [34, 255, 200]
-          const original = render(await load(row.source))
+          const original = tint && !maskOnly ? null : render(await load(row.source))
           const mask =
             row.contrast &&
             render(await load(row.contrast)).getImageData(
@@ -139,7 +144,27 @@ try {
                   // Protect the mouth and collars below the fringe.
                   if (overlay && name === 'Paladin' && y > h * 0.61 && x < w * 0.68) continue
                   if (!overlay) {
-                    if (y > h * 0.195 && x > w * 0.5 && x < w * 0.758) continue
+                    // Exclude shoulder seams and collars even on light tints.
+                    if (maskOnly) {
+                      if (name === 'Bittercup' && y > h * 0.295) continue
+                      if (name === 'Desdemona' && y > h * 0.314) continue
+                      if (name === 'Moira_Brown' && y > h * 0.32) continue
+                      if (
+                        name === 'Moldaver' &&
+                        (y > h * 0.303 || (x > w * 0.46 && x < w * 0.77 && y > h * 0.26))
+                      )
+                        continue
+                      if (data[i + 3] < 200) continue
+                      if (
+                        name === 'Piper' &&
+                        (y < h * 0.11 ||
+                          y > h * 0.29 ||
+                          (x >= w * 0.46 && x < w * 0.75 && y >= h * 0.15))
+                      )
+                        continue
+                    }
+                    const edge = maskOnly && name === 'Bittercup' ? 0.68 : 0.758
+                    if (y > h * 0.195 && x > w * 0.5 && x < w * edge) continue
                     if (y > h * 0.255 && name === 'Desdemona' && x > w * 0.36 && x < w * 0.85)
                       continue
                     if (y > h * 0.255 && name === 'Moira_Brown' && x > w * 0.36) continue
@@ -152,6 +177,8 @@ try {
                 selected.push(i)
               }
             if (!selected.length) throw Error('Empty hair mask: ' + (name ?? row.base))
+            // Preserve the original portrait. One luminance mask serves every natural color.
+            const shades = !overlay && maskOnly ? ctx.createImageData(w, h) : null
             for (const i of selected) {
               const u = ((i / 4) % w) / w,
                 v = (Math.floor(i / 4 / w) - min) / (max - min || 1)
@@ -161,17 +188,23 @@ try {
               const light = (data[i] + 2 * data[i + 1] + data[i + 2]) / 4
               const value =
                 Math.min(1.32, light / reference) ** 0.78 * (1 + 0.12 * Math.cos(23 * u + 3 * v))
+              if (shades) {
+                shades.data.fill(Math.max(1, Math.round(value * 160)), i, i + 3)
+                shades.data[i + 3] = 255
+                continue
+              }
               for (let c = 0; c < 3; c++)
                 data[i + c] = value * (palette[a][c] * (1 - f) + palette[a + 1][c] * f)
             }
-            ctx.putImageData(pixels, 0, 0)
+            ctx.putImageData(shades ?? pixels, 0, 0)
           }
-          paint(original, false)
+          if (original) paint(original, false)
           if (row.part) {
             const layer = render(sheet, row.part)
             paint(layer, true)
             atlas.drawImage(layer.canvas, row.rect[0], row.rect[1])
-            portraits.push([encode(original)])
+            if (maskOnly) portraits.push([original.canvas.toDataURL()])
+            else if (!tint) portraits.push([encode(original)])
           } else {
             const thumb = surface(original.canvas.width / 2, original.canvas.height / 2)
             thumb.drawImage(original.canvas, 0, 0, thumb.canvas.width, thumb.canvas.height)
@@ -180,11 +213,13 @@ try {
         }
         return { portraits, atlas: encode(atlas) }
       },
-      { rows, faces, palette }
+      { rows: inputs, faces, palette, tint, maskOnly }
     )
-    for (const [i, { base, name }] of rows.entries()) {
+    for (const [i, { base, name }] of inputs.entries()) {
+      if (tint && !maskOnly) break
       const [full, thumb] = result.portraits[i]
-      if (name) save(legends + '/' + dye + '/FOS_Dw_' + name + '.webp', full)
+      if (maskOnly) save(legends + '/masks/FOS_Dw_' + name + '.png', full)
+      else if (name) save(legends + '/' + dye + '/FOS_Dw_' + name + '.webp', full)
       else {
         const file = base.replace('Blonde', dye[0].toUpperCase() + dye.slice(1))
         save(file, full)

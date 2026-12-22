@@ -489,7 +489,8 @@ class BarbershopConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BARBERSHOP_")
 
     skin_change_cost: int = Field(default=200, description="Caps charged for a skin-tone change", ge=0)
-    hair_change_cost: int = Field(default=150, description="Caps charged for a hair-color change", ge=0)
+    hair_change_cost: int = Field(default=250, description="Caps for a haircut or hair color", ge=0)
+    dye_surcharge: int = Field(default=150, description="Additional caps for a new gradient dye", ge=0)
 
 
 class ResourceConfig(BaseSettings):

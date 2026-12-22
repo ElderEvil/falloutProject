@@ -1,3 +1,4 @@
+import { Pose } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
 
@@ -151,3 +152,24 @@ it.each([
     expect(animateRig.mock.lastCall?.[1]).toMatchObject({ displayScale: scale, resolution })
   }
 )
+
+it.each([
+  ['engineer-female', 'cuts', 'CutMohawk', 'raider-hair.webp', 'female-mohawk'],
+  ['king-male', 'cuts', 'CutBearded', 'raider-hair.webp', 'male-beard'],
+  ['engineer-female', 'adult', 'HairAurora', 'aurora.webp', 'amata-dye-aurora'],
+  ['king-male', 'adult', 'HairRed', 'red.webp', 'butch-modular-dye-red'],
+])('applies saved %s %s %s to the live rig', (model, folder, style, page, layer) => {
+  animateRig.mockClear()
+  const sex = model.endsWith('-female') ? 'Female' : 'Male'
+  const url = `/static/dweller_thumbnails/variants/${folder}/FOS_Dw_Default_Human_${sex}_SkinPale_${style}.webp`
+  animateVaultActor(canvas(), model, () => ({ clip: 'idle', speed: 1 }), undefined, undefined, url)
+  const [, rig] = animateRig.mock.calls[0]!
+  expect(rig.pages).toContain(page)
+  const pose = new Pose(rig.skeleton)
+  pose.reset(rig.skeleton)
+  const hat = rig.skeleton.slots.findIndex((slot) => slot.name === 'headwear')
+  if (hat >= 0) pose.attachment[hat] = 'original'
+  expect(
+    rig.skeleton.slots.map((_, index) => pose.slotAttachment(rig.skeleton, index)?.image)
+  ).toContain(layer)
+})

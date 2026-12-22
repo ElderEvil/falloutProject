@@ -1,4 +1,10 @@
-import { hairChoices } from './hair'
+import grayUrl from '../assets/rigby/gray.webp'
+import redUrl from '../assets/rigby/red.webp'
+import brunetteUrl from '../assets/rigby/brunette.webp'
+import brownUrl from '../assets/rigby/brown.webp'
+import blondeUrl from '../assets/rigby/blonde.webp'
+import blackUrl from '../assets/rigby/black.webp'
+import { hairChoices, hairDyes, type HairDye } from './hair'
 import raiderHairUrl from '../assets/rigby/raider-hair.webp'
 import adornmentsUrl from '../assets/rigby/adornments.svg?url'
 import petsUrl from '../assets/pets/pets.webp'
@@ -138,6 +144,12 @@ export const ATLAS_IMAGES = {
   'weapons.png': weaponsUrl,
   'characters.webp': charactersUrl,
   'faces.webp': facesUrl,
+  'black.webp': blackUrl,
+  'blonde.webp': blondeUrl,
+  'brown.webp': brownUrl,
+  'brunette.webp': brunetteUrl,
+  'red.webp': redUrl,
+  'gray.webp': grayUrl,
   'violet.webp': violetUrl,
   'aurora.webp': auroraUrl,
   'outfits.webp': outfitsUrl,
@@ -189,7 +201,7 @@ function regionsFor(prefix: string, parts: Record<string, Rect>, page: Region['p
 }
 export const REGIONS: Record<string, Region> = Object.fromEntries([
   ...Object.values(dyes).flatMap(({ key, rect }) =>
-    ['violet', 'aurora'].map((dye) => [`${key}-dye-${dye}`, { page: dye + '.webp', rect }])
+    hairDyes.map((dye) => [`${key}-dye-${dye}`, { page: dye + '.webp', rect }])
   ),
   ...['hoop', 'stud', 'drop', 'ring', 'horseshoe', 'labret', 'cuff', 'bites'].map((id, i) => [
     id,
@@ -674,7 +686,7 @@ export function createStudySkeleton(
   look?: StudyLook,
   tools?: RobotTools,
   mode: 'lab' | 'live' = 'lab',
-  dye?: 'violet' | 'aurora'
+  dye?: HairDye
 ): Skeleton {
   if (body === 'snip-snip')
     return legendaryRig(
@@ -957,11 +969,17 @@ export function createStudySkeleton(
   }
   if (assembled && !look && mode === 'live') {
     const headwear = bound('head')
-    if (!female && assembled.hair && !assembled.helmet) {
+    // Standard portraits share a ponytail and a swept-back cut across outfits.
+    const standard = body.endsWith('-female') || body.endsWith('-male')
+    const hairSource = standard && dye ? (female ? 'amata' : 'butch-modular') : undefined
+    const dyedHair = `${hairSource ?? body}-dye-${dye}`
+    // Align the visible hair layer even when it replaces a preset helmet.
+    const source = hairSource ? ASSEMBLED.characters[hairSource] : assembled
+    if (!female && source.hair && !source.helmet) {
       const { vertices } = headwear
       // Male head quads run bottom left, top left, top right, bottom right.
       // Split at the brow so glasses and facial hair stay on the face.
-      if (assembled.faceMask) {
+      if (source.faceMask) {
         const brow = (q: number[]) => {
           const at = (top: number, bottom: number) => q[top] + 0.45 * (q[bottom] - q[top])
           return [at(2, 0), at(3, 1), at(4, 6), at(5, 7)]
@@ -973,7 +991,6 @@ export function createStudySkeleton(
       vertices[3] += 12
       vertices[5] += 12
     }
-    const dyedHair = `${body}-dye-${dye}`
     slot(
       'headwear',
       'head',

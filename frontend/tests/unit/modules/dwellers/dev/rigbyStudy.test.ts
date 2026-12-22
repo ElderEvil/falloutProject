@@ -1499,7 +1499,7 @@ it.each(['gristle', 'rook', 'brick', 'cutter'] as const)(
   }
 )
 
-it.each(['violet', 'aurora'] as const)(
+it.each(['violet', 'aurora', 'black', 'blonde', 'brunette', 'brown', 'gray', 'red'] as const)(
   'keeps Piper’s %s hair on the headwear layer across expressions',
   (dye) => {
     const rig = createStudySkeleton('piper', false, undefined, undefined, 'live', dye)
@@ -1519,6 +1519,9 @@ it.each(['violet', 'aurora'] as const)(
 
 it.each([
   ['butch-modular', 'violet', 12],
+  ['king-male', 'black', 12],
+  ['cleric-male', 'red', 12],
+  ['king-male', undefined, 0],
   ['butch-modular', undefined, 12],
   ['piper', 'aurora', 0],
   ['paladin', undefined, 12],

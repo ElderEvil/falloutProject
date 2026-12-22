@@ -19,6 +19,7 @@ class BarbershopStatus(SQLModel):
     fee: int
     skin_fee: int
     hair_fee: int
+    dye_surcharge: int
     vault_caps: int
     skin_tones: list[str]
     hair_colors: list[str]
@@ -30,6 +31,7 @@ class BarbershopChangeRequest(SQLModel):
     skin_tone: str = Field(min_length=1, max_length=32)
     hair_color: str = Field(min_length=1, max_length=32)
 
+    tint_hair: bool | None = None
     hair_cut: Literal["none", "spikes", "mohawk", "flat", "bearded"] | None = None
 
     model_config = SQLModelConfig(extra="forbid")

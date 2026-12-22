@@ -1,3 +1,4 @@
+import { portraitDye, portraitCut } from '@fallout/rigby2d/hair'
 import portraits from '@fallout/rigby2d/dyes'
 import type { components } from '@/core/types/api.generated'
 
@@ -45,18 +46,25 @@ export type HairCut = NonNullable<BarbershopChangeRequest['hair_cut']>
 
 export function legendaryHair(url: string | null | undefined) {
   const match = url?.match(
-    /^\/static\/legendary_dweller_images\/(?:(violet|aurora|mohawk|spikes|flat|bearded)\/)?(FOS_Dw_\w+)\.(?:webp|png)$/
+    /^\/static\/legendary_dweller_images\/(?:(\w+)\/)?(FOS_Dw_\w+)\.(?:webp|png)$/
   )
   if (!match || !Object.hasOwn(portraits, match[2])) return null
   const [, variant, stem] = match
-  const cut =
-    variant && variant !== 'violet' && variant !== 'aurora' ? (variant as HairCut) : 'none'
+  const dye = portraitDye(url)
+  const style = portraitCut(url)
+  if (variant && !dye && !style) return null
+  const cut = (style ?? 'none') as HairCut
   return {
     cut,
+    tinted: !!dye && dye !== 'violet' && dye !== 'aurora',
     sex: portraits[stem as keyof typeof portraits].sex,
-    preview(hair: string, style: HairCut) {
-      const folder = style === 'none' ? dyeLabels[hair] && hair.toLowerCase() : style
-      const file = folder ? `${folder}/${stem}.webp` : `${stem}.png`
+    preview(hair: string, style: HairCut, tinted = false) {
+      const folder = style === 'none' ? (dyeLabels[hair] || tinted) && hair.toLowerCase() : style
+      const file = tinted
+        ? folder + '/' + stem + '.png'
+        : folder
+          ? `${folder}/${stem}.webp`
+          : `${stem}.png`
       return '/static/legendary_dweller_images/' + file
     },
   }
@@ -100,13 +108,21 @@ export function humanPortraitVariantUrls(
   gender: string | null | undefined,
   ageGroup: string | null | undefined,
   skinTone: string | null | undefined,
-  hairColor: string | null | undefined
+  hairColor: string | null | undefined,
+  cut: HairCut = 'none'
 ): HumanPortraitVariantUrls | null {
   const sex = GENDER_BY_KEY[String(gender ?? '').toLowerCase()]
   const age = String(ageGroup ?? '').toLowerCase()
   if (!sex || (age !== 'adult' && age !== 'elder')) return null
 
   const skin = normalizeSkinTone(skinTone)
+  if (age === 'adult' && cut !== 'none') {
+    const file = `FOS_Dw_Default_Human_${sex}_Skin${skin}_Cut${cut[0].toUpperCase()}${cut.slice(1)}.webp`
+    return {
+      imageUrl: `/static/dweller_images/variants/cuts/${file}`,
+      thumbnailUrl: `/static/dweller_thumbnails/variants/cuts/${file}`,
+    }
+  }
   const file =
     age === 'elder'
       ? `FOS_Dw_Default_Human_Elder_${sex}_Skin${skin}_HairGray.webp`

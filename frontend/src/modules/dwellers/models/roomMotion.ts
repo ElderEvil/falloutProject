@@ -1,6 +1,11 @@
 import { UNITS_PER_ROOM } from '@/modules/rooms/models/grid'
 import type { Expression } from '@fallout/rigby2d/renderer'
-import { getHappinessLevel } from './dweller'
+import {
+  getHappinessLevel,
+  getHealthPercentage,
+  isSeverelyIrradiated,
+  NEEDS_CARE_HEALTH_PERCENT,
+} from './dweller'
 
 export function faceFor(clip: string, happiness?: number, defending = false): Expression {
   if (clip === 'victory') return 'smile'
@@ -24,9 +29,53 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
     clip.startsWith('nuka')
   )
     return 'smile'
+  if (clip === 'walkHappy') return 'smile'
+  if (clip === 'walkPoisoned' || clip === 'walkCrippled') return 'sad'
   if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
+}
+
+export type LocomotionClip = 'walk' | 'walkHappy' | 'walkPoisoned' | 'walkCrippled'
+
+export interface DwellerMotionState {
+  health?: number
+  maxHealth?: number
+  radiation?: number
+  happiness?: number
+}
+
+/** Pick the source walk loop for the dweller's visible condition. */
+export function locomotionClip(state?: DwellerMotionState): LocomotionClip {
+  if (!state) return 'walk'
+  if (isSeverelyIrradiated(state.radiation, state.maxHealth ?? 0)) return 'walkPoisoned'
+  if (
+    state.health != null &&
+    state.maxHealth &&
+    getHealthPercentage({
+      health: state.health,
+      max_health: state.maxHealth,
+      radiation: state.radiation ?? 0,
+    }) < NEEDS_CARE_HEALTH_PERCENT
+  )
+    return 'walkCrippled'
+  if (getHappinessLevel(state.happiness) === 'high') return 'walkHappy'
+  return 'walk'
+}
+
+const workDefaults: Record<string, string> = {
+  bubble: 'workComputer',
+  box: 'attack',
+  lift: 'workBoxes',
+  exercise: 'workTreadmill',
+  play: 'workCards',
+  cook: 'workButcher',
+  water: 'workWater',
+  repair: 'workFactoryHammer',
+  broadcast: 'workMusic',
+  dance: 'dance',
+  read: 'workSitWriting',
+  glint: 'workInventory',
 }
 
 // Keep the two walks in step with dweller-wander and dweller-face in RoomDwellers.
@@ -35,9 +84,12 @@ export function roomClip(
   phase: number,
   cycle: number,
   canWalk: boolean,
-  ambient?: string
+  ambient?: string,
+  state?: DwellerMotionState,
+  roomName?: string
 ) {
-  if (canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9))) return 'walk'
+  if (canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9)))
+    return locomotionClip(state)
   if (phase < 0.3 || phase >= 0.7) {
     if (phase >= 0.9 && ['rest', 'speaker', 'listener', 'exercise', 'lift'].includes(activity))
       return 'stretch'
@@ -60,33 +112,10 @@ export function roomClip(
       return cycle % 2 ? 'doze' : 'sit'
     case 'power':
       return cycle % 2 ? 'work' : 'workLever'
-    case 'bubble':
-      return 'workComputer'
-    case 'box':
-      return 'attack'
-    case 'exercise':
-      return 'workTreadmill'
-    case 'play':
-      return 'workCards'
-    case 'cook':
-      return 'workButcher'
-    case 'water':
-      return 'workWater'
-    case 'repair':
-      return 'workFactoryHammer'
-    case 'broadcast':
-      return 'workMusic'
-    case 'lift':
-      return 'workBoxes'
-    case 'dance':
-      return 'dance'
-    case 'read':
-      return 'workSitWriting'
-    case 'glint':
-      return 'workInventory'
-    default:
-      return 'idle'
   }
+  const fallback = workDefaults[activity]
+  if (!fallback) return 'idle'
+  return roomName ? roomWorkClip(roomName, fallback) : fallback
 }
 
 const ROOM_WORK_CLIPS: Record<string, string> = {
@@ -103,17 +132,18 @@ const ROOM_WORK_CLIPS: Record<string, string> = {
   'weapon workshop': 'workBuildingGun',
   barbershop: 'workBarberHaircut',
   classroom: 'workTeaching',
-  'weight room': 'workTreadmill',
+  'weight room': 'workBoxes',
   'fitness room': 'workTreadmill',
   'athletics room': 'workTreadmill',
   'game room': 'workCards',
+  storage: 'workBoxes',
   'storage room': 'workBoxes',
-  armory: 'workInventory',
+  armory: 'attack',
 }
 
-/** Pick a room work clip for detail-card avatars without a room category. */
-export function roomWorkClip(roomName: string): string {
-  return ROOM_WORK_CLIPS[roomName.trim().toLowerCase()] ?? 'idle'
+/** Detail cards lack a room activity, so unknown rooms default to idle. */
+export function roomWorkClip(roomName: string, fallback = 'idle'): string {
+  return ROOM_WORK_CLIPS[roomName.trim().toLowerCase()] ?? fallback
 }
 
 // The same numbered idle is a different action for each species. Avoid travelling
@@ -121,7 +151,7 @@ export function roomWorkClip(roomName: string): string {
 const catIdles = ['Idle08', 'Idle03', 'Idle01', 'Idle06']
 const dogIdles = ['Idle04', 'Idle05', 'Idle02', 'Idle06']
 export function companionClip(species: string, action: string, phase: number, cycle: number) {
-  if (action === 'walk') return 'Walk'
+  if (action.startsWith('walk')) return 'Walk'
   if (species !== 'cat' && species !== 'dog') return 'Idle01'
   if (phase < 0.3 || phase >= 0.7) return 'Stand'
   if (action === 'doze') return species === 'dog' ? 'Idle06' : 'Idle03'

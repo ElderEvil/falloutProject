@@ -3,6 +3,7 @@ import { computed, inject, nextTick, onMounted, onScopeDispose, reactive, ref, w
 import { useRoomExchange } from '../composables/useRoomExchange'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
+import { isStorageRoom } from '@/modules/rooms/models/roomParts'
 import type { Room } from '@/modules/rooms/models/room'
 import type { DwellerShort } from '../models/dweller'
 import {
@@ -220,7 +221,7 @@ function activity(dweller: DwellerShort) {
     return roomDwellers.value[index + 1] ? 'speaker' : 'rest'
   }
   if (dweller.status === 'idle') return 'look'
-  if (room.category === 'crafting') return 'glint'
+  if (room.category === 'crafting' || isStorageRoom(room)) return 'glint'
   if (room.category === 'production') {
     switch (room.ability) {
       case 'strength':
@@ -555,6 +556,10 @@ const handleDragEnd = () => {
                   :model="dwellerRigModel(dweller)"
                   :portrait-url="dweller.thumbnail_url"
                   :happiness="dweller.happiness"
+                  :health="dweller.health"
+                  :max-health="dweller.max_health"
+                  :radiation="dweller.radiation"
+                  :room-name="room?.name"
                   :fighting="fighting"
                   v-bind="defenderAction(index)"
                   :weapon="intrusion ? roomWeapon(dweller) : undefined"

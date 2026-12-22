@@ -32,23 +32,27 @@ const handleSubmit = async () => {
     setLastAuthMethod('password')
     await router.push('/')
   } else {
-    error.value = 'Invalid username or password'
+    error.value = 'Invalid email or password'
   }
 }
 </script>
 
 <template>
   <AuthTerminalFrame
+    class="[@media(max-height:550px)]:py-2 [@media(max-height:550px)]:[&_[data-slot=card-header]]:py-2 [@media(max-height:550px)]:[&_[data-slot=card-content]]:py-2 [@media(max-height:550px)]:[&_.system-messages]:hidden"
     title="Vault Network Access Terminal"
-    status="AWAITING CREDENTIALS..."
+    :status="isLoading ? 'VERIFYING CREDENTIALS...' : 'AWAITING CREDENTIALS...'"
     :error="error"
     error-detail="ACCESS DENIED - INVALID CREDENTIALS"
   >
-    <form class="flex flex-col gap-5" @submit.prevent="handleSubmit">
+    <form
+      class="flex flex-col gap-5 [@media(max-height:550px)]:gap-2"
+      @submit.prevent="handleSubmit"
+    >
       <AuthTerminalField
         id="login-username"
         v-model="email"
-        label="USER IDENTIFICATION:"
+        label="EMAIL"
         type="email"
         placeholder="overseer@vault-tec.com"
         autocomplete="email"
@@ -57,7 +61,7 @@ const handleSubmit = async () => {
       <AuthTerminalField
         id="login-password"
         v-model="password"
-        label="SECURITY PASSPHRASE:"
+        label="PASSWORD"
         type="password"
         placeholder="••••••••"
         autocomplete="current-password"
@@ -80,19 +84,19 @@ const handleSubmit = async () => {
 
     <template #links>
       <p>
-        > NEW OVERSEER REGISTRATION:
+        New here?
         <router-link
           to="/register"
           class="font-bold text-theme-primary underline underline-offset-4 hover:text-theme-primary/80"
-          >INITIATE PROTOCOL</router-link
+          >Create an account</router-link
         >
       </p>
       <p>
-        > FORGOT PASSPHRASE:
+        Forgot your password?
         <router-link
           to="/forgot-password"
           class="font-bold text-theme-primary underline underline-offset-4 hover:text-theme-primary/80"
-          >RESET ACCESS</router-link
+          >Reset it</router-link
         >
       </p>
     </template>

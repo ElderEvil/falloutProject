@@ -16,6 +16,8 @@ import auroraUrl from '../assets/rigby/aurora.webp'
 import facesUrl from '../assets/rigby/faces.webp'
 import femaleOutfitsUrl from '../assets/rigby/outfits-female.webp'
 import outfitsUrl from '../assets/rigby/outfits.webp'
+import outfitMasksUrl from '../assets/rigby/outfit-masks.webp'
+import toolsUrl from '../assets/rigby/tools.webp'
 import avatarMotion from '../assets/legendary/avatarMotion.json'
 import { cast, castRegions, legendaryRig, type RobotTools } from './legendaryRig'
 import castUrl from '../assets/legendary/cast.webp'
@@ -49,6 +51,8 @@ type AssembledCharacter = {
   body: string
   faceMask: string | null
   helmet: string | null
+  helmetMask: string | null
+  outfitMask: string | null
   skinParts: string[]
   extras: number
   headCanvas: [number, number]
@@ -96,6 +100,7 @@ export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], strin
   expression: string
   headwear: string
   outfit: string
+  tool?: string
   originalStride?: boolean
 }
 export type AssembledBody = keyof typeof charactersJson.characters
@@ -107,6 +112,8 @@ export const ASSEMBLED = charactersJson as unknown as {
   expressions: Record<string, string>
   headwear: Record<string, string>
   outfits: Record<string, string>
+  tools: Record<string, { label: string; path: string; rect: Rect }>
+  outfitMasks: Record<string, { mask: string; rect: Rect }>
   wardrobe: Record<string, number>
   bindings: AssembledCharacter['bindings'][]
   options: Record<string, Record<string, Record<string, Rect>>>
@@ -154,6 +161,8 @@ export const ATLAS_IMAGES = {
   'aurora.webp': auroraUrl,
   'outfits.webp': outfitsUrl,
   'outfits-female.webp': femaleOutfitsUrl,
+  'tools.webp': toolsUrl,
+  'outfit-masks.webp': outfitMasksUrl,
 }
 
 // Original atlas coordinates. No repacking, repainting, or destructive source edits.
@@ -199,6 +208,12 @@ const femaleRects: Record<string, Record<string, Rect>> = {
 function regionsFor(prefix: string, parts: Record<string, Rect>, page: Region['page']) {
   return Object.entries(parts).map(([part, rect]) => [`${prefix}-${part}`, { page, rect }] as const)
 }
+export function outfitMaskRegion(mask: string) {
+  return `outfit-mask-${mask
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')}`
+}
 export const REGIONS: Record<string, Region> = Object.fromEntries([
   ...Object.values(dyes).flatMap((entry) =>
     hairDyes.flatMap((dye) => {
@@ -233,6 +248,16 @@ export const REGIONS: Record<string, Region> = Object.fromEntries([
   ...Object.entries(ASSEMBLED.options).flatMap(([page, groups]) =>
     Object.entries(groups).flatMap(([key, parts]) => regionsFor(key, parts, page))
   ),
+  ...Object.entries(ASSEMBLED.tools).map(
+    ([key, tool]) => [`tool-${key}`, { page: 'tools.webp', rect: tool.rect }] as const
+  ),
+  ...(() => {
+    const masks = new Map<string, Rect>()
+    for (const entry of Object.values(ASSEMBLED.outfitMasks)) masks.set(entry.mask, entry.rect)
+    return [...masks.entries()].map(
+      ([mask, rect]) => [outfitMaskRegion(mask), { page: 'outfit-masks.webp', rect }] as const
+    )
+  })(),
   ...Object.entries(ASSEMBLED.characters).flatMap(([character, data]) =>
     Object.entries(data.parts).map(
       ([part, rect]) => [`${character}-${part}`, { page: 'characters.webp', rect }] as const
@@ -1099,6 +1124,29 @@ export function createStudySkeleton(
     ),
     null
   )
+  const selectedTool =
+    look?.tool && look.tool !== 'none' && ASSEMBLED.tools[look.tool]
+      ? { key: look.tool, ...ASSEMBLED.tools[look.tool] }
+      : undefined
+  if (selectedTool) {
+    const [, , width, height] = selectedTool.rect
+    const toolWidth = Math.min(120, Math.max(36, width * 0.45))
+    slot(
+      'tool',
+      'frontHand',
+      {
+        [selectedTool.key]: {
+          path: `tool-${selectedTool.key}`,
+          x: 4,
+          y: -14,
+          width: toolWidth,
+          height: (toolWidth * height) / width,
+          scaleX: -1,
+        },
+      },
+      selectedTool.key
+    )
+  }
   // Fingers cover the grip, independent of bone hierarchy.
   const slotIndex = (name: string) => slots.findIndex((s) => s.name === name)
   slots.push(...slots.splice(slotIndex('frontHand'), 1))

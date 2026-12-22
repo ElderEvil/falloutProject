@@ -142,7 +142,9 @@ rigged characters and writes the generated files beside the pages above:
 - `faces.webp` — expressions, hair and headwear overlays.
 - `raider-hair.webp` — dyed cuts, a matching beard and separate facial details.
 - `outfits.webp` and `outfits-female.webp` — alternate outfits with matching gloves and skin tones.
-- `characters.json` — per-character rectangles, palette, provenance, source bones, local vertices and UVs.
+- `tools.webp` — the 90 APK `DwellerTool` hand props (88 unique paths), exposed through the `tools` manifest.
+- `outfit-masks.webp` — 37 tintable `DwellerOutfitColoringMask` regions plus the `outfitMasks` source-outfit mapping.
+- `characters.json` — per-character rectangles, palette, provenance, helmet/outfit masks, source bones, local vertices and UVs.
 
 The recipes live in `scripts/dweller_characters.json`. One hundred and six entries resolve APK presets by
 `UniqueDwellerData` name, covering all 105 presets (58 legendary, 20 generic and 27 quest).
@@ -156,8 +158,10 @@ uv run --with UnityPy --with pillow --with numpy python scripts/build_dweller_as
   --out frontend/packages/rigby2d/assets/rigby
 ```
 
-The default `--bundle` points at the local extracted APK (`data.unity3d`). The builder reads the
-male and female avatar meshes from their skinned renderers. It projects each quad onto the
+The default `--bundle` points at the local extracted APK (`data.unity3d`). The builder consumes
+all 12 APK piece classes (831 records, 767 unique paths): outfits, bodies, hair, faces, masks,
+helmets, helmet masks, glove/hand poses, large headgear, tools and outfit coloring masks. It reads
+the male and female avatar meshes from their skinned renderers. It projects each quad onto the
 512×256 sheet using the mesh UVs. Inverse bind matrices locate the joint centres. Local positions
 are relative to pelvis height, with the longitudinal axis of each limb expressed as a fraction of
 the distance to its child joint. This lets the same attachments fit the equipment skeleton.
@@ -177,8 +181,10 @@ Toggle **Original APK stride** to compare the extracted tracks at the current pl
 The selected motion is included in the exported JSON.
 
 The lab opens on Piper. The builder packs expression and hair/headwear layers separately,
-deduplicates identical textures and uses the same head mesh for both layers. An opaque helmet
-can hide an expression. Choose No headwear to inspect it.
+deduplicates identical textures and uses the same head mesh for both layers. Open helmets
+resolve their `DwellerHelmetMask` alpha to clip hair cleanly, while opaque helmets can hide an
+expression. Choose No headwear to inspect it. The motion lab also exposes a **Tool prop** picker
+for the 90 extracted `DwellerTool` sprites.
 
 Use **Close-up** to inspect the lower lip and ears. Hair and hats cover earrings.
 Choosing a raider cut removes the hat. Putting on a hat restores the original hair.

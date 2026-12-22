@@ -164,11 +164,14 @@ Options:
    Remaining work is mapping random/quest dwellers to their presets in production. Each recipe resolves through the
    same `build_dweller_assets.py` pipeline; the local extraction catalog already resolves every
    preset’s outfit, hair, body, face mask, hands, skin/hair color, SPECIAL and card weights.
-2. **Complete piece coverage:** the local piece catalog has **767 unique pieces from 831 records**
-   across 12 classes; the current builder consumes 630 records across its ten `PIECE_CLASSES`.
-   Remaining source classes are 90 `DwellerTool` pieces, 74 `DwellerHelmetMask` pieces (short UV-only
-   records) and 37 `DwellerOutfitColoringMask` pieces. Adding them enables tool/weapon visuals,
-   helmet-mask clipping and outfit recolouring for more outfits.
+2. **Complete piece coverage (complete):** the local piece catalog has **767 unique pieces from
+   831 records** across all 12 classes, and `build_dweller_assets.py` now consumes all of them.
+   - 90 `DwellerTool` pieces pack into `tools.webp` and the `tools` manifest for hand-held props
+     (the motion lab exposes a Tool prop selector and exports the tool slot).
+   - 74 `DwellerHelmetMask` pieces now resolve from helmet references and clip hair inside open
+     helmets during `build_head`.
+   - 37 `DwellerOutfitColoringMask` pieces pack into tintable `outfit-masks.webp` with an
+     `outfitMasks` source-outfit mapping for recolouring.
 3. **Children and teens (complete):** the APK child faces, child costume sheets and
    `ANI_Dweller_Boy_Incident_Run` / `ANI_Dweller_Girl_Incident_Run` now back four assembled
    child/teen recipes (`child-male`, `child-female`, `teen-male`, `teen-female`). Production actors
@@ -263,8 +266,8 @@ Priority order for extending wiring beyond the current seven surfaces:
    visual QA fixes for facing/sizing/fallback sprites, and reduced-motion/WebGL fallback tests.
 3. **Batch C:** all 105 presets (complete) are in the dev lab; wiring production random/quest
    dwellers to generic and quest presets remains.
-4. **Batch D:** complete piece classes (tools/helmet masks/coloring masks), customization overlays,
-   child/teen rigs and weapon-aware combat.
+4. **Batch D:** complete piece classes (tools/helmet masks/coloring masks, complete),
+   customization overlays, child/teen rigs and weapon-aware combat.
 5. **Batch E:** deeper clip mappings (work/locomotion/incident/death), creature rigs and optional
    audio event sync.
 

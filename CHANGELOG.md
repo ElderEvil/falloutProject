@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.167.0 (2026-12-22)
+
+### Features
+
+* **ui:** streamline vault dialogs, wasteland dispatch and dweller chat ([#2024](https://github.com/ElderEvil/falloutProject/issues/2024)) a065b43
+
 ## 3.166.0 (2026-12-22)
 
 ### Features

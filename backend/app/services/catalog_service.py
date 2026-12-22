@@ -97,6 +97,7 @@ def list_arena_creatures() -> list[dict]:
         ("Training Eyebot", 30, 20),
         ("Training Mr. Handy", 20, 30),
         ("Training Protectron", 10, 60),
+        ("Training Securitron", 25, 90),
     ):
         creatures.append({"key": _creature_key(name), "name": name, "power": power, "max_hp": hp, "is_robot": True})
     return creatures

@@ -392,7 +392,13 @@ function softenFemaleRows(rows: number[][], clip: SourceClip): number[][] {
 }
 
 function setHandPose(clip: SourceClip, animation: AnimationJson) {
-  if (['idle', 'walk', 'dance', 'sit', 'work', 'talk'].includes(clip)) return
+  if (
+    ['idle', 'walk', 'run', 'dance', 'sit', 'work', 'talk', 'kiss', 'hang'].includes(clip) ||
+    /^(work|challenge|levelUp|nuka|incident|deathWasteland|walkHappy|walkCrippled|walkConcussed|walkPoisoned|walkEvict|runEvict|idleEvict|hang)/.test(
+      clip
+    )
+  )
+    return
   const fist = { attachment: [{ time: 0, name: 'fist' }] }
   animation.slots = { frontHand: fist, backHand: fist }
 }

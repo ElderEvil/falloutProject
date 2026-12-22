@@ -15,7 +15,15 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
     clip === 'kick'
   )
     return 'angry'
-  if (clip === 'dance' || clip === 'laugh' || clip === 'glance') return 'smile'
+  if (
+    clip === 'dance' ||
+    clip === 'laugh' ||
+    clip === 'glance' ||
+    clip === 'levelUp' ||
+    clip === 'kiss' ||
+    clip.startsWith('nuka')
+  )
+    return 'smile'
   if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
@@ -51,25 +59,31 @@ export function roomClip(
     case 'rest':
       return cycle % 2 ? 'doze' : 'sit'
     case 'power':
-      return cycle % 2 ? 'work' : 'operate'
+      return cycle % 2 ? 'work' : 'workLever'
     case 'bubble':
-      return 'operate'
+      return 'workComputer'
     case 'box':
       return 'attack'
     case 'exercise':
-      return 'run'
+      return 'workTreadmill'
     case 'play':
-      return 'talk'
+      return 'workCards'
     case 'cook':
+      return 'workButcher'
     case 'water':
+      return 'workWater'
     case 'repair':
+      return 'workFactoryHammer'
     case 'broadcast':
+      return 'workMusic'
     case 'lift':
+      return 'workBoxes'
     case 'dance':
+      return 'dance'
     case 'read':
-      return activity
+      return 'workSitWriting'
     case 'glint':
-      return 'work'
+      return 'workInventory'
     default:
       return 'idle'
   }

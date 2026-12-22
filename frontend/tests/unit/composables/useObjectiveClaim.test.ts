@@ -60,6 +60,32 @@ describe('useObjectiveClaim', () => {
     })
   })
 
+  it('refreshes the full roster for the claimed recruit even with an empty filtered page', async () => {
+    useObjectivesStore().objectives = [objective]
+    const roster = useDwellerFilterStore()
+    roster.setFilterStatus('working')
+    vi.mocked(axios.post).mockResolvedValue({
+      data: { progress: 1, total: 1, is_completed: true, recruited_dweller_id: 'arrival' },
+    })
+    vi.mocked(axios.get).mockImplementation(async (url) => {
+      if (String(url).startsWith('/api/v1/dwellers/vault/')) {
+        return {
+          data: String(url).includes('status=working')
+            ? []
+            : [{ id: 'arrival', first_name: 'Juno', health: 50 }],
+        }
+      }
+      return { data: [] }
+    })
+    const claimed = vi.fn()
+    await useObjectiveClaim({ value: 'vault-1' }).claim('objective-1', claimed)
+    expect(claimed).toHaveBeenCalledWith(
+      expect.objectContaining({ recruited_dweller_id: 'arrival' })
+    )
+    await vi.waitFor(() => expect(roster.allDwellers[0]?.id).toBe('arrival'))
+    expect(roster.dwellers).toEqual([])
+  })
+
   it('does not refresh the vault or roster when the claim fails', async () => {
     useObjectivesStore().objectives = [objective]
     vi.mocked(axios.post).mockRejectedValue({ response: { status: 409, data: { detail: 'Gone' } } })

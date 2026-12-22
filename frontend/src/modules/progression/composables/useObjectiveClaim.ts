@@ -19,7 +19,7 @@ export function useObjectiveClaim(vaultId: Ref<string | null>) {
   const claiming = ref(false)
   const error = ref<string | null>(null)
 
-  function refreshAfterClaim(id: string): void {
+  function refreshAfterClaim(id: string, claims: Objective[]): void {
     void objectivesStore
       .fetchObjectives(id)
       .catch((err) => handleStoreError(err, 'Failed to refresh objective guidance'))
@@ -27,7 +27,11 @@ export function useObjectiveClaim(vaultId: Ref<string | null>) {
     void vaultStore
       .refreshVault(id)
       .catch((err) => handleStoreError(err, 'Failed to refresh claimed rewards'))
-    // A claim can grant a dweller; the local roster feeds the wasteland picker.
+    // A new arrival must appear even when a filter hides them on the active roster page.
+    if (claims.some((claim) => claim.recruited_dweller_id)) {
+      void dwellerStore.filter.refreshDwellerProjections(id)
+      return
+    }
     void dwellerStore.filter
       .fetchDwellersByVault(id)
       .catch((err) => handleStoreError(err, 'Failed to refresh the dweller roster'))
@@ -46,13 +50,13 @@ export function useObjectiveClaim(vaultId: Ref<string | null>) {
       if (vaultId.value !== id) return
       playSound('objectiveClaim')
       onClaimed?.(claimed)
+      refreshAfterClaim(id, [claimed])
     } catch (err) {
       if (vaultId.value === id) error.value = getErrorMessage(err)
       return
     } finally {
       claiming.value = false
     }
-    refreshAfterClaim(id)
   }
 
   /** Claim every earned objective in order; returns the claims that landed, so the
@@ -76,7 +80,7 @@ export function useObjectiveClaim(vaultId: Ref<string | null>) {
     if (vaultId.value !== id) return []
     if (claimed.length > 0) {
       playSound('objectiveClaim')
-      refreshAfterClaim(id)
+      refreshAfterClaim(id, claimed)
     }
     return claimed
   }

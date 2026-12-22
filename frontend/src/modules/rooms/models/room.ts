@@ -33,6 +33,10 @@ export const ROOM_STYLES: { value: RoomStyleValue; label: string }[] = [
 
 export const THEMED_ROOM_NAMES = new Set(['Diner', 'Living room'])
 
+export function isLivingRoom(room: Pick<Room, 'name'>): boolean {
+  return room.name.trim().toLowerCase() === 'living room'
+}
+
 export function supportsRoomStyles(room: Pick<Room, 'name'>): boolean {
   return THEMED_ROOM_NAMES.has(room.name)
 }

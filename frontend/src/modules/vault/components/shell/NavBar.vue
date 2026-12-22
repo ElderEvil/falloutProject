@@ -354,21 +354,22 @@ onUnmounted(() => {
               />
               {{ loadFailed ? 'Vault status unavailable' : 'Syncing vault status' }}
             </div>
-            <div v-else class="flex items-center gap-1 lg:gap-4">
-              <!-- @vue-ignore -->
-              <span data-onboarding="resource-power">
-                <ResourceBar
-                  navbar
-                  :current="energy.current"
-                  :max="energy.max"
-                  icon="mdi:lightning-bolt"
-                  label="Power"
-                  hover-text="Show power history"
-                  :production-rate="resourceRates?.power"
-                  :critical-to="productionRoomRoute('power')"
-                  @click="openVitals('power')"
-                />
-              </span>
+            <div
+              v-else
+              class="flex items-center gap-1 lg:gap-4"
+              v-bind="{ 'data-onboarding': 'resource-power' }"
+            >
+              <ResourceBar
+                navbar
+                :current="energy.current"
+                :max="energy.max"
+                icon="mdi:lightning-bolt"
+                label="Power"
+                hover-text="Show power history"
+                :production-rate="resourceRates?.power"
+                :critical-to="productionRoomRoute('power')"
+                @click="openVitals('power')"
+              />
               <ResourceBar
                 navbar
                 :current="food.current"

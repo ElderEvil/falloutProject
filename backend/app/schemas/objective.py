@@ -3,6 +3,7 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from app.models.objective import ObjectiveBase
+from app.models.vault_objective import VaultObjectiveProgressBase
 from app.utils.partial import optional
 from app.utils.serialize_types import OptionalUTCDateTimeJSON
 
@@ -30,3 +31,7 @@ class ObjectiveRead(ObjectiveBase):
 @optional()
 class ObjectiveUpdate(ObjectiveBase):
     pass
+
+
+class ObjectiveClaimRead(VaultObjectiveProgressBase):
+    recruited_dweller_id: UUID | None = None

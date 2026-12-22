@@ -17,6 +17,7 @@ from app.crud.vault import vault as vault_crud
 from app.models.objective import Objective
 from app.models.quest import Quest
 from app.models.vault_objective import VaultObjectiveProgressLink
+from app.schemas.objective import ObjectiveClaimRead
 from app.services.progression.objectives.guidance import current_state_progress
 from app.services.rewards import items, lunchbox, resources
 from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
@@ -72,9 +73,7 @@ async def process_objective_reward(
     return result
 
 
-async def claim_objective_reward(
-    db_session: AsyncSession, objective_id: UUID, vault_id: UUID
-) -> VaultObjectiveProgressLink:
+async def claim_objective_reward(db_session: AsyncSession, objective_id: UUID, vault_id: UUID) -> ObjectiveClaimRead:
     """Claim an assigned, earned reward atomically and reject repeat claims."""
     await vault_crud.lock_for_update(db_session, vault_id)
     link = await objective_crud.get_link_for_update(db_session, objective_id, vault_id)
@@ -97,11 +96,10 @@ async def claim_objective_reward(
 
         await ObjectiveAssignmentService(db_session).unlock_next_achievement(vault_id, objective)
     try:
-        await _settle_objective_link(db_session, vault_id, link)
+        return await _settle_objective_link(db_session, vault_id, link)
     except Exception:
         await db_session.rollback()
         raise
-    return link
 
 
 async def settle_objective_completion(db_session: AsyncSession, objective_id: UUID, vault_id: UUID) -> Objective:
@@ -146,12 +144,17 @@ async def settle_objective_progress(
     return link
 
 
-async def _settle_objective_link(db_session: AsyncSession, vault_id: UUID, link: VaultObjectiveProgressLink) -> None:
+async def _settle_objective_link(
+    db_session: AsyncSession, vault_id: UUID, link: VaultObjectiveProgressLink
+) -> ObjectiveClaimRead:
     """Complete the link and deliver its reward inside a single deferred transaction."""
     link.is_completed = True
     async with defer_reward_delivery(db_session):
-        await process_objective_reward(db_session, vault_id, link)
+        grant = await process_objective_reward(db_session, vault_id, link)
+        # Keep the issued identity on this claim only. A replayed objective has no new recruit.
+        claimed = ObjectiveClaimRead(**link.model_dump(), recruited_dweller_id=grant.get("dweller_id"))
         await db_session.commit()
+    return claimed
 
 
 def _reward_type_str(reward_type: RewardType | str) -> str:

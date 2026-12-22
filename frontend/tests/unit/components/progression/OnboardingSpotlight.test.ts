@@ -369,6 +369,39 @@ describe('OnboardingSpotlight', () => {
     expect(document.body.textContent).toContain('Pick your explorer')
   })
 
+  it('stops teaching the drag as soon as the expedition is ready to claim', async () => {
+    const store = useObjectivesStore()
+    store.objectives = [objective('depart', { templateKey: DEPARTURE_KEY, total: 1 })]
+    boundedAnchor('wasteland')
+    await startFrom(...THROUGH_HOUSING, 'orientation.departure.crew')
+    expect(document.body.textContent).toContain('Drag the card')
+    store.objectives[0]!.progress = 1
+    await flushPromises()
+    expect(document.body.textContent).toContain('First expedition launched')
+    expect(document.body.textContent).not.toContain('Send a dweller exploring')
+    expect(document.querySelector('.onboarding-cutout')).toBeNull()
+    expect(findButton('Claim 25 caps')).toBeDefined()
+  })
+
+  it('offers to reveal an explorer hidden behind the fixed vault header', async () => {
+    useObjectivesStore().objectives = [objective('depart', { templateKey: DEPARTURE_KEY })]
+    stores.dweller.filter.allDwellersLoadedVaultId = 'v1'
+    stores.dweller.filter.allDwellers = [
+      { id: 'a', age_group: 'adult', status: 'resting', health: 50 },
+    ]
+    const main = document.createElement('main')
+    main.style.paddingTop = '88px'
+    document.body.appendChild(main)
+    const card = addAnchor('dweller-drag-source', () => rect(-95, 260, 148))
+    main.appendChild(card)
+    const scroll = vi.fn()
+    card.scrollIntoView = scroll
+    await startFrom(...THROUGH_HOUSING)
+    expect(document.querySelector('.onboarding-cutout')).toBeNull()
+    await clickButton('Show explorer')
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: 'center' }))
+  })
+
   it('does not dim a lesson whose required data is not loaded', async () => {
     boundedAnchor('nav-dwellers')
     await startFrom('orientation.resources', 'orientation.generator')
@@ -539,7 +572,7 @@ describe('OnboardingSpotlight', () => {
 
     it('collapses to the title and expands again, preserving the lesson', async () => {
       await startTour()
-      expect(card()?.textContent).toContain('Check whether power, food, and water')
+      expect(card()?.textContent).toContain('Select Power, Food or Water')
       expect(collapseToggle()?.getAttribute('aria-expanded')).toBe('true')
 
       collapseToggle()?.click()
@@ -838,6 +871,19 @@ describe('lesson destination handoff', () => {
     expect(document.querySelector('.onboarding-cutout')).not.toBeNull()
     expect(findButton(absent)).toBeUndefined()
   }
+
+  it('stops pointing at Equipment when the weapon reward is ready', async () => {
+    await handoffOnDetail(
+      'dweller-equipment-tab',
+      'weapon',
+      'starter:equip a weapon',
+      'Open Dwellers'
+    )
+    useObjectivesStore().objectives[0]!.progress = 2
+    await flushPromises()
+    expect(document.querySelector('.onboarding-cutout')).toBeNull()
+    expect(findButton('Claim 25 caps')).toBeDefined()
+  })
 
   it('highlights the Equipment tab on a dweller detail', () =>
     handoffOnDetail('dweller-equipment-tab', 'weapon', 'starter:equip a weapon', 'Open Dwellers'))

@@ -11098,6 +11098,45 @@ export interface components {
          * @enum {string}
          */
         ObjectiveCategoryEnum: "daily" | "weekly" | "achievement" | "starter";
+        /** ObjectiveClaimRead */
+        ObjectiveClaimRead: {
+            /**
+             * Vault Id
+             * Format: uuid
+             */
+            vault_id: string;
+            /**
+             * Objective Id
+             * Format: uuid
+             */
+            objective_id: string;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /**
+             * Total
+             * @default 1
+             */
+            total: number;
+            /**
+             * Is Completed
+             * @default false
+             */
+            is_completed: boolean;
+            /**
+             * Is Locked
+             * @default false
+             */
+            is_locked: boolean;
+            /** Credited Dweller Ids */
+            credited_dweller_ids?: string[];
+            /** Reward Snapshot */
+            reward_snapshot?: string | null;
+            /** Recruited Dweller Id */
+            recruited_dweller_id?: string | null;
+        };
         /** ObjectiveCreate */
         ObjectiveCreate: {
             /** Challenge */
@@ -19120,7 +19159,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VaultObjectiveProgressLink"];
+                    "application/json": components["schemas"]["ObjectiveClaimRead"];
                 };
             };
             /** @description Validation Error */

@@ -131,6 +131,7 @@ describe('RoomIncidentLife', () => {
     expect(roach.findAll('[data-leg]')).toHaveLength(6)
     await creature.setProps({ incident: incident({ type: 'mole_rat_attack' }) })
     const box = creature.get('.invader-art--creature')
+    expect(box.attributes('data-creature')).toBe('mole-rat')
     expect(box.attributes('style')).toContain('aspect-ratio')
     expect(box.find('img').exists()).toBe(true)
     expect(creature.find('canvas[data-creature="mole-rat"]').exists()).toBe(true)

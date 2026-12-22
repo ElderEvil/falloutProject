@@ -99,6 +99,7 @@ function action(i: number) {
         />
         <div
           v-else-if="invader.creature"
+          v-bind="{ 'data-creature': creature }"
           class="invader-art invader-art--creature"
           :style="{ aspectRatio: invader.aspect }"
         >
@@ -239,7 +240,9 @@ svg.invader-art[data-creature] {
 .invader-art :deep(canvas) {
   object-position: center bottom;
 }
-.invader-art--creature {
+.invader-art--creature[data-creature] {
+  /* A size container cannot derive its height from the rig canvas. */
+  height: 100%;
   container-type: size;
 }
 .invader-art--creature :deep(canvas) {
